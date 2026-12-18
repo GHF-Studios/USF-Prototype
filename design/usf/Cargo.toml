@@ -1,0 +1,4 @@
+[package]
+name = "usf"
+version = "0.0.10"
+edition = "2021"

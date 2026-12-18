@@ -1,8 +1,12 @@
 # USF-Prototype
 
-An isolated conceptual research prototype for the Universal Simulation Framework, eventually intended to inform Spacetime Engine.
+An isolated, executable research scaffold for the Universal Simulation Framework.
 
-Start with [the active pseudo-architecture](docs/USF-Pseudo-Architecture.md), or [the POC entry point](design/usf-poc/src/main.rs).
-The [Living Research Map](docs/USF-Living-Research-Map.md) preserves the wider research.
+```sh
+cargo run
+cargo test --workspace
+```
 
-The `design/` tree is intentionally incomplete pseudo-Rust, not a Cargo workspace. Previous experiments remain in Git history.
+Start with [the POC](design/usf-poc/src/main.rs) and [its definition](design/usf-poc/src/definition.rs).
+
+The [active architecture checkpoint](docs/USF-Pseudo-Architecture.md) records the current boundaries; the [Living Research Map](docs/USF-Living-Research-Map.md) preserves the wider research. Previous sketches remain in Git history.

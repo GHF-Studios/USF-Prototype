@@ -1,0 +1,4 @@
+[workspace]
+members = ["design/usf", "design/usf-poc"]
+default-members = ["design/usf-poc"]
+resolver = "2"

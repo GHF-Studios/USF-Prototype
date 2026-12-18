@@ -1,7 +1,7 @@
-/// Addressing is independent of state representation and kernel applicability.
+use crate::scale::SpatialScale;
+
 pub trait Domain {
     type Address;
-    /* ? partitioning and access */
 }
 
 pub struct UniverseWide;
