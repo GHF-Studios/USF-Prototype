@@ -1,83 +1,105 @@
-//! ACTIVE DESIGN SKETCH — intentionally not compilable.
+//! ACTIVE DESIGN SKETCH — not compilable Rust.
 //!
-//! Read top to bottom: authored reality -> creation -> execution -> observation.
-//! `?` denotes an unresolved mechanism, not a request to implement one.
-//! Names describe semantic operations, not a finalized public Rust API.
+//! One scenario, from creation through the first finer-scale context.
+//! `?` denotes an unresolved mechanism, not a secretly implemented one.
+//! Everything here is a candidate unless explicitly established in the research map.
 
-// -----------------------------------------------------------------------------
-// POC: the laws and initial intent of this particular reality.
-// -----------------------------------------------------------------------------
+// ---- Authored reality (POC, not USF) ----------------------------------------
 
 fn definition() -> UniverseDefinition {
     UniverseDefinition {
-        // A named field. Its identity is independent of its value type.
+        initial_context: Scale::MAX, // POC demand, independent of observers.
+        // Scale-global, *not* spatial. Identity is independent of payload type.
         fields: [
             CosmologicalSeed: u64 {
                 address: Scale,
-                read: any_scale,       // Only where available.
-                write: Cosmogenesis,
+                read: any_available_scale,
+                write: Cosmogenesis @ invocation.scale,
             },
         ],
         kernels: [
             Cosmogenesis {
-                applicable_at: Scale::MAX,
+                applicable_at: any_scale,
+                // A prerequisite of this particular toy model, not of all kernels.
+                when: scale == Scale::MAX
+                    || established(CosmologicalSeed, coarser(scale)),
                 behavior: cosmogenesis,
             },
         ],
     }
 }
 
-/// A toy law, not a cosmological model.
-/// Only an invocation authorized to write this field may establish its value.
+/// One toy law, reused across scales. It is not a physical cosmological model.
+/// Only this model cares that its generative input comes from a coarser scale.
 fn cosmogenesis(ctx: KernelContext) {
     let scale = ctx.scale();
 
-    // Failure (unavailable or denied) is not an unset value.
-    if ctx.read(CosmologicalSeed, scale)? == None {
-        ctx.write(CosmologicalSeed, scale, ctx.universe_seed())?;
+    // An unavailable or forbidden read must not be interpreted as None.
+    if ctx.read(CosmologicalSeed, scale)? != None {
+        return; // Do not regenerate established state.
     }
+
+    let seed = if scale == Scale::MAX {
+        ctx.universe_seed()
+    } else {
+        let parent = coarser(scale);
+        let parent_seed = ctx.read(CosmologicalSeed, parent)?.established()?;
+        parent_seed.wrapping_add(1) // Deliberately transparent POC rule.
+    };
+
+    ctx.write(CosmologicalSeed, scale, seed)?;
 }
 
-// -----------------------------------------------------------------------------
-// USF: the general mechanism needed to execute the authored law.
-// -----------------------------------------------------------------------------
+// ---- Framework: coordinate execution without knowing cosmology --------------
 
 fn create(definition: UniverseDefinition, seed: u64) -> Universe {
-    // Preserve the definition and initial generative input.
+    // Candidate: make the declared initial context available/requested, with field
+    // addresses available but no domain-generated values. No observer or spatial chunk.
     // ?
-    // Where and how is the initial scale context made available?
-    // No pre-generated cube, no assumption of a spatial chunk at MAX.
 }
 
 fn advance(universe: &mut Universe) {
-    // Determine eligible work from the definition and available state.
+    // Determine requested work. For a finer-scale request, include the coarser
+    // context needed to reach it. Demand policy remains open.
+    let requested = ?;
+
+    // Identify an eligible invocation using authored prerequisites, current
+    // availability and the selected work; never hardcode Cosmogenesis here.
     let invocation = ?;
 
-    // Grant precisely the invocation's declared, available access.
+    // Prepare the selected execution context, including its available field
+    // addresses and access grants. Preparing storage does not generate values.
     let context = ?;
 
     invocation.run(context);
 
-    // Make resulting state available according to an explicit policy.
-    // ?  (No global physical time or particular ECS layout implied.)
+    // Publish successful writes according to an explicit policy.
+    // ?  (No global physical time, ECS layout or invocation count implied.)
 }
 
-// -----------------------------------------------------------------------------
-// Continuous scenario: observable behavior, NOT implementation or unit tests.
-// -----------------------------------------------------------------------------
+// ---- Continuous scenario: proposed observable checkpoints -----------------
 
 fn scenario() {
     let mut universe = create(definition(), 42);
+    let root = Scale::MAX;
+    let next = finer(root); // Adjacent scale; numeric ratio is not assumed here.
 
-    // POC proposal: the root field address is initially available but unset.
-    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(None));
+    expect_observation(&universe, CosmologicalSeed, root, Ok(None));
+    expect_observation(&universe, CosmologicalSeed, next, Err(Unavailable));
 
-    advance(&mut universe);
-    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(Some(42)));
+    // Advance until the observation holds, or report a bounded experiment failure.
+    // Host cadence and exact invocation count are unspecified.
+    advance_until(&mut universe, established(CosmologicalSeed, root));
+    expect_observation(&universe, CosmologicalSeed, root, Ok(Some(42)));
 
-    advance(&mut universe);
-    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(Some(42)));
+    // Demand the next scale without making it exist merely by reading it.
+    request_context(&mut universe, next);
+    advance_until(&mut universe, established(CosmologicalSeed, next));
 
-    // The next operation is blocked on the initial eligibility question.
-    // Eventually: finer context -> empty intermediate scales -> one cube at MID.
+    expect_observation(&universe, CosmologicalSeed, root, Ok(Some(42)));
+    expect_observation(&universe, CosmologicalSeed, next, Ok(Some(43)));
+
+    // A repeat invocation must preserve established values; a denied access
+    // must not change either field. These are acceptance claims, not tests.
+    // Next: repeat the same mechanism toward MID, then materialize one cube.
 }
