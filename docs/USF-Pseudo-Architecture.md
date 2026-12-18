@@ -1,8 +1,8 @@
 # USF — Executable conceptual checkpoint
 
-Revision 0.0.10.
+Revision 0.0.11.
 
-The [POC](../design/usf-poc/src/definition.rs) registers one scale-wide system. A finite Update establishes a canonical aggregate matter quantity at scale +35 and propagates context to S0. These are summaries of the same matter. No cube or spatial state is realized yet.
+The [POC](../design/usf-poc/src/definition.rs) registers a scale-wide system. An Update establishes one canonical kilogram of matter at +35 and propagates context to S0. These are summaries of the same matter. No cube or spatial state is realized yet.
 
 ```text
 usf/
@@ -17,12 +17,13 @@ usf-poc/
 
 Run `cargo run` or `cargo test --workspace` from the repository root.
 
-## Temporary implementations, not architectural commitments
+## Current execution contract
 
-- The runner executes one serial, top-down Update. Actual scheduling, execution budgets, Bevy integration and publication ordering remain unresolved.
-- A typed field uses a map. The domain describes addresses, not a mandatory storage layout. Specialized partitioning is not implemented.
-- The authored state is generic rather than a universal field registry; the invocation can read and write it directly. Field permissions, loaded coverage and causal reach are not enforced yet.
-- Kernel applicability currently uses only a structural spatial-scale range. Property scales, dynamic constraints and local spacetime contexts remain open.
+- Only `bevy_app` and `bevy_ecs` are directly used. A private headless App owns the World and dispatches a shared scale-local schedule from Update. Independent field resources expose typed access to Bevy's scheduler.
+- Fields have distinct static key types, even with identical value and domain types. Registration does not require a central authored state struct. The handle is currently a typed registration token, not a dynamic field identifier.
+- The system adapter currently declares one writable field. Arbitrary multi-field access, read-only capabilities, causal reach and per-address access granularity remain open. No Bevy types are required in authored definitions.
+- One host Update dispatches the shared scale-local schedule once per scale, serially top-down for this experiment. Cross-scale concurrency, publication ordering and resource budgets remain open.
+- Fields use maps provisionally; the current address bounds reflect that backend. Specialized partitioning, property-scale applicability and geometry remain unresolved.
 - No explicit chunks, Phenomena, semantic state or representation machinery exists in the executable yet.
 
 The removed sketches and all previous requirements remain in Git history and the [Living Research Map](USF-Living-Research-Map.md).

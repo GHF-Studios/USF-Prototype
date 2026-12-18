@@ -1,4 +1,8 @@
 [package]
 name = "usf"
-version = "0.0.10"
+version = "0.0.11"
 edition = "2021"
+
+[dependencies]
+bevy_app = { version = "0.20", default-features = false, features = ["std"] }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"] }

@@ -1,7 +1,7 @@
 use crate::scale::SpatialScale;
 
-pub trait Domain {
-    type Address;
+pub trait Domain: 'static {
+    type Address: Ord + Send + Sync + 'static;
 }
 
 pub struct UniverseWide;
