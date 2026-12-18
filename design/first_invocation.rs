@@ -49,7 +49,7 @@ fn create(definition: UniverseDefinition, seed: u64) -> Universe {
     // No pre-generated cube, no assumption of a spatial chunk at MAX.
 }
 
-fn advance(universe: Universe) {
+fn advance(universe: &mut Universe) {
     // Determine eligible work from the definition and available state.
     let invocation = ?;
 
@@ -67,16 +67,16 @@ fn advance(universe: Universe) {
 // -----------------------------------------------------------------------------
 
 fn scenario() {
-    let universe = create(definition(), 42);
+    let mut universe = create(definition(), 42);
 
     // POC proposal: the root field address is initially available but unset.
-    expect_observation(CosmologicalSeed, Scale::MAX, Ok(None));
+    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(None));
 
-    advance(universe);
-    expect_observation(CosmologicalSeed, Scale::MAX, Ok(Some(42)));
+    advance(&mut universe);
+    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(Some(42)));
 
-    advance(universe);
-    expect_observation(CosmologicalSeed, Scale::MAX, Ok(Some(42)));
+    advance(&mut universe);
+    expect_observation(&universe, CosmologicalSeed, Scale::MAX, Ok(Some(42)));
 
     // The next operation is blocked on the initial eligibility question.
     // Eventually: finer context -> empty intermediate scales -> one cube at MID.

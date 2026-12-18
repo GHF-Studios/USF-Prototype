@@ -1,7 +1,0 @@
-[package]
-name = "usf-poc"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-usf = { path = "../usf" }

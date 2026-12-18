@@ -1,7 +1,0 @@
-[workspace]
-members = ["usf", "usf-poc"]
-resolver = "2"
-
-[workspace.dependencies]
-bevy_app = "0.19.1"
-bevy_ecs = "0.19.1"

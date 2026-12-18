@@ -1,184 +1,32 @@
-# Universal Simulation Framework — evolving pseudo-architecture
+# USF — Active pseudo-architecture
 
-Revision 0.0.4 (candidate, 18 December 2026)
+Revision 0.0.5 — candidate, design-first.
 
-This revision intentionally removes speculative declarations from the active sketch. Revision 0.0.3 remains available in the version history. The Living Research Map remains the theoretical inventory; this document follows one continuous execution scenario.
+**Start with [the first invocation](../design/first_invocation.rs).** It is a single Rust-like execution sketch, not a Cargo target. Read it in order. The research map is the requirement inventory, not an instruction to implement every idea immediately.
 
-Only introduce code when the next operation requires it. `/* ? */` denotes a real unresolved mechanism, not a secretly solved implementation. The following is pseudo-Rust, not compilable or tested.
+## Scope of this iteration
 
-## Continuous scenario
+A universe is authored, created with seed 42, and advanced. Its first eligible kernel establishes one named scale-global field at the largest scale. Repeating the operation preserves established state. Finer context and the eventual single cube at MID remain the same continuous scenario, but are not specified yet.
 
-A universe is created with seed 42. The first simulation invocation establishes scale-global data at S_MAX, then progressively finer context can be generated through simulation. Intermediate scales contain empty scaffolding. Eventually S0 contains one cube, with no explicit finer detail.
+The definition supplies domain-specific behavior; the framework supplies invocation eligibility, access and state coordination. How these responsibilities are realized is the topic of this research, not a settled API.
 
-**Current stopping point:** the first successful field write at S_MAX. No automatic child generation, chunk creation, observer scheduling or cube materialization has yet been specified.
+## What was deliberately removed
 
-## Active module manifest
+The first executable experiment at commit `08ac670b45fe250b592557990014365a8ff127fe` used a Bevy App, type-erased HashMap storage, string field identities, a boxed kernel registry, and a hardcoded largest-scale invocation. These are implementation choices, not established USF primitives.
 
-```text
-usf/
-  src/
-    lib.rs
-    runtime.rs
-    universe.rs
-    kernel.rs
-usf-poc/
-  src/
-    main.rs
-    cosmogenesis.rs
-```
+The experiment also had unresolved contradictions: the field registration did not establish its payload type while unset; access was not restricted to the declared kernel; all kernels were invoked at the same scale; and the POC referenced a scale variant missing from the newer scale catalogue. Fixing those implementation details now would risk committing to the wrong abstractions.
 
-## usf-poc/src/main.rs
+The earlier code and scale catalogue remain in Git history. No requirement was removed by pruning implementation. Consult [the research map](USF-Living-Research-Map.md) when a question requires that wider context.
 
-```rust
-fn main() {
-    let mut definition = UniverseDefinition { /* ? */ };
+## The next question
 
-    // Register a named field, not just its payload type.
-    definition.register_field(
-        CosmologicalSeed,
-        /* one u64 per scale; universe-wide read visibility;
-           write access restricted to Cosmogenesis */
-    );
+What makes the very first invocation eligible?
 
-    definition.register_kernel(
-        Cosmogenesis,
-        /* applicable at S_MAX for this first step */
-    );
+- Candidate A: creation establishes a minimal available root context, but no seed-field value. The first kernel establishes that value.
+- Candidate B: the root context itself emerges through simulation, which then requires an even earlier execution context.
 
-    let universe = Universe::create(definition, UniverseSeed(42));
-    UsfRuntime::new(universe).run();
-}
-```
+Do not choose by convenience or assume a spatial chunk, global physical clock, or a particular storage backend. Neither alternative has been accepted yet. The sketch's observations describe candidate A's proposed outcome, not proof.
 
-## usf/src/lib.rs
+## Working method
 
-```rust
-//! The USF coordinates simulation; domain-specific code supplies its meaning.
-//! Bevy and ECS remain private implementation details.
-
-pub mod runtime;
-pub mod universe;
-pub mod kernel;
-```
-
-## usf/src/universe.rs
-
-```rust
-/// Authored simulation rules and content, distinct from evolving state.
-pub struct UniverseDefinition {
-    /* ? */
-}
-
-/// Initial universe-wide seed; not a guarantee of exact replay.
-pub struct UniverseSeed(pub u64);
-
-pub struct Universe {
-    /* ? */
-}
-
-impl Universe {
-    /// Establish the definition, seed and conditions required to begin evolution.
-    /// Finer-scale generation proceeds through simulation, not a separate
-    /// world-generation pipeline.
-    pub fn create(definition: UniverseDefinition, seed: UniverseSeed) -> Self {
-        /* ? */
-    }
-
-    /// One computational iteration, not one universal physical time interval.
-    pub fn tick(&mut self) {
-        // First scenario: choose an eligible invocation at S_MAX.
-        let (kernel, context) = /* ? */;
-        kernel.run(context);
-        // How writes become visible and how eligible work is selected: ?
-    }
-}
-```
-
-## usf/src/runtime.rs
-
-```rust
-/// Host execution machinery, distinct from the simulated universe.
-pub struct UsfRuntime {
-    /* ? */
-}
-
-impl UsfRuntime {
-    pub fn new(universe: Universe) -> Self {
-        /* ? */
-    }
-
-    pub fn run(self) {
-        // Private Bevy lifecycle/scheduling.
-        // Invoke Universe::tick through the host's scheduling machinery.
-        /* ? */
-    }
-}
-```
-
-## usf/src/kernel.rs
-
-```rust
-/// The capabilities granted to one invocation.
-/// Do not assume one ECS World, chunk or coordinate frame per kernel.
-pub struct KernelContext {
-    /* ? */
-}
-```
-
-The methods used below are candidate call sites, not a completed field API. In particular, how the context is built, how the kernel identity is authenticated, and the lifetime and access of the context are open.
-
-## usf-poc/src/cosmogenesis.rs
-
-```rust
-/// Distinct identity for the POC's scale-global seed field.
-/// The unit struct is a candidate key, not the field's storage.
-struct CosmologicalSeed;
-
-struct Cosmogenesis;
-
-impl Cosmogenesis {
-    /// Establish generative context at the largest scale.
-    /// For this first invocation only, the runtime grants the correct scale
-    /// context and declared field access. Cross-scale generation is next.
-    fn run(&self, mut ctx: KernelContext) {
-        let scale = ctx.scale();
-
-        // Repeated invocations must not reset established state.
-        if ctx.read(CosmologicalSeed, scale).is_none() {
-            let seed = ctx.universe_seed().0;
-            ctx.write(CosmologicalSeed, scale, seed);
-        }
-    }
-}
-```
-
-The toy rule copies the universe seed unchanged. That is a deliberate minimal content decision, not a model of cosmology.
-
-The read is assumed to be authorized and to address available scale-global storage. None means unset, not unavailable or access denied. How that distinction is enforced remains open.
-
-## First observable acceptance criteria
-
-1. After creating the universe with seed 42, its initial scale-global seed field is available but unset.
-2. An eligible S_MAX cosmogenesis invocation establishes the value 42.
-3. Repeating that invocation does not change established state.
-4. No player, chunk detail, Euclidean coordinates or Bevy entity is required by the public call sites.
-5. The same field payload type could be used by a different named field without conflating them.
-
-These are proposed observations, not executed tests.
-
-## Parked, not abandoned
-
-- Typed field definitions and access-policy machinery; keep the requirements, revisit the generic type structure.
-- Full KernelContext member list, applicability and resource budgets.
-- Scale, chunk, hierarchy, topology and geometry declarations.
-- Representation subject/coverage/precedence and reconciliation; the previous terrain example did not demonstrate differing resolutions.
-- Separate spatial/temporal contexts; revisit the coupling rather than commit to the earlier split.
-- All downstream semantic state, phenomena, canonical constraints, persistence, causal propagation, and exotic spacetime research.
-
-The research map and earlier architecture revision retain the underlying ideas. No decision to remove these capabilities has been made.
-
-## Next question
-
-What makes the very first S_MAX kernel invocation eligible? Does Universe::create establish the largest scale and its available field storage, or is even the emergence of that initial context a simulation operation?
-
-Resolve that before expanding the code into child-scale generation.
+One scenario. One justified expansion at a time. Rust-like call sites before concrete machinery. Record the unknowns directly in the sketch and discuss them before proceeding. When an implementation becomes useful as an experiment, it should test an agreed claim, not replace the conceptual design.
