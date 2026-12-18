@@ -1,8 +1,8 @@
 # USF — Conceptual checkpoint
 
-Revision 0.0.8 — scale-specific execution.
+Revision 0.0.9 — domains, scales and applicability.
 
-Read [the POC entry point](../design/usf-poc/src/main.rs) and [its authored definition](../design/usf-poc/src/definition.rs) first. The code is pseudo-Rust; `/* ? */` marks an unresolved contract or expression.
+Start with [the POC](../design/usf-poc/src/main.rs) and [its definition](../design/usf-poc/src/definition.rs). This remains pseudo-Rust; `/* ? */` denotes a deliberate gap.
 
 ## Active module tree
 
@@ -13,8 +13,8 @@ usf/
     definition
     seed
   scale
+  domain
   field/
-    domain
     access
   kernel
   chunk
@@ -23,22 +23,21 @@ usf-poc/
   definition
 ```
 
-The hierarchy, topology, space, time and representation sketches are parked, not abandoned. Their requirements remain in the [Living Research Map](USF-Living-Research-Map.md).
+Parked sketches and their requirements remain in the repository and [Living Research Map](USF-Living-Research-Map.md).
 
-## Current scenario
+## Continuous scenario
 
-Create the universe from a definition and a seed. A scale-wide Update establishes an aggregate matter quantity at MAX. Each finer scale can establish its own context once its parent has done so. The eventual cube at S0 is not yet realized. No finer state is required.
-
-The mass is a canonical authored quantity, not a random sample. The seed remains available for procedural generation.
+A scale-wide Update establishes a canonical aggregate of one kilogram of matter at MAX. Finer scales establish their context when their parent has done so. The summaries describe the same matter, not additional mass. The cube at S0 is not yet realized. The seed remains available for procedural generation.
 
 ## Working invariants
 
-- Each spatial chunk belongs to one structural scale. Scale is not a layer mask, a numerical chart, an ECS World or a physical reference frame.
-- One invocation has one characteristic spatial scale; kernel applicability may span many scales. Other property scales and local temporal scale inform the invocation. Spatial-temporal coupling is a default, not an architectural identity.
-- Scale-wide Update is authored work, potentially using the same execution mechanisms as regional kernels. The USF controls scope, access and resource coordination, not physical behaviour.
-- Top-down generative dependency does not imply serial top-down execution. Upward significant changes and lateral influences remain possible; their transport and publication policy are unresolved.
-- Field addressing, access, availability and physical causal reach are distinct. An unset scale-wide field can be read as None only when the field is accessible; unavailable state is different.
-- Bevy remains private. The number of worlds and schedules is deliberately unresolved. A local solver may have its own computational geometry.
-- Multiple representations must not duplicate physical contributions. Domain-specific reconciliation, semantic state and Phenomena are not yet expressed in the active code.
+- A domain describes addressing, partitioning and state access. It can contain fields or other state representations. The tuple implementation illustrates simple product composition, not a requirement that every composition be Cartesian.
+- A scale describes a property's magnitude. Quantization, reference units and the index-to-value mapping remain unresolved. Spatial scale additionally organizes structural simulation buckets; other property scales need not partition state.
+- Kernel applicability describes combinations of scales and conditions, independently of state domains. Each invocation has one characteristic spatial scale. An operational range may be further restricted by dynamic conditions.
+- Each spatial chunk belongs to one scale; an invocation need not follow chunk boundaries. Numerical charts, time rates and logical LOD remain distinct.
+- Authored systems registered for a schedule establish and evolve state. Generation requires larger-scale context, not necessarily serial execution. Upward carries, lateral influences and publication ordering remain unresolved.
+- Field addressing, access, availability and causal reach are distinct. An accessible unset field differs from unavailable state.
+- Bevy stays private; no particular world or schedule partitioning is mandated. The former `Universe::tick()` is no longer an architectural entry point.
+- Semantic state, Phenomena, representation reconciliation and local geometry remain open.
 
-The concrete field registration, update registration and context access syntax are provisional; this checkpoint is about the dependency and execution contract, not implementation details.
+The concrete schedule, field and context APIs are provisional. Scale and domain generic types express semantic distinctions rather than a finalized Rust implementation.

@@ -4,5 +4,3 @@ pub struct ScaleLocal;
 pub struct KernelOnly<K> {
     /* ? */
 }
-
-/* ? */

@@ -1,10 +1,15 @@
-/// Exactly one structural spatial scale, rather than a layer bitmask.
-/// Other property scales describe the operating conditions of models.
-pub struct SpatialScale(pub i32);
+pub struct Scale<P> {
+    index: i32,
+    property: PhantomData<P>,
+}
 
-/// A scale-local bucket of state and applicable work.
-/// Not necessarily a Bevy World, schedule, or physical reference frame.
-pub struct Scale {
-    id: SpatialScale,
-    /* ? scale-wide and regional state */
+pub struct Length;
+pub struct Duration;
+
+pub type SpatialScale = Scale<Length>;
+pub type TemporalScale = Scale<Duration>;
+
+pub struct ScaleBucket {
+    scale: SpatialScale,
+    /* ? */
 }
