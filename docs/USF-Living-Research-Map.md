@@ -1,0 +1,1102 @@
+# Spacetime Engine / USF — Living Research Map
+
+Checkpoint 09 · 17 December 2026
+
+A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
+
+## Principles
+
+| ID | Principle | Status |
+|---|---|---|
+| P01 | Representation-independent reality: logical identity, state and causal history should remain consistent across representations. | Agreed |
+| P02 | Qualitative realism, with quantitative calibration where meaningful. | Agreed |
+| P03 | Field-mediated causality: fields provide shared causal communication. Direct interaction exceptions remain open. | Agreed |
+| P04 | Decentralised simulation through interacting domain-specific micro-engines. | Agreed |
+| P05 | Phenomenological abstraction: recognise and specialise representations of structured state. | Agreed |
+| P06 | Multidimensional scale-relative reasoning beyond space. | Agreed |
+| P07 | Computational tractability through selective abstraction. | Agreed |
+| P08 | Continuous world generation: generation, reconstruction and simulation may be aspects of one process. | Candidate |
+| P09 | Scientific grounding for simulation, recognition, reconstruction and validation. | Candidate |
+| P10 | Scale separation reduces explicit representation without eliminating causal influence. | Candidate |
+| P11 | Canonical precedence over procedural behaviour wherever applicable. | Candidate; direction endorsed |
+| P12 | Quantitative and semantic reality can reciprocally influence one another. | Direction endorsed |
+| P13 | Semantic state and classification are stateful; their history can matter independently of current quantitative inputs. | Direction endorsed; exact formulation provisional |
+| P14 | Fields, semantic state and Phenomena serve complementary roles: background state, interpretive interface and object-like actors. | Direction endorsed; exact boundaries open |
+| P15 | Foundational generality: resolve shared complexity once so domain-specific extensions primarily require domain knowledge. | Direction endorsed |
+| P16 | Universe State and Universe Definition are distinct responsibilities: what exists versus what governs existence. | Agreed; mutable/local definitions open |
+| P17 | Computational cadence is independent of simulated temporal scale; scale is an input to appropriate models, not a change in outer update rate. | User-established design axiom; feasibility across domains open |
+| P18 | Phenomena can express identifiable structures and processes across spatial and temporal regimes, including events. | Direction endorsed; separate ontological Event not presently justified |
+| P19 | USF governs coexistence of representations; domain logic governs their meaning and behaviour. | Agreed |
+| P20 | Persistence preserves deviations from faithfully procedurally reconstructible reality. | Explicitly agreed |
+| P21 | State preservation is a minimum guarantee; preservation of causal potential while abstracted is best effort and incrementally improvable. | User-endorsed direction; framework-level allocation proposed |
+| P22 | Persistent deviations can become part of the evolving canonical generative basis. | Agreed |
+| P23 | Generative context precedes finer-scale materialisation; higher-scale parents already exist before their children are realised. | User-established; parent transition policy open |
+| P24 | Every domain must provide a canonical fallback for behaviour it cannot adequately model. | Explicitly agreed |
+| P25 | Cross-scale coordination is framework responsibility; determining domain-specific significance and aggregation semantics is not. | Agreed direction |
+| P26 | Causal propagation is finite by default; explicitly defined exceptional physics may override it. | User-established direction |
+| P27 | One shared canonical reality by default, with explicitly permitted timeline branches rather than per-player universes. | User-endorsed direction |
+| P28 | Support multiple causal models rather than hardcoding one time-travel ontology. | User-established ambition; feasibility open |
+| P29 | Domain-specific temporal catch-up can approximate evolution without exhaustive intermediate simulation. | User-established design assumption; feasibility unproven |
+| P30 | Canonical truths need not have a procedural explanation of their existence. | Explicitly endorsed |
+| P31 | Canonical constraints can be applied at arbitrary granularity, including partial state and history. | User-established direction |
+| P32 | Incompatible canonical claims can be invalidated through canonical physical consequences. | Agreed; resolution must actually remove incompatibility |
+| P33 | The simulated universe may fail or be erased; the framework must remain functional. | Agreed direction |
+| P34 | Exported causal influences may outlive their originating history. | Explicitly agreed |
+| P35 | Interaction scale is independent of initiator scale. | Explicitly agreed; meaning of scale open |
+| P36 | An integrated POC must exercise all indispensable foundational responsibilities together, with minimal domain fidelity. | Agreed direction |
+| P37 | Observer spatial and temporal scaling are coupled for experiential and persistence reasons. | User-established design axiom; coupling law and relativistic context open |
+
+| P38 | Causal accessibility is interaction-dependent; coordinate separation alone does not determine relevance. | Direction endorsed |
+| P39 | Intrinsic state and embedding relationships are distinct; transformations may change the latter without directly changing the former. | Explicitly endorsed |
+| P40 | Spatial and temporal transformations may vary independently of the baseline gameplay coupling. | User-established |
+| P41 | Zone overlap has no inherent destructive consequence; effects depend on their composition and compatibility. | Direction endorsed |
+| P42 | Reversibility of a relationship transformation does not imply reversibility of physical evolution or identity of arbitrary closed paths. | Direction endorsed; exact scope open |
+| P43 | Conservation violations may be intentionally canonical; physical runaway must not imply computational runaway. | User endorses energy-generating loops; framework safety requirement |
+| P44 | Spatial embedding, causal connectivity and independent evolution can be distinguished. | Provisional; disconnected evolution tentatively accepted |
+
+## Requirements inventory (provisional)
+
+### R01 — Representation (P01, P05)
+- R01.1 Multiple representations of the same reality must coexist.
+- R01.2 Representation changes preserve meaningful identity and causal consistency.
+- R01.3 Overlapping representations need not imply conflicting ownership.
+
+### R02 — Fields and causality (P03, P04)
+- R02.1 Independent processes can indirectly influence one another.
+- R02.2 Multiple influences support domain-appropriate composition.
+- R02.3 Influences respect applicable propagation and causal constraints.
+- R02.4 Fields accommodate heterogeneous information and semantics, potentially scalar, vector, tensor, statistical, event or semantic information. Not all are physical fields in the scientific sense.
+
+### R03 — Phenomena (P01, P05)
+- R03.1 Structured state must be recognisable as Phenomena.
+- R03.2 Phenomena support specialised modelling of recognised structures.
+- R03.3 Phenomena support meaningful sub-resolution information retention.
+- R03.4 Phenomena can overlap spatially and semantically.
+- R03.5 Computational ephemerality does not inherently imply physical ephemerality.
+
+- R03.6 Phenomena materialise recognised semantic state rather than being directly instantiated from raw field samples.
+- R03.7 Distinguish the existence of a Phenomenon from its computational materialisation/detail; user regards Phenomena as irreducible world actors, not merely optional cached objects. Reconcile with R03.5.
+
+### R04 — Ownership and evolution (P01, P03, P04)
+- R04.1 Recognition does not automatically confer exclusive ownership.
+- R04.2 Informational and computational ownership are distinguishable; physical ownership is a separate semantic concern.
+- R04.3 Independent evolutionary contributions are composable.
+- R04.4 Equivalent evolutionary contributions must not be double-counted.
+- R04.5 Applicability does not automatically confer computational responsibility.
+
+### R05 — Scale and resolution (P01, P06, P07, P10)
+- R05.1 Distinguish characteristic magnitude, representational resolution and computational applicability.
+- R05.2 Support scale-relative reasoning across relevant measurable properties.
+- R05.3 Explicit spatial simulation respects the active lower-resolution boundary; precise boundary unresolved.
+- R05.4 Sub-resolution effects remain capable of influencing represented reality.
+- R05.5 Larger spatial scales provide progressively broader contextual simulation.
+- R05.6 Distinguish intrinsic, observational and representational scales.
+- R05.7 Logical LOD accommodates multiple factors of observer-relative significance (distance, angular extent, relative magnitude, causal relevance, interaction accessibility); logical and visual LOD need not coincide.
+
+### R06 — Kernel applicability (P04, P06, P07)
+- R06.1 Support multidimensional operational domains.
+- R06.2 Operational boundaries support interdependent properties and dynamic conditions.
+- R06.3 Overlapping applicability does not inherently imply compatibility or conflict.
+- R06.4 Alternative models can represent equivalent physical behaviour.
+- R06.5 Model selection accommodates fidelity and cost trade-offs.
+
+### R07 — Scientific knowledge (P02, P09)
+- R07.1 Scientific relationships inform evolution and recognition.
+- R07.2 Distinguish empirical relationships from underlying causal mechanisms.
+- R07.3 Models account for domains of validity.
+- R07.4 Scientific knowledge supports validation of emergent behaviour.
+
+### R08 — Canonical and collective behaviour (P01, P08, P09, P11)
+- R08.1 Support local, relational and global behavioural correctness.
+- R08.2 Support calibration, constraints, corrections and canonical overrides of procedural behaviour.
+- R08.3 Support conditionally applicable canonical relationships.
+
+### R09 — Semantic reality (P01, P05, P12, P13)
+- R09.1 Support semantic interpretation of quantitative state.
+- R09.2 Support classification of identity, conditions, regimes, potentials, transitions and relationships.
+- R09.3 Semantic state can inform and influence simulation behaviour.
+- R09.4 Classification can depend on previous semantic state and history, not solely on instantaneous quantitative state. (New candidate requirement.)
+- R09.5 Distinguish recomputable derived semantics from persistent semantic information whose loss would alter meaningful reality. (New candidate requirement.)
+
+### R10 — Phenomenological hierarchy (P01, P08, P14)
+- R10.1 Larger-scale parent Phenomena establish canonical context for finer-scale children.
+- R10.2 Parents actively facilitate generation, re-aggregation and de-spawning of children, preserving sufficient meaningful state for reconstruction.
+- R10.3 Changes of generative parentage preserve meaningful identity, history and state.
+- R10.4 Hierarchical parentage must be acyclic; simultaneous multiple generative parents remain an open design decision. Causal feedback is not prohibited.
+
+### R11 — Universe Definition (P11, P16)
+- R11.1 Distinguish state from the rules and relationships governing it; this is a distinction of responsibility, not necessarily storage.
+- R11.2 Support rule applicability under relevant conditions. Spatially/temporally varying and mutable laws are candidates, not settled requirements.
+
+### R12 — Temporal scale (P06, P17)
+- R12.1 Keep outer simulation cadence independent of simulated time scale; pass temporal scale/context to domain models. Internal numerical methods are not prescribed.
+- R12.2 Provide appropriate abstractions for temporally unresolved processes, including populations, sequences and cycles of events.
+- R12.3 Preserve meaningful consequences of fast processes at coarser temporal scales; simple timestep or force scaling alone is not generally sufficient.
+- R12.4 Account for the intended coupling between current spatial scale and simulated time progression: even brief high-scale visits may imply extensive lower-scale evolution. Exact mapping and exceptions remain open.
+
+### R13 — Phenomenological lifecycle and Events (P14, P18)
+- R13.1 Support spatially localised/distributed and temporally brief/extended manifestations without imposing rigid universal categories.
+- R13.2 Domain logic can materialise, dematerialise, transform, merge and fragment Phenomena; field and semantic state may evolve without an active materialisation.
+- R13.3 Support identity and history across discontinuities where domain semantics require them; continuity is evidence, not a universal identity criterion (candidate).
+- R13.4 Distinguish occurrences in reality from computational notifications; do not require a separate ontological Event primitive absent a demonstrated unique responsibility (candidate).
+
+### R14 — Framework versus domain responsibilities (P15, P19)
+- R14.1 USF governs coexistence and consistency of representations; domain-specific logic supplies their meaning, transformations and behaviour.
+- R14.2 Kernels understand their evaluation scale, validity and scale dependence without needing explicit knowledge of neighbouring scales or their kernels. Exact context contract remains open.
+- R14.3 Support evolution and representation transformation as distinct responsibilities, without assuming reconstruction is perfectly lossless or introducing a required third realisation primitive.
+- R14.4 Support classification, generation, aggregation and evolution as domain-specific transformations; whether classifiers are separate primitives or kernel roles is open.
+
+### R15 — Persistence and reconstruction (P01, P20–P22)
+- R15.1 Preserve meaningful established information not faithfully reconstructible from the current procedural basis; deviations may arise from simulation or player action.
+- R15.2 Treat statistically/imprecisely specified reality as constrained reality; finer-scale sampling must respect established canonical context.
+- R15.3 Minimise changes introduced solely by reconstruction; legitimate evolution may transform or invalidate established facts.
+- R15.4 Preserve state as a minimum framework guarantee; preserve causal potential while abstracted on a best-effort basis, improving domain models over time.
+- R15.5 Reconstruct plausible causal successors after elapsed simulated time, rather than blindly restoring old snapshots.
+- R15.6 Allow deviations to become part of the evolving generative basis, where meaningful information remains preserved.
+- R15.7 Account for compounding statistical imprecision across successive refinements; exact tolerance and mitigation remain open.
+
+
+### R16 — Upward aggregation and coverage
+- R16.1 Higher-scale generative context must precede finer-scale materialisation; a terrain parent can precede a settlement classification.
+- R16.2 Lower-scale changes significant at a larger scale must be reflected there regardless of their origin.
+- R16.3 Domain logic supplies aggregation semantics; USF supplies reusable coordination and transfer capabilities.
+- R16.4 Aggregation fidelity must be independently improvable without foundational redesign.
+- R16.5 Classifiers may use evolving quantitative and semantic state to inform higher-scale materialisation or transformation; classifier/kernel boundary remains open.
+- R16.6 Incomplete classification coverage must be handled canonically, without requiring exhaustive ZLM partitions.
+- R16.7 Every domain must provide a canonical fallback for unsupported behaviour; fallback consequences must themselves be representable and simulatable.
+- R16.8 Logical as well as visual asset failures should support soft, physical manifestations where feasible.
+
+
+### R17 — Causality and execution
+- R17.1 Default causal influences obey finite propagation constraints; canonical exceptions are expressible.
+- R17.2 Distinguish computational ordering from physical causal ordering; sequential execution must not inadvertently create instantaneous propagation.
+- R17.3 Support consistent phased execution and best-effort local determinism without requiring global reproducibility.
+- R17.4 Distinguish authoritative execution order, canonical spacetime location and observer-experienced time.
+- R17.5 Allow domain rules to express causal dependencies through existing field, semantic and Phenomenon relationships where possible; distinguish association from causal necessity.
+- R17.6 Support abstracted causal dependencies at relevant scales; fidelity is incrementally improvable, not exhaustive tracking.
+
+
+### R18 — Multiplayer and causal histories
+- R18.1 Default to one shared canonical universe with explicitly permitted branches, not one universe per player.
+- R18.2 Support authoritative server adjudication with client prediction and correction as a candidate engineering approach; authority is not identical to determinism.
+- R18.3 Accommodate observers with differing temporal progression while maintaining applicable causal constraints; reunion semantics remain unresolved.
+- R18.4 Express self-consistent, mutable-history and branching time travel in addition to relativistic temporal divergence; their coexistence is an open feasibility problem.
+- R18.5 Permit domain-defined acceptance, prevention or physical resolution of inadmissible historical interventions.
+- R18.6 Branch-specific deviations should be preservable relative to a shared procedural basis where valid.
+- R18.7 Investigate branch merging as an optional capability subject to causal and semantic reconciliation; no automatic merge guarantee established.
+
+### R19 — Temporal reconstruction
+- R19.1 Support domain-specific catch-up from prior state without exhaustive replay; accuracy is incrementally improvable.
+- R19.2 Use higher-scale and same-scale context in reconstruction, alongside historical and evolutionary constraints.
+- R19.3 Support retroactive reconstruction after historical alterations.
+- R19.4 Permit canonical overwriting instead of demanding reconciliation of all previous experiences.
+- R19.5 Support explicit policies for which established constraints survive temporal alteration.
+
+### R20 — Canonical constraints and failure
+- R20.1 Allow canonical truths without procedural provenance, including temporally orphaned state.
+- R20.2 Permit arbitrary-granularity authored, procedural, simulated and persistent information to interleave.
+- R20.3 Support conditional constraints over relevant parameters, including observer identity where explicitly intended; distinguish presentation from shared state.
+- R20.4 Allow overrides to establish precedence or change behaviour under bounded conditions.
+- R20.5 Provide domain-defined conflict resolution that invalidates, reconciles or replaces incompatible claims, not merely manifests an effect.
+- R20.6 Permit catastrophic physical consequences and anomalous states as canonical outcomes.
+- R20.7 Keep framework operation and recovery independent of simulated universe destruction; checkpoint before destructive operations where feasible.
+
+### R21 — Causal survival and temporal correction
+- R21.1 Allow temporal shielding to protect a transition without requiring perpetual protection afterwards.
+- R21.2 Allow exported influences to survive historical erasure until affected by applicable causal rules.
+- R21.3 Do not assume causal signals encode their origin identity or complete reconstructible state.
+- R21.4 Support historical interventions with chronological precedence as a candidate mutable-history policy, not universal law.
+- R21.5 Support domain-defined temporal correction, regression, reseeding and canonical failure; precise propagation and extent open.
+- R21.6 Permit deliberate preservation of enough information to reconstruct erased reality.
+
+### R22 — Multiverse operations
+- R22.1 Support independently evolving branches with shared procedural bases and branch-relative deviations.
+- R22.2 Permit traversal and ongoing causal interaction between branches without necessarily merging them.
+- R22.3 Support domain-defined merging of realities at different extents, including partial merges.
+- R22.4 Use merged higher-scale context to inform subordinate merges.
+- R22.5 Resolve conflicts before declaring a merge complete; distinguish unresolved materialisation from unresolved conflicts.
+- R22.6 Allow lower-scale discrepancies to inform parent reconsideration where domain policy permits; carry mechanism provisional.
+- R22.7 Do not require preservation of all contents through destructive large-scale transformations.
+- R22.8 Keep compute and memory safeguards independent of gameplay gating.
+
+### R23 — Scale and spacetime
+- R23.1 Allow an interaction to operate at a scale independent of its initiator or observer.
+- R23.2 Distinguish spatial extent, duration, characteristic magnitude, resolution, significance and model applicability.
+- R23.3 Couple observer spatial scaling to simulated time progression under the intended Loo Cast premise; exact relationship open.
+- R23.4 Account for relativistic effects separately from observer zoom-induced temporal scaling.
+- R23.5 Investigate the distinction between physical spacetime geometry and computational coordinates without assuming equivalence.
+
+### R24 — Integrated validation
+- R24.1 Draft an integrated POC specification as a design-time stress test rather than a declaration of theoretical completeness.
+- R24.2 Include every indispensable foundational responsibility in the first integrated prototype; domain breadth and accuracy may be minimal.
+- R24.3 Validate whether a human can add domain behaviour without routinely changing framework foundations.
+- R24.4 Preserve unresolved scale questions as blockers before drafting the POC, per latest user direction.
+
+### R25 — Connectivity and relevance
+- R25.1 Distinguish computational coordinates from physical geometry and interaction-dependent accessibility.
+- R25.2 Allow connectivity to differ by field or transport domain, including selective portal transmission.
+- R25.3 Derive relevance from accessible influences as well as conventional spatial proximity; exact LOD policy open.
+- R25.4 Permit connectivity across spatial, temporal and branch contexts without requiring full merger.
+
+### R26 — Zones and transformations
+- R26.1 Give physical Zones meaningful spatial extent and identity; distinguish region, interface and ownership.
+- R26.2 Allow Zones to modify embedding relationships without necessarily mutating intrinsic state.
+- R26.3 Support independent spatial and temporal modifications relative to baseline coupling.
+- R26.4 Specify admission, transmission, transformation and rejection at interfaces by domain.
+- R26.5 Support transformation composition in nested and overlapping Zones; do not require tree containment.
+- R26.6 Distinguish compatible, composable and conflicting modifications; specify conflict policy where needed.
+- R26.7 Treat inverse transformation separately from intervening physical evolution.
+- R26.8 Allow domain-specific external effects to differ from intrinsic properties, including effective density.
+- R26.9 Distinguish changes of representation, physical rescaling and embedding transformation; player zoom semantics remain open.
+- R26.10 Reconcile material occupancy after transformations, with canonical displacement or damage as candidates.
+
+### R27 — Exotic connectivity and computational bounds
+- R27.1 Allow intentional nonconservative closed traversal paths under Universe Definition.
+- R27.2 Support domain-defined field feedback and amplification without unbounded computation.
+- R27.3 Define admissible behavior of zero-duration or otherwise singular causal cycles; no policy chosen.
+- R27.4 Distinguish portal connectivity from independent internal geometry and handle loss of connectivity.
+- R27.5 Investigate zero external extent and nonzero internal extent without assuming ordinary invertible scaling at zero.
+- R27.6 Permit independent evolution after causal disconnection as a provisional capability.
+- R27.7 Distinguish warp geometry, horizons and fictional transformations rather than asserting physical equivalence.
+
+## Candidate mechanisms (not architectural commitments)
+
+| ID | Concept | Purpose |
+|---|---|---|
+| C01 | Recognisers | Interpret/classify structured state; analytical, statistical or learned methods possible. |
+| C02 | Script/event fields | Propagate invocation handles causally; overlapping signals and composition semantics unresolved. |
+| C03 | Hierarchical ray traversal | Accelerate spatial transport and queries; not all transport is ray-compatible. |
+| C04 | Phenomenological condensation | Instantiate specialised abstractions from recognised state. |
+| C05 | Semantic residual state | Preserve meaningful information below local representational thresholds. |
+| C06 | Evolutionary responsibility | Assign responsibility for contributions rather than entire states or regions. |
+| C07 | Decentralised world generators | Phenomena participate in generation and reconstruction. |
+| C08 | Reverse-stalactite coverage | Broader context with fewer larger chunks; scale ratios (2x, 10x, etc.) unresolved. |
+| C09 | Weighted kernel metadata | Human-authored trade-off tags for dynamic selection among alternative models. |
+| C10 | Physical relationship descriptors | Scientific knowledge expressed in computationally useful forms. |
+| C11 | Generalised scale primitives | Unify compatible scale-related mechanisms without assuming all are identical. |
+| C12 | Observer-relative significance | Assess relevant logical detail using multiple factors. |
+| C13 | Canonical intervention | Calibrate, constrain, correct, override or reconstruct procedural behaviour. |
+| C14 | Semantic classification feedback | Quantitative state informs semantics, which inform subsequent evolution. |
+| C15 | Semantic classification caching | Avoid redundant classification; not a substitute for preserving authoritative semantic state. |
+| C16 | Semantic materialisation | Phenomena arise through semantic recognition and act upon reality. |
+| C17 | Generative parentage | Higher-scale Phenomena actively contextualise, generate and re-aggregate finer-scale Phenomena. |
+| C18 | Scale-parameterised temporal models | Fixed outer cadence with domain-specific representations of elapsed simulated time. |
+| C19 | Domain-governed materialisation | Rules determine lifecycle and identity rather than rigid spatial/temporal categories. |
+| C20 | Unified transformation roles | Classifiers and generators may be specialised kernel roles; not a settled merger. |
+| C21 | Deviation-based persistence | Preserve non-reconstructible information relative to a changing generative basis. |
+| C22 | Causal potential aggregation | Retain abstractions of possible future effects; best effort, exact mechanism open. |
+| C23 | Dynamic generalised ZLMs | Stateful, potentially overlapping and incomplete semantic regions; no universal dense partition requirement established. |
+| C24 | Physical error manifestations | Soft canonical anomalies for missing logical or visual coverage; optional infectious, irreversible or harvestable behaviour. |
+| C25 | Phased authoritative execution | Stable scheduling, server authority, prediction and correction; distinguish ordering from determinism. |
+| C26 | Causal dependency abstraction | Reuse existing relationships where meaningful; domain-specific significance and provenance. |
+| C27 | Branch-relative persistence | Git-inspired shared procedural baseline and branch-specific changes; not a proven storage or synchronization design. |
+| C28 | Branch reconciliation and merging | Candidate capability for combining histories; conflicts require semantic and causal resolution. |
+| C29 | Physical paradox resolution | Canonical prevention, catastrophe, self-correction or timeline fracture under defined rules. |
+| C30 | Domain-specific catch-up | Analytical, statistical, Monte Carlo or other temporal reconstruction. |
+| C31 | Constraint-based reconstruction | WFC-inspired higher- and same-scale contextual generation; bidirectional temporal constraints speculative. |
+| C32 | Chronological intervention precedence | Earlier canonical interventions may overwrite later ones under mutable-history policy. |
+| C33 | Causal backtracking and reseeding | Regress, change seed/conditions and retry; record execution-time revision history; termination not guaranteed. |
+| C34 | Local temporal correction fronts | Expanding correction with physical conflict at interfaces; finite propagation semantics unresolved. |
+| C35 | Temporal shielding | Preserve selected state through historical overwriting as canonical constraints. |
+| C36 | Canonical annihilation | Invalidate conflicting claims and affected state; energy release or physical error are configurable fictional outcomes. |
+| C37 | Reality versioning | Git-inspired multiverse, branch baselines, deviation histories; tick is not necessarily a persisted commit. |
+| C38 | Cross-branch bridges | Portals and other ongoing causal connections between independently evolving realities. |
+| C39 | Recursive contextual merge | Parent merge informs children; possible upwards carry and iterative revision. |
+| C40 | Gameplay resource gating | Rare costly cosmic transformations align gameplay progression with computational expense, not a substitute for resource limits. |
+| C41 | Physical metric representation | Potentially evolving spacetime geometry represented by field state, distinct from computational coordinates. |
+
+| C42 | Domain-dependent accessibility | Interaction-specific paths and relevance beyond coordinate distance. |
+| C43 | Transformation Zones | Spatial regions modifying relationships between intrinsic and embedded frames. |
+| C44 | Selective transformation interface | Admission, transformation and reconciliation; policy per domain and direction. |
+| C45 | Composed Zone transformations | Nested or overlapping effects, multiplicative for the scalar example; general order unresolved. |
+| C46 | Intrinsic/embedded scale distinction | Preserve internal regime and expose transformed external properties. |
+| C47 | Nontrivial closed paths | Individually reversible maps can compose to nonidentity; energy amplification intentionally permitted. |
+| C48 | Disconnected internal geometry | Pocket universe or inaccessible region candidate; not equivalent to portal-only connectivity. |
+
+## Open research questions
+
+| ID | Question |
+|---|---|
+| Q01 | What are the irreducible philosophical premises? |
+| Q02 | What information may reality legitimately forget? |
+| Q03 | How is causal consistency maintained across heterogeneous abstractions? |
+| Q04 | Are spatial and temporal scales fundamentally different from other scales? |
+| Q05 | Does current scale belong to observer, phenomenon or their relationship? |
+| Q06 | Could logical LOD emerge from multidimensional applicability? |
+| Q07 | How can reality be decomposed into independently modellable aspects? |
+| Q08 | How do overlapping or equivalent evolutionary responsibilities coexist? |
+| Q09 | What constitutes a recognisable Phenomenon, and how is it identified? |
+| Q10 | What determines condensation, persistence and dissolution of Phenomena? |
+| Q11 | When are direct interactions preferable to field mediation? |
+| Q12 | How should alternative applicable kernels be compared and selected? |
+| Q13 | How do top-down reconstruction and bottom-up emergence coexist? |
+| Q14 | How should scientific relationships respond to altered physical conditions? |
+| Q15 | How do multiple observers with differing scales share consistent reality? |
+| Q16 | What determines spatial scale ratios, boundaries and coverage? |
+| Q17 | Which fundamental computational primitives are needed? |
+| Q18 | When is a field, entity, Phenomenon or relationship appropriate? |
+| Q19 | What establishes canonical truth, and when may it change? |
+| Q20 | How do local, relational and global correctness constrain one another? |
+| Q21 | When is semantic information derived, authoritative or both? |
+| Q22 | How do ZLMs relate to generalised classification? |
+| Q23 | Which semantic information is safely recomputable, and which constitutes persistent reality? |
+| Q24 | How do quantitative state, semantic state and Phenomena divide authoritative state and responsibilities? |
+| Q25 | What determines generative parentage and transitions between parents? |
+| Q26 | Are multiple simultaneous generative parents necessary, and if so what responsibilities overlap? |
+| Q27 | How can Universe Definition vary by location, time or conditions, and how do changes to laws become state? |
+| Q28 | Can scale-parameterised temporal abstractions remain valid across the intended range without changing outer cadence? How is time coupled to spatial scale? |
+| Q29 | Do Events have an irreducible ontological responsibility beyond Phenomena? Distinguish notifications; provisionally no unique role identified. |
+| Q30 | What determines identity through discontinuity, merging, splitting and recurrence? Which aspects are domain-specific? |
+| Q31 | What universal guarantees belong to USF rather than domain logic, and what scale context must kernels receive? |
+| Q32 | How can statistical imprecision compound across refinement without violating established reality? |
+| Q33 | What minimum meaningful state must persist, and when can legitimate evolution invalidate or absorb deviations? |
+| Q34 | How can abstracted lower-scale causal potential remain accessible to higher-scale evolution, within finite compute? |
+| Q35 | How do individual changes aggregate upwards and become canonical context for subsequent generation? Next proposed thread. |
+| Q36 | How should dynamic ZLM coverage, overlap and fallback semantics relate to classifiers and kernels? |
+| Q37 | What minimal universal cross-scale transfer guarantees suffice for domain-specific aggregation? |
+| Q38 | How can physical anomaly fallbacks remain simulatable and avoid uncontrolled computational failure cascades? |
+| Q39 | What causal guarantees must execution phases preserve, independently of determinism? |
+| Q40 | How can independently time-scaling multiplayer observers reunite in one canonical branch? |
+| Q41 | What makes a historical fact or causal prerequisite protected under each causal model? |
+| Q42 | How can causal dependencies be inferred or abstracted from existing relationships without exhaustive provenance? |
+| Q43 | Which causal models can coexist, and how are their incompatible rules reconciled? |
+| Q44 | How can branch-specific deviations be merged while preserving applicable causal and semantic constraints? |
+| Q45 | What constitutes a paradox, and how can canonical physical correction resolve it rather than merely hide it? |
+| Q46 | What minimum temporal reconstruction guarantees are practical across domains, and how are same-scale constraints obtained? |
+| Q47 | How do ordinary catch-up and retroactive reconstruction differ, including already-established future constraints? |
+| Q48 | Can chronological precedence, regression and reseeding resolve self-invalidating interventions without endless retries? |
+| Q49 | What is the spatial and temporal extent of a correction, and does correction itself or only its consequences propagate finitely? |
+| Q50 | Which temporal shielding and causal orphan rules apply across causal models? |
+| Q51 | How can arbitrary-granularity canonical constraints be composed, prioritised, invalidated and safely resolved? |
+| Q52 | What state and revision history must be persisted in Git-inspired reality versioning? |
+| Q53 | How can cross-branch portals and interactions coexist with branch identity and merge semantics? |
+| Q54 | Can recursive merging converge with upward carry, and what constitutes completion before finer materialisation? |
+| Q55 | What precisely is characteristic scale: scalar, vector, relationship or family of mechanisms? |
+| Q56 | Are spatial and temporal scales distinct but coupled, or one primary spatiotemporal regime? What is the role of other property scales? |
+| Q57 | How do physical spacetime geometry, computational coordinates, observer experience and scale-dependent representation relate? |
+| Q58 | Can spacetime geometry itself be evolving field state without circular or inconsistent scale semantics? |
+| Q59 | What minimum complete integrated POC specification tests all essential responsibilities together? |
+
+| Q60 | How should interaction-specific accessibility affect logical LOD, coverage and kernel applicability? |
+| Q61 | What is the exact relation between player zoom, intrinsic rescaling, representation and embedding? |
+| Q62 | What state and influence semantics must be transformed at a Zone boundary, and what belongs to domain logic? |
+| Q63 | What happens to extended Phenomena straddling a boundary or overlapping Zones? |
+| Q64 | How do noncommuting or contradictory Zone transformations compose, including moving boundaries? |
+| Q65 | Are transformations invertible only on admissible crossings, and how are singular limits treated? |
+| Q66 | How are intentional nonconservative loops distinguished from bookkeeping errors, including any maintaining source? |
+| Q67 | Can zero-duration causal loops exist under the intended topology and rules; how is computation bounded? |
+| Q68 | What happens to occupied space and identity when portals close or collapse? |
+| Q69 | How do physical metric fields, warp geometries and horizons relate to Zones and computational coordinates? |
+| Q70 | Can zero external extent or disconnected geometry persist, evolve, and later reconnect? |
+| Q71 | Are spatial and temporal scales foundational because they govern relationships, or do other property scales also do so? |
+
+## Historical integration targets
+
+These mappings are working hypotheses from conversation, not independently verified against original documentation. Recover the historical corpus before treating equivalences as established.
+
+| Historical thread | Current connections |
+|---|---|
+| Canonical semantic reality | P01, P11, R01 |
+| Top-down world generation | C07, C13, Q13 |
+| Scale-local direct interaction | Q03, Q11 |
+| Scale-relative time | R05, Q04 |
+| Phenomenon lineage | R03, Q10, R09 |
+| Persistent world reconstruction | Q02, Q13 |
+| Authored/procedural equivalence | P08, P11 |
+| Observer-specific presentation | Q05, Q15 |
+| Data Point Matrices (DPMs) | Quantitative/metric field representation; R02 |
+| Zone Lookup Maps (ZLMs) | Metric-space zones, semantic classification, applicability; R06, R09, Q22 |
+| Phenomena Models | Specialised representation/evolution; R03 |
+| Constraint-Template-Sets | Canonical constraints on procedural generation; R08 |
+
+Historical ZLMs were described as complete, mutually exclusive partitions; generalised classifiers may instead be incomplete, overlapping, probabilistic, hierarchical or stateful. This is a distinction to investigate, not an instruction to replace ZLMs.
+
+## Cross-cutting examples and unresolved tensions
+
+- Iron–carbon phase diagrams can inform classification, model applicability, equilibrium constraints, reconstruction and validation; kinetics and history are separate concerns. Scientific descriptors can be inputs, outputs, constraints or tests.
+- A vortex and pressure wave overlap in a fluid. Recognising both does not confer ownership; their contributions may coexist but nonlinear coupling and double-counting require care.
+- Fields versus Phenomena as ground truth: historical and contemporary proposals differ. Representation-independent reality resolves the need to prescribe a single canonical representation, not the practical question of authority over information.
+- A human-sized observer does not require explicit simulation of every microscopic constituent; collective effects remain relevant. Microscopes, instruments and multiple observers complicate the boundary. Larger scales retain broad context.
+- Kernel overlap may be complementary, competitive, transitional, conditional or synergistic. Suitability and applicability are distinct; weighted tags are only a candidate.
+- Top-down canonical constraints can deliberately override procedural behaviour or adapt inputs/outputs. Individual calibration does not by itself guarantee collective consistency.
+- Quantitative → classification → semantic state → kernel evolution → quantitative state is a potential feedback loop. Persistent semantics and cached derived semantics must not be conflated.
+
+## Checkpoints
+
+- 01: 9 principles, 32 requirements, 11 mechanisms, 18 questions.
+- 02: Added P10–P12, seven requirements, C12–C15, Q19–Q22; historical DPM/ZLM links.
+- 03: Added P13, R09.4–R09.5, Q23; clarified distinction between caching and persistent semantic state.
+
+- 04: Added P14–P15, R03.6–R03.7, R10.1–R10.4, C16–C17, Q24–Q26. Introduced foundational closure criteria and initial question triage.
+
+- 05: Added P16–P22, R11–R15, C18–C22, Q27–Q35. Refined ontology, temporal scale, framework/domain boundary, statistical reconstruction and deviation-based persistence.
+
+- 06: Added P23–P28, R16–R18, C23–C29, Q36–Q45; aggregation, ZLM coverage, physical fallbacks, causal execution, multiplayer and time travel.
+
+- 07: Added P29–P37, R19–R24, C30–C41, Q46–Q59. Consolidated temporal reconstruction, canonical constraints, conflict resolution, multiverse operations, integrated POC and scale blockers.
+
+- 08: Added P38–P44, R25–R27, C42–C48, Q60–Q71. Zones, embedding, selective connectivity, composition and exotic causal paths.
+
+Current inventory (counted from actual entries): 44 principles, 145 provisional requirements, 48 candidate mechanisms, 72 research questions.
+
+## Foundational closure programme
+
+Agreed direction: converge on a coherent and extensible theory, not exhaustive domain knowledge or code-level design. Completion criteria: foundational completeness (every essential responsibility has a home), internal coherence (no contradictory guarantees), extensibility (domain additions do not routinely change foundations), and practical validation (diverse representative use cases can be expressed and tested).
+
+Provisional triage of questions; classifications are proposed, not settled. Some questions span multiple categories.
+
+| Category | Questions | Resolution criterion |
+|---|---|---|
+| Foundational blockers / closure checks | Q01–Q03, Q07–Q08, Q13, Q15, Q17–Q21, Q23–Q24 | Establish coherent responsibilities, canonical authority, continuity, composition and information guarantees. Q01 is the overarching research objective, not a single prerequisite. |
+| Conceptual design decisions | Q04–Q06, Q09–Q12, Q14, Q22, Q25–Q26 | Establish necessary semantics and guarantees without prescribing code. Promote to blockers if contradictory guarantees emerge. |
+| Implementation decisions | Numeric aspects of Q16; caching, data layout and acceleration choices | Defer concrete scale ratios, data structures and algorithms unless feasibility depends on them. |
+| Domain-specific problems | Particular classifiers, scientific models and kernel calibrations | Express within the shared theory; use representative cases to expose missing general capabilities. |
+
+Initial closure concern: distinguish the responsibilities and authority of Fields, semantic state and Phenomena (Q24), including what survives de-materialisation and what constitutes an actor. Then investigate consistency across transitions, composition and canonical intervention. Parent multiplicity is not yet a demonstrated foundational necessity.
+
+Historical integration remains incomplete; the triage cannot establish that all foundational gaps are known. Maintain this aggregate file at checkpoints, preserving IDs and distinguishing proposed from agreed conclusions.
+
+
+## Checkpoint 05 — Closure ledger and conceptual corrections
+
+### Preserve the evolution of our thinking
+
+- Q24: Fields (distributed/fuzzy state), Semantic State (stateful interpretation and persistent knowledge), Phenomena (concrete world actors/manifests) appear collectively sufficient as a working Universe State ontology; this is not a proof of completeness. Universe Definition supplies rules. Earlier insistence that semantic existence requires a Phenomenon is in tension with the later acceptance that field and semantic state evolve without active materialisation. Distinguish an actor's semantic identity from its active computational manifestation; exact boundary remains open. See R03.7, R13.2.
+- Historical Phenomena + Events separation (user recalls early USF work, circa 2023) was challenged, not silently deleted. Objects and occurrences may share a spacetime manifestation concept. Photon emission/propagation/absorption, explosions and clouds motivate unification. Events as notifications remain useful. User acknowledged a preference for unification; seek counterexamples rather than treating that preference as evidence.
+- Spatial and temporal localisation are not rigid categories: pulsar emissions, migratory populations, epidemics, wars and merging/splitting fires illustrate discontinuous manifestations. Identity policy may depend on domain semantics.
+- Classification is a semantic transformation, possibly a kernel role; generation, evolution and classification remain conceptually distinguishable even if unified computationally. Kernels are not alone; do not assume every responsibility belongs to individual kernels.
+- Earlier three-way split (evolution, representation, realisation) was explicitly disliked by the user. Retain the evolution/representation distinction as a useful working distinction; reconstruction can reveal implicit state, instantiate statistically constrained details, and introduce new state (minimise the latter). Do not frame statistical imprecision as absence of all prior determination.
+- Temporal-scale axiom is not a claim that arbitrary force scaling is correct or that all domains are solved. The earlier immediate zoom-out/back example was rejected: the intended spatial-scale-inherent temporal progression makes significant elapsed time unavoidable in normal high-scale visits. No pause/zero-time exception has been established.
+- Persistence is not synonymous with exact snapshots. A cut tree, city, hut or power plant can have non-reconstructible history and different causal significance. Higher-scale evolution may legitimately erase or transform deviations; abstraction alone should not arbitrarily erase meaningful established information. A city can become canonical context for its own finer-scale reconstruction. Deterministic sampling alone does not solve evolution while abstracted.
+
+### Provisional closure triage (addendum)
+
+| Question(s) | Current disposition |
+|---|---|
+| Q24, Q17, Q29 | Substantially narrowed; ontology working hypothesis, Events not yet shown necessary; materialisation/authority tension remains. |
+| Q27, Q28 | Foundational checks for mutable laws and time-scale axiom; practical universality unproven. |
+| Q31, Q03, Q08 | Foundational boundary and consistency guarantees remain blockers. |
+| Q02, Q23, Q33 | Persistence principle agreed, concrete minimum information guarantees remain open. |
+| Q34 (fidelity) | Best-effort fidelity problem; minimum interfaces/guarantees may be foundational, specific accuracy improvements are domain work. |
+| Q13, Q32, Q35 | Foundational aggregation/reconstruction coherence; next investigation focuses on upwards information flow. |
+| Q30, Q25–Q26 | Domain identity and generative parentage semantics; distinguish general capabilities from individual policies. |
+
+No claim of historical corpus verification or complete theory. The inventory and triage are editorial formulations, not automatically approved specifications. Continue slow, one conceptual question at a time; user steers. Next thread: bottom-up aggregation and when local changes alter a parent's canonical state. Avoid jumping into algorithms or further expanding the map for its own sake.
+
+
+## Checkpoint 06 — Closure ledger and conceptual corrections
+
+- **Parent-first reality:** The user rejects a building-first ontology. A larger-scale generative Phenomenon precedes finer manifestations; an existing terrain parent can contextualise a house before a city is recognised. Bottom-up change is feedback into established context, including possible reclassification or new higher-scale Phenomena. How parentage changes remains open. Q35 is narrowed, not solved by a universal algorithm.
+- **Generalised ZLMs:** The user recalls biome/zone lookup maps and tightly filled n-dimensional regions, now leaning toward fluid, dynamic runtime classification. Partial coverage is acceptable when canonical fallback exists. The assistant's recognised/unclassified/unrepresentable distinction was not accepted as a final ontology; the user explicitly wants truly unsupported state to undergo material transformation, not merely receive an invisible error flag. Classifiers may mediate field-to-semantic and semantic-to-Phenomenon changes; whether they are separate primitives remains unsettled.
+- **Physical errors:** Source Engine missing model/texture is inspiration for soft and physical failures across assets, including logical assets. Missing coverage can become a canonical anomaly: strange-matter/false-vacuum-decay-inspired irreversible transformations, infection, erasure, possible harvesting, Lovecraftian horror. These are gameplay candidates, not mandated universal properties or claims about real physics. Strange matter is not generally made solely of strange quarks; the analogy is speculative. Every domain must provide a canonical fallback (explicit agreement); the fallback itself must be representable. This does not imply actual software crashes or arbitrary memory corruption can safely become gameplay. Incrementally building the universe throughout 2027 is a user goal.
+- **Framework boundary:** User rejects a universal solution for what crosses scales; provide reusable abstractions for domain experts to answer repeatedly. Large-scale changes remain large-scale regardless of origin (mountain excavation). ECS/data-oriented design and field-mediated information access are favoured; no OOP mandate, data layout or scheduling algorithm is specified. Information discovery is provisionally an engineering concern, not a foundational blocker.
+- **Causal ordering:** Causality has finite speed by default, with canonical magic/technology/god-power exceptions. User initially favoured arbitrary stable phased ordering, no global determinism guarantee, best-effort determinism locally; later proposed server authority, client prediction and correction and a schedule. These are compatible aspirations, not proof that scheduling or authority yields deterministic outcomes. Computational order is distinct from physical causal order. A global computational clock does not require globally privileged physical simultaneity. Avoid same-update propagation artifacts.
+- **Relativity:** User wants relativistic restrictions as an invariant/default: approaching light speed can reduce traveller proper time for a journey while substantial external time passes; finite local light speed remains. Length contraction is frame-relative, not locally superluminal travel. Relativistic time dilation is distinct from gameplay scale-dependent time acceleration; how these interact is unresolved. The user sees even brief high-scale visits as potentially having lasting consequences. Neither relativity nor networking alone solves two independently time-scaling players reuniting in a shared world.
+- **Three notions of time:** Execution order, canonical spacetime location and observer-experienced time need not coincide. Later computation may operate on earlier canonical coordinates under applicable rules. History as mutable Universe State is a tentative direction, not a proven architecture. Server correction cannot by itself resolve already experienced incompatible histories.
+- **Time-travel ambition:** Support relativistic forward divergence, self-consistent closed histories (Harry Potter analogy), mutable histories and branching. User wants default canonical timeline(s), not per-player copies, with deliberate branch creation and other players able to join. Git-like storage of deviations from procedural base is a candidate; number of branches is not proven bounded by player count. Latest user idea: merge branches back together. Merge feasibility, conflict policy, common baseline, historical dependence and simulation cost are unresolved. Do not equate Git text merging with causal history reconciliation.
+- **Paradoxes:** Proposed outcomes include self-consistent intervention, permissible history mutation, prevention, catastrophe, catastrophe that also corrects the violation, or fractured time. User likes catastrophic consequences even where the intervention succeeds. These are alternative canonical policies, not settled universal laws. Physical anomaly fallbacks may resolve a contradiction only if their own outcomes are well-defined and causally admissible under the relevant model; they are not a proof of consistency.
+- **Causal dependencies:** Spaceship example: A destroys in the past a spaceship B is currently aboard. Changing historical state alone is not inherently paradoxical; retaining dependent consequences while invalidating their prerequisites may be inadmissible under a particular causal model. Which facts/dependencies are protected remains open. User proposes exploiting existing hierarchies and relationship data; fields, semantics, Phenomena and kernels provide possible evidence, but association does not establish causal necessity. Avoid assuming a separate exhaustive causal graph is required. Abstracting causal dependencies is a research direction, not a solved method.
+
+### Updated closure priorities
+
+| Thread | Disposition |
+|---|---|
+| Q35, Q37 | Framework/domain boundary clarified; universal aggregation algorithm explicitly rejected. Minimal transfer guarantees remain open. |
+| Q36, Q38 | Canonical fallback agreed; domain semantics and safe anomaly propagation remain open. |
+| Q39 | Causal versus execution order distinguished; actual guarantees still require validation. |
+| Q40–Q45 | Major foundational blocker cluster: shared causal histories, temporal divergence, dependency semantics, multiple time-travel models, branch reconciliation and paradox resolution. |
+
+Next suggested thread: establish the minimal semantics of a causal dependency and what it means to invalidate one within a canonical branch, before attempting branch merging or implementation. Explore one question at a time. Historical corpus integration and practical validation remain incomplete; no claim that multiplayer time travel is solved.
+
+
+## Checkpoint 07 — Closure ledger and conceptual corrections
+
+- **Catch-up:** User strongly believes domain-specific approximations can catch up regions across enormous durations. Same-scale context is as important as higher-scale context; WFC-inspired constraint propagation is a candidate, not an actual quantum simulation. Future constraints could inform intermediate history. User did not endorse the assistant's broad unification of all reconstruction as direction-independent constraint satisfaction; preserve the individual insights rather than assuming one universal mechanism.
+- **Mutable history:** User proposed chronologically earlier interventions taking precedence (not older execution-time revisions). Earlier changes can overwrite later interventions. This does not inherently resolve self-invalidating travellers. Reality may regress, reroll conditions or the universal seed, and retry; record seed revisions in execution history. Player input is not determined by the seed, retries may not converge. Global regression is permissible as extreme fictional consequence; local expanding regressions and physical catastrophe at interfaces are candidates. Temporal phase/incompatibility is speculative.
+- **Overwrite, not compulsory integration:** User favours overwriting incompatible reality. Unshielded players may die or be erased; shielded players retain state as canonical constraints, with origin recorded as another reality if necessary. Gameplay consequences are not final. A shield protects transition, not necessarily perpetual existence. Historical inconsistency is distinct from active contradiction. Exported signals can escape corrections by propagation/head start and legitimately outlive their origins. Signals do not magically encode their source; sufficient deliberately transmitted information could enable reconstruction of erased reality. Stress tests 01–03 accepted conceptually, not implemented. Competing corrections (04) led to merge discussion rather than a demonstrated solution.
+- **Canonical truth:** An authored fact need not be procedurally explained. Earth can be fixed in place, climate/geography constrained by real data, forest details generated, a particular tree and trunk/history fixed while leaves are procedural. Same freedom applies to histories, rules, observer-specific conditions and other properties. Constraints express requirements; overrides can express precedence or transform behaviour. Exact distinction remains provisional. WFC is inspiration, not a universal algorithm or a guarantee of tractability.
+- **Conflict resolution:** Two equally authoritative contradictory Earth constraints cannot both be satisfied. User proposes annihilating conflicting actors, Earth and the sustaining constraints, potentially releasing energy or placing physical error instead. These are fictional laws, not real matter-antimatter or quantum physics. Explosion alone is not a logical resolution; the conflict must actually cease or be represented under a coherent alternative policy. Rules themselves may be arbitrary procedural Rust via an exposed API; Turing completeness is not termination or correctness. Universe destruction can be canonical, framework failure is not; pre-destruction checkpoint proposed for bug recovery.
+- **Multiverse:** One repository analogy, default/main and independently evolving branches. User corrects rebase framing: branches may remain accessible and merge later; portals allow cross-interaction without merger. Persistent deviations are consequences, not necessarily action logs; provenance matters only if separately meaningful. Git analogy is limited: reality is partially determined, and commit/tick persistence policy is unsettled. Gameplay may gate expensive branch/merge operations via rare cosmic agency, but actual resource limits still necessary.
+- **Hierarchical merging:** User rejects completing merges with unresolved finer conflicts. Distinguish conflict resolution from deferred materialisation. Merge scale and participant scales should be compatible; huge spatial/temporal transformations need not preserve smaller contents. Human-sized actor may nevertheless initiate planetary merge. Merge recursively at subordinate scales using new parent context; upward carry suggested for irreconcilable discrepancies, with convergence unproven. Collective invalidation of deviations was proposed by assistant but not explicitly agreed.
+- **POC:** User wants first integrated implementation to exercise all core aspects together, even with ~14 kernels and many physical errors. Foundation completeness rather than functional breadth. Draft specification itself should expose conceptual gaps; user explicitly postpones drafting until ancient scale uncertainties are examined. Previous percentage estimates were illustrative, not measurements.
+- **Scale:** User insists spatial zoom drives temporal scaling because it makes gameplay perceptible at human-friendly rates and justifies natural evolution/persistence differences. Assistant's alternative game examples were rejected as unhelpful generalisation. Primary spatiotemporal scale versus domain property scales is a promising hypothesis, not a settled taxonomy. Spatial and temporal dimensions may be coupled without being identical; relativistic proper time and geometry add contextual dependence. Gravity challenged simple coupling. Physical spacetime geometry versus computational coordinate representation is the next question. Dynamic metric as field state is candidate, not agreed.
+
+### Current closure priorities
+
+1. Q55–Q58 (with Q04–Q06, Q16, Q28): scale ontology and spacetime representation are the immediate foundational blockers, per user direction.
+2. Q40–Q54: temporal divergence, causal correction, constraint authority and hierarchical merge are substantially narrowed but not proven feasible; preserve unresolved issues for the integrated specification.
+3. Q59: draft Integrated POC Specification v0.0.1 only after the current scale investigation; use design-time contradictions to guide subsequent research.
+
+Next discussion: challenge the separation between computational coordinate hierarchy and physical spacetime geometry. One question at a time. Historical corpus integration remains incomplete; no claim of validated implementation or solved multiplayer time travel.
+
+
+## Checkpoint 08 — Zones, embedding and connectivity
+
+- **Portals as pressure tests:** User explicitly wants to keep portals in the investigation, not defer them until scale is solved. Light-only portals, matter transmission, cross-scale, cross-time and cross-branch connections are desired expressive possibilities. A forced subject zoom upon cross-scale traversal was floated, then reconsidered; no final traversal policy. Computational distance is not physical accessibility; neither alone determines logical LOD.
+- **Scale ambiguity:** Observation, intrinsic physical rescaling and changes of operating regime were proposed as distinctions; the user initially answered both to physical and observational zoom. Later user distinguishes additional scaling from changing intrinsic scale. A scale bubble can preserve intrinsic human-scale processes while altering external embedding. This is not yet a full theory of ordinary zoom.
+- **Boundary exchange:** User agrees that isolated internal regimes are easier than exchange between them; domain-specific rules required. Illustrative shrink preserves mass and internal density, while effective external density increases for reduced external volume. Weighing should reflect retained mass in unchanged external gravity. Swimming, impact and material exchange are unresolved. User suggests selective admission (whitelist/blacklist by transport or kind), scaling admitted matter and reverse scaling on exit. Expanding ejected fragments may displace surrounding matter or break under stress; canonical reconciliation candidate, not universal policy. User used temporal shield terminology in this spatial example; do not assume temporal protection and scale modification are identical.
+- **Zones:** User wants meaningful spatial extent/identity. Region, boundary and owner distinguished provisionally. Connection to historical ZLMs: regions in parameter space versus regions in spacetime; shared terminology does not prove a single primitive. Nested and partially overlapping Zones allowed in principle. User initially suggested energetic contact rejection, then explicitly withdrew it for partial overlap: nothing inherently happens. Two scalar ×0.1 effects compose to ×0.01 in their intersection (provisional acceptance). General noncommuting transformations, moving boundaries and extended objects crossing multiple regimes remain unsolved.
+- **Baseline:** Spatial zoom and temporal progression are coupled as ordinary Loo Cast behaviour; additional spatial and temporal transformations may be independent. User explicitly endorses modifying relationships between frames rather than directly modifying all intrinsic properties. Whether local light speed or other laws are preserved in every fictional Zone remains domain-defined. A geometric Zone need not be an active evolutionary actor; a sustaining mechanism may be. Reverse mapping should undo the transformation, not intervening evolution; rejection and singular maps are caveats.
+- **Closed loops:** User enthusiastically endorses intentional energy creation and self-amplifying fields via closed traversal loops. Individual reversible maps do not imply identity around distinct paths. Mere coordinate changes cannot physically generate energy; an intended physical coupling or fictional rule must distinguish actual change from description. Conservation belongs to Universe Definition, not a universal framework guarantee. Infinite or singular computation must remain bounded. Zero-duration loops were challenged rather than accepted; no policy or proof of their craftability.
+- **Topology and pockets:** User proposes facing surface portals approaching contact with a cube between them, then collapse causing the cube to remain where it was and potentially be bisected. This is a candidate closure rule, not proven geometric consequence. Distinguish portals connecting existing regions from independent internal geometry; a pocket with zero external extent and nonzero intrinsic extent is speculative and not ordinary invertible scaling. User provisionally accepts that a fully causally disconnected region may continue evolving. Relationship to branches, ownership, reconnection and persistence remains open.
+- **Warp and black holes:** User specifically wants Alcubierre-like warp bubbles and black-hole interiors/horizons as side quests. Metric geometry and topology are distinct; fictional Zones may share conceptual interfaces without being general relativity solutions. No scientific or historical corpus verification performed in this checkpoint.
+
+### Closure priorities
+
+Return to Q04/Q55–Q58/Q71: identify why spatial and temporal scales might be foundational, without conflating physical relationships, computational organisation, observer resolution or property magnitudes. Q60–Q70 are stress tests and unresolved capabilities, not all mandatory pre-POC blockers. The integrated POC remains deferred pending foundational scale clarity. No implementation architecture or universal transformation law has been approved. The new inventory wording and grouping are editorial and provisional.
+
+## Checkpoint 09 — Shared topology, causal coverage and research synthesis
+
+17 December 2026. Cumulative addition; earlier IDs retained. This checkpoint supersedes the earlier closure priorities where they conflict. The synthesis below is an editorial hypothesis, not an approved architecture.
+
+### New principles
+
+| ID | Principle | Status |
+|---|---|---|
+| P45 | A temporal branch encompasses the conglomerate of its spatial branches (subspaces); subspace and spaceline denote the same concept. | User-established direction; cross-branch reconciliation open |
+| P46 | The USF defines canonical reality and its topology; Bevy/ECS is a computational backend, not the public ontology. | Explicitly endorsed |
+| P47 | Observation demands fidelity; causal relevance demands sufficient evolution; other evolution may be deferred. | Agreed direction; sufficiency unresolved |
+| P48 | Reality continues meaningfully without players; explicit materialisation has a configurable default baseline (human-scale in Loo Cast). | User-endorsed; coverage policy open |
+| P49 | The Universe Definition is intentionally incomplete and iteratively refined by human investigation of integrated behaviour. The USF is the subject of experimentation, not an autonomous discoverer. | Explicitly clarified |
+
+### New requirements
+
+- R28.1 Represent multiple spatial branches within one temporal branch, including disconnected spaces and selectively connected subspaces (P44–P45; R22, R25).
+- R28.2 Temporal branching includes all constituent subspaces; do not assume a local causal correction must affect every subspace instantaneously (P26, P45; R21).
+- R28.3 Cross-timeline and cross-subspace connectivity is permitted; traversal itself is not necessarily a paradox (R22, R27).
+- R28.4 Provide topology-aware spatial/temporal relationships to domain logic without requiring every kernel to explicitly understand portal mechanisms (P46; R02, R14, R25).
+- R28.5 Canonical positions, topology and representation selection must not depend on public Bevy Transform or ECS concepts; backend local Euclidean coordinates and hardware floats remain available (P46).
+- R29.1 Observation through portals, including magnification through a telescope, must contribute to loading and representation selection at the destination (P38, P47; R05, R25).
+- R29.2 Unobserved activity may evolve via analytical, statistical, aggregate or deferred models; do not require individual NPCs to force explicit simulation merely because they exist (P29, P47–P48).
+- R29.3 Off-screen events must be capable of producing on-screen consequences without requiring direct simulation of every antecedent (P10, P47; R02, R16).
+- R29.4 Account for causal effects that can reach relevant reality before the next evaluation; the horizon follows applicable connectivity and propagation, not necessarily Euclidean rings (P26, P38, P47).
+- R29.5 Distinguish lack of causal reachability from lack of representational resolution. A causally relevant aggregate can omit a small but consequential event (P21, P47).
+- R30.1 Maintain the distinction between framework capability gaps and incomplete domain knowledge; do not require automatic discovery or self-writing kernels (P49, R14, R24).
+
+### New candidates
+
+| ID | Mechanism | Notes |
+|---|---|---|
+| C49 | Shared spatiotemporal topology | Graph-like relationships among locally representable spaces; no settled graph structure, metric split or addressing scheme. |
+| C50 | Computational causal horizon | Account for influences reachable before next evaluation; not a physical event horizon or guarantee against future shortcuts. |
+| C51 | Graded causal coverage | Direct, aggregate, predictive and deferred regimes across the inverted scale stack; exact number and shape of tiers provisional. |
+| C52 | Experimental synthesis | Human-led integration experiments and cataloguing of unanticipated interactions; methodology, not an engine subsystem. |
+
+### New questions
+
+| ID | Question |
+|---|---|
+| Q72 | How is location unambiguously specified across spatial branches, temporal branches, Zones and portal paths? |
+| Q73 | How do whole-conglomerate temporal branching and local finite-speed correction coexist? |
+| Q74 | How should canonical topology expose domain-selective propagation, geometry and transformations without leaking backend coordinates? |
+| Q75 | What is the shared scale organisation before any observer arrives, and what is merely observer-demanded materialisation? |
+| Q76 | What causal coverage and evaluation policy is sufficient for off-screen consequences? |
+| Q77 | How can newly created connectivity invalidate a deferred region's previous irrelevance, especially if its aggregate model omits the creating event? |
+| Q78 | What constitutes an architectural capability gap versus missing domain knowledge, and how should experiments distinguish them? |
+
+### Discussion corrections and status
+
+- The user explicitly rejected the premature question about observer-specific scale hierarchies. Shared organisation with observer-specific fidelity is the current working interpretation, not a fully specified hierarchy. Different observer quantisations are not an approved requirement.
+- Einsteinian relativity is not implied by observer-relative representations. Earlier topology/metric/representation layering and C41 remain hypotheses, not settled separations.
+- Subspace means spatial branching, not another coordinate dimension; pocket universes may use subspace, provisionally. All spaces of a timeline form a conglomerate. Cross-timeline portals accepted provisionally subject to applicable causal rules. Distinguish membership from accessibility.
+- Fields should be able to propagate through permitted connectivity; Earth gravity through an Earth–Moon portal was tentatively accepted as intended fictional behaviour. Not a claim about real general relativity.
+- Bevy public API independence is a strong user preference/requirement; no implementation migration has been performed.
+- Player observation drives finer explicit representation provisionally, rather than NPC existence itself. Human-scale default does not establish uniform worldwide fine simulation. Outer aggregate/predictive coverage and deferred catch-up are candidate mechanisms. Causal reachability is only a sufficient scheduling criterion under appropriate assumptions on available paths and detectable changes.
+- The distant civilisation / three-metre portal scenario remains unresolved. Restricting shortcut creation, global monitoring and retroactive correction were discussed, none approved. User explicitly rejects the premise that efficient abstractions can preserve virtually all details. Do not silently adopt statistical representativeness as a replacement for causal guarantees.
+- Research is human-led: the integrated USF exposes behaviour by running it; no special automatic discrepancy detector or automatic theory discovery required. POC now plausible as a theoretical/experimental next step; no approved final spec.
+
+## Synthesis pass 01 — Cross-reference audit
+
+This pass groups existing uncertainties by shared obligations, not by proposed new engine objects. References point to existing inventory entries. The groups overlap deliberately. No question is closed merely because it has been grouped.
+
+| Cluster | Existing anchors | Shared unresolved obligation |
+|---|---|---|
+| A — Canonical meaning and continuity | P01, P12–P14, P20–P22, P30–P32; R01, R03, R09, R13, R15, R20; Q02, Q09–Q10, Q19, Q21, Q23–Q24, Q30, Q32–Q33, Q41, Q51 | Identify which established facts survive changes of representation, embedding, classification and history, and which may legitimately change. |
+| B — Context and relationships | P06, P23, P35, P37–P45; R05, R10, R23, R25–R28; Q04–Q05, Q15–Q16, Q25–Q28, Q53, Q55–Q58, Q60–Q65, Q68–Q75 | Define location, characteristic magnitude, generative context, embedding, causal connectivity and resolution without treating them as one relation. |
+| C — Evolution and exchange | P03–P04, P17, P19, P25–P26, P29; R02, R04, R06, R14, R16–R19, R26; Q03, Q07–Q08, Q11–Q12, Q13–Q14, Q20, Q31, Q35–Q39, Q46, Q62, Q64 | Determine applicable models, responsibility for effects, and domain-specific transfer between representations and regimes. |
+| D — Selective computation | P07, P10, P21, P29, P43, P47–P48; R05, R15–R17, R24, R27, R29; Q06, Q12, Q16–Q17, Q28, Q34, Q38, Q59–Q60, Q67, Q75–Q77 | Allocate finite computation without pretending omitted detail or changing connectivity is fully known. |
+| E — Revision and reconciliation | P11, P24, P27–P34, P42–P45; R08, R18–R22, R27–R28; Q19–Q20, Q38–Q54, Q65–Q70, Q73 | Resolve conflicting established facts, history changes and incompatible boundary outcomes while bounding work. |
+| F — Knowledge and extensibility | P02, P08–P09, P15–P16, P19, P24, P36, P49; R07, R11, R14, R24, R30; Q01, Q14, Q17–Q18, Q22, Q27, Q31, Q36, Q59, Q78 | Distinguish foundational expressiveness from incomplete models and choose experiments that expose the difference. |
+
+### Strong cross-links
+
+- A ↔ B: A Phenomenon's identity must survive a change of location/embedding; parentage may change without identity loss. Conversely a topology address alone cannot identify persistent reality (Q25, Q30, Q61, Q72).
+- A ↔ C: Semantic state can be authoritative and influence evolution, so classification and ownership must not create competing truth (Q08, Q21, Q24).
+- A ↔ D: Persistence is only meaningful relative to what regeneration and deferred evolution can reconstruct. Causal potential is not equivalent to stored state (Q02, Q33–Q34, Q77).
+- B ↔ C: Zone-boundary exchange and cross-scale transfer both require domain-defined mappings, but physical transformation is not identical to changing computational resolution (Q37, Q62–Q64).
+- B ↔ D: Geometry/connectivity determine reachable regions; observation determines detail demand; representation affects which connectivity-changing events can be discovered. Circular dependency, not a one-way hierarchy (Q60, Q74–Q77).
+- C ↔ E: Ordinary overlapping kernel contributions and contradictory canonical claims both require determining compatibility and responsibility, but compatible additive effects must not be handled like mutually exclusive facts (Q08, Q20, Q51).
+- D ↔ E: Retroactive correction, catch-up and merge can all require reconstructing deferred state; none guarantees convergence or bounded cost simply by sharing a reconstruction interface (Q46–Q49, Q54, Q67, Q77).
+- F ↔ all: A failed model is not necessarily a failed framework. Conversely a missing capability cannot be repaired merely by adding empirical domain data (Q31, Q59, Q78).
+
+### Tensions to weed out before declaring foundational closure
+
+| ID | Tension | Provisional clarification or remaining blocker |
+|---|---|---|
+| T01 | Representation independence vs statistical determination (P01, P20–P22; Q32–Q33) | Preserve established meaningful facts; not every unresolved microscopic detail is an established fact. Still need criteria for what is established and how statistical refinement is constrained. |
+| T02 | Irreducible Phenomena vs optional materialisation (P05, P14; R03.5–R03.7) | Object-like identity may persist without an explicit backend object; not every evolving field pattern must be an actor. Domain boundary remains open. |
+| T03 | Field-mediated interaction vs direct effects / topology (P03, P38; Q11, Q74) | Topology-aware transport is compatible with domain-defined influence; direct exceptions not settled. |
+| T04 | Shared scale organisation vs characteristic, embedded and observational magnitudes (P06, P37–P40; Q04–Q05, Q55–Q61, Q75) | Do not equate quantised computational levels with physical magnitudes or Zone transformations. Ordinary player zoom still underspecified. |
+| T05 | Causal continuity vs selective detail (P10, P21, P47; Q34, Q76–Q77) | State preservation and best-effort causal potential are different guarantees; the portal counterexample remains a genuine obstacle, not a solved scheduling problem. |
+| T06 | Global branch membership vs finite-speed local corrections (P26, P45; Q49, Q73) | Branch membership need not imply simultaneous physical effects; correction policy unresolved. |
+| T07 | Reversible Zone mappings vs energy-generating loops (P42–P43; Q65–Q67) | Passive coordinate re-description alone cannot create physical energy; intended path-dependent physical transfer or fictional rules can. Singular/zero-time cases unresolved. |
+| T08 | Arbitrary Universe Definition vs bounded framework execution (P16, P24, P33, P43; Q27, Q38, Q48, Q67) | Physical fallbacks and execution safeguards are separate; an arbitrary model is not guaranteed to terminate. |
+| T09 | Top-down context vs upward feedback (P23, P25; Q13, Q35, Q54) | Context can precede reconstruction without being immutable; convergence and completion criteria remain open. |
+| T10 | Canonical precedence vs incompatible canonical claims (P11, P31–P32; Q19, Q45, Q51) | Precedence is a policy, not proof of consistency; destructive consequences must actually remove or reconcile incompatible claims. |
+| T11 | Complete merge vs deferred lower-scale detail (Q44, Q54) | Resolving all meaningful conflicts need not materialise every detail; whether this can be certified remains open. |
+| T12 | Observer-only refinement vs causal computation (P47–P48; Q75–Q77) | Observer-driven fidelity can coexist with causality-driven aggregate evolution. Whether emergency refinement is allowed without observation remains undecided. |
+
+### Candidate broad-stroke synthesis (not approved)
+
+**S1 — Continuity of established reality.** Combine P01/P19/P20/P21: a change in how reality is represented should not itself be a physical change to established facts. Actual evolution, physical transformation and explicitly authorised revision may alter those facts. This could narrow identity, persistence, semantic authority, promotion/demotion and reconstruction together. It does not define the minimum canonical information or imply a separate central truth database.
+
+**S2 — Contextual relationships are distinct from computational choices.** Combine P06/P23/P35/P38–P46: distinguish the actual relationships of reality (location, connectivity, embedding, generative context) from choices about how much of them to materialise. Different kinds of relationships may require different semantics. This could narrow the special role of spacetime, scale hierarchy, Zones, parentage and topology-aware loading. It does not establish a universal graph schema, new ontology, observer-specific hierarchy or an independent metric layer.
+
+**S3 — Responsibility for meaningful consequences.** Combine P03/P04/P19/P25/P47: USF coordinates which representations and domain contributions are needed; domain models determine what effects mean, how they combine and how they cross boundaries. This could narrow ownership, applicability, aggregation and causal coverage. The word “meaningful” needs a domain-specific criterion, and detecting omitted events is still a blocker.
+
+**S4 — Explicit handling of limits, not universal knowledge.** Combine P07/P21/P24/P33/P36/P43/P49: distinguish ordinary approximation, physical exceptions, contradictory facts and computational failure; permit defined physical consequences while constraining execution. Use integrated experiments to improve the incomplete definition. This does not guarantee complete causal consistency, convergence or automatic detection of unknown phenomena.
+
+These are four readings of existing principles, not four new subsystems. S1 and S2 are particularly intertwined: identifying what a transformation must preserve requires knowing whether it changes reality or merely its expression. S3 then determines who maintains the distinction; S4 limits the guarantees that can honestly be offered.
+
+### Integrated discriminator for the next discussion
+
+Use one persistent tree, on a planet, seen through a scale-changing portal. Change only observation resolution; then change its actual embedding; then allow a fire to evolve while unobserved; finally revise its past via a timeline intervention. At each step ask: what established facts must survive, what physically changed, which model is responsible, and what detail need not exist explicitly? This single scenario stresses S1–S4 without inventing new primitives. Begin with observation alone; do not settle the other steps in advance.
+
+### Audit scope and next closure priorities
+
+Cross-reference pass covers the available cumulative Checkpoint 08 inventory and subsequent conversation, not the full historical research corpus or repository. Existing entries are retained even where superseded to preserve stable identifiers; tension references flag the relevant disagreements. The map is not validated by running a simulation. Start with S1/S2 as working hypotheses, then evaluate S3/S4 against the portal and catch-up counterexamples. Prepare POC specification only with explicit unresolved assumptions; do not quietly convert candidate mechanisms into commitments.
+
+
+## Checkpoint 10 — Research-to-roadmap traceability (proposed)
+
+17 December 2026. Source: entire Checkpoint 09 inventory, including closure ledger, tensions T01–T12 and synthesis S1–S4. Original entries retained. This is a manually assigned first-capability map, not an approved scope or evidence of passing tests.
+
+### Reading the matrix
+
+Every row is considered in Stage 0 (C column); S is the first bounded specification decision, I the first minimal implementation, V the first substantive validation target. Later extensions are not implicitly complete. `opt` means candidate adoption contingent on evidence; `exp` means experiment, not a commitment to a solution; `—` means research/process only. For questions V means investigate or bound, not guarantee closure. Stage numbers: 0 research/specification; 1 baseline; 2 multiscale; 3 partial simulation; 4 Zones; 5 topology; 6 history; 7 mutable laws.
+
+
+### Principles traceability
+
+| ID | C | S | I | V | Rationale / boundary |
+|---|---:|---:|---|---:|---|
+| P01 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P02 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P03 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P04 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P05 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P06 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P07 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P08 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P09 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P10 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P11 | 0 | 0 | 1 | 1 | Minimal authored constraints and precedence; arbitrary granularity expanded at 7. |
+| P12 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P13 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P14 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P15 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P16 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P17 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P18 | 0 | 0 | 1 | 1 | Minimal executable domain model and bounded evolution; fidelity remains incremental. |
+| P19 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P20 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P21 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P22 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P23 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P24 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P25 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P26 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P27 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P28 | 0 | 5 | 6 | 6 | Historical policy, branch scope and correction; ordinary conflicts handled earlier. |
+| P29 | 0 | 2 | 3 | 3 | Deferred evolution and causal coverage; no completeness claim. |
+| P30 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P31 | 0 | 0 | 1 | 1 | Minimal authored constraints and precedence; arbitrary granularity expanded at 7. |
+| P32 | 0 | 5 | 6 | 6 | Historical policy, branch scope and correction; ordinary conflicts handled earlier. |
+| P33 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P34 | 0 | 5 | 6 | 6 | Historical policy, branch scope and correction; ordinary conflicts handled earlier. |
+| P35 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P36 | 0 | 0 | — | 0 | Methodological principle: cumulative integrated slices; scope change from all-at-once requires approval. |
+| P37 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P38 | 0 | 1 | 5 | 5 | Connectivity-aware contracts early; exotic connectivity exercised later. |
+| P39 | 0 | 3 | 4 | 4 | Embedding and Zone composition; distinguish representation changes earlier. |
+| P40 | 0 | 3 | 4 | 4 | Embedding and Zone composition; distinguish representation changes earlier. |
+| P41 | 0 | 3 | 4 | 4 | Embedding and Zone composition; distinguish representation changes earlier. |
+| P42 | 0 | 3 | 4 | 4 | Embedding and Zone composition; distinguish representation changes earlier. |
+| P43 | 0 | 0 | 4 | 4 | Bound computation at 1; energy-generating fictional paths at 4/5. |
+| P44 | 0 | 1 | 5 | 5 | Connectivity-aware contracts early; exotic connectivity exercised later. |
+| P45 | 0 | 5 | 6 | 6 | Historical policy, branch scope and correction; ordinary conflicts handled earlier. |
+| P46 | 0 | 0 | 1 | 1 | Baseline contract or research discipline; broaden in later slices. |
+| P47 | 0 | 2 | 3 | 3 | Deferred evolution and causal coverage; no completeness claim. |
+| P48 | 0 | 1 | 2 | 2 | Shared scale, context and continuity; baseline identity/cadence anticipated at 0. |
+| P49 | 0 | 0 | — | 0 | Human-led research method, no discovery subsystem. |
+
+### Requirements traceability
+
+| ID | C | S | I | V | Rationale / boundary |
+|---|---:|---:|---|---:|---|
+| R01.1 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R01.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R01.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R02.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R02.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R02.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R02.4 | 0 | 0 | 1 | 1 | Two simple influence payloads suffice initially; other payload types later as needed. |
+| R03.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R03.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R03.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R03.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R03.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R03.6 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R03.7 | 0 | 0 | 1 | 1 | Identity independent of backend object in 1; real promotion/demotion in 2. |
+| R04.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R04.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R04.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R04.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R04.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R05.1 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.4 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.5 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.6 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R05.7 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R06.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R06.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R06.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R06.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R06.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R07.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R07.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R07.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R07.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R08.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R08.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R08.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R09.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R09.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R09.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R09.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R09.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R10.1 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R10.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R10.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R10.4 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R11.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R11.2 | 0 | 0 | 1 | 1 | Static conditional applicability in 1; local varying rules in 4; mutable definition in 7. |
+| R12.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R12.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R12.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R12.4 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R13.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R13.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R13.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R13.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R14.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R14.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R14.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R14.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R15.1 | 0 | 1 | 2 | 2 | In-memory continuity in 2; durable unload/reload and deviation storage in 3. |
+| R15.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R15.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R15.4 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R15.5 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R15.6 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R15.7 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.1 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.4 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.5 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R16.6 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R16.7 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R16.8 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.2 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.4 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R17.6 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R18.1 | 0 | 0 | 1 | 1 | Single shared state in 1; multiple observers in 2; branches in 6. |
+| R18.2 | 0 | 2 | opt | 3 | Candidate networking approach; validate only if multiplayer harness is selected. |
+| R18.3 | 0 | 3 | 4 | 4 | Independent observer temporal progression; historical reunion revisited at 6. |
+| R18.4 | 0 | 5 | 6 | 6 | At least two explicit historical policies as a test; full model coexistence remains open. |
+| R18.5 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R18.6 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R18.7 | 0 | 5 | opt | 6 | Optional merge capability in source; stage 6 merge gate conditional on approved scope. |
+| R19.1 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R19.2 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R19.3 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R19.4 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R19.5 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R20.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R20.2 | 0 | 0 | 1 | 1 | Minimal authored/procedural interleaving in 1; arbitrary granularity and history in 6/7. |
+| R20.3 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R20.4 | 0 | 0 | 1 | 1 | Static precedence in 1; runtime overrides in 7. |
+| R20.5 | 0 | 0 | 1 | 1 | Baseline explicit conflict policy; destructive historical and programmable cases revisited at 6/7. |
+| R20.6 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R20.7 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R21.1 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R21.2 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R21.3 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R21.4 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R21.5 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R21.6 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.1 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.2 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.3 | 0 | 5 | 6 | 6 | Merge target conditional on Q44/Q54 feasibility; no claim of automatic general merge. |
+| R22.4 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.5 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.6 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.7 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R22.8 | 0 | 0 | 1 | 1 | Framework budgets from baseline; merge-specific gate at 6. |
+| R23.1 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R23.2 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R23.3 | 0 | 1 | 2 | 2 | Multiscale transition and contextual aggregation; preserve baseline state/identity interfaces. |
+| R23.4 | 0 | 3 | 4 | 4 | Independent observer temporal progression; historical reunion revisited at 6. |
+| R23.5 | 0 | 0 | 1 | 1 | Canonical addressing and topology-facing contract; nontrivial geometry validated at 5. |
+| R24.1 | 0 | 0 | — | 0 | Planning acceptance; earlier all-at-once/scale blocker wording requires explicit staged reinterpretation. |
+| R24.2 | 0 | 0 | — | 0 | Planning acceptance; earlier all-at-once/scale blocker wording requires explicit staged reinterpretation. |
+| R24.3 | 0 | 0 | 1 | 1 | Add a second toy domain without editing core contract; retest each stage. |
+| R24.4 | 0 | 0 | — | 0 | Resolve or bound scale assumptions for first slice; original full-scale precondition requires user approval to supersede. |
+| R25.1 | 0 | 0 | 1 | 1 | Canonical addressing and topology-facing contract; nontrivial geometry validated at 5. |
+| R25.2 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R25.3 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R25.4 | 0 | 4 | 5 | 5 | Same-timeline spatial links at 5; cross-time/branch links at 6. |
+| R26.1 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.2 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.3 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.4 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.5 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.6 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.7 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.8 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R26.9 | 0 | 0 | 2 | 2 | Explicitly separate observation and physical rescaling; full embedding transform in 4. |
+| R26.10 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R27.1 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R27.2 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R27.3 | 0 | 3 | 4 | 4 | Zone transfer and composition; closed portal paths revisited at 5; zero-duration policy unresolved. |
+| R27.4 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R27.5 | 0 | 4 | exp | 5 | Investigate singular embedding; no obligation to realize it if incoherent. |
+| R27.6 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R27.7 | 0 | 4 | opt | 5 | Research distinction; full general relativity is not a mandatory POC capability. |
+| R28.1 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R28.2 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R28.3 | 0 | 5 | 6 | 6 | Branching, mutation and historical constraints; cross-branch links follow same-branch links. |
+| R28.4 | 0 | 0 | 1 | 1 | Canonical addressing and topology-facing contract; nontrivial geometry validated at 5. |
+| R28.5 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+| R29.1 | 0 | 4 | 5 | 5 | Topology-aware transport, observation and disconnected regions; singular cases may remain experiments. |
+| R29.2 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R29.3 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R29.4 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R29.5 | 0 | 2 | 3 | 3 | Partial simulation, elapsed-time reconstruction and bounded causal responsibility. |
+| R30.1 | 0 | 0 | 1 | 1 | Minimal baseline embodiment; broader cases and fidelity revisited at relevant later stages. |
+
+### Candidate mechanisms traceability
+
+| ID | C | S | I | V | Rationale / boundary |
+|---|---:|---:|---|---:|---|
+| C01 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C02 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C03 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C04 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C05 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C06 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C07 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C08 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C09 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C10 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C11 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C12 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C13 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C14 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C15 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C16 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C17 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C18 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C19 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C20 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C21 | 0 | 1 | opt | 2 | Candidate multiscale representation/transfer mechanism; adopt only if experiment warrants. |
+| C22 | 0 | 2 | opt | 3 | Candidate partial simulation/reconstruction strategy; benchmark limitations. |
+| C23 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C24 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C25 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C26 | 0 | 0 | opt | 1 | Candidate baseline mechanism; compare with alternatives, no automatic implementation obligation. |
+| C27 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C28 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C29 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C30 | 0 | 2 | opt | 3 | Candidate partial simulation/reconstruction strategy; benchmark limitations. |
+| C31 | 0 | 2 | opt | 3 | Candidate partial simulation/reconstruction strategy; benchmark limitations. |
+| C32 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C33 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C34 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C35 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C36 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C37 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C38 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C39 | 0 | 5 | opt | 6 | Candidate historical mechanism; policy-specific experiments, not mandated algorithms. |
+| C40 | 0 | 5 | opt | 6 | Gameplay gating optional; computational safeguards independently required. |
+| C41 | 0 | 4 | opt | 5 | Candidate topology/metric mechanism; early address contract does not commit to graph schema. |
+| C42 | 0 | 4 | opt | 5 | Candidate topology/metric mechanism; early address contract does not commit to graph schema. |
+| C43 | 0 | 3 | opt | 4 | Candidate Zone mechanism; test overlaps, boundaries and nonidentity paths. |
+| C44 | 0 | 3 | opt | 4 | Candidate Zone mechanism; test overlaps, boundaries and nonidentity paths. |
+| C45 | 0 | 3 | opt | 4 | Candidate Zone mechanism; test overlaps, boundaries and nonidentity paths. |
+| C46 | 0 | 3 | opt | 4 | Candidate Zone mechanism; test overlaps, boundaries and nonidentity paths. |
+| C47 | 0 | 3 | opt | 4 | Candidate Zone mechanism; test overlaps, boundaries and nonidentity paths. |
+| C48 | 0 | 4 | opt | 5 | Candidate topology/metric mechanism; early address contract does not commit to graph schema. |
+| C49 | 0 | 4 | opt | 5 | Candidate topology/metric mechanism; early address contract does not commit to graph schema. |
+| C50 | 0 | 2 | opt | 3 | Candidate partial simulation/reconstruction strategy; benchmark limitations. |
+| C51 | 0 | 2 | opt | 3 | Candidate partial simulation/reconstruction strategy; benchmark limitations. |
+| C52 | 0 | 0 | — | 0 | Human-led experimental method, not engine functionality; ongoing. |
+
+### Research questions traceability
+
+| ID | C | S | I | V | Rationale / boundary |
+|---|---:|---:|---|---:|---|
+| Q01 | 0 | 0 | — | 0 | Review foundational premises; ongoing, not an engine feature. |
+| Q02 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q03 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q04 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q05 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q06 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q07 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q08 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q09 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q10 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q11 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q12 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q13 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q14 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q15 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q16 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q17 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q18 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q19 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q20 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q21 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q22 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q23 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q24 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q25 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q26 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q27 | 0 | 0 | exp | 7 | Separate definition and state in baseline; test runtime law mutation at 7. |
+| Q28 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q29 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q30 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q31 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q32 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q33 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q34 | 0 | 2 | exp | 3 | Deferred evolution and causal abstraction; test supported domain, not universal guarantee. |
+| Q35 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q36 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q37 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q38 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q39 | 0 | 0 | exp | 1 | Bound baseline contract before coding; validate by integrated scenario; Q01/Q59/Q78 planning review at 0. |
+| Q40 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q41 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q42 | 0 | 2 | exp | 3 | Deferred evolution and causal abstraction; test supported domain, not universal guarantee. |
+| Q43 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q44 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q45 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q46 | 0 | 2 | exp | 3 | Deferred evolution and causal abstraction; test supported domain, not universal guarantee. |
+| Q47 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q48 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q49 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q50 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q51 | 0 | 0 | exp | 7 | Minimal conflicting claims in 1; historical cases in 6; generalized policy in 7. |
+| Q52 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q53 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q54 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q55 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q56 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q57 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q58 | 0 | 0 | exp | 5 | Topology/causal foresight in 0; baseline finite bounds, horizon experiment in 3, exotic validation in 5; Q77 remains open. |
+| Q59 | 0 | 0 | — | 0 | Approve bounded Stage 1 specification; later stages revise it. |
+| Q60 | 0 | 0 | exp | 5 | Topology/causal foresight in 0; baseline finite bounds, horizon experiment in 3, exotic validation in 5; Q77 remains open. |
+| Q61 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q62 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q63 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q64 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q65 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q66 | 0 | 3 | exp | 4 | Zone/temporal divergence experiment; multiplayer reunion and path effects later. |
+| Q67 | 0 | 0 | exp | 4 | Bound zero-time feedback at baseline; test singular loops in 4/5 without presuming admissibility. |
+| Q68 | 0 | 0 | exp | 5 | Topology/causal foresight in 0; baseline finite bounds, horizon experiment in 3, exotic validation in 5; Q77 remains open. |
+| Q69 | 0 | 0 | exp | 5 | Topology/causal foresight in 0; baseline finite bounds, horizon experiment in 3, exotic validation in 5; Q77 remains open. |
+| Q70 | 0 | 0 | exp | 5 | Topology/causal foresight in 0; baseline finite bounds, horizon experiment in 3, exotic validation in 5; Q77 remains open. |
+| Q71 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q72 | 0 | 0 | exp | 1 | Minimal canonical address independent of ECS in Stage 1; expand to subspaces in 5 and branches in 6. |
+| Q73 | 0 | 5 | exp | 6 | Historical policy experiments; no universal merge/convergence claim. |
+| Q74 | 0 | 0 | exp | 1 | Minimal transport interface in Stage 1; selective portal propagation in 5. |
+| Q75 | 0 | 0 | exp | 2 | Bound meaning/representation contract in Stage 0; full multiscale experiment in 2. |
+| Q76 | 0 | 2 | exp | 3 | Deferred evolution and causal abstraction; test supported domain, not universal guarantee. |
+| Q77 | 0 | 0 | exp | 5 | Explicit blocker to universal horizon guarantee; Stage 3 validates fixed connectivity only; Stage 5 tests dynamic counterexample, resolution not presumed. |
+| Q78 | 0 | 0 | — | 0 | Human review distinguishes framework gaps from missing domain knowledge throughout. |
+
+Coverage: 52 C, 49 P, 78 Q, 156 R; 335 unique inventory IDs. Repeated Q39 closure-ledger mention is not a second question.
+
+
+### Roadmap dependency review and stage gates
+
+These are candidate gates for the roadmap, not a fully specified Stage 1. Stage 0 must settle bounded contracts and acceptance oracles for the selected scope, not solve every future capability. The inherited regression suite is cumulative, although intentionally changed requirements may revise an earlier oracle with explicit research justification. Later stages are not approved merely because a first-validation column exists.
+
+| Stage | Entry dependency | Proposed observable completion evidence | Deliberate non-goal |
+|---|---|---|---|
+| 0 | Existing research inventory and proposed roadmap | Every ID mapped; Stage 1 architecture, scenario oracle, resource envelope and assumptions reviewed; unresolved blocking decisions explicitly bounded | Solving all 78 research questions |
+| 1 | Minimal location/time, state/definition, identity, field exchange, semantic authority, execution and error contracts approved | Two domain models interact via finite-speed influence; semantic feedback changes evolution; authored constraint and unsupported case have specified outcomes; identity survives backend representation replacement; execution remains bounded; new domain can use existing public contracts | Actual multi-resolution hierarchy, catch-up, portals, time travel, arbitrary law mutation |
+| 2 | Stage 1 regressions; shared scale and transfer semantics specified (Q04–Q06, Q32–Q37, Q55–Q57, Q61, Q71, Q75) | Two spatial levels coexist, context generates child, local change feeds parent, promote/demote round trip preserves established facts, two observers share truth, parameterized time progression works for selected models | Full 70-level performance, general player physical rescaling, durable deferred catch-up |
+| 3 | Stage 2 transfer and continuity contract; defined error envelope for selected aggregate/catch-up models | Unloaded region catches up without per-tick replay; known off-screen source causes on-screen influence within expected arrival window; generated context and deviations survive reload; fixed-connectivity horizon bounded against declared evaluation interval | Guarantee against arbitrary unknown connectivity changes (Q77) |
+| 4 | Stage 3 continuity; boundary admission/transfer, intrinsic-versus-embedded state, time model and conflict policies specified | Independent spatial/time transforms; nested and partial scalar overlap; entry/exit preserves intrinsic state modulo actual evolution; one matter and one field crossing; explicitly bounded feedback | Full metric-field relativity or general singular mappings |
+| 5 | Stage 4 transformations; canonical address, traversal, topology invalidation and relevance contracts | Selective portal transport; remote observation including magnification requests appropriate detail; disconnected subspace; portal close has explicit occupancy policy; dynamic shortcut counterexample measured and limitations recorded | Universal discovery of omitted events, cross-history portal semantics before Stage 6 |
+| 6 | Stage 5 topology; historical authority, branch identity, conflict and reconstruction policy approved | Whole-conglomerate branch creation; branch-local deviations; cross-branch traversal; two selected causal policies; one historical intervention and declared reconciliation outcome; merge experiment if approved | Guaranteed general merge, convergence, all temporal paradox models |
+| 7 | State/definition separation inherited; permitted mutation and safe execution contracts specified | Runtime rule change; applicable state/context transition; conflicting definition resolved or rejected canonically; deliberately runaway model bounded by engine safeguards | Unrestricted untrusted Rust with guaranteed termination or physical completeness |
+
+### Cross-stage obligations and sequencing corrections
+
+1. **Canonical fallback is not a Stage 7 invention.** P24, P33, R16.7–R16.8, R20.5–R20.7, Q38 and C24 imply a minimal domain-defined unsupported-case outcome and separate engine safety policy from Stage 1. Stage 7 generalizes mutable rule conflicts; Stage 6 applies historical policies. A fallback is not proof of causal consistency. An arbitrary native Rust callback cannot be forcibly bounded by a cooperative counter if it never yields; the admissible execution model must be specified or isolated, not promised.
+2. **Identity precedes persistence.** P01, R03.5–R03.7, R09.5, Q23–Q24 and Q30 constrain Stage 1's public identity/state contract. Stage 2 tests replacement of representations and preservation of established facts; Stage 3 adds elapsed-time reconstruction and durable storage. A minimal in-memory replacement test in Stage 1 does not require full dematerialization. Persistence is not synonymous with serializing ECS entities.
+3. **Causal ordering precedes causal coverage.** R02.3, R17.1–R17.4 and Q39 require Stage 1 to separate physical propagation, canonical time and computational ordering. Stage 3 introduces bounded coverage for selected models; Stage 5 challenges it with dynamically changing topology. Q77 remains unsolved; neither current aggregate coverage nor a finite-speed horizon implies discovery of every future shortcut.
+4. **Topology precedes portals as a contract.** P38, P46, R25.1, R28.4–R28.5, Q57, Q72 and Q74 require a minimal canonical location/transport contract from Stage 1. It may have only one ordinary local space initially. The graph schema, coordinate charts and physical metric representation remain candidates (C41, C49). Stage 5 validates richer connectivity; Stage 6 adds branch-aware addresses. Bevy ECS and Transform are private machinery.
+5. **Multiscale and partial simulation are coupled, not identical.** P20–P25, R15–R16, Q32–Q37 and Q46 suggest Stage 2 can test promotion/demotion with no elapsed time and bounded in-memory context, whereas Stage 3 must test evolution during absence. Stage 2's temporal scaling still requires models appropriate to elapsed duration. If a credible Stage 2 scenario cannot avoid deferred evolution, combine the two stages rather than inventing a misleading test.
+6. **Zones depend on transfer but are not mere LOD.** P39–P43, R26 and Q61–Q67: a Stage 2 change in representation does not automatically alter physical embedding. Stage 4 introduces physical transformations and domain-specific crossing semantics. Basic bounds on feedback belong to Stage 1, not just Stage 4. A passive invertible coordinate mapping by itself does not create physical energy; intentional nonconservative laws are allowed.
+7. **Branching and geometry are not symmetrical by assumption.** P45/R28.1–R28.3 distinguish subspaces from entire temporal conglomerates. Same-timeline links precede cross-history links; temporal branching and correction propagation are different issues (Q73). Stage 4's simple time-rate difference is not equivalent to historical mutation or full relativity.
+8. **World existence and generation have staged obligations.** P08, P23, P48, R10, R15 and Q75: the baseline must establish reality without requiring a player, using simple generation; Stage 2 introduces shared scale context/default representation, Stage 3 adds aggregate/deferred evolution. The no-player human-scale default is a configurable Loo Cast premise, not proven optimal global coverage.
+9. **Canonical truth and semantic authority must meet early.** P11–P14, P30–P31, R08, R09, R20, Q19/Q21/Q24/Q51: baseline tests need a defined distinction between established state and recomputable classification, and a simple precedence policy. General conflict policies, arbitrary granular histories and rule mutation are later extensions, not evidence that these entire requirements are satisfied in Stage 1.
+10. **Methodology is not engine behaviour.** P36/P49, R24/R30, C52, Q59/Q78: human-led research and integrated experiments; no automated theory-discovery subsystem. The earlier first-POC all-foundations requirement and explicit full-scale blockers (R24.2/R24.4) need a deliberate scope revision for cumulative slices. Do not silently overwrite the historical record.
+
+### Synthesis and tensions traceability
+
+| Source | First discriminating experiment | Later pressure test / unresolved limitation |
+|---|---|---|
+| S1; T01/T02 | 1: retain established semantic facts and identity on backend replacement; 2: scale round trip | 3: statistical reconstruction; 4: actual embedding changes; 6: authorized historical revision |
+| S2; T03/T04 | 1: local canonical address and domain transport contract; 2: representation vs characteristic scale | 4: Zone embedding; 5: portal paths, geometry, relevance |
+| S3; T05/T09/T12 | 1: competing/complementary model contributions; 2: parent-child feedback | 3: causal coverage; 5: omitted topology-changing events; convergence not guaranteed |
+| S4; T07/T08/T10 | 1: explicit fallback, conflicting facts and bounded execution | 4/5: amplification; 6/7: historical and rule conflict; physical failure distinct from software failure |
+| T06/T11 | 6: global branch membership vs local correction, bounded merge scenario | General merge completion and correction extent remain unresolved; no guarantee of convergence |
+
+### Proposed Stage 1 minimum integrated scenario catalogue
+
+Use one finite ordinary spatial region, one shared history, fixed representational scale, a fixed computational cadence, and simplified authored rules. No particular graph, storage, field grid, ECS or scheduler schema is committed. A second domain should be added through the same contracts; it need not be an elaborate physical model. Use explicit expected values/tolerances after choosing the toy rules. These are scenario outlines, not executable tests yet.
+
+| ID | Scenario and initial acceptance oracle | Anchors |
+|---|---|---|
+| B01 | Universe generation without observers: authored seed/context produces a small region, a persistent identified structure, field state and initial semantic classification. Advance without a player; state changes under rules. | P08/P16/P48; R03.1/R11.1/R09.1; Q24/Q75 |
+| B02 | Field-mediated interaction: a source emits an influence, a second model responds only after the declared propagation interval; changing execution order must not create an earlier arrival. | P03/P04/P26; R02.1–R02.3/R17.1–R17.4; Q08/Q39 |
+| B03 | Semantic feedback: quantitative change triggers a classification dependent on previous state; that classification changes the next evolution rule. Preserve authoritative semantic state across backend replacement. | P12–P14; R09.1–R09.5; Q21/Q23/Q24 |
+| B04 | Responsibility: two complementary contributions compose; an alternate model for the same contribution is not counted twice. Change selected domain model without changing public reality identity. | R01.3/R04.1–R04.5/R06.3–R06.5; Q07/Q08/Q12 |
+| B05 | Continuity: replace a computational representation of the same identified actor at the same scale/time; established facts unchanged, no duplicated influence or accidental destruction. | P01/P19; R03.5/R03.7/R13.3/R14.3; Q02/Q30 |
+| B06 | Canonical precedence and fallback: an authored constraint wins under the chosen policy; out-of-domain input produces a specified representable anomaly or rejection. Deliberately conflicting claims produce a resolved/rejected outcome, not two simultaneous truths. | P11/P24/P30/P33; R08.2/R16.7/R20.1–R20.7; Q19/Q38/Q51 |
+| B07 | Bounded evolution: cyclic influence or excessive requested work encounters a defined computation limit; engine remains usable and exposes failure independently of physical semantics. Use finite cooperative models initially unless stronger isolation is designed. | P07/P33/P43; R22.8; Q38/Q67 |
+| B08 | Backend independence: exercise B01–B07 through public USF-facing operations without passing Bevy entities/components/transforms; add a second toy model through extension contracts. Inspect source/API boundary as well as running scenarios. | P15/P46; R14.1/R24.3/R28.4–R28.5; Q31/Q74 |
+
+### Stage 0 decisions required before Stage 1 coding
+
+- Specify an address and time contract sufficient for one space/history without defining future topology prematurely (Q57/Q72/Q74).
+- Define the minimum established state, semantic authority, and logical identity that survive backend replacement; pick a concrete storage model to experiment with, not an ontological commitment (Q02/Q09/Q19/Q21/Q23/Q24/Q30/Q33).
+- Specify how domain models declare applicability, contributions, access and execution responsibilities; choose a concrete composition/conflict policy for the toy domains (Q07/Q08/Q12/Q31/Q36/Q39).
+- Specify field influence transfer, physical ordering and time advancement at baseline; distinguish eventual richer temporal semantics (Q03/Q11/Q28/Q39).
+- Specify fallback and execution safeguards, model admissibility, and a measured resource envelope for the selected scenario (Q38/Q67).
+- Decide whether baseline scale interfaces require numeric scale context or only a bounded opaque context; specify what an ordinary observation change means for the first two stages without claiming to have solved general physical zoom (Q04/Q05/Q55/Q56/Q61/Q71/Q75).
+- Ratify the revised POC boundary (P36/R24.2/R24.4/Q59): all baseline responsibilities integrated, exotic capabilities deferred with explicit foresight; no claim that the first slice proves the full architecture.
+
+### Verification and limitations
+
+The mapping was checked programmatically for exact coverage of the original 335 unique P/R/C/Q IDs (49/156/52/78). Assignments are manually authored by semantic groups, with specific exceptions, rather than independently adjudicated 335 times; they need review, particularly entries spanning multiple stages. Stage counts show first validation targets only. Stage 7 appears small because most relevant contracts start earlier, not because mutable laws are simple. Tensions and synthesis proposals have separate cross-stage mapping above; historical closure notes are retained and used as context, not counted as new inventory IDs. No repository implementation, runtime experiments or full five-year historical corpus reviewed. No tests have been run. No entry is declared solved by assignment. The next deliverable is the Stage 1 specification and Rust-like integrated skeleton with concrete scenario oracles and explicit gaps, not another expansion of the roadmap.
