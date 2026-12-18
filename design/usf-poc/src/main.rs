@@ -1,9 +1,9 @@
 mod definition;
 
-use usf::runtime::{Universe, UniverseSeed, UsfRuntime};
+use usf::runtime::{Universe, UniverseSeed};
 
 fn main() {
-    let universe = Universe::create(definition::create(), UniverseSeed(42));
+    let mut universe = Universe::create(definition::define, UniverseSeed(42));
     println!("Universe created (seed: {})", universe.seed());
-    UsfRuntime::new(universe).run();
+    universe.run();
 }

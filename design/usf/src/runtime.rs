@@ -1,13 +1,9 @@
-use bevy_app::{App, Update, TaskPoolPlugin};
+use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::ops::RangeInclusive;
 use crate::{field::{Field, FieldHandle, FieldKey}, scale::SpatialScale};
 
 pub struct UniverseSeed(pub u64);
-
-pub struct KernelDomain {
-    pub spatial_scale: RangeInclusive<SpatialScale>,
-}
 
 #[derive(Resource)]
 pub struct ScaleContext {
@@ -21,37 +17,30 @@ struct Scales(RangeInclusive<SpatialScale>);
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct ScaleUpdate;
 
-pub struct UniverseDefinition {
-    scales: RangeInclusive<SpatialScale>,
-    registrations: Vec<Box<dyn FnOnce(&mut App)>>,
-}
+pub struct UniverseBuilder<'a>(&'a mut App);
 
-impl UniverseDefinition {
-    pub fn new(scales: RangeInclusive<SpatialScale>) -> Self {
-        Self { scales, registrations: Vec::new() }
+impl UniverseBuilder<'_> {
+    pub fn set_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
+        self.0.insert_resource(Scales(scales));
     }
 
     pub fn add_field<K: FieldKey>(&mut self) -> FieldHandle<K> {
-        self.registrations.push(Box::new(|app| {
-            assert!(!app.world().contains_resource::<Field<K>>(), "Field already declared");
-            app.init_resource::<Field<K>>();
-        }));
+        assert!(!self.0.world().contains_resource::<Field<K>>(), "Field already declared");
+        self.0.init_resource::<Field<K>>();
         FieldHandle::new()
     }
 
     pub fn add_system<K: FieldKey>(
         &mut self,
-        domain: KernelDomain,
+        scales: RangeInclusive<SpatialScale>,
         _field_handle: &FieldHandle<K>,
         mut run: impl FnMut(&ScaleContext, &mut Field<K>) + Send + Sync + 'static,
     ) {
-        self.registrations.push(Box::new(move |app| {
-            app.add_systems(ScaleUpdate, move |ctx: Res<ScaleContext>, mut field: ResMut<Field<K>>| {
-                if domain.spatial_scale.contains(&ctx.scale) {
-                    run(&ctx, &mut field);
-                }
-            });
-        }));
+        self.0.add_systems(ScaleUpdate, move |ctx: Res<ScaleContext>, mut field: ResMut<Field<K>>| {
+            if scales.contains(&ctx.scale) {
+                run(&ctx, &mut field);
+            }
+        });
     }
 }
 
@@ -61,15 +50,13 @@ pub struct Universe {
 }
 
 impl Universe {
-    pub fn create(definition: UniverseDefinition, seed: UniverseSeed) -> Self {
+    pub fn create(define: impl FnOnce(&mut UniverseBuilder<'_>), seed: UniverseSeed) -> Self {
         let mut app = App::new();
         app.add_plugins(TaskPoolPlugin::default())
-            .insert_resource(Scales(definition.scales))
             .init_schedule(ScaleUpdate)
             .add_systems(Update, update_scales);
-        for register in definition.registrations {
-            register(&mut app);
-        }
+        define(&mut UniverseBuilder(&mut app));
+        assert!(app.world().contains_resource::<Scales>(), "Scales not declared");
         Self { seed, app }
     }
 
@@ -77,7 +64,11 @@ impl Universe {
         self.seed.0
     }
 
-    /// Read-only inspection; system access is declared separately.
+    /// Advances one host Update.
+    pub fn run(&mut self) {
+        self.app.update();
+    }
+
     pub fn field<K: FieldKey>(&self) -> &Field<K> {
         self.app.world().resource::<Field<K>>()
     }
@@ -94,20 +85,5 @@ fn update_scales(world: &mut World) {
             parent_scale: (index < max).then(|| SpatialScale::new(index + 1)),
         });
         world.run_schedule(ScaleUpdate);
-    }
-}
-
-pub struct UsfRuntime {
-    universe: Universe,
-}
-
-impl UsfRuntime {
-    pub fn new(universe: Universe) -> Self {
-        Self { universe }
-    }
-
-    pub fn run(mut self) -> Universe {
-        self.universe.app.update();
-        self.universe
     }
 }
