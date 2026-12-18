@@ -1,29 +1,31 @@
-/// The smallest authored piece of reality we actually want to observe:
-/// an eventual cube containing one kilogram of matter at S0.
-///
-/// Higher scales contain its aggregate generative context, not copies of
-/// the cube. This particular quantity is canonical, not randomly sampled.
+/// One canonical kilogram of matter, eventually realized as a cube at S0.
+/// Intermediate scales need only its aggregate generative context.
 pub fn create() -> UniverseDefinition {
     let mut definition = UniverseDefinition { /* ? */ };
+    let matter_mass_kg = definition.field::<f64>(PerScale, UniverseGlobal, /* ? */);
 
-    // Declaration returns a handle to THIS field, not merely its value type.
-    let matter_mass_kg = definition.field::<f64>(
-        PerScale,
-        UniverseGlobal,
-        /* ? */
-    );
+    // Scale-wide work, registered for Update; one scale per invocation.
+    definition.on_scale_update(
+        /* ? applicability: MAX down to S0; access grants */
+        move |ctx: &mut KernelContext| {
+            if ctx.read(matter_mass_kg, ctx.scale()).is_some() {
+                return; // This particular field is already initialized.
+            }
 
-    definition.kernel(
-        /* ? eligible during initial generation at MAX only */
-        /* ? allowed to write matter_mass_kg */
-        move |ctx: KernelContext| {
-            // Writes the scale-wide value at the invocation's scale.
-            ctx.write(matter_mass_kg, 1.0);
+            let mass = match ctx.parent_scale() {
+                None => 1.0, // Canonical root context.
+                Some(parent) => match ctx.read(matter_mass_kg, parent) {
+                    Some(mass) => mass,
+                    None => return, // Parent context not yet established.
+                },
+            };
+
+            ctx.write(matter_mass_kg, mass);
         },
     );
 
-    // ? Finer-scale generation, including realization of the cube at S0,
-    // must use the context established by the larger scales.
+    // ? Register spatial work at S0 to realize the cube from this context.
+    // The mass summaries represent the same matter, not additional mass.
 
     definition
 }

@@ -9,6 +9,7 @@ impl UsfRuntime {
     }
 
     pub fn run(self) {
-        /* private Bevy integration */
+        // ? Bevy drives Universe::tick and coordinates computational work.
+        // No required mapping of spatial scales to ECS worlds or schedules.
     }
 }

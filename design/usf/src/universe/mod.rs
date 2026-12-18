@@ -3,25 +3,26 @@ pub mod seed;
 
 /// An evolving instance of authored reality.
 pub struct Universe {
-    /* ? */
+    definition: UniverseDefinition,
+    seed: UniverseSeed,
+    /* ? scale buckets and state */
 }
 
 impl Universe {
-    /// Establishes the definition, seed and initial addressable context.
-    /// Proposed: no domain-specific physical generation takes place here.
-    pub fn create(
-        definition: UniverseDefinition,
-        seed: UniverseSeed,
-    ) -> Self {
+    /// Establishes the substrate and initial addressable context,
+    /// without running domain-specific generation.
+    pub fn create(definition: UniverseDefinition, seed: UniverseSeed) -> Self {
         /* ? */
     }
 
     /// One computational iteration, not one universal physical time interval.
     pub fn tick(&mut self) {
-        // ? From the definition and current state, determine eligible work.
-        // ? Invoke that work with the appropriate field access and context.
-        // ? Make its accepted results available to subsequent work.
-        //
-        // No scheduling, visibility or conflict policy is implied yet.
+        // Conceptual work enumeration, not a serial scheduling requirement.
+        // Finer generation requires established larger-scale context.
+        for scale in /* ? admitted scales */ {
+            self.definition.update_scale(/* ? context scoped to scale */);
+        }
+
+        // ? Publish accepted influences, including upward carries.
     }
 }
