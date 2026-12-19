@@ -8,20 +8,20 @@ pub struct UniverseSeed(pub u64);
 #[derive(Resource)]
 pub struct ScaleContext {
     pub scale: SpatialScale,
-    pub parent_scale: Option<SpatialScale>,
+    pub coarser_scale: Option<SpatialScale>,
 }
 
 #[derive(Resource)]
-struct Scales(RangeInclusive<SpatialScale>);
+struct SpatialScaleRange(RangeInclusive<SpatialScale>);
 
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct ScaleUpdate;
 
-pub struct UniverseBuilder<'a>(&'a mut App);
+pub struct DefinitionContext<'a>(&'a mut App);
 
-impl UniverseBuilder<'_> {
-    pub fn set_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
-        self.0.insert_resource(Scales(scales));
+impl DefinitionContext<'_> {
+    pub fn set_spatial_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
+        self.0.insert_resource(SpatialScaleRange(scales));
     }
 
     pub fn add_field<K: FieldKey>(&mut self) -> FieldHandle<K> {
@@ -30,7 +30,7 @@ impl UniverseBuilder<'_> {
         FieldHandle::new()
     }
 
-    pub fn add_system<K: FieldKey>(
+    pub fn add_scale_system<K: FieldKey>(
         &mut self,
         scales: RangeInclusive<SpatialScale>,
         _field_handle: &FieldHandle<K>,
@@ -50,13 +50,13 @@ pub struct Universe {
 }
 
 impl Universe {
-    pub fn create(define: impl FnOnce(&mut UniverseBuilder<'_>), seed: UniverseSeed) -> Self {
+    pub fn create(definition: impl FnOnce(&mut DefinitionContext<'_>), seed: UniverseSeed) -> Self {
         let mut app = App::new();
         app.add_plugins(TaskPoolPlugin::default())
             .init_schedule(ScaleUpdate)
             .add_systems(Update, update_scales);
-        define(&mut UniverseBuilder(&mut app));
-        assert!(app.world().contains_resource::<Scales>(), "Scales not declared");
+        definition(&mut DefinitionContext(&mut app));
+        assert!(app.world().contains_resource::<SpatialScaleRange>(), "Scales not declared");
         Self { seed, app }
     }
 
@@ -65,7 +65,7 @@ impl Universe {
     }
 
     /// Advances one host Update.
-    pub fn run(&mut self) {
+    pub fn update(&mut self) {
         self.app.update();
     }
 
@@ -75,14 +75,14 @@ impl Universe {
 }
 
 fn update_scales(world: &mut World) {
-    let scales = &world.resource::<Scales>().0;
+    let scales = &world.resource::<SpatialScaleRange>().0;
     let min = scales.start().index();
     let max = scales.end().index();
 
     for index in (min..=max).rev() {
         world.insert_resource(ScaleContext {
             scale: SpatialScale::new(index),
-            parent_scale: (index < max).then(|| SpatialScale::new(index + 1)),
+            coarser_scale: (index < max).then(|| SpatialScale::new(index + 1)),
         });
         world.run_schedule(ScaleUpdate);
     }
