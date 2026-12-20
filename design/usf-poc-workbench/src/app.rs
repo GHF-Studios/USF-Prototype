@@ -1,14 +1,14 @@
-use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
-use usf::scale::SpatialScale;
-use usf_poc::{
-    gravity::{GravitationalField, GravitySettings, Vec3},
-    phenomena::{HIERARCHY, PhenomenonId},
-    workbench::WorkbenchSession,
-};
 use crate::runtime::{
     ComputedFieldSample, EguiWorkbenchContent, FieldAddress, FieldEntrySnapshot, FieldSnapshot,
     InspectableValue, PhenomenonSnapshot, RuntimeView, WorkbenchBackend, WorkbenchCommand,
     WorkbenchPage, WorkbenchSnapshot,
+};
+use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
+use usf::scale::SpatialScale;
+use usf_poc::{
+    gravity::{GravitationalField, GravitySettings, Vec3},
+    phenomena::PhenomenonId,
+    workbench::WorkbenchSession,
 };
 
 pub struct PocWorkbench {
@@ -69,35 +69,38 @@ impl PocWorkbench {
         );
 
         if let Some(masses) = self.session.masses_at(SpatialScale::new(view.scale)) {
-            let field = GravitationalField::new(masses, self.session.settings());
-            for row in 0..7 {
-                for column in 0..7 {
-                    let u = (column as f64 + 0.5) / 7.0;
-                    let v = (row as f64 + 0.5) / 7.0;
-                    let world = Vec3([
-                        view.position[0] + (u - 0.5) * 2.0 * view.radius,
-                        view.position[1] + (0.5 - v) * 2.0 * view.radius,
-                        view.position[2],
-                    ]);
-                    let acceleration = field.sample(world);
-                    let magnitude = acceleration.magnitude();
-                    if magnitude <= f64::EPSILON {
-                        continue;
+            if let Ok(field) = GravitationalField::new(masses, self.session.settings()) {
+                for row in 0..7 {
+                    for column in 0..7 {
+                        let u = (column as f64 + 0.5) / 7.0;
+                        let v = (row as f64 + 0.5) / 7.0;
+                        let world = Vec3([
+                            view.position[0] + (u - 0.5) * 2.0 * view.radius,
+                            view.position[1] + (0.5 - v) * 2.0 * view.radius,
+                            view.position[2],
+                        ]);
+                        let Ok(acceleration) = field.sample(world) else {
+                            continue;
+                        };
+                        let magnitude = acceleration.magnitude();
+                        if magnitude <= f64::EPSILON {
+                            continue;
+                        }
+                        let direction = Vec2::new(
+                            (acceleration.0[0] / magnitude) as f32,
+                            -(acceleration.0[1] / magnitude) as f32,
+                        );
+                        let start = Pos2::new(
+                            rect.left() + u as f32 * rect.width(),
+                            rect.top() + v as f32 * rect.height(),
+                        );
+                        let length = (3.0 + magnitude.sqrt() * 4.0).clamp(3.0, 10.0) as f32;
+                        painter.arrow(
+                            start,
+                            direction * length,
+                            Stroke::new(1.2, Color32::from_rgb(90, 160, 190)),
+                        );
                     }
-                    let direction = Vec2::new(
-                        (acceleration.0[0] / magnitude) as f32,
-                        -(acceleration.0[1] / magnitude) as f32,
-                    );
-                    let start = Pos2::new(
-                        rect.left() + u as f32 * rect.width(),
-                        rect.top() + v as f32 * rect.height(),
-                    );
-                    let length = (3.0 + magnitude.sqrt() * 4.0).clamp(3.0, 10.0) as f32;
-                    painter.arrow(
-                        start,
-                        direction * length,
-                        Stroke::new(1.2, Color32::from_rgb(90, 160, 190)),
-                    );
                 }
             }
         }
@@ -113,9 +116,9 @@ impl PocWorkbench {
         if let Some(masses) = self
             .session
             .masses_at(SpatialScale::new(view.scale))
-            .copied()
+            .map(<[usf_poc::gravity::PointMass]>::to_vec)
         {
-            for (index, body) in masses.iter().enumerate() {
+            for body in &masses {
                 let x = (body.position.0[0] - view.position[0]) / (2.0 * view.radius);
                 let y = (body.position.0[1] - view.position[1]) / (2.0 * view.radius);
                 if (-0.5..=0.5).contains(&x) && (-0.5..=0.5).contains(&y) {
@@ -129,10 +132,14 @@ impl PocWorkbench {
                         Color32::from_rgb(105, 205, 255)
                     };
                     painter.circle_filled(point, 7.0, color);
+                    let label = self
+                        .session
+                        .phenomenon(body.phenomenon)
+                        .map_or_else(|| format!("#{}", body.phenomenon.0), |p| p.name.clone());
                     painter.text(
                         point + Vec2::new(10.0, -8.0),
                         egui::Align2::LEFT_BOTTOM,
-                        format!("M{}", index + 1),
+                        label,
                         egui::FontId::proportional(13.0),
                         color,
                     );
@@ -182,24 +189,25 @@ impl PocWorkbench {
         let Some(mut masses) = self
             .session
             .masses_at(SpatialScale::new(view.scale))
-            .copied()
+            .map(<[usf_poc::gravity::PointMass]>::to_vec)
         else {
             ui.label("No PointMasses value at this scale in the current POC.");
             return;
         };
-        if view.selected_phenomenon.is_none() {
-            view.selected_phenomenon = Some(PhenomenonId::MASS_A.0);
+        if !masses
+            .iter()
+            .any(|body| Some(body.phenomenon.0) == view.selected_phenomenon)
+        {
+            view.selected_phenomenon = masses.first().map(|body| body.phenomenon.0);
         }
         ui.horizontal(|ui| {
             for body in &masses {
                 if ui
                     .selectable_label(
                         view.selected_phenomenon == Some(body.phenomenon.0),
-                        if body.phenomenon == PhenomenonId::MASS_A {
-                            "Mass A"
-                        } else {
-                            "Mass B"
-                        },
+                        self.session
+                            .phenomenon(body.phenomenon)
+                            .map_or_else(|| format!("#{}", body.phenomenon.0), |p| p.name.clone()),
                     )
                     .clicked()
                 {
@@ -248,17 +256,61 @@ impl PocWorkbench {
             0.01,
         );
         setting_value(ui, "softening", &mut self.settings_draft.softening, 0.01);
-        if ui.button("Apply and restart from seed").clicked() {
+        if ui.button("Apply and reset simulation").clicked() {
             if self.session.apply_settings(self.settings_draft) {
                 self.notice = Some("Applied settings and reset the universe.".into());
             } else {
                 self.notice = Some(
-                    "Settings must be finite; dt positive, G and softening nonnegative.".into(),
+                    "Settings must be finite; dt and softening positive, G nonnegative.".into(),
                 );
             }
         }
         ui.add_space(10.0);
-        ui.label("Applying these values rebuilds the two body demonstration from its current initial state.");
+        ui.label("Reset restores the current scene inputs and clears elapsed updates.");
+    }
+
+    fn draw_phenomena_actions(
+        &mut self,
+        _snapshot: &WorkbenchSnapshot,
+        view: &mut RuntimeView,
+        ui: &mut egui::Ui,
+    ) -> bool {
+        let mut changed = false;
+        ui.add_space(12.0);
+        if ui.button("Add point mass at viewpoint").clicked() {
+            changed = true;
+            match self
+                .session
+                .add_body(1.0, Vec3(view.position), Vec3([0.0; 3]))
+            {
+                Ok(id) => {
+                    view.scale = 0;
+                    view.selected_phenomenon = Some(id.0);
+                    self.notice = Some(format!("Added point mass #{} to the current scene.", id.0));
+                    changed = true;
+                }
+                Err(error) => self.notice = Some(format!("Point mass was not added: {error:?}")),
+            }
+        }
+        if let Some(selected) = view.selected_phenomenon.map(PhenomenonId) {
+            let can_remove = !usf_poc::phenomena::is_permanent(selected)
+                && self.session.phenomenon(selected).is_some();
+            if ui
+                .add_enabled(can_remove, egui::Button::new("Remove selected point mass"))
+                .clicked()
+            {
+                changed = true;
+                if self.session.remove_body(selected) {
+                    view.selected_phenomenon = None;
+                    self.notice = Some(format!(
+                        "Removed point mass #{} from the current scene.",
+                        selected.0
+                    ));
+                }
+            }
+        }
+        ui.label("Mass A and Mass B are permanent. Added masses can be removed; Reset keeps scene edits and restarts the motion.");
+        changed
     }
 }
 
@@ -272,7 +324,7 @@ impl WorkbenchBackend for PocWorkbench {
                     id: "point_masses".into(),
                     name: "PointMasses".into(),
                     address_type: "SpatialScale".into(),
-                    value_type: "[PointMass; 2]".into(),
+                    value_type: "Vec<PointMass>".into(),
                     entries: vec![FieldEntrySnapshot {
                         address: FieldAddress::Scale(0),
                         value: InspectableValue::Sequence(
@@ -306,8 +358,12 @@ impl WorkbenchBackend for PocWorkbench {
             .session
             .masses_at(SpatialScale::new(view.scale))
             .map(|masses| {
-                let acceleration = GravitationalField::new(masses, self.session.settings())
-                    .sample(Vec3(view.position));
+                let Ok(field) = GravitationalField::new(masses, self.session.settings()) else {
+                    return Vec::new();
+                };
+                let Ok(acceleration) = field.sample(Vec3(view.position)) else {
+                    return Vec::new();
+                };
                 vec![ComputedFieldSample {
                     field_id: "gravitational_acceleration".into(),
                     source_field_id: "point_masses".into(),
@@ -328,12 +384,14 @@ impl WorkbenchBackend for PocWorkbench {
                 .unwrap_or_else(|| "Gravity POC · 36 configured scales · 2D radar".into()),
             scales: (0..=35).collect(),
             fields,
-            phenomena: HIERARCHY
+            phenomena: self
+                .session
+                .phenomena()
                 .iter()
                 .map(|phenomenon| PhenomenonSnapshot {
                     id: phenomenon.id.0,
-                    name: phenomenon.name.into(),
-                    kind: phenomenon.kind.into(),
+                    name: phenomenon.name.clone(),
+                    kind: phenomenon.kind.clone(),
                     parent_id: phenomenon.parent.map(|parent| parent.0),
                 })
                 .collect(),
@@ -343,11 +401,17 @@ impl WorkbenchBackend for PocWorkbench {
 
     fn apply(&mut self, command: WorkbenchCommand) {
         match command {
-            WorkbenchCommand::Step => self.session.step(),
+            WorkbenchCommand::Step => {
+                if let Err(error) = self.session.step() {
+                    self.notice = Some(format!("Gravity update rejected: {error:?}"));
+                } else {
+                    self.notice = None;
+                }
+            }
             WorkbenchCommand::Reset => {
                 self.session.reset();
                 self.settings_draft = self.session.settings();
-                self.notice = Some("Reset to the saved initial state.".into());
+                self.notice = Some("Reset to the current scene's initial state.".into());
             }
         }
     }
@@ -385,11 +449,20 @@ impl EguiWorkbenchContent for PocWorkbench {
                 }
             }
             WorkbenchPage::Definition => self.draw_settings(ui),
-            WorkbenchPage::Scales | WorkbenchPage::Fields | WorkbenchPage::Phenomena => {}
+            WorkbenchPage::Scales | WorkbenchPage::Fields => {}
+            WorkbenchPage::Phenomena => {}
             WorkbenchPage::SemanticState => {
                 ui.label("Semantic state is not represented in this executable yet.");
             }
         }
+    }
+    fn draw_phenomena_actions(
+        &mut self,
+        snapshot: &WorkbenchSnapshot,
+        view: &mut RuntimeView,
+        ui: &mut egui::Ui,
+    ) -> bool {
+        self.draw_phenomena_actions(snapshot, view, ui)
     }
     fn draw_inspector(&mut self, view: &mut RuntimeView, ui: &mut egui::Ui) {
         self.draw_poc_inspector(view, ui);
@@ -436,7 +509,7 @@ mod tests {
         let field = &snapshot.fields[0];
         assert_eq!(field.name, "PointMasses");
         assert_eq!(field.address_type, "SpatialScale");
-        assert_eq!(field.value_type, "[PointMass; 2]");
+        assert_eq!(field.value_type, "Vec<PointMass>");
         assert_eq!(field.entries[0].address, FieldAddress::Scale(0));
         assert!(matches!(
             &field.entries[0].value,
@@ -465,7 +538,9 @@ mod tests {
             snapshot.computed_field_samples[0].value,
             InspectableValue::Vector3(
                 GravitationalField::new(&initial_masses(), GravitySettings::default())
+                    .unwrap()
                     .sample(Vec3([0.0; 3]))
+                    .unwrap()
                     .0
             )
         );
@@ -488,5 +563,48 @@ mod tests {
             viewed.computed_field_samples,
             initial.computed_field_samples
         );
+    }
+
+    #[test]
+    fn snapshot_tracks_added_and_removed_identity_in_both_field_and_hierarchy() {
+        let mut backend = PocWorkbench::new(42);
+        let id = backend
+            .session
+            .add_body(1.0, Vec3([0.0, 3.0, 0.0]), Vec3([0.0; 3]))
+            .unwrap();
+        let added = backend.snapshot(&RuntimeView::default());
+        assert_eq!(added.phenomena.len(), 4);
+        assert!(
+            added
+                .phenomena
+                .iter()
+                .any(|phenomenon| phenomenon.id == id.0)
+        );
+        assert!(matches!(
+            &added.fields[0].entries[0].value,
+            InspectableValue::Sequence(values)
+                if values.iter().any(|value| matches!(value,
+                    InspectableValue::Record { fields, .. }
+                        if fields.iter().any(|(_, value)| *value == InspectableValue::PhenomenonRef(id.0))
+                ))
+        ));
+
+        assert!(backend.session.remove_body(id));
+        let removed = backend.snapshot(&RuntimeView::default());
+        assert_eq!(removed.phenomena.len(), 3);
+        assert!(
+            !removed
+                .phenomena
+                .iter()
+                .any(|phenomenon| phenomenon.id == id.0)
+        );
+        assert!(matches!(
+            &removed.fields[0].entries[0].value,
+            InspectableValue::Sequence(values)
+                if values.iter().all(|value| !matches!(value,
+                    InspectableValue::Record { fields, .. }
+                        if fields.iter().any(|(_, value)| *value == InspectableValue::PhenomenonRef(id.0))
+                ))
+        ));
     }
 }

@@ -1,6 +1,6 @@
 use super::define;
 use crate::{
-    gravity::{initial_masses, step_masses, GravitySettings, PointMass, PointMasses, Vec3},
+    gravity::{GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses},
     phenomena::PhenomenonId,
 };
 use usf::{
@@ -10,13 +10,13 @@ use usf::{
     scale::SpatialScale,
 };
 
-fn equal_masses() -> [PointMass; 2] {
+fn equal_masses() -> Vec<PointMass> {
     initial_masses()
 }
 
 #[test]
 fn gravity_moves_equal_masses_together_symmetrically() {
-    let next = step_masses(&equal_masses(), 0.01, 1.0, 0.1);
+    let next = step_masses(&equal_masses(), GravitySettings::default()).unwrap();
 
     assert_eq!(next.len(), 2);
     assert!(next[0].position.0[0] > -1.0);
@@ -31,7 +31,7 @@ fn gravity_moves_equal_masses_together_symmetrically() {
 
 #[test]
 fn softened_gravity_stays_finite_when_bodies_overlap() {
-    let masses = [
+    let masses = vec![
         PointMass {
             phenomenon: PhenomenonId::MASS_A,
             mass: 1.0,
@@ -45,7 +45,7 @@ fn softened_gravity_stays_finite_when_bodies_overlap() {
             velocity: Vec3([0.0; 3]),
         },
     ];
-    let next = step_masses(&masses, 0.01, 1.0, 0.1);
+    let next = step_masses(&masses, GravitySettings::default()).unwrap();
 
     assert!(next.iter().all(|body| {
         body.position
@@ -58,7 +58,7 @@ fn softened_gravity_stays_finite_when_bodies_overlap() {
 
 #[test]
 fn gravity_pulls_along_all_three_axes() {
-    let masses = [
+    let masses = vec![
         PointMass {
             phenomenon: PhenomenonId::MASS_A,
             mass: 1.0,
@@ -72,7 +72,7 @@ fn gravity_pulls_along_all_three_axes() {
             velocity: Vec3([0.0; 3]),
         },
     ];
-    let next = step_masses(&masses, 0.01, 1.0, 0.1);
+    let next = step_masses(&masses, GravitySettings::default()).unwrap();
 
     assert!(next[0].velocity.0.iter().all(|axis| *axis > 0.0));
     assert!(next[1].velocity.0.iter().all(|axis| *axis < 0.0));
@@ -81,7 +81,14 @@ fn gravity_pulls_along_all_three_axes() {
 #[test]
 fn host_update_moves_bodies_only_at_scale_zero() {
     let mut universe = Universe::create(
-        |definition| define(definition, GravitySettings::default(), equal_masses()),
+        |definition| {
+            define(
+                definition,
+                GravitySettings::default(),
+                equal_masses(),
+                std::sync::Arc::new(std::sync::Mutex::new(None)),
+            )
+        },
         UniverseSeed(42),
     );
     let scale_zero = SpatialScale::new(0);
@@ -122,7 +129,12 @@ fn independently_declared_fields_keep_distinct_state() {
     let scale = SpatialScale::new(0);
     let mut universe = Universe::create(
         |definition| {
-            define(definition, GravitySettings::default(), equal_masses());
+            define(
+                definition,
+                GravitySettings::default(),
+                equal_masses(),
+                std::sync::Arc::new(std::sync::Mutex::new(None)),
+            );
             definition.add_field(Field::<OtherMass>::default());
             definition.add_scale_system::<OtherMass>(scale..=scale, |context, mass| {
                 mass.write(context.scale, 2.0);

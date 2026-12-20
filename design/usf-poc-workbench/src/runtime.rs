@@ -50,6 +50,7 @@ impl Default for RuntimeView {
 /// Owned display copy. Phenomenon parent links supplied here must form a forest with unique IDs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkbenchSnapshot {
+    /// Recorded run context; this demo does not use it to generate state.
     pub seed: u64,
     pub update_count: u64,
     pub status: String,
@@ -75,10 +76,8 @@ pub struct FieldEntrySnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-#[allow(dead_code)] // Some addresses are reserved for later concrete POC fields.
 pub enum FieldAddress {
     Scale(i32),
-    Label(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +137,14 @@ pub trait EguiWorkbenchContent: WorkbenchBackend {
         view: &mut RuntimeView,
         ui: &mut egui::Ui,
     );
+    fn draw_phenomena_actions(
+        &mut self,
+        _snapshot: &WorkbenchSnapshot,
+        _view: &mut RuntimeView,
+        _ui: &mut egui::Ui,
+    ) -> bool {
+        false
+    }
     fn draw_inspector(&mut self, view: &mut RuntimeView, ui: &mut egui::Ui);
 }
 
@@ -182,13 +189,14 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
         let snapshot = self.backend.snapshot(&self.view);
         let mut step_requested = false;
         let mut reset_requested = false;
+        let mut run_state_changed = false;
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("USF Runtime Workbench");
                 ui.separator();
                 ui.label(format!(
-                    "Seed {} · Update {}",
+                    "Run seed {} (recorded only) · Update {}",
                     snapshot.seed, snapshot.update_count
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -203,6 +211,7 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
                         .clicked()
                     {
                         self.running = !self.running;
+                        run_state_changed = true;
                         if self.running {
                             self.next_update = Instant::now() + UPDATE_INTERVAL;
                         }
@@ -259,12 +268,25 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
             .show(ui, |ui| {
                 ui.heading(self.page.label());
             });
-        match self.page {
-            WorkbenchPage::Scales => draw_scales(&snapshot, &mut self.view, ui),
-            WorkbenchPage::Fields => draw_fields(&snapshot, self.view.scale, ui),
-            WorkbenchPage::Phenomena => draw_phenomena(&snapshot.phenomena, &mut self.view, ui),
-            page => self.backend.draw_page(page, &snapshot, &mut self.view, ui),
-        }
+        let content_changed = match self.page {
+            WorkbenchPage::Scales => {
+                draw_scales(&snapshot, &mut self.view, ui);
+                false
+            }
+            WorkbenchPage::Fields => {
+                draw_fields(&snapshot, self.view.scale, ui);
+                false
+            }
+            WorkbenchPage::Phenomena => {
+                draw_phenomena(&snapshot.phenomena, &mut self.view, ui);
+                self.backend
+                    .draw_phenomena_actions(&snapshot, &mut self.view, ui)
+            }
+            page => {
+                self.backend.draw_page(page, &snapshot, &mut self.view, ui);
+                false
+            }
+        };
 
         if reset_requested {
             self.backend.apply(WorkbenchCommand::Reset);
@@ -276,6 +298,9 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
             self.next_update = Instant::now() + UPDATE_INTERVAL;
         }
 
+        if content_changed || step_requested || reset_requested || run_state_changed {
+            context.request_repaint();
+        }
         if self.running {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
@@ -389,7 +414,6 @@ fn draw_fields(snapshot: &WorkbenchSnapshot, selected_scale: i32, ui: &mut egui:
 fn address_label(address: &FieldAddress) -> String {
     match address {
         FieldAddress::Scale(scale) => format!("Scale {scale}"),
-        FieldAddress::Label(label) => label.clone(),
     }
 }
 

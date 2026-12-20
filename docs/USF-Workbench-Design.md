@@ -13,8 +13,8 @@ The workbench is a place to inspect and manipulate a developing USF universe whi
 - A native desktop window has a persistent concept navigator, a central view, a right-side inspector, and simulation controls.
 - The navigator includes Universe, Definition / Kernels, Scales, Fields, Phenomena, and Semantic State. The current build shows real data where available and marks concepts that have no runtime representation as not represented yet.
 - Scales 0–35 can be selected. The gravity field is present only at Scale 0; higher scales show no value for that field, not a claim that the universe contains nothing there.
-- A simple top-down radar view plots the current two point masses on the x/y plane and shows z as exact numeric state. The viewing context has a selected scale and an exact 3D viewpoint location. It is workbench UI state, not a new simulated object or a settled canonical-address API.
-- The inspector exposes the current point masses and the gravity step’s authored parameters through explicit typed controls. Point-mass edits update the live field and the saved reset state. Applying definition edits rebuilds the demo from its seed; stepping and running advance the existing Bevy-backed Universe.
+- A simple top-down radar view plots active point masses on the x/y plane and shows z as exact numeric state. The viewing context has a selected scale and an exact 3D viewpoint location. It is workbench UI state, not a new simulated object or a settled canonical-address API.
+- The Phenomena page can add a point mass at the viewpoint and remove an added point mass. The original Mass A and Mass B remain permanent. Scene edits update the live field and reset inputs; creation and removal also keep the display hierarchy synchronized. Reset clears elapsed motion but preserves those scene edits. Stepping and running advance the existing Bevy-backed Universe.
 - Simulation controls include Run/Pause, one Update, and Reset, with a visible update count. One running UI pulse advances one deterministic host Update.
 
 ## Technical direction
@@ -25,4 +25,4 @@ Start with a typed adapter for the existing gravity experiment. Do not add a uni
 
 ## Current boundaries
 
-The current universe exposes a seed, configured scale range through its definition, `update()`, and typed field lookup. The private ECS world has no field catalogue or reflection metadata. The current gravity rule is an update closure and is not yet a first-class Kernel. Point-mass positions are coordinates in the gravity example; they do not establish a general location contract for all USF state.
+The current universe exposes a recorded seed, configured scale range through its definition, `update()`, and typed field lookup. The recorded seed does not currently generate or change the demo's initial state. The private ECS world has no field catalogue or reflection metadata. The current gravity rule is an update closure and is not yet a first-class Kernel. Point-mass positions are coordinates in the gravity example; they do not establish a general location contract for all USF state. The collection-based gravity solver is O(N²), and this POC does not yet impose a general resource cap.

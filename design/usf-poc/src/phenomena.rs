@@ -7,52 +7,61 @@ impl PhenomenonId {
     pub const MASS_B: Self = Self(2);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phenomenon {
     pub id: PhenomenonId,
-    pub name: &'static str,
-    pub kind: &'static str,
+    pub name: String,
+    pub kind: String,
     pub parent: Option<PhenomenonId>,
 }
 
-pub const HIERARCHY: [Phenomenon; 3] = [
-    Phenomenon {
-        id: PhenomenonId::UNIVERSE,
-        name: "Universe",
-        kind: "POC grouping root",
-        parent: None,
-    },
-    Phenomenon {
-        id: PhenomenonId::MASS_A,
-        name: "Mass A",
-        kind: "Point mass",
-        parent: Some(PhenomenonId::UNIVERSE),
-    },
-    Phenomenon {
-        id: PhenomenonId::MASS_B,
-        name: "Mass B",
-        kind: "Point mass",
-        parent: Some(PhenomenonId::UNIVERSE),
-    },
-];
+pub fn initial_hierarchy() -> Vec<Phenomenon> {
+    vec![
+        Phenomenon {
+            id: PhenomenonId::UNIVERSE,
+            name: "Universe".into(),
+            kind: "POC grouping root".into(),
+            parent: None,
+        },
+        Phenomenon {
+            id: PhenomenonId::MASS_A,
+            name: "Mass A".into(),
+            kind: "Point mass".into(),
+            parent: Some(PhenomenonId::UNIVERSE),
+        },
+        Phenomenon {
+            id: PhenomenonId::MASS_B,
+            name: "Mass B".into(),
+            kind: "Point mass".into(),
+            parent: Some(PhenomenonId::UNIVERSE),
+        },
+    ]
+}
 
-pub fn by_id(id: PhenomenonId) -> Option<&'static Phenomenon> {
-    HIERARCHY.iter().find(|phenomenon| phenomenon.id == id)
+pub fn is_permanent(id: PhenomenonId) -> bool {
+    matches!(id, PhenomenonId::MASS_A | PhenomenonId::MASS_B)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{HIERARCHY, PhenomenonId, by_id};
+    use super::{PhenomenonId, initial_hierarchy, is_permanent};
 
     #[test]
-    fn two_persistent_masses_are_children_of_the_universe() {
-        let universe = by_id(PhenomenonId::UNIVERSE).unwrap();
-        let masses: Vec<_> = HIERARCHY
+    fn two_permanent_masses_are_children_of_the_universe() {
+        let hierarchy = initial_hierarchy();
+        let universe = hierarchy
+            .iter()
+            .find(|phenomenon| phenomenon.id == PhenomenonId::UNIVERSE)
+            .unwrap();
+        let masses: Vec<_> = hierarchy
             .iter()
             .filter(|phenomenon| phenomenon.parent == Some(universe.id))
             .map(|phenomenon| phenomenon.id)
             .collect();
 
         assert_eq!(masses, [PhenomenonId::MASS_A, PhenomenonId::MASS_B]);
+        assert!(is_permanent(PhenomenonId::MASS_A));
+        assert!(is_permanent(PhenomenonId::MASS_B));
+        assert!(!is_permanent(PhenomenonId(3)));
     }
 }
