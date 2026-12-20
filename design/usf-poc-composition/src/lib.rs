@@ -1,16 +1,22 @@
 mod catalog;
+mod codegen;
 mod graph;
 
-pub use catalog::{Catalog, CatalogError, FieldPort, RustUnit, ValuePort};
+pub use catalog::{
+    Catalog, CatalogError, CatalogResolveError, FieldPort, ResolvedRustUnit, RustUnit,
+    RustUnitVariant, ValuePort,
+};
+pub use codegen::generate_rust_body;
 pub use graph::{
-    AccessMode, FieldBinding, FieldUse, Graph, GraphError, Node, NodeId, ValueConnection,
+    AccessMode, FieldBinding, FieldUse, Graph, GraphError, Node, NodeId, RustCall, ValueConnection,
+    ValueInput, ValueTransfer,
 };
 
 #[cfg(test)]
 mod tests {
     use super::{
         AccessMode, Catalog, CatalogError, FieldBinding, FieldUse, Graph, Node, RustUnit,
-        ValueConnection,
+        RustUnitVariant, ValueConnection,
     };
 
     fn catalog() -> Catalog {
@@ -31,6 +37,39 @@ mod tests {
             ),
             RustUnit::new("scalar_source", "example::scalar").output("value", "f64"),
             RustUnit::new("scalar_sink", "example::sink").input("value", "f64"),
+            RustUnit::new("scalar_transform", "example::transform")
+                .input("input", "f64")
+                .output("output", "f64"),
+            RustUnit::new("two_field_init_a", "example::init_a")
+                .field(
+                    "field-a",
+                    "A",
+                    "PerScale",
+                    "example::KeyA",
+                    AccessMode::Initialize,
+                )
+                .field(
+                    "field-b",
+                    "B",
+                    "PerScale",
+                    "example::KeyB",
+                    AccessMode::ReadWrite,
+                ),
+            RustUnit::new("two_field_init_b", "example::init_b")
+                .field(
+                    "field-b",
+                    "B",
+                    "PerScale",
+                    "example::KeyB",
+                    AccessMode::Initialize,
+                )
+                .field(
+                    "field-a",
+                    "A",
+                    "PerScale",
+                    "example::KeyA",
+                    AccessMode::ReadWrite,
+                ),
             RustUnit::new("vector_sink", "example::vector_sink").input("value", "Vec3"),
         ])
         .unwrap()
@@ -53,6 +92,7 @@ mod tests {
             [
                 "crate::definition::gravity::advance_point_masses",
                 "crate::definition::gravity::initialize_point_masses",
+                "crate::definition::gravity::take_initial_masses",
             ]
         );
     }
@@ -63,11 +103,12 @@ mod tests {
             .expect("checked-in gravity graph should parse");
 
         assert_eq!(graph.validate(&gravity_catalog()), Ok(()));
-        assert_eq!(graph.nodes.len(), 2);
+        assert_eq!(graph.nodes.len(), 3);
         assert_eq!(graph.fields.len(), 1);
         assert_eq!(
             graph.ordered_rust_paths(&gravity_catalog()),
             Ok(vec![
+                "crate::definition::gravity::take_initial_masses".to_owned(),
                 "crate::definition::gravity::initialize_point_masses".to_owned(),
                 "crate::definition::gravity::advance_point_masses".to_owned(),
             ])
@@ -83,12 +124,30 @@ mod tests {
             graph.ordered_rust_calls(&gravity_catalog()),
             Ok(vec![
                 super::graph::RustCall {
-                    path: "crate::definition::gravity::initialize_point_masses".into(),
-                    field_key_types: vec!["crate::gravity::PointMasses".into()],
+                    node: "initial-masses".into(),
+                    path: "crate::definition::gravity::take_initial_masses".into(),
+                    field_key_types: vec![],
+                    inputs: vec![],
+                    outputs: vec!["masses".into()],
                 },
                 super::graph::RustCall {
+                    node: "initialize-masses".into(),
+                    path: "crate::definition::gravity::initialize_point_masses".into(),
+                    field_key_types: vec!["crate::gravity::PointMasses".into()],
+                    inputs: vec![super::graph::ValueInput {
+                        port: "masses".into(),
+                        source_node: "initial-masses".into(),
+                        source_port: "masses".into(),
+                        transfer: super::ValueTransfer::Move,
+                    }],
+                    outputs: vec![],
+                },
+                super::graph::RustCall {
+                    node: "advance-masses".into(),
                     path: "crate::definition::gravity::advance_point_masses".into(),
                     field_key_types: vec!["crate::gravity::PointMasses".into()],
+                    inputs: vec![],
+                    outputs: vec![],
                 },
             ])
         );
@@ -192,6 +251,303 @@ mod tests {
     }
 
     #[test]
+    fn rejects_a_required_value_input_without_a_connection() {
+        let graph = Graph {
+            nodes: vec![Node::new("sink", "scalar_sink")],
+            ..Graph::default()
+        };
+
+        assert!(graph.validate(&catalog()).unwrap_err().iter().any(|error| {
+            matches!(error, super::GraphError::UnboundValueInput { node, port } if node.0 == "sink" && port == "value")
+        }));
+    }
+
+    #[test]
+    fn rejects_multiple_value_connections_to_one_input() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("source", "scalar_source"),
+                Node::new("sink", "scalar_sink"),
+            ],
+            values: vec![
+                ValueConnection::new("source", "value", "sink", "value"),
+                ValueConnection::new("source", "value", "sink", "value"),
+            ],
+            ..Graph::default()
+        };
+
+        assert!(graph.validate(&catalog()).unwrap_err().iter().any(|error| {
+            matches!(error, super::GraphError::DuplicateValueInput { node, port } if node.0 == "sink" && port == "value")
+        }));
+    }
+
+    #[test]
+    fn rejects_cycles_in_rust_value_flow() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("first", "scalar_transform"),
+                Node::new("second", "scalar_transform"),
+            ],
+            values: vec![
+                ValueConnection::new("first", "output", "second", "input"),
+                ValueConnection::new("second", "output", "first", "input"),
+            ],
+            ..Graph::default()
+        };
+
+        assert!(graph
+            .validate(&catalog())
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(error, super::GraphError::CompositionCycle)));
+    }
+
+    #[test]
+    fn rejects_a_cycle_created_by_field_initialization_dependencies() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("init-a-read-b", "two_field_init_a"),
+                Node::new("init-b-read-a", "two_field_init_b"),
+            ],
+            fields: vec![
+                FieldBinding {
+                    id: "field-a-binding".into(),
+                    value_type: "A".into(),
+                    domain: "PerScale".into(),
+                    rust_key_type: "example::KeyA".into(),
+                    uses: vec![
+                        FieldUse::new("init-a-read-b", "field-a"),
+                        FieldUse::new("init-b-read-a", "field-a"),
+                    ],
+                },
+                FieldBinding {
+                    id: "field-b-binding".into(),
+                    value_type: "B".into(),
+                    domain: "PerScale".into(),
+                    rust_key_type: "example::KeyB".into(),
+                    uses: vec![
+                        FieldUse::new("init-b-read-a", "field-b"),
+                        FieldUse::new("init-a-read-b", "field-b"),
+                    ],
+                },
+            ],
+            ..Graph::default()
+        };
+
+        assert!(graph
+            .validate(&catalog())
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(error, super::GraphError::CompositionCycle)));
+    }
+
+    #[test]
+    fn orders_calls_after_value_sources_and_field_initializers() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("tick", "advance"),
+                Node::new("init", "initialize"),
+                Node::new("sink", "scalar_sink"),
+                Node::new("source", "scalar_source"),
+            ],
+            values: vec![ValueConnection::new("source", "value", "sink", "value")],
+            fields: valid_graph().fields,
+        };
+
+        assert_eq!(
+            graph.ordered_rust_paths(&catalog()),
+            Ok(vec![
+                "example::initialize".into(),
+                "example::advance".into(),
+                "example::scalar".into(),
+                "example::sink".into(),
+            ])
+        );
+    }
+
+    #[test]
+    fn generated_rust_wires_values_in_declared_port_order() {
+        let calls = vec![
+            super::RustCall {
+                node: "source".into(),
+                path: "example::source".into(),
+                field_key_types: vec![],
+                inputs: vec![],
+                outputs: vec!["left".into(), "right".into()],
+            },
+            super::RustCall {
+                node: "sink".into(),
+                path: "example::sink".into(),
+                field_key_types: vec!["example::Key".into()],
+                inputs: vec![
+                    super::ValueInput {
+                        port: "first".into(),
+                        source_node: "source".into(),
+                        source_port: "right".into(),
+                        transfer: super::ValueTransfer::Move,
+                    },
+                    super::ValueInput {
+                        port: "second".into(),
+                        source_node: "source".into(),
+                        source_port: "left".into(),
+                        transfer: super::ValueTransfer::Clone,
+                    },
+                ],
+                outputs: vec![],
+            },
+            super::RustCall {
+                node: "other-sink".into(),
+                path: "example::other_sink".into(),
+                field_key_types: vec![],
+                inputs: vec![super::ValueInput {
+                    port: "input".into(),
+                    source_node: "source".into(),
+                    source_port: "left".into(),
+                    transfer: super::ValueTransfer::Move,
+                }],
+                outputs: vec![],
+            },
+        ];
+
+        assert_eq!(
+            super::generate_rust_body(&calls),
+            "    let (_node_0_output_0, _node_0_output_1) = example::source(context);\n    let () = example::sink::<example::Key>(context, _node_0_output_1, _node_0_output_0.clone());\n    let () = example::other_sink(context, _node_0_output_0);\n"
+        );
+    }
+
+    #[test]
+    fn rejects_moving_one_output_into_multiple_inputs() {
+        let mut graph = valid_graph();
+        graph.nodes.extend([
+            Node::new("source", "scalar_source"),
+            Node::new("sink_a", "scalar_sink"),
+            Node::new("sink_b", "scalar_sink"),
+        ]);
+        graph.values.extend([
+            ValueConnection::new("source", "value", "sink_a", "value"),
+            ValueConnection::new("source", "value", "sink_b", "value"),
+        ]);
+
+        assert!(graph
+            .validate(&catalog())
+            .unwrap_err()
+            .iter()
+            .any(|error| { matches!(error, super::GraphError::ReusedMovedOutput { .. }) }));
+    }
+
+    #[test]
+    fn configured_rust_unit_resolves_a_different_typed_socket_schema() {
+        let catalog = Catalog::try_new([RustUnit::new("transform", "example::default")
+            .default_variant("scalar")
+            .variant(
+                RustUnitVariant::new("scalar", "example::scalar")
+                    .input("value", "f64")
+                    .output("result", "f64"),
+            )
+            .variant(
+                RustUnitVariant::new("vector", "example::vector")
+                    .input("value", "Vec3")
+                    .input("weight", "f64")
+                    .output("result", "Vec3")
+                    .output("magnitude", "f64"),
+            )])
+        .unwrap();
+
+        let resolved = catalog.resolve("transform", Some("vector")).unwrap();
+
+        assert_eq!(resolved.rust_path, "example::vector");
+        assert_eq!(resolved.inputs[0].value_type, "Vec3");
+        assert_eq!(resolved.inputs[1].id, "weight");
+        assert_eq!(resolved.outputs[0].value_type, "Vec3");
+        assert_eq!(resolved.outputs[1].id, "magnitude");
+    }
+
+    #[test]
+    fn configured_node_selects_its_rust_adapter_and_output_contract() {
+        let graph = Graph {
+            nodes: vec![Node::new("provided", "take-initial-masses").with_variant("provided")],
+            ..Graph::default()
+        };
+
+        let errors = graph.validate(&gravity_catalog()).unwrap_err();
+        assert!(errors.iter().any(|error| matches!(
+            error,
+            super::GraphError::UnboundValueInput { node, port }
+                if node.0 == "provided" && port == "masses"
+        )));
+        assert!(graph.ordered_rust_calls(&gravity_catalog()).is_err());
+
+        let connected = Graph {
+            nodes: vec![
+                Node::new("source", "take-initial-masses"),
+                Node::new("provided", "take-initial-masses").with_variant("provided"),
+            ],
+            values: vec![ValueConnection::new(
+                "source", "masses", "provided", "masses",
+            )],
+            ..Graph::default()
+        };
+        let calls = connected.ordered_rust_calls(&gravity_catalog()).unwrap();
+        assert_eq!(
+            calls[1].path,
+            "crate::definition::gravity::use_provided_masses"
+        );
+        assert_eq!(calls[1].outputs, ["masses", "count"]);
+    }
+
+    #[test]
+    fn changing_a_signature_makes_old_connections_invalid_without_erasing_them() {
+        let catalog = Catalog::try_new([
+            RustUnit::new("source", "example::source")
+                .default_variant("old")
+                .variant(RustUnitVariant::new("old", "example::old").output("value", "f64"))
+                .variant(RustUnitVariant::new("new", "example::new").output("replacement", "f64")),
+            RustUnit::new("sink", "example::sink").input("value", "f64"),
+        ])
+        .unwrap();
+        let mut graph = Graph {
+            nodes: vec![
+                Node::new("source", "source").with_variant("old"),
+                Node::new("sink", "sink"),
+            ],
+            values: vec![ValueConnection::new("source", "value", "sink", "value")],
+            ..Graph::default()
+        };
+        graph.nodes[0].variant = Some("new".into());
+
+        let errors = graph.validate(&catalog).unwrap_err();
+        assert!(graph
+            .values
+            .iter()
+            .any(|edge| { edge.from_node.0 == "source" && edge.to_node.0 == "sink" }));
+        assert!(errors.iter().any(|error| matches!(
+            error,
+            super::GraphError::UnknownValuePort { node, port }
+                if node.0 == "source" && port == "value"
+        )));
+    }
+
+    #[test]
+    fn graph_rejects_an_unknown_configured_rust_unit_variant() {
+        let catalog = Catalog::try_new([RustUnit::new("transform", "example::default")
+            .default_variant("scalar")
+            .variant(RustUnitVariant::new("scalar", "example::scalar").output("result", "f64"))])
+        .unwrap();
+        let mut node = Node::new("transform", "transform");
+        node.variant = Some("missing".into());
+        let graph = Graph {
+            nodes: vec![node],
+            ..Graph::default()
+        };
+
+        assert!(graph
+            .validate(&catalog)
+            .unwrap_err()
+            .iter()
+            .any(|error| { matches!(error, super::GraphError::UnknownNodeVariant { .. }) }));
+    }
+
+    #[test]
     fn rejects_unknown_units_and_duplicate_node_ids() {
         let mut graph = valid_graph();
         graph.nodes.push(Node::new("init", "unknown-unit"));
@@ -203,6 +559,23 @@ mod tests {
         assert!(errors
             .iter()
             .any(|error| error.to_string().contains("unknown Rust unit")));
+    }
+
+    #[test]
+    fn unknown_connection_endpoint_does_not_add_a_cycle_error() {
+        let graph = Graph {
+            nodes: vec![Node::new("source", "scalar_source")],
+            values: vec![ValueConnection::new("source", "value", "missing", "value")],
+            ..Graph::default()
+        };
+
+        let errors = graph.validate(&catalog()).unwrap_err();
+        assert!(errors
+            .iter()
+            .any(|error| matches!(error, super::GraphError::UnknownNode { .. })));
+        assert!(!errors
+            .iter()
+            .any(|error| matches!(error, super::GraphError::CompositionCycle)));
     }
 
     #[test]

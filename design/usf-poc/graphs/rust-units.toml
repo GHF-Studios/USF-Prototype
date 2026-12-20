@@ -2,6 +2,10 @@
 id = "initialize-point-masses"
 rust_path = "crate::definition::gravity::initialize_point_masses"
 
+[[units.inputs]]
+id = "masses"
+value_type = "Vec<PointMass>"
+
 [[units.fields]]
 id = "point-masses"
 value_type = "PointMasses"
@@ -19,3 +23,32 @@ value_type = "PointMasses"
 domain = "PerScale"
 suggested_rust_key_type = "crate::gravity::PointMasses"
 access = "read_write"
+
+[[units]]
+id = "take-initial-masses"
+rust_path = "crate::definition::gravity::take_initial_masses"
+default_variant = "scene"
+
+[[units.variants]]
+id = "scene"
+rust_path = "crate::definition::gravity::take_initial_masses"
+
+[[units.variants.outputs]]
+id = "masses"
+value_type = "Vec<PointMass>"
+
+[[units.variants]]
+id = "provided"
+rust_path = "crate::definition::gravity::use_provided_masses"
+
+[[units.variants.inputs]]
+id = "masses"
+value_type = "Vec<PointMass>"
+
+[[units.variants.outputs]]
+id = "masses"
+value_type = "Vec<PointMass>"
+
+[[units.variants.outputs]]
+id = "count"
+value_type = "usize"

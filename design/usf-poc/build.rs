@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf};
 
-use usf_poc_composition::{Catalog, Graph};
+use usf_poc_composition::{generate_rust_body, Catalog, Graph};
 
 fn main() {
     let graph_path =
@@ -25,17 +25,7 @@ fn main() {
         )
     });
 
-    let body = calls
-        .iter()
-        .map(|call| {
-            let generic_types = if call.field_key_types.is_empty() {
-                String::new()
-            } else {
-                format!("::<{}>", call.field_key_types.join(", "))
-            };
-            format!("    {}{}(context);\n", call.path, generic_types)
-        })
-        .collect::<String>();
+    let body = generate_rust_body(&calls);
     let generated = format!(
         "pub(super) fn apply_graph(context: &mut crate::composition::Context<'_, '_>) {{\n{body}}}\n"
     );

@@ -8,14 +8,30 @@ use usf::{
     scale::SpatialScale,
 };
 
-pub(crate) fn initialize_point_masses<K>(context: &mut Context<'_, '_>)
-where
+pub(crate) fn initialize_point_masses<K>(
+    context: &mut Context<'_, '_>,
+    initial_masses: Vec<PointMass>,
+) where
     K: FieldKey<Value = Vec<PointMass>, Domain = PerScale>,
 {
     let scale_zero = SpatialScale::new(0);
     let mut initial = Field::<K>::default();
-    initial.write(scale_zero, std::mem::take(&mut context.initial_masses));
+    initial.write(scale_zero, initial_masses);
     context.definition.add_field(initial);
+}
+
+pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMass> {
+    std::mem::take(&mut context.initial_masses)
+}
+
+// The checked-in POC graph selects `scene`; this adapter is an alternate authored graph variant.
+#[allow(dead_code)]
+pub(crate) fn use_provided_masses(
+    _context: &mut Context<'_, '_>,
+    masses: Vec<PointMass>,
+) -> (Vec<PointMass>, usize) {
+    let count = masses.len();
+    (masses, count)
 }
 
 pub(crate) fn advance_point_masses<K>(context: &mut Context<'_, '_>)

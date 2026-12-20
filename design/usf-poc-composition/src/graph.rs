@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::Catalog;
+use crate::{Catalog, CatalogResolveError};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct NodeId(pub String);
@@ -12,7 +12,6 @@ impl From<&str> for NodeId {
         Self(value.to_owned())
     }
 }
-
 impl From<String> for NodeId {
     fn from(value: String) -> Self {
         Self(value)
@@ -32,6 +31,8 @@ pub enum AccessMode {
 pub struct Node {
     pub id: NodeId,
     pub unit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
 }
 
 impl Node {
@@ -39,7 +40,13 @@ impl Node {
         Self {
             id: id.into(),
             unit: unit.into(),
+            variant: None,
         }
+    }
+
+    pub fn with_variant(mut self, variant: impl Into<String>) -> Self {
+        self.variant = Some(variant.into());
+        self
     }
 }
 
@@ -49,6 +56,16 @@ pub struct ValueConnection {
     pub from_port: String,
     pub to_node: NodeId,
     pub to_port: String,
+    #[serde(default)]
+    pub transfer: ValueTransfer,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ValueTransfer {
+    #[default]
+    Move,
+    Clone,
 }
 
 impl ValueConnection {
@@ -63,7 +80,13 @@ impl ValueConnection {
             from_port: from_port.into(),
             to_node: to_node.into(),
             to_port: to_port.into(),
+            transfer: ValueTransfer::Move,
         }
+    }
+
+    pub fn cloned(mut self) -> Self {
+        self.transfer = ValueTransfer::Clone;
+        self
     }
 }
 
@@ -93,8 +116,19 @@ pub struct FieldBinding {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RustCall {
+    pub node: NodeId,
     pub path: String,
     pub field_key_types: Vec<String>,
+    pub inputs: Vec<ValueInput>,
+    pub outputs: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValueInput {
+    pub port: String,
+    pub source_node: NodeId,
+    pub source_port: String,
+    pub transfer: ValueTransfer,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,18 +144,69 @@ pub struct Graph {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GraphError {
     DuplicateNodeId(String),
-    UnknownRustUnit { node: NodeId, unit: String },
-    UnknownNode { from: NodeId, to: NodeId },
-    UnknownValuePort { node: NodeId, port: String },
-    ValueTypeMismatch { from: String, to: String },
+    UnknownRustUnit {
+        node: NodeId,
+        unit: String,
+    },
+    UnknownNodeVariant {
+        node: NodeId,
+        unit: String,
+        variant: String,
+    },
+    MissingNodeVariant {
+        node: NodeId,
+        unit: String,
+    },
+    UnknownNode {
+        from: NodeId,
+        to: NodeId,
+    },
+    UnknownValuePort {
+        node: NodeId,
+        port: String,
+    },
+    ValueTypeMismatch {
+        from: String,
+        to: String,
+    },
+    UnboundValueInput {
+        node: NodeId,
+        port: String,
+    },
+    DuplicateValueInput {
+        node: NodeId,
+        port: String,
+    },
+    ReusedMovedOutput {
+        node: NodeId,
+        port: String,
+    },
+    CompositionCycle,
     DuplicateFieldId(String),
     DuplicateFieldKeyType(String),
-    UnknownFieldPort { node: NodeId, port: String },
-    FieldTypeMismatch { binding: String, port: String },
-    InitializerCount { binding: String, count: usize },
-    DuplicateFieldUse { node: NodeId, port: String },
-    UnboundFieldPort { node: NodeId, port: String },
-    MissingFieldKeyType { binding: String },
+    UnknownFieldPort {
+        node: NodeId,
+        port: String,
+    },
+    FieldTypeMismatch {
+        binding: String,
+        port: String,
+    },
+    InitializerCount {
+        binding: String,
+        count: usize,
+    },
+    DuplicateFieldUse {
+        node: NodeId,
+        port: String,
+    },
+    UnboundFieldPort {
+        node: NodeId,
+        port: String,
+    },
+    MissingFieldKeyType {
+        binding: String,
+    },
 }
 
 impl std::fmt::Display for GraphError {
@@ -131,6 +216,16 @@ impl std::fmt::Display for GraphError {
             Self::UnknownRustUnit { node, unit } => {
                 write!(f, "node `{}` references unknown Rust unit `{unit}`", node.0)
             }
+            Self::UnknownNodeVariant { node, unit, variant } => write!(
+                f,
+                "node `{}` selects unknown variant `{variant}` for Rust unit `{unit}`",
+                node.0
+            ),
+            Self::MissingNodeVariant { node, unit } => write!(
+                f,
+                "node `{}` needs a selected variant for Rust unit `{unit}`",
+                node.0
+            ),
             Self::UnknownNode { from, to } => {
                 write!(
                     f,
@@ -144,6 +239,22 @@ impl std::fmt::Display for GraphError {
             Self::ValueTypeMismatch { from, to } => {
                 write!(f, "value type mismatch: `{from}` cannot connect to `{to}`")
             }
+            Self::UnboundValueInput { node, port } => {
+                write!(f, "value input `{port}` on `{}` has no connection", node.0)
+            }
+            Self::DuplicateValueInput { node, port } => {
+                write!(
+                    f,
+                    "value input `{port}` on `{}` has multiple connections",
+                    node.0
+                )
+            }
+            Self::ReusedMovedOutput { node, port } => write!(
+                f,
+                "value output `{port}` on `{}` is moved to multiple inputs; mark extra connections as clone",
+                node.0
+            ),
+            Self::CompositionCycle => write!(f, "composition dependencies contain a cycle"),
             Self::DuplicateFieldId(id) => write!(f, "duplicate field binding id `{id}`"),
             Self::DuplicateFieldKeyType(key) => {
                 write!(f, "multiple field bindings use Rust FieldKey type `{key}`")
@@ -185,7 +296,7 @@ impl std::fmt::Display for GraphError {
 }
 
 impl Graph {
-    /// Return adapter call paths in the graph's authored composition order.
+    /// Return adapter call paths in dependency order, preserving authored order among ready nodes.
     /// The actual calls are still checked when generated Rust is compiled.
     pub fn ordered_rust_paths(&self, catalog: &Catalog) -> Result<Vec<String>, Vec<GraphError>> {
         Ok(self
@@ -198,27 +309,47 @@ impl Graph {
     pub fn ordered_rust_calls(&self, catalog: &Catalog) -> Result<Vec<RustCall>, Vec<GraphError>> {
         self.validate(catalog)?;
         Ok(self
-            .nodes
-            .iter()
+            .ordered_nodes(catalog)
+            .expect("a valid graph has a topological node order")
+            .into_iter()
             .filter_map(|node| {
-                catalog.get(&node.unit).map(|unit| RustCall {
-                    path: unit.rust_path.clone(),
-                    field_key_types: unit
-                        .fields
-                        .iter()
-                        .filter_map(|port| {
-                            self.fields
-                                .iter()
-                                .find(|binding| {
-                                    binding
-                                        .uses
-                                        .iter()
-                                        .any(|usage| usage.node == node.id && usage.port == port.id)
-                                })
-                                .map(|binding| binding.rust_key_type.clone())
-                        })
-                        .collect(),
-                })
+                catalog
+                    .resolve(&node.unit, node.variant.as_deref())
+                    .ok()
+                    .map(|unit| RustCall {
+                        node: node.id.clone(),
+                        path: unit.rust_path.to_owned(),
+                        field_key_types: unit
+                            .fields
+                            .iter()
+                            .filter_map(|port| {
+                                self.fields
+                                    .iter()
+                                    .find(|binding| {
+                                        binding.uses.iter().any(|usage| {
+                                            usage.node == node.id && usage.port == port.id
+                                        })
+                                    })
+                                    .map(|binding| binding.rust_key_type.clone())
+                            })
+                            .collect(),
+                        inputs: unit
+                            .inputs
+                            .iter()
+                            .filter_map(|port| {
+                                self.values
+                                    .iter()
+                                    .find(|edge| edge.to_node == node.id && edge.to_port == port.id)
+                                    .map(|edge| ValueInput {
+                                        port: port.id.clone(),
+                                        source_node: edge.from_node.clone(),
+                                        source_port: edge.from_port.clone(),
+                                        transfer: edge.transfer,
+                                    })
+                            })
+                            .collect(),
+                        outputs: unit.outputs.iter().map(|port| port.id.clone()).collect(),
+                    })
             })
             .collect())
     }
@@ -232,17 +363,34 @@ impl Graph {
             if !ids.insert(node.id.clone()) {
                 errors.push(GraphError::DuplicateNodeId(node.id.0.clone()));
             }
-            match catalog.get(&node.unit) {
-                Some(unit) => {
+            match catalog.resolve(&node.unit, node.variant.as_deref()) {
+                Ok(unit) => {
                     nodes.entry(node.id.clone()).or_insert(unit);
                 }
-                None => errors.push(GraphError::UnknownRustUnit {
-                    node: node.id.clone(),
-                    unit: node.unit.clone(),
-                }),
+                Err(CatalogResolveError::UnknownUnit(_)) => {
+                    errors.push(GraphError::UnknownRustUnit {
+                        node: node.id.clone(),
+                        unit: node.unit.clone(),
+                    });
+                }
+                Err(CatalogResolveError::MissingDefaultVariant(_)) => {
+                    errors.push(GraphError::MissingNodeVariant {
+                        node: node.id.clone(),
+                        unit: node.unit.clone(),
+                    });
+                }
+                Err(CatalogResolveError::UnknownVariant { variant, .. }) => {
+                    errors.push(GraphError::UnknownNodeVariant {
+                        node: node.id.clone(),
+                        unit: node.unit.clone(),
+                        variant,
+                    });
+                }
             }
         }
 
+        let mut connected_inputs = BTreeSet::new();
+        let mut moved_outputs = BTreeSet::new();
         for edge in &self.values {
             let (Some(from), Some(to)) = (nodes.get(&edge.from_node), nodes.get(&edge.to_node))
             else {
@@ -261,7 +409,22 @@ impl Graph {
                         to: target.value_type.clone(),
                     });
                 }
-                (Some(_), Some(_)) => {}
+                (Some(_), Some(_)) => {
+                    if !connected_inputs.insert((edge.to_node.clone(), edge.to_port.clone())) {
+                        errors.push(GraphError::DuplicateValueInput {
+                            node: edge.to_node.clone(),
+                            port: edge.to_port.clone(),
+                        });
+                    }
+                    if edge.transfer == ValueTransfer::Move
+                        && !moved_outputs.insert((edge.from_node.clone(), edge.from_port.clone()))
+                    {
+                        errors.push(GraphError::ReusedMovedOutput {
+                            node: edge.from_node.clone(),
+                            port: edge.from_port.clone(),
+                        });
+                    }
+                }
                 (None, _) => errors.push(GraphError::UnknownValuePort {
                     node: edge.from_node.clone(),
                     port: edge.from_port.clone(),
@@ -270,6 +433,20 @@ impl Graph {
                     node: edge.to_node.clone(),
                     port: edge.to_port.clone(),
                 }),
+            }
+        }
+
+        for node in &self.nodes {
+            let Ok(unit) = catalog.resolve(&node.unit, node.variant.as_deref()) else {
+                continue;
+            };
+            for port in unit.inputs {
+                if !connected_inputs.contains(&(node.id.clone(), port.id.clone())) {
+                    errors.push(GraphError::UnboundValueInput {
+                        node: node.id.clone(),
+                        port: port.id.clone(),
+                    });
+                }
             }
         }
 
@@ -331,10 +508,10 @@ impl Graph {
         }
 
         for node in &self.nodes {
-            let Some(unit) = catalog.get(&node.unit) else {
+            let Ok(unit) = catalog.resolve(&node.unit, node.variant.as_deref()) else {
                 continue;
             };
-            for port in &unit.fields {
+            for port in unit.fields {
                 if !bound_ports.contains(&(node.id.clone(), port.id.clone())) {
                     errors.push(GraphError::UnboundFieldPort {
                         node: node.id.clone(),
@@ -344,10 +521,78 @@ impl Graph {
             }
         }
 
+        let value_endpoints_known = self
+            .values
+            .iter()
+            .all(|edge| nodes.contains_key(&edge.from_node) && nodes.contains_key(&edge.to_node));
+        let field_endpoints_known =
+            self.fields
+                .iter()
+                .flat_map(|binding| &binding.uses)
+                .all(|usage| {
+                    nodes
+                        .get(&usage.node)
+                        .is_some_and(|unit| unit.fields.iter().any(|port| port.id == usage.port))
+                });
+        if self.nodes.len() == ids.len()
+            && nodes.len() == ids.len()
+            && value_endpoints_known
+            && field_endpoints_known
+            && self.ordered_nodes(catalog).is_none()
+        {
+            errors.push(GraphError::CompositionCycle);
+        }
+
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
         }
+    }
+
+    fn ordered_nodes<'a>(&'a self, catalog: &Catalog) -> Option<Vec<&'a Node>> {
+        let mut dependencies: BTreeMap<NodeId, BTreeSet<NodeId>> = self
+            .nodes
+            .iter()
+            .map(|node| (node.id.clone(), BTreeSet::new()))
+            .collect();
+        for edge in &self.values {
+            dependencies
+                .get_mut(&edge.to_node)?
+                .insert(edge.from_node.clone());
+        }
+        for binding in &self.fields {
+            let initializer = binding.uses.iter().find(|usage| {
+                self.nodes
+                    .iter()
+                    .find(|node| node.id == usage.node)
+                    .and_then(|node| catalog.resolve(&node.unit, node.variant.as_deref()).ok())
+                    .and_then(|unit| unit.fields.iter().find(|port| port.id == usage.port))
+                    .is_some_and(|port| port.access == AccessMode::Initialize)
+            });
+            if let Some(initializer) = initializer {
+                for usage in &binding.uses {
+                    if usage.node != initializer.node {
+                        dependencies
+                            .get_mut(&usage.node)?
+                            .insert(initializer.node.clone());
+                    }
+                }
+            }
+        }
+
+        let mut ordered = Vec::with_capacity(self.nodes.len());
+        let mut completed = BTreeSet::new();
+        while ordered.len() < self.nodes.len() {
+            let node = self.nodes.iter().find(|node| {
+                !completed.contains(&node.id)
+                    && dependencies
+                        .get(&node.id)
+                        .is_some_and(|required| required.is_subset(&completed))
+            })?;
+            completed.insert(node.id.clone());
+            ordered.push(node);
+        }
+        Some(ordered)
     }
 }
