@@ -103,10 +103,11 @@ fn host_update_moves_bodies_only_at_scale_zero() {
         None
     );
 
+    let expected = step_masses(&initial, GravitySettings::default()).unwrap();
     universe.update();
 
     let after = universe.field::<PointMasses>().read(&scale_zero).unwrap();
-    assert_ne!(after, &initial);
+    assert_eq!(after, &expected);
     assert_eq!(universe.field::<PointMasses>().read(&scale_one), None);
     assert_eq!(
         universe.field::<PointMasses>().read(&scale_thirty_five),
