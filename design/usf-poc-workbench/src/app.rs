@@ -17,6 +17,29 @@ pub struct PocWorkbench {
     notice: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GravitySettingRow {
+    name: &'static str,
+    active: f64,
+}
+
+fn gravity_setting_rows(active: GravitySettings) -> [GravitySettingRow; 3] {
+    [
+        GravitySettingRow {
+            name: "dt",
+            active: active.dt,
+        },
+        GravitySettingRow {
+            name: "G",
+            active: active.gravitational_constant,
+        },
+        GravitySettingRow {
+            name: "softening",
+            active: active.softening,
+        },
+    ]
+}
+
 impl PocWorkbench {
     pub fn new(seed: u64) -> Self {
         let session = WorkbenchSession::new(seed);
@@ -245,20 +268,35 @@ impl PocWorkbench {
     }
 
     fn draw_settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Gravity update");
-        ui.label("The current rule is an update closure in this prototype.");
+        ui.heading("Gravity definition");
+        ui.label("This prototype's gravity rule is an update closure.");
+        ui.label("Edit the draft; the running universe keeps the active values until applied.");
         ui.add_space(8.0);
-        setting_value(ui, "dt", &mut self.settings_draft.dt, 0.001);
-        setting_value(
-            ui,
-            "G",
-            &mut self.settings_draft.gravitational_constant,
-            0.01,
-        );
-        setting_value(ui, "softening", &mut self.settings_draft.softening, 0.01);
-        if ui.button("Apply and reset simulation").clicked() {
+        let rows = gravity_setting_rows(self.session.settings());
+        egui::Grid::new("gravity_definition_settings")
+            .num_columns(3)
+            .striped(true)
+            .show(ui, |ui| {
+                ui.strong("Setting");
+                ui.strong("Active");
+                ui.strong("Draft");
+                ui.end_row();
+                for row in rows {
+                    ui.label(row.name);
+                    ui.monospace(format!("{:.9}", row.active));
+                    let (value, speed) = match row.name {
+                        "dt" => (&mut self.settings_draft.dt, 0.001),
+                        "G" => (&mut self.settings_draft.gravitational_constant, 0.01),
+                        "softening" => (&mut self.settings_draft.softening, 0.01),
+                        _ => unreachable!("gravity setting rows have fixed names"),
+                    };
+                    ui.add(egui::DragValue::new(value).speed(speed).max_decimals(9));
+                    ui.end_row();
+                }
+            });
+        if ui.button("Apply draft and reset simulation").clicked() {
             if self.session.apply_settings(self.settings_draft) {
-                self.notice = Some("Applied settings and reset the universe.".into());
+                self.notice = Some("Applied gravity definition and reset the universe.".into());
             } else {
                 self.notice = Some(
                     "Settings must be finite; dt and softening positive, G nonnegative.".into(),
@@ -266,7 +304,7 @@ impl PocWorkbench {
             }
         }
         ui.add_space(10.0);
-        ui.label("Reset restores the current scene inputs and clears elapsed updates.");
+        ui.label("Apply replaces the active gravity settings, restores current scene inputs, and clears elapsed updates.");
     }
 
     fn draw_phenomena_actions(
@@ -492,18 +530,35 @@ fn vector_editor(ui: &mut egui::Ui, vector: &mut Vec3) -> bool {
     changed
 }
 
-fn setting_value(ui: &mut egui::Ui, label: &str, value: &mut f64, speed: f64) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.add(egui::DragValue::new(value).speed(speed).max_decimals(9));
-    });
-}
-
 #[cfg(test)]
 mod tests {
-    use super::PocWorkbench;
+    use super::{gravity_setting_rows, PocWorkbench};
     use crate::runtime::{FieldAddress, InspectableValue, RuntimeView, WorkbenchBackend};
     use usf_poc::gravity::{GravitationalField, GravitySettings, Vec3, initial_masses};
+
+    #[test]
+    fn definition_rows_keep_active_settings_distinct_from_the_editable_draft() {
+        let mut backend = PocWorkbench::new(42);
+        assert!(backend.session.step().is_ok());
+        backend.settings_draft.dt = 0.025;
+
+        let rows = gravity_setting_rows(backend.session.settings());
+        assert_eq!(rows[0].name, "dt");
+        assert_eq!(rows[0].active, GravitySettings::default().dt);
+        assert_eq!(backend.settings_draft.dt, 0.025);
+
+        assert!(backend.session.apply_settings(backend.settings_draft));
+        assert_eq!(backend.session.update_count(), 0);
+        let applied = gravity_setting_rows(backend.session.settings());
+        assert!(applied
+            .iter()
+            .zip([
+                backend.settings_draft.dt,
+                backend.settings_draft.gravitational_constant,
+                backend.settings_draft.softening,
+            ])
+            .all(|(row, draft)| row.active == draft));
+    }
 
     #[test]
     fn snapshot_keeps_field_addresses_values_and_phenomena_separate() {
