@@ -442,7 +442,7 @@ port = "masses"
                     port: "input".into(),
                     source_node: "source".into(),
                     source_port: "left".into(),
-                    transfer: super::ValueTransfer::Move,
+                    transfer: super::ValueTransfer::Clone,
                 }],
                 outputs: vec![],
             },
@@ -450,7 +450,7 @@ port = "masses"
 
         assert_eq!(
             super::generate_rust_body(&calls),
-            "    let (_node_0_output_0, _node_0_output_1) = example::source(context);\n    let () = example::sink::<example::Key>(context, _node_0_output_1, _node_0_output_0.clone());\n    let () = example::other_sink(context, _node_0_output_0);\n"
+            "    let (_node_0_output_0, _node_0_output_1) = example::source(context);\n    let () = example::sink::<example::Key>(context, _node_0_output_1, _node_0_output_0.clone());\n    let () = example::other_sink(context, _node_0_output_0.clone());\n"
         );
     }
 

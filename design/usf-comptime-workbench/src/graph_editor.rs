@@ -1348,6 +1348,11 @@ mod tests {
         };
 
         editor.add_selected_unit();
+        for connection in &mut editor.graph.values {
+            if connection.from_node == NodeId::from("initial-masses") {
+                connection.transfer = usf_poc_composition::ValueTransfer::Clone;
+            }
+        }
 
         assert_eq!(editor.graph.fields.len(), 2);
         assert!(
