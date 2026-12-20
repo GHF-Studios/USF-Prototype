@@ -34,8 +34,7 @@ impl GraphEditor {
         })
     }
 
-    pub(super) fn failed(path: PathBuf, error: String) -> Self {
-        let catalog = Catalog::gravity_poc().unwrap_or_default();
+    pub(super) fn failed(path: PathBuf, error: String, catalog: Catalog) -> Self {
         let selected_unit = catalog
             .units()
             .next()
@@ -342,7 +341,7 @@ mod tests {
 
     #[test]
     fn adding_and_removing_a_node_updates_its_field_binding() {
-        let catalog = Catalog::gravity_poc().unwrap();
+        let catalog = gravity_catalog();
         let graph: Graph =
             toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml")).unwrap();
         let mut editor = GraphEditor {
@@ -363,7 +362,7 @@ mod tests {
 
     #[test]
     fn adding_another_initializer_creates_a_separate_persistent_field() {
-        let catalog = Catalog::gravity_poc().unwrap();
+        let catalog = gravity_catalog();
         let graph: Graph =
             toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml")).unwrap();
         let mut editor = GraphEditor {
@@ -387,7 +386,7 @@ mod tests {
         let graph: Graph =
             toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml")).unwrap();
         let path = std::env::temp_dir().join(format!("usf-graph-{}.toml", std::process::id()));
-        let catalog = Catalog::gravity_poc().unwrap();
+        let catalog = gravity_catalog();
         let mut editor = GraphEditor {
             path: path.clone(),
             graph,
@@ -404,5 +403,9 @@ mod tests {
         let loaded = GraphEditor::load(path.clone(), catalog).unwrap();
         assert_eq!(loaded.graph.nodes[0].id, NodeId("renamed-in-editor".into()));
         let _ = fs::remove_file(path);
+    }
+
+    fn gravity_catalog() -> Catalog {
+        Catalog::from_toml(include_str!("../../usf-poc/graphs/rust-units.toml")).unwrap()
     }
 }

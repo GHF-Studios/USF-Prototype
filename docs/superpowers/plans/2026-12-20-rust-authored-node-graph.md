@@ -78,7 +78,7 @@
 **Produces:** A concrete editor view with registered Rust units, graph node instances, value ports, persistent field bindings, validation diagnostics, and save/reload behavior for the same graph file used by the POC. Selecting a node shows its Rust symbol/source path; the UI does not claim to type-check Rust.
 
 - [x] Add model tests proving a saved edit changes the graph loaded from disk and validation errors remain visible.
-- [x] Implement loading, an ordered Rust-unit composition view, node selection/add/remove/reorder, field-contract display, validation, and save against the shared graph model.
+- [x] Implement loading, an ordered Rust-unit composition view, node selection/add/remove/reorder, field-contract display, validation, and save against the shared graph model. Both applications load the same TOML Rust-unit catalogue; adding a new unit still requires authoring Rust and editing that catalogue.
 - [ ] Add visual node placement and direct connection/binding editing; the current UI is a composition list and contract view, not yet a free-form node canvas.
 - [x] Launch `cargo run -p usf-comptime-workbench --offline` and confirm it reaches the native event loop; visual interaction review remains a future editor pass.
 - [ ] Commit the workbench integration.

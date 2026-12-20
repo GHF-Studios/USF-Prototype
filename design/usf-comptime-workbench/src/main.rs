@@ -9,11 +9,21 @@ use usf_poc_composition::Catalog;
 fn main() -> eframe::Result {
     let graph_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../usf-poc/graphs/gravity.toml");
-    let editor = match Catalog::gravity_poc() {
-        Ok(catalog) => GraphEditor::load(graph_path.clone(), catalog),
-        Err(error) => Err(format!("load Rust unit catalogue: {error}")),
-    }
-    .unwrap_or_else(|error| GraphEditor::failed(graph_path, error));
+    let units_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../usf-poc/graphs/rust-units.toml");
+    let catalog_source = std::fs::read_to_string(&units_path)
+        .map_err(|error| format!("{}: {error}", units_path.display()));
+    let editor = match catalog_source.and_then(|source| Catalog::from_toml(&source)) {
+        Ok(catalog) => match GraphEditor::load(graph_path.clone(), catalog.clone()) {
+            Ok(editor) => editor,
+            Err(error) => GraphEditor::failed(graph_path, error, catalog),
+        },
+        Err(error) => GraphEditor::failed(
+            graph_path,
+            format!("load Rust unit catalogue: {error}"),
+            Catalog::default(),
+        ),
+    };
 
     eframe::run_native(
         "USF Compile-time Workbench",

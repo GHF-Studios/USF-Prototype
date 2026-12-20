@@ -45,14 +45,14 @@ The first gravity graph connects an initializer and a tick implementation throug
 ## First implementation boundary
 
 - The saved graph is TOML at `design/usf-poc/graphs/gravity.toml`; both the editor and POC build use that file.
-- The current catalogue is a Rust function in `usf-poc-composition`, with two POC adapter paths. Adding arbitrary units is not yet a GUI workflow; the source needs an adapter and catalogue entry.
+- The Rust-unit declarations are shared through `design/usf-poc/graphs/rust-units.toml`; both the editor and POC build load it.
+- The shared `graphs/rust-units.toml` catalogue names real Rust adapter paths and declared ports. A new unit is authored in ordinary Rust and registered there; the current UI does not edit Rust source or catalogue entries itself.
 - The GUI currently edits node identity/order and membership. It shows field declarations, but does not let the user connect arbitrary value edges or select among ambiguous field bindings.
 - The build emits adapter calls in graph order. `PointMasses` metadata is preflight only; the Rust adapters perform actual state access. Declared value edges are also preflight only and do not emit arguments or data-flow statements.
 - The first UI is an ordered composition and contract view, not a free-form node canvas. These limits are visible in the editor and recorded in `docs/USF-Workbench-Direction.md`.
 
 ## Next design questions
 
-- How should Rust units be added while keeping code in ordinary Rust source and metadata discoverable by both the GUI and build?
 - What executable contract should connect a node's typed inputs and outputs to generated Rust while supporting functions, associated functions, and type-backed units?
 - How should a user explicitly bind multiple persistent fields with the same value type and domain without merging unrelated state?
 

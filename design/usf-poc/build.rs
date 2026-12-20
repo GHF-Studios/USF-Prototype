@@ -5,11 +5,15 @@ use usf_poc_composition::{Catalog, Graph};
 fn main() {
     let graph_path =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("graphs/gravity.toml");
+    let units_path =
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("graphs/rust-units.toml");
     println!("cargo:rerun-if-changed={}", graph_path.display());
+    println!("cargo:rerun-if-changed={}", units_path.display());
 
     let source = fs::read_to_string(&graph_path).expect("read gravity graph");
     let graph: Graph = toml::from_str(&source).expect("parse gravity graph");
-    let catalog = Catalog::gravity_poc().expect("build gravity Rust unit catalogue");
+    let units = fs::read_to_string(&units_path).expect("read Rust unit catalogue");
+    let catalog = Catalog::from_toml(&units).expect("parse Rust unit catalogue");
     let calls = graph.ordered_rust_paths(&catalog).unwrap_or_else(|errors| {
         panic!(
             "invalid gravity graph: {}",

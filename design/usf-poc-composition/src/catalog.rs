@@ -20,8 +20,11 @@ pub struct FieldPort {
 pub struct RustUnit {
     pub id: String,
     pub rust_path: String,
+    #[serde(default)]
     pub inputs: Vec<ValuePort>,
+    #[serde(default)]
     pub outputs: Vec<ValuePort>,
+    #[serde(default)]
     pub fields: Vec<FieldPort>,
 }
 
@@ -97,29 +100,14 @@ impl std::fmt::Display for CatalogError {
 impl std::error::Error for CatalogError {}
 
 impl Catalog {
-    pub fn gravity_poc() -> Result<Self, CatalogError> {
-        Self::try_new([
-            RustUnit::new(
-                "initialize-point-masses",
-                "crate::definition::gravity::initialize_point_masses",
-            )
-            .field(
-                "point-masses",
-                "PointMasses",
-                "PerScale",
-                super::AccessMode::Initialize,
-            ),
-            RustUnit::new(
-                "advance-point-masses",
-                "crate::definition::gravity::advance_point_masses",
-            )
-            .field(
-                "point-masses",
-                "PointMasses",
-                "PerScale",
-                super::AccessMode::ReadWrite,
-            ),
-        ])
+    pub fn from_toml(source: &str) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        struct CatalogFile {
+            units: Vec<RustUnit>,
+        }
+
+        let file: CatalogFile = toml::from_str(source).map_err(|error| error.to_string())?;
+        Self::try_new(file.units).map_err(|error| error.to_string())
     }
 
     pub fn try_new(units: impl IntoIterator<Item = RustUnit>) -> Result<Self, CatalogError> {

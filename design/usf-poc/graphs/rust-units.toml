@@ -1,0 +1,19 @@
+[[units]]
+id = "initialize-point-masses"
+rust_path = "crate::definition::gravity::initialize_point_masses"
+
+[[units.fields]]
+id = "point-masses"
+value_type = "PointMasses"
+domain = "PerScale"
+access = "initialize"
+
+[[units]]
+id = "advance-point-masses"
+rust_path = "crate::definition::gravity::advance_point_masses"
+
+[[units.fields]]
+id = "point-masses"
+value_type = "PointMasses"
+domain = "PerScale"
+access = "read_write"

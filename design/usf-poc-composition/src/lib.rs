@@ -34,9 +34,13 @@ mod tests {
         .unwrap()
     }
 
+    fn gravity_catalog() -> Catalog {
+        Catalog::from_toml(include_str!("../../usf-poc/graphs/rust-units.toml")).unwrap()
+    }
+
     #[test]
     fn gravity_catalog_names_authored_rust_adapters_not_gravity_operations() {
-        let catalog = Catalog::gravity_poc().unwrap();
+        let catalog = gravity_catalog();
         let paths: Vec<_> = catalog
             .units()
             .map(|unit| unit.rust_path.as_str())
@@ -56,11 +60,11 @@ mod tests {
         let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
             .expect("checked-in gravity graph should parse");
 
-        assert_eq!(graph.validate(&Catalog::gravity_poc().unwrap()), Ok(()));
+        assert_eq!(graph.validate(&gravity_catalog()), Ok(()));
         assert_eq!(graph.nodes.len(), 2);
         assert_eq!(graph.fields.len(), 1);
         assert_eq!(
-            graph.ordered_rust_paths(&Catalog::gravity_poc().unwrap()),
+            graph.ordered_rust_paths(&gravity_catalog()),
             Ok(vec![
                 "crate::definition::gravity::initialize_point_masses".to_owned(),
                 "crate::definition::gravity::advance_point_masses".to_owned(),
