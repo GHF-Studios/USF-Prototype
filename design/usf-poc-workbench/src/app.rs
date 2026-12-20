@@ -4,12 +4,12 @@ use crate::runtime::{
     PhenomenonSnapshot, RuntimeView, WorkbenchBackend, WorkbenchCommand, WorkbenchPage,
     WorkbenchSnapshot,
 };
+use crate::session::WorkbenchSession;
 use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
 use usf_poc::runtime::SpatialScale;
 use usf_poc::{
     gravity::{GravitationalField, GravitySettings, Vec3},
     phenomena::PhenomenonId,
-    workbench::WorkbenchSession,
 };
 
 pub struct PocWorkbench {

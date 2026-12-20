@@ -1,12 +1,12 @@
-use crate::{
+use std::sync::{Arc, Mutex};
+use usf_poc::{
     definition,
     gravity::{
-        GravityError, GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses,
+        initial_masses, step_masses, GravityError, GravitySettings, PointMass, PointMasses, Vec3,
     },
-    phenomena::{Phenomenon, PhenomenonId, initial_hierarchy, is_permanent},
+    phenomena::{initial_hierarchy, is_permanent, Phenomenon, PhenomenonId},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
-use std::sync::{Arc, Mutex};
 
 pub struct WorkbenchSession {
     seed: u64,
@@ -197,8 +197,8 @@ impl WorkbenchSession {
         self.update_count
     }
 
-    pub fn compiled_composition(&self) -> &'static [crate::CompiledNode] {
-        crate::composition::compiled_graph()
+    pub fn compiled_composition(&self) -> &'static [usf_poc::CompiledNode] {
+        usf_poc::compiled_composition()
     }
 
     fn create_universe(
@@ -230,7 +230,7 @@ fn validate_body(body: &PointMass) -> Result<(), GravityError> {
 #[cfg(test)]
 mod tests {
     use super::WorkbenchSession;
-    use crate::{
+    use usf_poc::{
         gravity::{GravityError, GravitySettings, PointMass, Vec3},
         phenomena::PhenomenonId,
         runtime::SpatialScale,
@@ -309,13 +309,11 @@ mod tests {
         session.step().unwrap();
         assert!(session.remove_body(first));
         assert!(session.phenomenon(first).is_none());
-        assert!(
-            session
-                .masses_at(SpatialScale::new(0))
-                .unwrap()
-                .iter()
-                .all(|body| body.phenomenon != first)
-        );
+        assert!(session
+            .masses_at(SpatialScale::new(0))
+            .unwrap()
+            .iter()
+            .all(|body| body.phenomenon != first));
         assert!(!session.edit_body(
             first,
             PointMass {
