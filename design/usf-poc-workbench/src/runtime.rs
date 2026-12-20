@@ -308,25 +308,31 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
             .show(ui, |ui| {
                 ui.heading(self.page.label());
             });
-        let content_changed = match self.page {
-            WorkbenchPage::Scales => {
-                draw_scales(&snapshot, &mut self.view, ui);
-                false
-            }
-            WorkbenchPage::Fields => {
-                draw_fields(&snapshot, self.view.scale, ui);
-                false
-            }
-            WorkbenchPage::Phenomena => {
-                draw_phenomena(&snapshot.phenomena, &mut self.view, ui);
-                self.backend
-                    .draw_phenomena_actions(&snapshot, &mut self.view, ui)
-            }
-            page => {
-                self.backend.draw_page(page, &snapshot, &mut self.view, ui);
-                false
-            }
-        };
+        let mut content_changed = false;
+        egui::ScrollArea::vertical()
+            .id_salt(("workbench_workspace_content", self.page.label()))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                content_changed = match self.page {
+                    WorkbenchPage::Scales => {
+                        draw_scales(&snapshot, &mut self.view, ui);
+                        false
+                    }
+                    WorkbenchPage::Fields => {
+                        draw_fields(&snapshot, self.view.scale, ui);
+                        false
+                    }
+                    WorkbenchPage::Phenomena => {
+                        draw_phenomena(&snapshot.phenomena, &mut self.view, ui);
+                        self.backend
+                            .draw_phenomena_actions(&snapshot, &mut self.view, ui)
+                    }
+                    page => {
+                        self.backend.draw_page(page, &snapshot, &mut self.view, ui);
+                        false
+                    }
+                };
+            });
 
         if reset_requested {
             self.backend.apply(WorkbenchCommand::Reset);

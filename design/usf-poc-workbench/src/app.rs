@@ -204,26 +204,40 @@ impl PocWorkbench {
         });
     }
 
-    fn draw_poc_inspector(&mut self, view: &mut RuntimeView, ui: &mut egui::Ui) {
+    fn draw_poc_inspector(
+        &mut self,
+        snapshot: &WorkbenchSnapshot,
+        view: &mut RuntimeView,
+        ui: &mut egui::Ui,
+    ) {
         ui.heading("Inspector");
         ui.separator();
         self.viewpoint_controls(view, ui);
         ui.add_space(12.0);
         ui.heading(format!("PointMasses · Scale {}", view.scale));
-        let Some(mut masses) = self
+        let masses_at_scale = self
             .session
             .masses_at(SpatialScale::new(view.scale))
-            .map(<[usf_poc::gravity::PointMass]>::to_vec)
-        else {
-            ui.label("No PointMasses value at this scale in the current POC.");
+            .map(<[usf_poc::gravity::PointMass]>::to_vec);
+        let mass_ids = masses_at_scale
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|body| body.phenomenon.0)
+            .collect::<Vec<_>>();
+        reconcile_phenomenon_selection(view, &snapshot.phenomena, &mass_ids);
+
+        let Some(mut masses) = masses_at_scale else {
+            let selected_name = view
+                .selected_phenomenon
+                .and_then(|id| snapshot.phenomena.iter().find(|item| item.id == id))
+                .map_or("The selected Phenomenon", |item| item.name.as_str());
+            ui.label(format!(
+                "{selected_name} has no PointMasses value at Scale {} in the current POC.",
+                view.scale
+            ));
             return;
         };
-        if !masses
-            .iter()
-            .any(|body| Some(body.phenomenon.0) == view.selected_phenomenon)
-        {
-            view.selected_phenomenon = masses.first().map(|body| body.phenomenon.0);
-        }
         ui.horizontal(|ui| {
             for body in &masses {
                 if ui
@@ -380,7 +394,6 @@ impl PocWorkbench {
             {
                 changed = true;
                 if self.session.remove_body(selected) {
-                    view.selected_phenomenon = None;
                     self.notice = Some(format!(
                         "Removed point mass #{} from the current scene.",
                         selected.0
@@ -580,12 +593,37 @@ impl EguiWorkbenchContent for PocWorkbench {
     }
     fn draw_inspector(
         &mut self,
-        _snapshot: &WorkbenchSnapshot,
+        snapshot: &WorkbenchSnapshot,
         view: &mut RuntimeView,
         ui: &mut egui::Ui,
     ) {
-        self.draw_poc_inspector(view, ui);
+        self.draw_poc_inspector(snapshot, view, ui);
     }
+}
+
+fn reconcile_phenomenon_selection(
+    view: &mut RuntimeView,
+    phenomena: &[crate::runtime::PhenomenonSnapshot],
+    point_mass_ids: &[u64],
+) {
+    if view
+        .selected_phenomenon
+        .is_some_and(|selected| phenomena.iter().any(|item| item.id == selected))
+    {
+        return;
+    }
+
+    // Missing/stale selections return to the first body; with no body, select the stable root.
+    view.selected_phenomenon = point_mass_ids
+        .iter()
+        .copied()
+        .find(|id| phenomena.iter().any(|item| item.id == *id))
+        .or_else(|| {
+            phenomena
+                .iter()
+                .find(|item| item.parent_id.is_none())
+                .map(|root| root.id)
+        });
 }
 
 fn vector_editor(ui: &mut egui::Ui, vector: &mut Vec3) -> bool {
@@ -607,8 +645,10 @@ fn vector_editor(ui: &mut egui::Ui, vector: &mut Vec3) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{gravity_setting_rows, PocWorkbench};
-    use crate::runtime::{FieldAddress, InspectableValue, RuntimeView, WorkbenchBackend};
+    use super::{gravity_setting_rows, reconcile_phenomenon_selection, PocWorkbench};
+    use crate::runtime::{
+        FieldAddress, InspectableValue, PhenomenonSnapshot, RuntimeView, WorkbenchBackend,
+    };
     use usf_poc::gravity::{GravitationalField, GravitySettings, Vec3, initial_masses};
 
     #[test]
@@ -767,5 +807,60 @@ mod tests {
                         if fields.iter().any(|(_, value)| *value == InspectableValue::PhenomenonRef(id.0))
                 ))
         ));
+    }
+
+    #[test]
+    fn existing_hierarchy_selection_is_preserved_without_a_point_mass_at_selected_scale() {
+        let root = PhenomenonSnapshot {
+            id: 0,
+            name: "Universe".into(),
+            kind: "POC grouping root".into(),
+            parent_id: None,
+        };
+        let body = PhenomenonSnapshot {
+            id: 1,
+            name: "Mass A".into(),
+            kind: "Point mass".into(),
+            parent_id: Some(root.id),
+        };
+        let mut view = RuntimeView {
+            scale: 35,
+            selected_phenomenon: Some(root.id),
+            ..RuntimeView::default()
+        };
+
+        reconcile_phenomenon_selection(&mut view, &[root, body], &[]);
+
+        assert_eq!(view.selected_phenomenon, Some(0));
+    }
+
+    #[test]
+    fn missing_selection_uses_first_point_mass_then_root_as_stable_fallback() {
+        let phenomena = [
+            PhenomenonSnapshot {
+                id: 0,
+                name: "Universe".into(),
+                kind: "POC grouping root".into(),
+                parent_id: None,
+            },
+            PhenomenonSnapshot {
+                id: 1,
+                name: "Mass A".into(),
+                kind: "Point mass".into(),
+                parent_id: Some(0),
+            },
+        ];
+        let mut view = RuntimeView::default();
+
+        reconcile_phenomenon_selection(&mut view, &phenomena, &[1]);
+        assert_eq!(view.selected_phenomenon, Some(1));
+
+        view.selected_phenomenon = Some(99);
+        reconcile_phenomenon_selection(&mut view, &phenomena, &[1]);
+        assert_eq!(view.selected_phenomenon, Some(1));
+
+        view.selected_phenomenon = Some(99);
+        reconcile_phenomenon_selection(&mut view, &phenomena, &[]);
+        assert_eq!(view.selected_phenomenon, Some(0));
     }
 }
