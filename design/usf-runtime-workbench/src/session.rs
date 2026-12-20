@@ -1,0 +1,55 @@
+use usf::runtime::{
+    ObservationContext, RuntimeCommand, UniverseDefinition, UniverseSnapshot, UniverseState,
+};
+
+/// A runtime-workbench session owns only Core contracts and their snapshots.
+pub struct WorkbenchSession {
+    state: Box<dyn UniverseState>,
+    context: ObservationContext,
+    last_error: Option<String>,
+}
+
+impl WorkbenchSession {
+    pub fn new(definition: impl UniverseDefinition + 'static, seed: u64) -> Self {
+        let state = definition.instantiate(seed);
+        Self {
+            state,
+            context: ObservationContext {
+                scale: Some("0".into()),
+                location: vec![0.0, 0.0, 0.0],
+                radius: 2.0,
+                selected_phenomenon: None,
+            },
+            last_error: None,
+        }
+    }
+
+    pub fn observe(&self) -> UniverseSnapshot {
+        let mut snapshot = self.state.observe(&self.context);
+        if let Some(error) = &self.last_error {
+            snapshot.status = error.clone();
+        }
+        snapshot
+    }
+
+    pub fn context(&self) -> &ObservationContext {
+        &self.context
+    }
+
+    pub fn context_mut(&mut self) -> &mut ObservationContext {
+        &mut self.context
+    }
+
+    pub fn step(&mut self) {
+        self.last_error = self.state.step().err().map(|error| error.to_string());
+    }
+
+    pub fn apply(&mut self, command: RuntimeCommand) {
+        self.last_error = self.state.apply(command).err().map(|error| error.to_string());
+    }
+
+    pub fn reset(&mut self) {
+        self.state.reset();
+        self.last_error = None;
+    }
+}

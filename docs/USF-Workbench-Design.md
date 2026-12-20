@@ -1,5 +1,7 @@
 # USF Workbench Design
 
+> This is an earlier proposal. Its package names and adapter layout have been superseded by [the current architecture checkpoint](USF-Pseudo-Architecture.md) and [Workbench Direction](USF-Workbench-Direction.md). Keep it as design history; use those documents for current behavior.
+
 ## Scope
 
 This document describes the runtime POC workbench (`usf-poc-workbench`), including its internal UI shell. The compile-time Node authoring tool is a separate executable, `usf-comptime-workbench`; it does not share runtime navigation, state, or editor pages.

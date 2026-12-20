@@ -165,6 +165,12 @@ pub struct Catalog {
     units: BTreeMap<String, RustUnit>,
 }
 
+/// Serialized Rust-unit declarations supplied by authored Universe content.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CatalogDocument {
+    pub units: Vec<RustUnit>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogError {
     DuplicateUnitId(String),
@@ -224,16 +230,6 @@ impl std::fmt::Display for CatalogResolveError {
 impl std::error::Error for CatalogResolveError {}
 
 impl Catalog {
-    pub fn from_toml(source: &str) -> Result<Self, String> {
-        #[derive(Deserialize)]
-        struct CatalogFile {
-            units: Vec<RustUnit>,
-        }
-
-        let file: CatalogFile = toml::from_str(source).map_err(|error| error.to_string())?;
-        Self::try_new(file.units).map_err(|error| error.to_string())
-    }
-
     pub fn try_new(units: impl IntoIterator<Item = RustUnit>) -> Result<Self, CatalogError> {
         let mut catalog = BTreeMap::new();
         for unit in units {

@@ -6,6 +6,8 @@ pub use composition::{CompiledFieldUse, CompiledInput, CompiledNode};
 #[cfg(feature = "runtime")]
 pub mod definition;
 #[cfg(feature = "runtime")]
+pub mod gravity_poc;
+#[cfg(feature = "runtime")]
 pub mod gravity;
 #[cfg(feature = "runtime")]
 pub mod phenomena;
@@ -16,3 +18,6 @@ pub mod runtime;
 pub fn compiled_composition() -> &'static [CompiledNode] {
     composition::compiled_graph()
 }
+
+#[cfg(feature = "runtime")]
+pub use gravity_poc::{GravityPoc, gravity_poc};

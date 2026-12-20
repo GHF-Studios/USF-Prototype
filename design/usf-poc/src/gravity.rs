@@ -1,4 +1,7 @@
-use crate::{phenomena::PhenomenonId, runtime::SpatialScale};
+use crate::{
+    phenomena::{MASS_A_ID, MASS_B_ID, UNIVERSE_ID, PhenomenonId},
+    runtime::SpatialScale,
+};
 use std::collections::BTreeSet;
 use usf::field::FieldKey;
 
@@ -134,13 +137,13 @@ impl<'a> GravitationalField<'a> {
 pub fn initial_masses() -> Vec<PointMass> {
     vec![
         PointMass {
-            phenomenon: PhenomenonId::MASS_A,
+            phenomenon: MASS_A_ID,
             mass: 1.0,
             position: Vec3([-1.0, 0.0, 0.0]),
             velocity: Vec3([0.0; 3]),
         },
         PointMass {
-            phenomenon: PhenomenonId::MASS_B,
+            phenomenon: MASS_B_ID,
             mass: 1.0,
             position: Vec3([1.0, 0.0, 0.0]),
             velocity: Vec3([0.0; 3]),
@@ -211,7 +214,7 @@ fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
 fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
-        if body.phenomenon == PhenomenonId::UNIVERSE
+        if body.phenomenon == UNIVERSE_ID
             || !body.mass.is_finite()
             || body.mass <= 0.0
             || !body.position.is_finite()
@@ -236,7 +239,7 @@ mod tests {
 
     fn body(id: u64, mass: f64, position: [f64; 3], velocity: [f64; 3]) -> PointMass {
         PointMass {
-            phenomenon: PhenomenonId(id),
+            phenomenon: PhenomenonId::new(id),
             mass,
             position: Vec3(position),
             velocity: Vec3(velocity),
@@ -343,7 +346,7 @@ mod tests {
                 .iter()
                 .map(|body| body.phenomenon)
                 .collect::<Vec<_>>(),
-            [PhenomenonId(11), PhenomenonId(12), PhenomenonId(13)]
+            [PhenomenonId::new(11), PhenomenonId::new(12), PhenomenonId::new(13)]
         );
         for (before, after) in sources.iter().zip(&stepped) {
             assert_eq!(after.mass, before.mass);
@@ -428,7 +431,7 @@ mod tests {
         let invalid = [body(9, 0.0, [0.0; 3], [0.0; 3])];
         assert_eq!(
             step_masses(&invalid, settings),
-            Err(GravityError::InvalidBody(PhenomenonId(9)))
+            Err(GravityError::InvalidBody(PhenomenonId::new(9)))
         );
         let duplicate = [
             body(9, 1.0, [0.0; 3], [0.0; 3]),
@@ -436,7 +439,7 @@ mod tests {
         ];
         assert_eq!(
             step_masses(&duplicate, settings),
-            Err(GravityError::DuplicatePhenomenonId(PhenomenonId(9)))
+            Err(GravityError::DuplicatePhenomenonId(PhenomenonId::new(9)))
         );
         assert_eq!(
             GravitationalField::new(

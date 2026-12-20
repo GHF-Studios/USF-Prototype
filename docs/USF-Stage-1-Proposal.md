@@ -1,6 +1,6 @@
 # USF Stage 1 — Provisional Architecture Proposal
 
-**Status:** working proposal; Stage 0 is open. The minimal core boundary below is implemented in the current repository checkpoint; whole-system runtime contracts and scenario decisions remain open.
+**Status:** working proposal; Stage 0 is open. The Core has a narrow backend-neutral runtime host seam for identity, observation, state field replacement, step, and reset. Whole-system runtime semantics and scenario decisions remain open.
 
 This document turns the Living Research Map's Stage 1 gate into a reviewable whole-system experiment. B01–B08 retain their research meaning. POC scenario evidence and reusable core guarantees are separate: implementing a scenario in `usf-poc` does not establish a contract in `usf`. The earlier integrated-baseline rationale is retained below; its responsibilities are research obligations for the experiment, not a required core API.
 
@@ -115,7 +115,7 @@ The POC retains typed field initialization and update through the generated grap
 
 ## 6. Decisions for whole-system scenario experiments
 
-These decisions bound Stage 1 research. They are not prerequisites for moving the existing runtime out of `usf`, and they do not justify adding runtime contracts to the minimal core.
+These decisions bound Stage 1 research. They do not block running the existing POC through the narrow Core runtime seam, and they constrain whether that seam should grow or acquire broader semantics.
 
 | Decision | Proposal needed | Must remain open until decided |
 |---|---|---|
@@ -152,6 +152,6 @@ The gravity POC computes all source contributions in the same update, so it is a
 | B05 | POC phenomenon IDs are maintained across local scene edits and reset. | Not met; this is not backend representation replacement or public identity continuity. |
 | B06 | Gravity validation returns POC-local errors for invalid settings/records. | Partial local validation only; canonical precedence, unsupported-case policy, and conflict outcomes are absent. |
 | B07 | Some numeric failures return errors; the N-body solver has no general workload cap or tick atomicity contract. | Not met. |
-| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** the current `usf` exposes backend-free `FieldKey` and `Field<K>`; only addresses require ordering, while values need no ordering or Bevy bounds. | The core portability slice is implemented and independently reviewed; workspace checks and `cargo tree -p usf` confirm the current package boundary. Whole-system/backend evidence remains open. |
+| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** the current `usf` exposes backend-free `FieldKey`/`Field<K>` and narrow runtime host contracts; only addresses require ordering, values need no ordering or Bevy bounds, and the Core has no Bevy dependency. | Workspace checks and tests pass for the current Core/POC seam. This is not alternate-backend equivalence evidence; whole-system evidence remains open. |
 
-The POC and workspace tests are evidence for the narrow current implementation. Completing B01–B08 remains a broader research target. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.
+The POC and workspace tests are evidence for the narrow current implementation. Completing B01–B08 remains a broader research target. The runtime command changes instantiated field state and does not change the definition or its compile-time graph. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.

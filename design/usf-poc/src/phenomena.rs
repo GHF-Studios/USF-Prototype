@@ -1,11 +1,8 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PhenomenonId(pub u64);
+pub use usf::phenomenon::PhenomenonId;
 
-impl PhenomenonId {
-    pub const UNIVERSE: Self = Self(0);
-    pub const MASS_A: Self = Self(1);
-    pub const MASS_B: Self = Self(2);
-}
+pub const UNIVERSE_ID: PhenomenonId = PhenomenonId::new(0);
+pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
+pub const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phenomenon {
@@ -15,43 +12,49 @@ pub struct Phenomenon {
     pub parent: Option<PhenomenonId>,
 }
 
+impl usf::phenomenon::Phenomenon for Phenomenon {
+    fn id(&self) -> PhenomenonId {
+        self.id
+    }
+}
+
 pub fn initial_hierarchy() -> Vec<Phenomenon> {
     vec![
         Phenomenon {
-            id: PhenomenonId::UNIVERSE,
+            id: UNIVERSE_ID,
             name: "Universe".into(),
             kind: "POC grouping root".into(),
             parent: None,
         },
         Phenomenon {
-            id: PhenomenonId::MASS_A,
+            id: MASS_A_ID,
             name: "Mass A".into(),
             kind: "Point mass".into(),
-            parent: Some(PhenomenonId::UNIVERSE),
+            parent: Some(UNIVERSE_ID),
         },
         Phenomenon {
-            id: PhenomenonId::MASS_B,
+            id: MASS_B_ID,
             name: "Mass B".into(),
             kind: "Point mass".into(),
-            parent: Some(PhenomenonId::UNIVERSE),
+            parent: Some(UNIVERSE_ID),
         },
     ]
 }
 
 pub fn is_permanent(id: PhenomenonId) -> bool {
-    matches!(id, PhenomenonId::MASS_A | PhenomenonId::MASS_B)
+    matches!(id, MASS_A_ID | MASS_B_ID)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PhenomenonId, initial_hierarchy, is_permanent};
+    use super::{MASS_A_ID, MASS_B_ID, UNIVERSE_ID, PhenomenonId, initial_hierarchy, is_permanent};
 
     #[test]
     fn two_permanent_masses_are_children_of_the_universe() {
         let hierarchy = initial_hierarchy();
         let universe = hierarchy
             .iter()
-            .find(|phenomenon| phenomenon.id == PhenomenonId::UNIVERSE)
+            .find(|phenomenon| phenomenon.id == UNIVERSE_ID)
             .unwrap();
         let masses: Vec<_> = hierarchy
             .iter()
@@ -59,9 +62,9 @@ mod tests {
             .map(|phenomenon| phenomenon.id)
             .collect();
 
-        assert_eq!(masses, [PhenomenonId::MASS_A, PhenomenonId::MASS_B]);
-        assert!(is_permanent(PhenomenonId::MASS_A));
-        assert!(is_permanent(PhenomenonId::MASS_B));
-        assert!(!is_permanent(PhenomenonId(3)));
+        assert_eq!(masses, [MASS_A_ID, MASS_B_ID]);
+        assert!(is_permanent(MASS_A_ID));
+        assert!(is_permanent(MASS_B_ID));
+        assert!(!is_permanent(PhenomenonId::new(3)));
     }
 }

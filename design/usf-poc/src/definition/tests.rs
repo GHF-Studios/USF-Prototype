@@ -1,7 +1,7 @@
 use super::define;
 use crate::{
     gravity::{GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses},
-    phenomena::PhenomenonId,
+    phenomena::{MASS_A_ID, MASS_B_ID},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
 use usf::field::{Field, FieldKey};
@@ -29,13 +29,13 @@ fn gravity_moves_equal_masses_together_symmetrically() {
 fn softened_gravity_stays_finite_when_bodies_overlap() {
     let masses = vec![
         PointMass {
-            phenomenon: PhenomenonId::MASS_A,
+            phenomenon: MASS_A_ID,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
         },
         PointMass {
-            phenomenon: PhenomenonId::MASS_B,
+            phenomenon: MASS_B_ID,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
@@ -56,13 +56,13 @@ fn softened_gravity_stays_finite_when_bodies_overlap() {
 fn gravity_pulls_along_all_three_axes() {
     let masses = vec![
         PointMass {
-            phenomenon: PhenomenonId::MASS_A,
+            phenomenon: MASS_A_ID,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
         },
         PointMass {
-            phenomenon: PhenomenonId::MASS_B,
+            phenomenon: MASS_B_ID,
             mass: 1.0,
             position: Vec3([1.0, 2.0, 3.0]),
             velocity: Vec3([0.0; 3]),

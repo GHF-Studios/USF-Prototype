@@ -1,6 +1,10 @@
-# USF — Executable checkpoint and current core boundary
+# USF — Executable checkpoint and current boundaries
 
-The [universe definition](../design/usf-poc/src/definition.rs) composes the normal [gravity model](../design/usf-poc/src/gravity.rs) through a small [definition integration](../design/usf-poc/src/definition/gravity.rs). Two permanent 3D point-mass Phenomena begin at Scale 0; scales 1–35 are visited by the runtime but contain no `PointMasses` value. The runtime workbench can add and remove additional point-mass Phenomena at Scale 0.
+The Core crate defines backend-neutral `Field<K>` storage, Phenomenon identity, runtime host contracts and observations, plus reusable composition-graph data and validation. The POC library supplies the concrete Universe Definition, gravity fields and Phenomena, and the Bevy integration. The runtime workbench statically selects the POC in its small entry point; its UI/session modules use Core runtime contracts and mutate only an instantiated state. The separate comptime workbench edits Definition graph data through Core composition APIs.
+
+The default POC starts two permanent 3D point-mass Phenomena at Scale 0; scales 1–35 are visited but contain no `PointMasses` value. The runtime workbench can duplicate and remove additional point-mass Phenomena at Scale 0. These runtime edits affect the current state and its reset inputs; they do not edit the Definition graph.
+
+Run the runtime workbench with `cargo run -p usf-runtime-workbench`, the compile-time workbench with `cargo run -p usf-comptime-workbench`, or the workspace tests with `cargo test --workspace`. Bare `cargo run` launches the runtime workbench.
 
 ## Pre-migration layout
 
@@ -21,7 +25,7 @@ usf-poc/
     gravity.rs
   workbench/
     session.rs
-usf-poc-workbench/
+usf-poc-workbench/  (historical package name; renamed below)
   main.rs
   app.rs
   runtime.rs
@@ -29,17 +33,19 @@ usf-comptime-workbench/
   main.rs
 ```
 
-Run the runtime POC with `cargo run -p usf-poc-workbench`, the separate compile-time workbench shell with `cargo run -p usf-comptime-workbench`, or the workspace tests with `cargo test --workspace`. Bare `cargo run` continues to launch the runtime POC.
+That checkpoint package was renamed to `usf-runtime-workbench` during the boundary cleanup below.
 
 ## Current ownership after migration
 
-`usf` contains `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only. Its typed map associates values with addresses; `BTreeMap` requires address ordering, while values need no ordering or Bevy resource bounds. The core imposes no `Send`, `Sync` or `'static` bounds and defines no universe runtime, scheduler, spatial scale or generic domain abstraction.
+`usf` contains `FieldKey { type Address: Ord; type Value; }`, `Field<K>`, stable `PhenomenonId`, and a small backend-neutral runtime contract. Its typed map associates values with addresses; `BTreeMap` requires address ordering, while values need no ordering or Bevy resource bounds. Core defines Definition/State host traits, state commands and observation DTOs, but no scheduler, spatial scale or simulation policy.
 
-The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. Any resource bounds are local to the POC adapter. Creation, stepping, seed metadata, `ScaleContext` and scale enumeration live with that runtime; there is no `usf::Universe` contract. The generated graph retains typed field initialization and update. Its `SpatialScale` address type is POC graph vocabulary, not a core domain guarantee.
+The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, gravity field and the two-mass Definition. `GravityPoc` implements Core’s Definition contract; its private state adapter implements Core’s State contract. Any Bevy resource bounds remain local to the POC. Its `SpatialScale` address type is POC vocabulary, not a Core domain guarantee.
 
 The migration preserves graph-composed two-mass behavior, stepping and the configured Scale 0–35 range. Reverse traversal, 35→0, remains deliberate POC execution policy, with `PointMasses` data at Scale 0 only. `UniverseSeed` remains metadata and must not be described as generating seed-dependent differences.
 
 Promote an abstraction only with concrete reuse evidence and a stable contract smaller/clearer than POC-local implementations. B01–B08 in the [Living Research Map](USF-Living-Research-Map.md) remain whole-system scenarios. B08 separately checks portability of the small core API; passing that check would not establish reusable runtime semantics or close the system/backend experiment.
+
+The runtime workbench’s `main.rs` selects and links the POC. Its generic session and UI depend on Core contracts and can mutate the live State through commands; those changes do not modify Definition graph data. The comptime workbench edits graph/Definition data and depends on Core, not the POC. The workbench binaries are tools around the POC content, not part of USF Core or POC.
 
 ## Pre-migration execution checkpoint
 
@@ -52,7 +58,7 @@ At `6719e14`, the authored definition is a configuration function invoked by `us
 - One host Update dispatches the shared scale-local schedule once per scale, serially top-down for this experiment. `coarser_scale` denotes the immediately higher structural scale, not a phenomenological parent. Cross-scale concurrency, publication ordering and resource budgets remain open.
 - Fields use maps provisionally; `PointMasses` stores each body's mass, 3D position and velocity together per spatial scale. The solver accepts an empty collection, one body, or multiple bodies; the default scene starts with two. Specialized partitioning, property-scale applicability and geometry remain unresolved.
 - The gravity example uses softened Newtonian acceleration and fixed-step velocity-Verlet integration (`dt = 0.01`, `G = 1`, softening `0.1`). Each update samples all sources instantaneously from the current collection, so this is not finite-speed causal propagation. It demonstrates movement and scale-local execution, not collision handling or high-fidelity physics. The current pairwise solver is O(N²) and has no general resource cap.
-- The runtime shell and gravity-specific presentation live together in the `usf-poc-workbench` binary package, with the shell and snapshot types kept in an internal module. The snapshot owns display projections and Step/Reset commands, but it does not own simulation state. The POC adapter translates its typed `WorkbenchSession` into that snapshot.
+- At this historical checkpoint, the runtime shell and gravity-specific presentation lived together in the `usf-poc-workbench` binary package. The package is now `usf-runtime-workbench`; the current UI uses Core snapshots and commands, while the entry point links the POC Definition.
 - `usf-comptime-workbench` is a separate binary with no dependency on the USF POC or runtime workbench. It edits a Rust-unit graph shared with the POC build. Persistent field bindings pass their declared `FieldKey` type to generic adapters, while Rust compilation checks the selected key against adapter bounds. Configured signatures can change the adapter path and typed sockets; the editor can edit connections and field uses, and the graph emits ordinary Rust locals and adapter arguments before runtime construction. A typed `egui-snarl` canvas projects named graph ports; editor positions are saved by stable node ID and do not alter semantic graph order.
 - `FieldSnapshot` carries address and value separately. Its display enum supports common scalar/vector/record/sequence projections and opaque summaries; it adds no ordering bounds to `FieldKey::Value` and no reflection registry to USF. `GravitationalField` computes a continuous 3D interaction field from the current `PointMasses`; the workbench samples it at the selected scale and coordinate and presents that value as a `ComputedFieldSample` in both the Fields page and persistent Inspector. The Inspector keeps the scale and exact x/y/z location beside the structured value. This is not a precomputed spatial grid.
 - The POC session owns a display hierarchy alongside a `PointMasses` field. Mass A and Mass B have stable POC IDs and cannot be removed; added bodies receive monotonically increasing IDs during the session and can be removed. Scene edits update live field values and reset inputs; create/remove also keep the display hierarchy synchronized. Reset restores the current scene inputs and clears motion, but does not rewind the ID allocator. This is a local POC rule, not a general lifecycle contract. General actor identity, materialisation and state authority remain open per the [Living Research Map](USF-Living-Research-Map.md), especially R03.6–R03.7 and Q09/Q24.

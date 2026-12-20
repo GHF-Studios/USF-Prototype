@@ -1,10 +1,8 @@
-#[path = "src/composition_graph/mod.rs"]
-#[allow(dead_code, unused_imports)]
-mod composition_graph;
-
 use std::{env, fs, path::PathBuf};
 
-use composition_graph::{generate_rust_body, AccessMode, Catalog, Graph, ValueTransfer};
+use usf::composition_graph::{
+    generate_rust_body, AccessMode, Catalog, CatalogDocument, CompiledNode, Graph, ValueTransfer,
+};
 
 fn main() {
     let graph_path =
@@ -17,7 +15,8 @@ fn main() {
     let source = fs::read_to_string(&graph_path).expect("read gravity graph");
     let graph: Graph = toml::from_str(&source).expect("parse gravity graph");
     let units = fs::read_to_string(&units_path).expect("read Rust unit catalogue");
-    let catalog = Catalog::from_toml(&units).expect("parse Rust unit catalogue");
+    let document: CatalogDocument = toml::from_str(&units).expect("parse Rust unit catalogue");
+    let catalog = Catalog::try_new(document.units).expect("validate Rust unit catalogue");
     let description = graph
         .compiled_description(&catalog)
         .unwrap_or_else(|errors| {
@@ -40,7 +39,7 @@ fn main() {
     fs::write(out_dir.join("gravity_graph.rs"), generated).expect("write generated gravity graph");
 }
 
-fn generate_description(nodes: &[composition_graph::CompiledNode]) -> String {
+fn generate_description(nodes: &[CompiledNode]) -> String {
     let nodes = nodes
         .iter()
         .map(|node| {

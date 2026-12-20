@@ -1,23 +1,10 @@
-mod catalog;
-mod codegen;
-mod graph;
-
-pub use catalog::{
-    Catalog, CatalogError, CatalogResolveError, FieldPort, ResolvedRustUnit, RustUnit,
-    RustUnitVariant, ValuePort,
-};
-pub use codegen::generate_rust_body;
-pub use graph::{
-    AccessMode, CompiledDescription, CompiledFieldUse, CompiledNode, CompiledValueInput,
-    FieldBinding, FieldUse, Graph, GraphError, Node, NodeId, RustCall, ValueConnection,
-    ValueInput, ValueTransfer,
-};
+pub use usf::composition_graph::*;
 
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessMode, Catalog, CatalogError, FieldBinding, FieldUse, Graph, Node, RustUnit,
-        RustUnitVariant, ValueConnection,
+        AccessMode, Catalog, CatalogDocument, CatalogError, CompiledValueInput, FieldBinding,
+        FieldUse, Graph, Node, RustCall, RustUnit, RustUnitVariant, ValueConnection, ValueInput,
     };
 
     fn catalog() -> Catalog {
@@ -77,7 +64,9 @@ mod tests {
     }
 
     fn gravity_catalog() -> Catalog {
-        Catalog::from_toml(include_str!("../../graphs/rust-units.toml")).unwrap()
+        let document: CatalogDocument =
+            toml::from_str(include_str!("../../graphs/rust-units.toml")).unwrap();
+        Catalog::try_new(document.units).unwrap()
     }
 
     #[test]
@@ -124,18 +113,18 @@ mod tests {
         assert_eq!(
             graph.ordered_rust_calls(&gravity_catalog()),
             Ok(vec![
-                super::graph::RustCall {
+                RustCall {
                     node: "initial-masses".into(),
                     path: "crate::definition::gravity::take_initial_masses".into(),
                     field_key_types: vec![],
                     inputs: vec![],
                     outputs: vec!["masses".into()],
                 },
-                super::graph::RustCall {
+                RustCall {
                     node: "initialize-masses".into(),
                     path: "crate::definition::gravity::initialize_point_masses".into(),
                     field_key_types: vec!["crate::gravity::PointMasses".into()],
-                    inputs: vec![super::graph::ValueInput {
+                    inputs: vec![ValueInput {
                         port: "masses".into(),
                         source_node: "initial-masses".into(),
                         source_port: "masses".into(),
@@ -143,7 +132,7 @@ mod tests {
                     }],
                     outputs: vec![],
                 },
-                super::graph::RustCall {
+                RustCall {
                     node: "advance-masses".into(),
                     path: "crate::definition::gravity::advance_point_masses".into(),
                     field_key_types: vec!["crate::gravity::PointMasses".into()],
@@ -195,7 +184,7 @@ mod tests {
         );
         assert_eq!(
             description.nodes[1].inputs,
-            [super::graph::CompiledValueInput {
+            [CompiledValueInput {
                 port: "masses".into(),
                 value_type: "Vec<PointMass>".into(),
                 source_node: "initial-masses".into(),
