@@ -1,5 +1,8 @@
 use super::define;
-use crate::gravity::{step_masses, GravitySettings, PointMass, PointMasses, Vec3};
+use crate::{
+    gravity::{initial_masses, step_masses, GravitySettings, PointMass, PointMasses, Vec3},
+    phenomena::PhenomenonId,
+};
 use usf::{
     domain::PerScale,
     field::{Field, FieldKey},
@@ -8,18 +11,7 @@ use usf::{
 };
 
 fn equal_masses() -> [PointMass; 2] {
-    [
-        PointMass {
-            mass: 1.0,
-            position: Vec3([-1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0; 3]),
-        },
-        PointMass {
-            mass: 1.0,
-            position: Vec3([1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0; 3]),
-        },
-    ]
+    initial_masses()
 }
 
 #[test]
@@ -41,11 +33,13 @@ fn gravity_moves_equal_masses_together_symmetrically() {
 fn softened_gravity_stays_finite_when_bodies_overlap() {
     let masses = [
         PointMass {
+            phenomenon: PhenomenonId::MASS_A,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
         },
         PointMass {
+            phenomenon: PhenomenonId::MASS_B,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
@@ -66,11 +60,13 @@ fn softened_gravity_stays_finite_when_bodies_overlap() {
 fn gravity_pulls_along_all_three_axes() {
     let masses = [
         PointMass {
+            phenomenon: PhenomenonId::MASS_A,
             mass: 1.0,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
         },
         PointMass {
+            phenomenon: PhenomenonId::MASS_B,
             mass: 1.0,
             position: Vec3([1.0, 2.0, 3.0]),
             velocity: Vec3([0.0; 3]),

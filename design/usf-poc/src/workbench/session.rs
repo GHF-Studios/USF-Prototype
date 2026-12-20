@@ -1,6 +1,7 @@
 use crate::{
     definition,
-    gravity::{initial_masses, GravitySettings, PointMass, PointMasses},
+    gravity::{GravitySettings, PointMass, PointMasses, initial_masses},
+    phenomena::PhenomenonId,
 };
 use usf::{
     runtime::{Universe, UniverseSeed},
@@ -48,8 +49,8 @@ impl WorkbenchSession {
         true
     }
 
-    pub fn edit_body(&mut self, index: usize, body: PointMass) -> bool {
-        if index >= 2 || !valid_body(body) {
+    pub fn edit_body(&mut self, id: PhenomenonId, body: PointMass) -> bool {
+        if body.phenomenon != id || !valid_body(body) {
             return false;
         }
         let scale_zero = SpatialScale::new(0);
@@ -61,11 +62,21 @@ impl WorkbenchSession {
         else {
             return false;
         };
+        let Some(index) = masses.iter().position(|mass| mass.phenomenon == id) else {
+            return false;
+        };
+        let Some(initial_index) = self
+            .initial_masses
+            .iter()
+            .position(|mass| mass.phenomenon == id)
+        else {
+            return false;
+        };
         masses[index] = body;
         self.universe
             .field_mut::<PointMasses>()
             .write(scale_zero, masses);
-        self.initial_masses[index] = body;
+        self.initial_masses[initial_index] = body;
         true
     }
 
@@ -111,7 +122,10 @@ fn valid_body(body: PointMass) -> bool {
 #[cfg(test)]
 mod tests {
     use super::WorkbenchSession;
-    use crate::gravity::{GravitySettings, PointMass, Vec3};
+    use crate::{
+        gravity::{GravitySettings, PointMass, Vec3},
+        phenomena::PhenomenonId,
+    };
     use usf::scale::SpatialScale;
 
     #[test]
@@ -131,12 +145,12 @@ mod tests {
         let mut session = WorkbenchSession::new(42);
         let original = *session.masses_at(SpatialScale::new(0)).unwrap();
         let edited = PointMass {
+            phenomenon: PhenomenonId::MASS_A,
             mass: 2.0,
             position: Vec3([3.0, -4.0, 5.0]),
             velocity: Vec3([0.0, 1.0, 0.0]),
         };
-
-        assert!(session.edit_body(0, edited));
+        assert!(session.edit_body(PhenomenonId::MASS_A, edited));
         assert_eq!(session.masses_at(SpatialScale::new(0)).unwrap()[0], edited);
         assert_eq!(session.masses_at(SpatialScale::new(1)), None);
 
@@ -155,14 +169,39 @@ mod tests {
         let mut session = WorkbenchSession::new(42);
         let before = *session.masses_at(SpatialScale::new(0)).unwrap();
         let invalid = PointMass {
+            phenomenon: PhenomenonId::MASS_A,
             mass: f64::NAN,
             position: Vec3([0.0; 3]),
             velocity: Vec3([0.0; 3]),
         };
 
-        assert!(!session.edit_body(2, before[0]));
-        assert!(!session.edit_body(0, invalid));
+        assert!(!session.edit_body(PhenomenonId(999), before[0]));
+        assert!(!session.edit_body(PhenomenonId::MASS_A, invalid));
         assert_eq!(session.masses_at(SpatialScale::new(0)), Some(&before));
+    }
+
+    #[test]
+    fn phenomenon_identity_survives_updates_and_resolves_live_field_values() {
+        let mut session = WorkbenchSession::new(42);
+        let scale_zero = SpatialScale::new(0);
+
+        let initial = session.masses_at(scale_zero).unwrap();
+        assert_eq!(initial[0].phenomenon, PhenomenonId::MASS_A);
+        assert_eq!(initial[1].phenomenon, PhenomenonId::MASS_B);
+
+        session.step();
+        let updated = session.masses_at(scale_zero).unwrap();
+        assert_eq!(
+            updated.map(|body| body.phenomenon),
+            [PhenomenonId::MASS_A, PhenomenonId::MASS_B]
+        );
+
+        session.reset();
+        let reset = session.masses_at(scale_zero).unwrap();
+        assert_eq!(
+            reset.map(|body| body.phenomenon),
+            [PhenomenonId::MASS_A, PhenomenonId::MASS_B]
+        );
     }
 
     #[test]

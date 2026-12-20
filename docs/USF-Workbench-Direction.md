@@ -1,0 +1,51 @@
+# USF Workbenches — Direction Checkpoint
+
+## Purpose
+
+Develop two related tools around USF while keeping both outside the simulation core. One authors kernel composition before runtime; the other observes and manipulates a running Universe through explicit interfaces.
+
+## Two tools, two lifecycles
+
+### Node authoring workbench
+
+- Rust implementations define reusable Nodes. A Node exposes typed, named inputs and outputs, parameters, and the Rust behavior that runs when composed.
+- The graph composes compatible Rust-backed Nodes into kernel logic. Compatibility is checked from declared port and access types, then Rust compilation remains the final type check.
+- The composed result is ordinary Rust composition/build input. It is not a dynamic graph interpreter in the simulation and does not execute arbitrary pasted scripts.
+- The authored graph and any generated provenance retain stable node identities so errors and runtime observations can be traced to their source.
+
+### Runtime workbench
+
+- A separate application observes a running Universe through an owned, Bevy-free workbench snapshot. The snapshot is a presentation copy and never becomes simulation authority. The application does not import the node editor, graph authoring schema, or compiler.
+- It navigates runtime State, inspects Fields, shows Phenomena in a hierarchy, and watches simulation behavior. Definition-specific editing is currently a POC extension: its gravity settings rebuild the demo instance, and are not yet a generic Definition snapshot or command contract.
+- The first shared data projection keeps each Field address distinct from its stored value. A value projection can describe scalars, vectors, records, sequences, or opaque values without imposing `Ord` or `PartialOrd` on domain values.
+- Adapter-specific egui extensions still own the gravity radar and typed point-mass editor. This is a deliberate current seam, not a claim that every runtime view is already data-driven.
+- It may display read-only build provenance for a compiled kernel when the running program provides it. This is observation of a specific build, not live graph editing.
+- Any state editing is an explicit runtime intervention, distinct from changing a definition and rebuilding.
+
+## USF and data boundaries
+
+- `usf` owns simulation-facing concepts and execution, not desktop UI, editor layout, or generic presentation metadata.
+- Domain implementations own Rust Node behavior and meaning for their fields. UI adapters expose structured inspection, sorting, or spatial views independently.
+- Field storage does not require `PartialOrd` or `Ord`. Addresses may require `Ord` for a storage implementation; value ordering is an optional presentation capability. Scalar/vector visualization separately needs a way to interpret or sample addresses and values.
+- Fields, Semantic State, and Phenomena remain distinct. Phenomenon hierarchy nodes describe identifiable world actors; kernel graph nodes describe authored computation. The two point masses are explicitly authored, persistent Phenomena in this experiment, while their changing quantitative state remains in the `PointMasses` field. The `Universe` item is a POC grouping root for this display, not a claim that USF has settled Universe-as-Phenomenon ontology. This prototype association does not settle the general Phenomenon materialisation question (Living Research Map R03.6–R03.7, Q09, Q24).
+- Universe Definition is authored rules/composition. Universe State is the live evolving instance created from a particular Definition and seed. UI viewpoint and selection are workbench-local.
+- A field address is not inferred from a value's spatial-looking contents. `PointMasses` is addressed by `SpatialScale`; the gravitational interaction field is a computed 3D field sampled at a workbench coordinate from those current masses. The POC exposes its sampled vector as a computed-field sample rather than materializing a spatial grid in storage.
+- The POC view scale selects the same index used to look up `PointMasses`. This keeps the demo simple and does not settle the distinction among intrinsic, observational and representational scales (Living Research Map R05.6).
+- The hierarchy snapshot is a display tree. Its single-parent links do not define generative parentage or close the question of multiple parents (Living Research Map R10.1–R10.4).
+- Concepts without a runtime representation remain clearly marked as absent.
+
+## First implementation sequence
+
+1. Extract the runtime UI from `usf-poc` into a separate workbench package with an owned snapshot and explicit Step/Reset commands. Keep the POC runnable through a small adapter.
+2. Give the two point masses stable Phenomenon identities and explicit hierarchy metadata, while avoiding duplicate authoritative copies of their changing quantitative state.
+3. Show a typed value projection for the stored `PointMasses` field and a clearly labelled sampled gravitational acceleration vector. Keep addresses, stored values, and derived samples separate.
+4. Prototype one small Rust-authored graph composition for the gravity kernel. Validate a typed graph against existing Rust registration behavior before growing a general node system or its authoring UI.
+5. Add read-only runtime provenance only after a real composed build can supply it.
+
+The current checkpoint exercises the runtime snapshot and two-body hierarchy. The next checkpoint should refine the runtime view contract only in response to a second real adapter or a concrete field display need, and keep node authoring separate until its composition contract is exercised.
+
+## Alternatives considered
+
+- A single workbench that both edits kernel graphs and inspects a live simulation was rejected because graph composition belongs before runtime, while the runtime tool observes an already-built Universe.
+- An inspection-only diagram of hand-written Rust wiring was rejected as the long-term node direction because the graph should compose Rust-backed Nodes.
+- Arbitrary Rust snippets interpreted as live graph nodes were rejected because they would not guarantee normal Rust composition and compilation semantics.
