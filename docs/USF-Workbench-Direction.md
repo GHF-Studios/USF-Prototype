@@ -9,10 +9,10 @@ Develop two related tools around USF while keeping both outside the simulation c
 ### Node authoring workbench
 
 - This is a separate executable, `usf-comptime-workbench`, launched with `cargo run -p usf-comptime-workbench`. It owns Node registration, graph composition, and Rust output; none of those are runtime-workbench pages.
-- The editable graph composes authored Rust code units with typed inputs and outputs and explicit state/access requirements. The graph connects those Rust-backed units rather than acting as a metadata-only picture of separate hand-written wiring. The exact size of a unit (such as a function, source block, or module/type) is still open.
+- The editable graph composes authored Rust implementations. A node is a stable reference to a real Rust unit plus its declared typed value ports and state-access contract; implementations may be functions, associated functions, or type/module-backed units. Function-backed units are a convenient first adapter, not the definition of a Node.
 - Gravity is an example composed from Rust code units, not a special built-in Node kind. Its `PointMasses` relationship must represent initialization of one typed field followed by read/write access to that same field; it is not a value copied between nodes.
-- The graph composes compatible Rust-backed Nodes into kernel logic. Compatibility is checked from declared port and access types, then Rust compilation remains the final type check.
-- The composed result is ordinary Rust composition/build input. It is not a dynamic graph interpreter in the simulation and does not execute arbitrary pasted scripts.
+- The graph composes compatible Rust-backed Nodes into kernel logic. The editor preflights declared port and access types, then Rust compilation remains the authoritative type check of generated composition.
+- The composed result is ordinary Rust composition/build input. It is not a dynamic graph interpreter in the simulation and does not execute arbitrary pasted scripts. Value ports and persistent field access are distinct: a field binding identifies one stored field used across nodes, not a copied value edge.
 - The gravity POC must consume the same authored graph that the compile-time workbench edits, so the displayed composition is the one that produces the POC's compiled registration path.
 - This gravity composition is a workbench prototype, not a settled general graph abstraction in `usf`.
 - The authored graph and any generated provenance retain stable node identities so errors and runtime observations can be traced to their source.
@@ -45,10 +45,12 @@ Develop two related tools around USF while keeping both outside the simulation c
 1. Extract the runtime UI from `usf-poc` into a separate workbench package with an owned snapshot and explicit Step/Reset commands. Keep the POC runnable through a small adapter.
 2. Give the two point masses stable Phenomenon identities and explicit hierarchy metadata, while avoiding duplicate authoritative copies of their changing quantitative state.
 3. Show a typed value projection for the stored `PointMasses` field and a clearly labelled sampled gravitational acceleration vector. Keep addresses, stored values, and derived samples separate.
-4. Prototype one small editable graph of actual Rust code units for the gravity kernel, preserving the typed `PointMasses` initialization and later read/write access. Have the POC consume that same composition before generalizing node granularity or the editor.
+4. Prototype one small editable graph of actual Rust code units for the gravity kernel, preserving the typed `PointMasses` initialization and later read/write access. Keep the node contract open to multiple Rust implementation forms, but begin with the existing function-backed units. Have the POC consume that same composition before generalizing node granularity or the editor.
 5. Add read-only runtime provenance only after a real composed build can supply it.
 
-The current runtime checkpoint exercises collection-based gravity, a default two-body scene, and typed add/remove operations tied to stable POC identity. The added and removed scene inputs survive Reset; Reset restarts motion. A separate `usf-comptime-workbench` executable marks the compile-time tool boundary, but its Node registry, graph composition, and Rust output are still empty. The next compile-time checkpoint should make one Rust-authored gravity graph editable and have the POC use that graph; it should not add graph editing to the runtime app.
+The current runtime checkpoint exercises collection-based gravity, a default two-body scene, and typed add/remove operations tied to stable POC identity. The added and removed scene inputs survive Reset; Reset restarts motion. The separate `usf-comptime-workbench` now edits a saved graph artifact that the POC build reads and turns into ordinary Rust adapter calls. It can add, remove, and reorder graph nodes, and it shows the shared `PointMasses` field contract. The first implementation only composes a fixed catalogue of two authored adapters. Declared value edges are validated as metadata but do not yet emit Rust data-flow code; persistent field metadata is likewise a preflight declaration while adapter Rust owns actual `Field` access. Function-backed adapter calls are the usable first slice, not a fully general Rust-as-nodes editor. The next slice should expose an honest Rust-unit authoring/registration workflow and define executable typed value wiring before expanding node kinds.
+
+This checkpoint informs Living Research Map R02.4, R14, and R24.3 only. It does not close those questions, and it does not settle a general kernel graph abstraction in `usf`.
 
 ## Alternatives considered
 

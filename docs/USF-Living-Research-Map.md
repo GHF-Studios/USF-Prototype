@@ -1,8 +1,12 @@
 # Spacetime Engine / USF — Living Research Map
 
-Checkpoint 09 · 17 December 2026
+Checkpoint 10 · 20 December 2026
 
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
+
+## Implementation evidence (not research closure)
+
+The 20 December Rust-authored graph experiment adds a small shared graph artifact for the gravity POC. The compile-time editor can save node identity/order; the POC build reads that graph and compiles calls to two authored Rust adapters. The graph declares one `PointMasses` binding initialized by one adapter and accessed by the other. Rust compilation checks the emitted calls, while declared value ports and field contracts remain editor/build preflight metadata. The catalogue is currently fixed, value edges do not yet emit data-flow code, and adapter code performs the actual field access. This is implementation evidence for the direction of R02.4, R14, and R24.3, not closure or proof of a general node model. The design checkpoint is recorded in `docs/USF-Workbench-Direction.md`.
 
 ## Principles
 
