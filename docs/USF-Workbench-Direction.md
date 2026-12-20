@@ -11,9 +11,11 @@ Develop two related tools around USF while keeping both outside the simulation c
 - This is a separate executable, `usf-comptime-workbench`, launched with `cargo run -p usf-comptime-workbench`. It owns Node registration, graph composition, and Rust output; none of those are runtime-workbench pages.
 - Rust implementations define reusable Nodes. A Node exposes typed, named inputs and outputs, parameters, and the Rust behavior that runs when composed.
 - The editable graph consists of instances of those Rust Node implementations. Port declarations and composition behavior belong to the implementations themselves; the graph connects their typed ports rather than acting as a metadata-only picture of separate hand-written wiring.
+- In the gravity prototype, the `PointMasses` connection represents initialization of one typed field followed by the update node's read/write access to that same field. It is not a value copied between nodes.
 - The graph composes compatible Rust-backed Nodes into kernel logic. Compatibility is checked from declared port and access types, then Rust compilation remains the final type check.
 - The composed result is ordinary Rust composition/build input. It is not a dynamic graph interpreter in the simulation and does not execute arbitrary pasted scripts.
 - The gravity POC must consume the same authored graph that the compile-time workbench edits, so the displayed composition is the one that produces the POC's compiled registration path.
+- This gravity composition is a workbench prototype, not a settled general graph abstraction in `usf`.
 - The authored graph and any generated provenance retain stable node identities so errors and runtime observations can be traced to their source.
 
 ### Runtime workbench
