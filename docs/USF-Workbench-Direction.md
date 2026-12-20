@@ -16,7 +16,7 @@ Develop two related tools around USF while keeping both outside the simulation c
 
 ### Runtime workbench
 
-- The running gravity POC is launched with `cargo run -p usf-poc-workbench`; the app combines the POC adapter with the reusable `usf-runtime-workbench` UI library.
+- The running gravity POC is launched with `cargo run -p usf-poc-workbench`; its runtime shell and POC adapter are modules in the same binary package.
 - A separate application observes a running Universe through an owned, Bevy-free workbench snapshot. The snapshot is a presentation copy and never becomes simulation authority. The application does not import the node editor, graph authoring schema, or compiler.
 - It navigates runtime State, inspects Fields, shows Phenomena in a hierarchy, and watches simulation behavior. Definition-specific editing is currently a POC extension: its gravity settings rebuild the demo instance, and are not yet a generic Definition snapshot or command contract.
 - The first shared data projection keeps each Field address distinct from its stored value. A value projection can describe scalars, vectors, records, sequences, or opaque values without imposing `Ord` or `PartialOrd` on domain values.

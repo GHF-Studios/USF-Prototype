@@ -5,7 +5,7 @@ use usf_poc::{
     phenomena::{HIERARCHY, PhenomenonId},
     workbench::WorkbenchSession,
 };
-use usf_runtime_workbench::{
+use crate::runtime::{
     ComputedFieldSample, EguiWorkbenchContent, FieldAddress, FieldEntrySnapshot, FieldSnapshot,
     InspectableValue, PhenomenonSnapshot, RuntimeView, WorkbenchBackend, WorkbenchCommand,
     WorkbenchPage, WorkbenchSnapshot,
@@ -423,8 +423,8 @@ fn setting_value(ui: &mut egui::Ui, label: &str, value: &mut f64, speed: f64) {
 #[cfg(test)]
 mod tests {
     use super::PocWorkbench;
+    use crate::runtime::{FieldAddress, InspectableValue, RuntimeView, WorkbenchBackend};
     use usf_poc::gravity::{GravitationalField, GravitySettings, Vec3, initial_masses};
-    use usf_runtime_workbench::{FieldAddress, InspectableValue, RuntimeView, WorkbenchBackend};
 
     #[test]
     fn snapshot_keeps_field_addresses_values_and_phenomena_separate() {

@@ -17,11 +17,10 @@ usf-poc/
     gravity.rs
   workbench/
     session.rs
-usf-runtime-workbench/
-  app.rs
 usf-poc-workbench/
   main.rs
   app.rs
+  runtime.rs
 usf-comptime-workbench/
   main.rs
 ```
@@ -38,7 +37,7 @@ The authored definition is a configuration function invoked by `Universe::create
 - One host Update dispatches the shared scale-local schedule once per scale, serially top-down for this experiment. `coarser_scale` denotes the immediately higher structural scale, not a phenomenological parent. Cross-scale concurrency, publication ordering and resource budgets remain open.
 - Fields use maps provisionally; `PointMasses` stores exactly two bodies' mass, 3D position and velocity together per spatial scale. Specialized partitioning, property-scale applicability and geometry remain unresolved.
 - The gravity example uses softened Newtonian acceleration and fixed-step velocity-Verlet integration (`dt = 0.01`, `G = 1`, softening `0.1`). It demonstrates movement and scale-local execution, not collision handling or high-fidelity physics.
-- The eframe/egui shell lives in `usf-runtime-workbench`; the launcher and gravity-specific presentation live in `usf-poc-workbench`. The generic workbench snapshot owns display projections and Step/Reset commands, but it does not own simulation state. The POC adapter translates its typed `WorkbenchSession` into that snapshot.
+- The runtime shell and gravity-specific presentation live together in the `usf-poc-workbench` binary package, with the shell and snapshot types kept in an internal module. The snapshot owns display projections and Step/Reset commands, but it does not own simulation state. The POC adapter translates its typed `WorkbenchSession` into that snapshot.
 - `usf-comptime-workbench` is a separate binary with no dependency on the USF POC or runtime-workbench package. It currently provides only a clearly labeled empty shell for Rust Nodes, composition, and Rust output; it does not yet register Nodes, build graphs, or emit Rust composition.
 - `FieldSnapshot` carries address and value separately. Its display enum supports common scalar/vector/record/sequence projections and opaque summaries; it adds no ordering bounds to `FieldKey::Value` and no reflection registry to USF. `GravitationalField` computes a continuous 3D interaction field from the current `PointMasses`; the workbench samples it at the selected coordinate and presents that vector as a `ComputedFieldSample`. It is not a precomputed spatial grid.
 - The POC-authored hierarchy gives stable IDs to the two point masses under a Universe grouping root. Their mutable mass, position and velocity remain in the field. This is a declared demo association, not a general rule that Phenomena are inferred from field records or a claim that the Universe itself is a Phenomenon. General actor identity, materialisation and state authority remain open per the [Living Research Map](USF-Living-Research-Map.md), especially R03.6–R03.7 and Q09/Q24.

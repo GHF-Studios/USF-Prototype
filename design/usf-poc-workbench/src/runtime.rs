@@ -75,12 +75,14 @@ pub struct FieldEntrySnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(dead_code)] // Some addresses are reserved for later concrete POC fields.
 pub enum FieldAddress {
     Scale(i32),
     Label(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(dead_code)] // Opaque and textual values allow explicit future adapter projections.
 pub enum InspectableValue {
     Scalar(f64),
     Vector3([f64; 3]),
