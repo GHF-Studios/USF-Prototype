@@ -9,7 +9,7 @@ value_type = "Vec<PointMass>"
 [[units.fields]]
 id = "point-masses"
 value_type = "PointMasses"
-domain = "PerScale"
+address_type = "SpatialScale"
 suggested_rust_key_type = "crate::gravity::PointMasses"
 access = "initialize"
 
@@ -20,7 +20,7 @@ rust_path = "crate::definition::gravity::advance_point_masses"
 [[units.fields]]
 id = "point-masses"
 value_type = "PointMasses"
-domain = "PerScale"
+address_type = "SpatialScale"
 suggested_rust_key_type = "crate::gravity::PointMasses"
 access = "read_write"
 

@@ -4,12 +4,9 @@ use crate::{
         GravityError, GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses,
     },
     phenomena::{Phenomenon, PhenomenonId, initial_hierarchy, is_permanent},
+    runtime::{SpatialScale, Universe, UniverseSeed},
 };
 use std::sync::{Arc, Mutex};
-use usf::{
-    runtime::{Universe, UniverseSeed},
-    scale::SpatialScale,
-};
 
 pub struct WorkbenchSession {
     seed: u64,
@@ -172,7 +169,7 @@ impl WorkbenchSession {
     pub fn masses_at(&self, scale: SpatialScale) -> Option<&[PointMass]> {
         self.universe
             .field::<PointMasses>()
-            .read(scale)
+            .read(&scale)
             .map(Vec::as_slice)
     }
 
@@ -232,8 +229,8 @@ mod tests {
     use crate::{
         gravity::{GravityError, GravitySettings, PointMass, Vec3},
         phenomena::PhenomenonId,
+        runtime::SpatialScale,
     };
-    use usf::scale::SpatialScale;
 
     #[test]
     fn session_step_advances_once_and_keeps_higher_scales_empty() {

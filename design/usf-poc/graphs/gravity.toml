@@ -20,7 +20,7 @@ to_port = "masses"
 [[fields]]
 id = "point-masses"
 value_type = "PointMasses"
-domain = "PerScale"
+address_type = "SpatialScale"
 rust_key_type = "crate::gravity::PointMasses"
 
 [[fields.uses]]

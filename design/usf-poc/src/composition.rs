@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use usf::runtime::DefinitionContext;
+use crate::runtime::DefinitionContext;
 
 use crate::gravity::{GravityError, GravitySettings, PointMass};
 

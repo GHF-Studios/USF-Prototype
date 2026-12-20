@@ -109,7 +109,7 @@ impl FieldUse {
 pub struct FieldBinding {
     pub id: String,
     pub value_type: String,
-    pub domain: String,
+    pub address_type: String,
     pub rust_key_type: String,
     pub uses: Vec<FieldUse>,
 }
@@ -265,7 +265,7 @@ impl std::fmt::Display for GraphError {
             Self::FieldTypeMismatch { binding, port } => {
                 write!(
                     f,
-                    "field binding type/domain does not match access `{port}` on `{binding}`"
+                    "field binding value/address type does not match access `{port}` on `{binding}`"
                 )
             }
             Self::InitializerCount { binding, count } => {
@@ -489,7 +489,8 @@ impl Graph {
                     });
                     continue;
                 };
-                if port.value_type != binding.value_type || port.domain != binding.domain {
+                if port.value_type != binding.value_type || port.address_type != binding.address_type
+                {
                     errors.push(GraphError::FieldTypeMismatch {
                         binding: binding.id.clone(),
                         port: usage.port.clone(),

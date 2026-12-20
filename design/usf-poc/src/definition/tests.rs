@@ -2,13 +2,9 @@ use super::define;
 use crate::{
     gravity::{GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses},
     phenomena::PhenomenonId,
+    runtime::{SpatialScale, Universe, UniverseSeed},
 };
-use usf::{
-    domain::PerScale,
-    field::{Field, FieldKey},
-    runtime::{Universe, UniverseSeed},
-    scale::SpatialScale,
-};
+use usf::field::{Field, FieldKey};
 
 fn equal_masses() -> Vec<PointMass> {
     initial_masses()
@@ -96,24 +92,24 @@ fn host_update_moves_bodies_only_at_scale_zero() {
     let scale_thirty_five = SpatialScale::new(35);
     let initial = universe
         .field::<PointMasses>()
-        .read(scale_zero)
+        .read(&scale_zero)
         .unwrap()
         .clone();
 
     assert_eq!(initial, equal_masses());
-    assert_eq!(universe.field::<PointMasses>().read(scale_one), None);
+    assert_eq!(universe.field::<PointMasses>().read(&scale_one), None);
     assert_eq!(
-        universe.field::<PointMasses>().read(scale_thirty_five),
+        universe.field::<PointMasses>().read(&scale_thirty_five),
         None
     );
 
     universe.update();
 
-    let after = universe.field::<PointMasses>().read(scale_zero).unwrap();
+    let after = universe.field::<PointMasses>().read(&scale_zero).unwrap();
     assert_ne!(after, &initial);
-    assert_eq!(universe.field::<PointMasses>().read(scale_one), None);
+    assert_eq!(universe.field::<PointMasses>().read(&scale_one), None);
     assert_eq!(
-        universe.field::<PointMasses>().read(scale_thirty_five),
+        universe.field::<PointMasses>().read(&scale_thirty_five),
         None
     );
 }
@@ -123,7 +119,7 @@ fn independently_declared_fields_keep_distinct_state() {
     struct OtherMass;
     impl FieldKey for OtherMass {
         type Value = f64;
-        type Domain = PerScale;
+        type Address = SpatialScale;
     }
 
     let scale = SpatialScale::new(0);
@@ -144,8 +140,8 @@ fn independently_declared_fields_keep_distinct_state() {
     );
 
     universe.update();
-    assert_eq!(universe.field::<OtherMass>().read(scale), Some(&2.0));
-    let point_masses = universe.field::<PointMasses>().read(scale).unwrap();
+    assert_eq!(universe.field::<OtherMass>().read(&scale), Some(&2.0));
+    let point_masses = universe.field::<PointMasses>().read(&scale).unwrap();
     assert_eq!(point_masses.len(), 2);
     assert_ne!(point_masses, &equal_masses());
 }

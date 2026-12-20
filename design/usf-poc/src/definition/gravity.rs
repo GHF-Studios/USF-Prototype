@@ -1,18 +1,15 @@
 use crate::{
     composition::Context,
     gravity::{step_masses, PointMass},
+    runtime::SpatialScale,
 };
-use usf::{
-    domain::PerScale,
-    field::{Field, FieldKey},
-    scale::SpatialScale,
-};
+use usf::field::{Field, FieldKey};
 
 pub(crate) fn initialize_point_masses<K>(
     context: &mut Context<'_, '_>,
     initial_masses: Vec<PointMass>,
 ) where
-    K: FieldKey<Value = Vec<PointMass>, Domain = PerScale>,
+    K: FieldKey<Value = Vec<PointMass>, Address = SpatialScale> + 'static,
 {
     let scale_zero = SpatialScale::new(0);
     let mut initial = Field::<K>::default();
@@ -36,7 +33,7 @@ pub(crate) fn use_provided_masses(
 
 pub(crate) fn advance_point_masses<K>(context: &mut Context<'_, '_>)
 where
-    K: FieldKey<Value = Vec<PointMass>, Domain = PerScale>,
+    K: FieldKey<Value = Vec<PointMass>, Address = SpatialScale> + 'static,
 {
     let settings = context.settings;
     let step_error = context.step_error.clone();
@@ -44,7 +41,7 @@ where
     context
         .definition
         .add_scale_system::<K>(scale_zero..=scale_zero, move |context, masses| {
-            let Some(current) = masses.read(context.scale).cloned() else {
+            let Some(current) = masses.read(&context.scale).cloned() else {
                 return;
             };
             match step_masses(&current, settings) {

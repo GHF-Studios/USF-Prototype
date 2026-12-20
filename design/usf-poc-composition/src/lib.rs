@@ -24,14 +24,14 @@ mod tests {
             RustUnit::new("initialize", "example::initialize").field(
                 "masses",
                 "PointMasses",
-                "PerScale",
+                "SpatialScale",
                 "example::PointMasses",
                 AccessMode::Initialize,
             ),
             RustUnit::new("advance", "example::advance").field(
                 "masses",
                 "PointMasses",
-                "PerScale",
+                "SpatialScale",
                 "example::PointMasses",
                 AccessMode::ReadWrite,
             ),
@@ -44,14 +44,14 @@ mod tests {
                 .field(
                     "field-a",
                     "A",
-                    "PerScale",
+                    "SpatialScale",
                     "example::KeyA",
                     AccessMode::Initialize,
                 )
                 .field(
                     "field-b",
                     "B",
-                    "PerScale",
+                    "SpatialScale",
                     "example::KeyB",
                     AccessMode::ReadWrite,
                 ),
@@ -59,14 +59,14 @@ mod tests {
                 .field(
                     "field-b",
                     "B",
-                    "PerScale",
+                    "SpatialScale",
                     "example::KeyB",
                     AccessMode::Initialize,
                 )
                 .field(
                     "field-a",
                     "A",
-                    "PerScale",
+                    "SpatialScale",
                     "example::KeyA",
                     AccessMode::ReadWrite,
                 ),
@@ -163,7 +163,7 @@ mod tests {
             fields: vec![FieldBinding {
                 id: "bodies".into(),
                 value_type: "PointMasses".into(),
-                domain: "PerScale".into(),
+                address_type: "SpatialScale".into(),
                 rust_key_type: "example::PointMasses".into(),
                 uses: vec![
                     FieldUse::new("init", "masses"),
@@ -171,6 +171,45 @@ mod tests {
                 ],
             }],
         }
+    }
+
+    #[test]
+    fn address_typed_graph_round_trips_and_builds_adapter_calls() {
+        let source = r#"
+[[nodes]]
+id = "init"
+unit = "initialize"
+[[nodes]]
+id = "tick"
+unit = "advance"
+[[fields]]
+id = "bodies"
+value_type = "PointMasses"
+address_type = "SpatialScale"
+rust_key_type = "example::PointMasses"
+[[fields.uses]]
+node = "init"
+port = "masses"
+[[fields.uses]]
+node = "tick"
+port = "masses"
+"#;
+        let graph: Graph = toml::from_str(source).expect("address-typed graph should parse");
+        let reloaded: Graph = toml::from_str(&toml::to_string(&graph).unwrap()).unwrap();
+        let calls = reloaded.ordered_rust_calls(&catalog()).unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].path, "example::initialize");
+        assert_eq!(calls[1].path, "example::advance");
+        assert_eq!(calls[0].field_key_types, ["example::PointMasses"]);
+    }
+
+    #[test]
+    fn rejects_a_field_binding_with_a_different_address_type() {
+        let mut graph = valid_graph();
+        graph.fields[0].address_type = "OtherAddress".into();
+        assert!(graph.validate(&catalog()).unwrap_err().iter().any(|error| {
+            matches!(error, super::GraphError::FieldTypeMismatch { .. })
+        }));
     }
 
     #[test]
@@ -198,7 +237,7 @@ mod tests {
         graph.fields.push(FieldBinding {
             id: "second-binding".into(),
             value_type: "PointMasses".into(),
-            domain: "PerScale".into(),
+            address_type: "SpatialScale".into(),
             rust_key_type: "example::PointMasses".into(),
             uses: vec![FieldUse::new("other-init", "masses")],
         });
@@ -313,7 +352,7 @@ mod tests {
                 FieldBinding {
                     id: "field-a-binding".into(),
                     value_type: "A".into(),
-                    domain: "PerScale".into(),
+                    address_type: "SpatialScale".into(),
                     rust_key_type: "example::KeyA".into(),
                     uses: vec![
                         FieldUse::new("init-a-read-b", "field-a"),
@@ -323,7 +362,7 @@ mod tests {
                 FieldBinding {
                     id: "field-b-binding".into(),
                     value_type: "B".into(),
-                    domain: "PerScale".into(),
+                    address_type: "SpatialScale".into(),
                     rust_key_type: "example::KeyB".into(),
                     uses: vec![
                         FieldUse::new("init-b-read-a", "field-b"),

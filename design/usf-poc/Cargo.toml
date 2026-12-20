@@ -5,6 +5,8 @@ edition = "2021"
 
 [dependencies]
 usf = { path = "../usf" }
+bevy_app = { version = "0.20", default-features = false, features = ["std"] }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"] }
 
 [build-dependencies]
 usf-poc-composition = { path = "../usf-poc-composition" }

@@ -194,7 +194,7 @@ impl GraphEditor {
                 .enumerate()
                 .filter(|(_, field)| {
                     field.value_type == port.value_type
-                        && field.domain == port.domain
+                        && field.address_type == port.address_type
                         && match port.access {
                             AccessMode::Initialize => !field.uses.iter().any(|usage| {
                                 self.graph
@@ -249,7 +249,7 @@ impl GraphEditor {
                 self.graph.fields.push(FieldBinding {
                     id: binding_id,
                     value_type: port.value_type.clone(),
-                    domain: port.domain.clone(),
+                    address_type: port.address_type.clone(),
                     rust_key_type: port.suggested_rust_key_type.clone(),
                     uses: vec![FieldUse::new(node_id.clone(), port.id.clone())],
                 });
@@ -753,7 +753,7 @@ impl GraphEditor {
             for field in &mut self.graph.fields {
                 columns[2].group(|ui| {
                     ui.strong(&field.id);
-                    ui.label(format!("{} · {}", field.value_type, field.domain));
+                    ui.label(format!("{} · {}", field.value_type, field.address_type));
                     ui.horizontal(|ui| {
                         ui.label("Rust key");
                         contract_changed |= ui.text_edit_singleline(&mut field.rust_key_type).changed();
@@ -914,7 +914,7 @@ impl CanvasViewer<'_> {
             .map(|port| FieldAccessView {
                 port: port.id.to_owned(),
                 value_type: port.value_type.to_owned(),
-                domain: port.domain.to_owned(),
+                address_type: port.address_type.to_owned(),
                 access: access_label(port.access),
                 binding: self
                     .graph
@@ -1027,7 +1027,7 @@ impl SnarlViewer<NodeId> for CanvasViewer<'_> {
             let binding = field.binding.as_deref().unwrap_or("unbound");
             ui.small(format!(
                 "field · {}: {} · {} · {} → {binding}",
-                field.port, field.value_type, field.domain, field.access
+                field.port, field.value_type, field.address_type, field.access
             ));
         }
     }
@@ -1217,7 +1217,7 @@ impl SnarlViewer<NodeId> for CanvasViewer<'_> {
 struct FieldAccessView {
     port: String,
     value_type: String,
-    domain: String,
+    address_type: String,
     access: &'static str,
     binding: Option<String>,
 }

@@ -1,6 +1,6 @@
-use crate::phenomena::PhenomenonId;
+use crate::{phenomena::PhenomenonId, runtime::SpatialScale};
 use std::collections::BTreeSet;
-use usf::{domain::PerScale, field::FieldKey};
+use usf::field::FieldKey;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vec3(pub [f64; 3]);
@@ -43,7 +43,7 @@ pub struct PointMasses;
 
 impl FieldKey for PointMasses {
     type Value = Vec<PointMass>;
-    type Domain = PerScale;
+    type Address = SpatialScale;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

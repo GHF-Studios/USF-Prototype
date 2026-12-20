@@ -12,7 +12,7 @@ pub struct ValuePort {
 pub struct FieldPort {
     pub id: String,
     pub value_type: String,
-    pub domain: String,
+    pub address_type: String,
     pub suggested_rust_key_type: String,
     pub access: super::AccessMode,
 }
@@ -89,14 +89,14 @@ impl RustUnit {
         mut self,
         id: impl Into<String>,
         value_type: impl Into<String>,
-        domain: impl Into<String>,
+        address_type: impl Into<String>,
         suggested_rust_key_type: impl Into<String>,
         access: super::AccessMode,
     ) -> Self {
         self.fields.push(FieldPort {
             id: id.into(),
             value_type: value_type.into(),
-            domain: domain.into(),
+            address_type: address_type.into(),
             suggested_rust_key_type: suggested_rust_key_type.into(),
             access,
         });
@@ -145,14 +145,14 @@ impl RustUnitVariant {
         mut self,
         id: impl Into<String>,
         value_type: impl Into<String>,
-        domain: impl Into<String>,
+        address_type: impl Into<String>,
         suggested_rust_key_type: impl Into<String>,
         access: super::AccessMode,
     ) -> Self {
         self.fields.push(FieldPort {
             id: id.into(),
             value_type: value_type.into(),
-            domain: domain.into(),
+            address_type: address_type.into(),
             suggested_rust_key_type: suggested_rust_key_type.into(),
             access,
         });

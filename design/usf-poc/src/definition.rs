@@ -1,6 +1,6 @@
 pub(crate) mod gravity;
 
-use usf::{runtime::DefinitionContext, scale::SpatialScale};
+use crate::runtime::{DefinitionContext, SpatialScale};
 
 pub fn define(
     definition: &mut DefinitionContext<'_>,
