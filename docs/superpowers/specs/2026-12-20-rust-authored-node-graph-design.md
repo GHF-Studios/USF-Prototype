@@ -47,11 +47,11 @@ The first gravity graph connects an initializer and a tick implementation throug
 - The saved graph is TOML at `design/usf-poc/graphs/gravity.toml`; both the editor and POC build use that file.
 - The Rust-unit declarations are shared through `design/usf-poc/graphs/rust-units.toml`; both the editor and POC build load it.
 - The shared `graphs/rust-units.toml` catalogue names real Rust adapter paths and declared ports. A new unit is authored in ordinary Rust and registered there; the current UI does not edit Rust source or catalogue entries itself.
-- The GUI edits node identity/order and membership, exposes variant-specific ports, and can create, replace, clone, and remove typed value connections. The graph artifact remains authoritative; UI display indices must never become persisted port identity.
+- The GUI edits graph membership, exposes variant-specific ports, and can create, replace, clone, and remove typed value connections. It does not expose identity or ordering as independent semantic edits. The graph artifact remains authoritative; UI display indices must never become persisted port identity.
 - Persistent field bindings pass their selected Rust key type to generic adapters, and Rust checks the adapter's actual `FieldKey` bounds. Value connections generate ordinary local variables and ordered adapter arguments; the gravity graph passes its `Vec<PointMass>` through this path during definition construction. Missing/duplicate inputs and dependency cycles are rejected before code generation.
 - Catalogue entries can expose named configurations with distinct Rust adapter paths and complete typed signatures. The graph persists its selected configuration; the same resolved signature drives UI ports, validation, ordering, and code generation. Switching configuration does not silently erase connections or persistent-field uses: incompatible endpoints stay visible in the graph data and fail validation until repaired. Socket IDs are stable semantic names within each role; reusing an ID across configurations promises the same conceptual socket even when its type changes. `Option<T>` remains an ordinary required input value type; unconnected fallback sockets require an explicit future policy.
-- The editor currently exposes configured signatures and editable connections in a structured view, but it does not yet provide a free-position node canvas. The user’s reference point for the intended UI remains Blender Geometry Nodes / Unity Shader Graph.
-- The first UI is an ordered composition and contract view, not a free-form node canvas. These limits are visible in the editor and recorded in `docs/USF-Workbench-Direction.md`.
+- The compile-time editor now provides a free-position canvas with typed, configuration-driven input/output pins. A separate detail area retains the effective Rust call order, field contracts, connection list, and graph diagnostics. The user’s reference point remains Blender Geometry Nodes / Unity Shader Graph; this is a first canvas slice, not a claim of feature parity.
+- Canvas geometry is editor metadata keyed by stable USF node IDs. The saved semantic graph remains the authority for named value edges, field bindings, validation, ordering, and code generation. Canvas pin indices are transient projections.
 
 ## Next design questions
 
@@ -64,12 +64,12 @@ This experiment informs Living Research Map R02.4, R14, and R24.3. It must remai
 
 ## egui crate review — 20 December 2026
 
-The compile-time workbench currently uses `eframe`/`egui` 0.38.1. Crate selection is an adapter decision: the USF composition graph stays authoritative and no GUI crate owns Rust signatures or persisted port identity.
+The runtime workbench uses `eframe`/`egui` 0.38.1; the compile-time workbench uses 0.36 to match its chosen canvas adapter. Crate selection is an adapter decision: the USF composition graph stays authoritative and no GUI crate owns Rust signatures or persisted port identity.
 
 | Candidate | Observed version / egui line | Assessment |
 |---|---|---|
-| `egui_node_editor` | 0.11.0 / egui 0.36 | Worth a canvas spike; its graph data is editable, but it introduces a second egui line unless the compile-time workbench changes versions. Keep its graph model behind an adapter. |
-| `egui-snarl` | 0.12.0 / egui 0.36 | Strong fit for custom typed nodes, per-node pin UI, variable pin counts, interactive wires, and serialization. Same version mismatch; map stable named ports to transient pin indices. |
+| `egui_node_editor` | 0.11.0 / egui 0.36 | Viable alternative for a custom canvas, but not selected for the first slice. Keep its graph model behind an adapter if reconsidered. |
+| `egui-snarl` | 0.12.0 / egui 0.36 | Selected for typed nodes, custom pin UI, variable pin counts, and interactive wires. Map stable named ports to transient pin indices; its graph is not semantic authority. |
 | `triq-snarl` | 0.2.0 / egui 0.37 | A community port with extra canvas affordances, but not the upstream crate and still not 0.38. |
 | `egui_graphs` | 0.32.0 / egui 0.36 | Relationship-graph visualization around petgraph, not the best semantic fit for typed Rust pins. |
 | `egui_dock` | 0.23.0 / egui 0.38 | Compatible with the app; good candidate for future editor panels, not a graph canvas. |
@@ -77,4 +77,4 @@ The compile-time workbench currently uses `eframe`/`egui` 0.38.1. Crate selectio
 | `egui_plot` | 0.39.0 / egui 0.38 | Compatible candidate for runtime trajectories and time series; it does not sample the USF field itself. |
 | `egui-file-dialog` | 0.17.0 / egui 0.38 | Compatible candidate for graph open/save; current single-artifact path does not need it yet. |
 
-No graph crate was added in this pass. The next canvas experiment should compare `egui-snarl` and `egui_node_editor` using one real configured node with dynamic input/output sets and renamed/removed stale wires, then choose based on actual interaction quality and migration cost. The version split between independent runtime and compile-time workbenches is allowed, but should be an explicit, tested choice rather than an accidental duplicate GUI stack. `egui_dock` and `egui_tiles` should remain alternatives rather than both being adopted by default.
+The first canvas slice uses `egui-snarl` 0.12.0, with `eframe` 0.36 in the independent compile-time workbench. This keeps the adapter on the egui version it requires and leaves the runtime workbench at 0.38.1. Tests cover legacy graph loading, stable-ID layout roundtrips, finite-position handling, variant-aware projection, and preservation of stale named edges. Snarl's own graph remains a UI projection: connection and disconnection callbacks update the shared composition `Graph`. Keep `egui_node_editor` as a candidate only if later canvas needs exceed the current library; do not adopt both. `egui_dock` and `egui_tiles` remain alternatives for future panel layout rather than default dependencies.
