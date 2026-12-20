@@ -1,18 +1,10 @@
-use bevy_ecs::prelude::Resource;
-use std::{collections::BTreeMap, marker::PhantomData};
 use crate::domain::Domain;
+use bevy_ecs::prelude::Resource;
+use std::collections::BTreeMap;
 
 pub trait FieldKey: Send + Sync + 'static {
     type Value: Send + Sync + 'static;
     type Domain: Domain;
-}
-
-pub struct FieldHandle<K: FieldKey>(PhantomData<K>);
-
-impl<K: FieldKey> FieldHandle<K> {
-    pub(crate) fn new() -> Self {
-        Self(PhantomData)
-    }
 }
 
 #[derive(Resource)]
@@ -22,7 +14,9 @@ pub struct Field<K: FieldKey> {
 
 impl<K: FieldKey> Default for Field<K> {
     fn default() -> Self {
-        Self { values: BTreeMap::new() }
+        Self {
+            values: BTreeMap::new(),
+        }
     }
 }
 

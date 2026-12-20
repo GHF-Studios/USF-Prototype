@@ -1,7 +1,10 @@
+use crate::{
+    field::{Field, FieldKey},
+    scale::SpatialScale,
+};
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::ops::RangeInclusive;
-use crate::{field::{Field, FieldHandle, FieldKey}, scale::SpatialScale};
 
 pub struct UniverseSeed(pub u64);
 
@@ -24,23 +27,27 @@ impl DefinitionContext<'_> {
         self.0.insert_resource(SpatialScaleRange(scales));
     }
 
-    pub fn add_field<K: FieldKey>(&mut self) -> FieldHandle<K> {
-        assert!(!self.0.world().contains_resource::<Field<K>>(), "Field already declared");
-        self.0.init_resource::<Field<K>>();
-        FieldHandle::new()
+    pub fn add_field<K: FieldKey>(&mut self, field: Field<K>) {
+        assert!(
+            !self.0.world().contains_resource::<Field<K>>(),
+            "Field already declared"
+        );
+        self.0.insert_resource(field);
     }
 
     pub fn add_scale_system<K: FieldKey>(
         &mut self,
         scales: RangeInclusive<SpatialScale>,
-        _field_handle: &FieldHandle<K>,
         mut run: impl FnMut(&ScaleContext, &mut Field<K>) + Send + Sync + 'static,
     ) {
-        self.0.add_systems(ScaleUpdate, move |ctx: Res<ScaleContext>, mut field: ResMut<Field<K>>| {
-            if scales.contains(&ctx.scale) {
-                run(&ctx, &mut field);
-            }
-        });
+        self.0.add_systems(
+            ScaleUpdate,
+            move |ctx: Res<ScaleContext>, mut field: ResMut<Field<K>>| {
+                if scales.contains(&ctx.scale) {
+                    run(&ctx, &mut field);
+                }
+            },
+        );
     }
 }
 
@@ -56,7 +63,10 @@ impl Universe {
             .init_schedule(ScaleUpdate)
             .add_systems(Update, update_scales);
         definition(&mut DefinitionContext(&mut app));
-        assert!(app.world().contains_resource::<SpatialScaleRange>(), "Scales not declared");
+        assert!(
+            app.world().contains_resource::<SpatialScaleRange>(),
+            "Scales not declared"
+        );
         Self { seed, app }
     }
 
