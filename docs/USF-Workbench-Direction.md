@@ -8,6 +8,7 @@ Develop two related tools around USF while keeping both outside the simulation c
 
 ### Node authoring workbench
 
+- This is a separate executable, `usf-comptime-workbench`, launched with `cargo run -p usf-comptime-workbench`. It owns Node registration, graph composition, and Rust output; none of those are runtime-workbench pages.
 - Rust implementations define reusable Nodes. A Node exposes typed, named inputs and outputs, parameters, and the Rust behavior that runs when composed.
 - The graph composes compatible Rust-backed Nodes into kernel logic. Compatibility is checked from declared port and access types, then Rust compilation remains the final type check.
 - The composed result is ordinary Rust composition/build input. It is not a dynamic graph interpreter in the simulation and does not execute arbitrary pasted scripts.
@@ -15,6 +16,7 @@ Develop two related tools around USF while keeping both outside the simulation c
 
 ### Runtime workbench
 
+- The running gravity POC is launched with `cargo run -p usf-poc-workbench`; the app combines the POC adapter with the reusable `usf-runtime-workbench` UI library.
 - A separate application observes a running Universe through an owned, Bevy-free workbench snapshot. The snapshot is a presentation copy and never becomes simulation authority. The application does not import the node editor, graph authoring schema, or compiler.
 - It navigates runtime State, inspects Fields, shows Phenomena in a hierarchy, and watches simulation behavior. Definition-specific editing is currently a POC extension: its gravity settings rebuild the demo instance, and are not yet a generic Definition snapshot or command contract.
 - The first shared data projection keeps each Field address distinct from its stored value. A value projection can describe scalars, vectors, records, sequences, or opaque values without imposing `Ord` or `PartialOrd` on domain values.
@@ -42,7 +44,7 @@ Develop two related tools around USF while keeping both outside the simulation c
 4. Prototype one small Rust-authored graph composition for the gravity kernel. Validate a typed graph against existing Rust registration behavior before growing a general node system or its authoring UI.
 5. Add read-only runtime provenance only after a real composed build can supply it.
 
-The current checkpoint exercises the runtime snapshot and two-body hierarchy. The next checkpoint should refine the runtime view contract only in response to a second real adapter or a concrete field display need, and keep node authoring separate until its composition contract is exercised.
+The current checkpoint exercises the runtime snapshot and two-body hierarchy. A separate `usf-comptime-workbench` executable now marks the compile-time tool boundary, but its Node registry, graph composition, and Rust output are still empty. The next compile-time checkpoint should prototype one Rust-authored graph composition for the gravity kernel; it should not add graph editing to the runtime app.
 
 ## Alternatives considered
 

@@ -1,4 +1,4 @@
 [workspace]
-members = ["design/usf", "design/usf-poc", "design/usf-runtime-workbench", "design/usf-poc-workbench"]
+members = ["design/usf", "design/usf-poc", "design/usf-runtime-workbench", "design/usf-poc-workbench", "design/usf-comptime-workbench"]
 default-members = ["design/usf-poc-workbench"]
 resolver = "2"

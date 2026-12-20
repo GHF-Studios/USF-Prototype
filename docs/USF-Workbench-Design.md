@@ -1,5 +1,9 @@
 # USF Workbench Design
 
+## Scope
+
+This document describes the runtime POC workbench (`usf-poc-workbench`) and its reusable UI library (`usf-runtime-workbench`). The compile-time Node authoring tool is a separate executable, `usf-comptime-workbench`; it does not share runtime navigation, state, or editor pages.
+
 ## Purpose
 
 The workbench is a place to inspect and manipulate a developing USF universe while watching its simulation. Its navigation should make room for the whole intended subject—Universe, Definition and Kernels, Scales, Phenomena, Fields, and Semantic State—without presenting concepts as implemented before the model contains them.
@@ -15,7 +19,7 @@ The workbench is a place to inspect and manipulate a developing USF universe whi
 
 ## Technical direction
 
-Use eframe/egui as the native workbench host and retain the current headless Bevy App as the simulation backend. The workbench owns the `Universe` and advances it through the public host-update API. Keep UI and display metadata in `usf-poc`; do not add UI dependencies or Bevy reflection to the USF core.
+Use eframe/egui as the native workbench host and retain the current headless Bevy App as the simulation backend. The POC runtime adapter owns the `Universe` and advances it through the public host-update API. Keep the shared UI shell in `usf-runtime-workbench` and gravity-specific presentation in `usf-poc-workbench`; do not add UI dependencies or Bevy reflection to the USF core. Node registration and Rust composition belong to `usf-comptime-workbench`, before runtime.
 
 Start with a typed adapter for the existing gravity experiment. Do not add a universal runtime reflection registry, a Kernel abstraction, a global coordinate ontology, or placeholder runtime objects for Phenomena and Semantic State. Generalize the inspection seam only after a second real model needs it.
 

@@ -100,4 +100,4 @@
 - [x] Update existing docs to describe the actual runtime workbench boundary and explicitly leave compile-time node authoring as a separate tool.
 - [x] Review the complete diff against `docs/USF-Workbench-Direction.md` and `docs/USF-Living-Research-Map.md`.
 - [ ] Preserve the existing `Cargo.lock` state and commit only authored source/docs changes on `main` with a descriptive message.
-- [ ] Present the new executable/checkpoint and ask for a brief vibe reaction before beginning the node-authoring workbench.
+- [ ] Present the runtime checkpoint and ask for a brief vibe reaction before implementing Node composition in the separate `usf-comptime-workbench`.

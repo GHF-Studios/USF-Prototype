@@ -21,10 +21,12 @@ usf-runtime-workbench/
   app.rs
 usf-poc-workbench/
   main.rs
-  definition/tests.rs
+  app.rs
+usf-comptime-workbench/
+  main.rs
 ```
 
-Run `cargo run` or `cargo test --workspace` from the repository root.
+Run the runtime POC with `cargo run -p usf-poc-workbench`, the separate compile-time workbench shell with `cargo run -p usf-comptime-workbench`, or the workspace tests with `cargo test --workspace`. Bare `cargo run` continues to launch the runtime POC.
 
 ## Current execution contract
 
@@ -37,6 +39,7 @@ The authored definition is a configuration function invoked by `Universe::create
 - Fields use maps provisionally; `PointMasses` stores exactly two bodies' mass, 3D position and velocity together per spatial scale. Specialized partitioning, property-scale applicability and geometry remain unresolved.
 - The gravity example uses softened Newtonian acceleration and fixed-step velocity-Verlet integration (`dt = 0.01`, `G = 1`, softening `0.1`). It demonstrates movement and scale-local execution, not collision handling or high-fidelity physics.
 - The eframe/egui shell lives in `usf-runtime-workbench`; the launcher and gravity-specific presentation live in `usf-poc-workbench`. The generic workbench snapshot owns display projections and Step/Reset commands, but it does not own simulation state. The POC adapter translates its typed `WorkbenchSession` into that snapshot.
+- `usf-comptime-workbench` is a separate binary with no dependency on the USF POC or runtime-workbench package. It currently provides only a clearly labeled empty shell for Rust Nodes, composition, and Rust output; it does not yet register Nodes, build graphs, or emit Rust composition.
 - `FieldSnapshot` carries address and value separately. Its display enum supports common scalar/vector/record/sequence projections and opaque summaries; it adds no ordering bounds to `FieldKey::Value` and no reflection registry to USF. `GravitationalField` computes a continuous 3D interaction field from the current `PointMasses`; the workbench samples it at the selected coordinate and presents that vector as a `ComputedFieldSample`. It is not a precomputed spatial grid.
 - The POC-authored hierarchy gives stable IDs to the two point masses under a Universe grouping root. Their mutable mass, position and velocity remain in the field. This is a declared demo association, not a general rule that Phenomena are inferred from field records or a claim that the Universe itself is a Phenomenon. General actor identity, materialisation and state authority remain open per the [Living Research Map](USF-Living-Research-Map.md), especially R03.6–R03.7 and Q09/Q24.
 - The radar is an x/y projection around a UI-owned viewpoint. Its selected scale and exact x/y/z location are view controls in the gravity example's coordinate frame, not simulated state or a general address contract. This POC intentionally uses its view scale to select the same `SpatialScale` address for `PointMasses`; intrinsic, observational and representational scales remain distinct research concerns (R05.6). Phenomenon parent links are display hierarchy only, not a generative-parent contract (R10.1–R10.4).
