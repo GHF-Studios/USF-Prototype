@@ -1,6 +1,10 @@
-# USF — Executable conceptual checkpoint
+# USF — Executable checkpoint and proposed core boundary
 
 The [universe definition](../design/usf-poc/src/definition.rs) composes the normal [gravity model](../design/usf-poc/src/gravity.rs) through a small [definition integration](../design/usf-poc/src/definition/gravity.rs). Two permanent 3D point-mass Phenomena begin at Scale 0; scales 1–35 are visited by the runtime but contain no `PointMasses` value. The runtime workbench can add and remove additional point-mass Phenomena at Scale 0.
+
+## Pre-migration layout
+
+The following layout and execution notes record checkpoint `6719e14`, before the proposed migration. They describe the existing experiment, not the intended reusable core contract.
 
 ```text
 usf/
@@ -27,11 +31,21 @@ usf-comptime-workbench/
 
 Run the runtime POC with `cargo run -p usf-poc-workbench`, the separate compile-time workbench shell with `cargo run -p usf-comptime-workbench`, or the workspace tests with `cargo test --workspace`. Bare `cargo run` continues to launch the runtime POC.
 
-## Current execution contract
+## Proposed ownership after migration
 
-The authored definition is a configuration function invoked by `Universe::create`. Its temporary `DefinitionContext` registers directly into the private App; it is neither the universe nor a persistent definition object. `Universe::update` advances one host Update. `add_scale_system` is a deliberately narrow registration API, not a generic schedule interface.
+This boundary is proposed pending code migration. `usf` contains `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only. Its typed map associates values with addresses; `BTreeMap` requires address ordering, while values need no ordering or Bevy resource bounds. The core imposes no `Send`, `Sync` or `'static` bounds and defines no universe runtime, scheduler, spatial scale or generic domain abstraction.
 
-- Only `bevy_app` and `bevy_ecs` are directly used. A private headless App owns the World and dispatches a shared scale-local schedule from Update. Each field is a typed Bevy resource.
+The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. Any resource bounds are local to the POC adapter. Creation, stepping, seed metadata, `ScaleContext` and scale enumeration move with that runtime; there is no proposed `usf::Universe` contract. The generated graph must retain typed field initialization and update. Its `PerScale` label is POC graph vocabulary, not a core domain guarantee.
+
+The migration must preserve graph-composed two-mass behavior, stepping and the configured Scale 0–35 range. Reverse traversal, 35→0, remains deliberate POC execution policy, with `PointMasses` data at Scale 0 only. `UniverseSeed` remains metadata and must not be described as generating seed-dependent differences.
+
+Promote an abstraction only with concrete reuse evidence and a stable contract smaller/clearer than POC-local implementations. B01–B08 in the [Living Research Map](USF-Living-Research-Map.md) remain whole-system scenarios. B08 separately checks portability of the small core API; passing that check would not establish reusable runtime semantics or close the system/backend experiment.
+
+## Pre-migration execution checkpoint
+
+At `6719e14`, the authored definition is a configuration function invoked by `usf::runtime::Universe::create`. Its temporary `DefinitionContext` registers directly into the private App; it is neither the universe nor a persistent definition object. `Universe::update` advances one host Update. `add_scale_system` is a deliberately narrow registration API, not a generic schedule interface.
+
+- The pre-migration `usf` crate directly uses `bevy_app` and `bevy_ecs`. A private headless App owns the World and dispatches a shared scale-local schedule from Update. Each field is a typed Bevy resource in this checkpoint; the proposal moves that resource integration to a POC-owned wrapper around a backend-free `Field<K>`.
 - Fields have distinct static key types, even with identical value and domain types. A field can be initialized during definition composition with `add_field`; there is no separate runtime field handle. Storage addresses and values remain separate: `PointMasses` has `SpatialScale` addresses and stores a `Vec<PointMass>`.
 - `Universe::spatial_scale_indices` exposes the configured scale range without allocating a list. The runtime adapter uses that declaration for navigation; this does not add general Field discovery or value reflection.
 - The system adapter declares a spatial-scale range and one writable field. The key type is explicit at registration (`add_scale_system::<K>`). Arbitrary multi-field access, read-only capabilities, causal reach and per-address access granularity remain open. No Bevy types are required in authored definitions.
