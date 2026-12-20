@@ -10,7 +10,7 @@ use egui_snarl::{
     ui::{PinInfo, SnarlViewer, SnarlWidget},
 };
 use serde::{Deserialize, Serialize};
-use usf_poc_composition::{
+use usf_poc::composition_graph::{
     AccessMode, Catalog, FieldBinding, FieldUse, Graph, Node, NodeId, ValueConnection,
     generate_rust_body,
 };
@@ -170,7 +170,7 @@ impl GraphEditor {
                     let already_moved = self.graph.values.iter().any(|edge| {
                         edge.from_node == *source_node
                             && edge.from_port == *source_port
-                            && edge.transfer == usf_poc_composition::ValueTransfer::Move
+                            && edge.transfer == usf_poc::composition_graph::ValueTransfer::Move
                     });
                     let edge = ValueConnection::new(
                         source_node.clone(),
@@ -820,7 +820,7 @@ impl GraphEditor {
                     edge.from_port,
                     edge.to_node.0,
                     edge.to_port,
-                    if edge.transfer == usf_poc_composition::ValueTransfer::Clone {
+                    if edge.transfer == usf_poc::composition_graph::ValueTransfer::Clone {
                         "clone"
                     } else {
                         "move"
@@ -894,7 +894,7 @@ struct CanvasViewer<'a> {
 }
 
 impl CanvasViewer<'_> {
-    fn signature(&self, id: &NodeId) -> Option<usf_poc_composition::ResolvedRustUnit<'_>> {
+    fn signature(&self, id: &NodeId) -> Option<usf_poc::composition_graph::ResolvedRustUnit<'_>> {
         let node = self.graph.nodes.iter().find(|node| &node.id == id)?;
         self.catalog
             .resolve(&node.unit, node.variant.as_deref())
@@ -1350,7 +1350,7 @@ mod tests {
         editor.add_selected_unit();
         for connection in &mut editor.graph.values {
             if connection.from_node == NodeId::from("initial-masses") {
-                connection.transfer = usf_poc_composition::ValueTransfer::Clone;
+                connection.transfer = usf_poc::composition_graph::ValueTransfer::Clone;
             }
         }
 
@@ -1363,7 +1363,7 @@ mod tests {
                 .iter()
                 .any(|error| matches!(
                     error,
-                    usf_poc_composition::GraphError::DuplicateFieldKeyType(_)
+                    usf_poc::composition_graph::GraphError::DuplicateFieldKeyType(_)
                 ))
         );
         let field_id = editor.graph.fields[1].id.clone();
@@ -1534,7 +1534,7 @@ mod tests {
                 .iter()
                 .any(|error| matches!(
                     error,
-                    usf_poc_composition::GraphError::ValueTypeMismatch { .. }
+                    usf_poc::composition_graph::GraphError::ValueTypeMismatch { .. }
                 ))
         );
     }
@@ -1646,7 +1646,7 @@ mod tests {
         assert_eq!(editor.graph.values.len(), 1);
         assert_eq!(
             editor.graph.values[0].transfer,
-            usf_poc_composition::ValueTransfer::Clone
+            usf_poc::composition_graph::ValueTransfer::Clone
         );
         let edge = editor.graph.values[0].clone();
         editor.disconnect_value(&edge);
@@ -1688,7 +1688,7 @@ mod tests {
                 .iter()
                 .any(|error| matches!(
                     error,
-                    usf_poc_composition::GraphError::UnboundValueInput { port, .. }
+                    usf_poc::composition_graph::GraphError::UnboundValueInput { port, .. }
                         if port == "masses"
                 ))
         );

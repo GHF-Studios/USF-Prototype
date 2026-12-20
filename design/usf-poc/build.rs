@@ -1,6 +1,10 @@
+#[path = "src/composition_graph/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod composition_graph;
+
 use std::{env, fs, path::PathBuf};
 
-use usf_poc_composition::{generate_rust_body, AccessMode, Catalog, Graph, ValueTransfer};
+use composition_graph::{generate_rust_body, AccessMode, Catalog, Graph, ValueTransfer};
 
 fn main() {
     let graph_path =
@@ -36,7 +40,7 @@ fn main() {
     fs::write(out_dir.join("gravity_graph.rs"), generated).expect("write generated gravity graph");
 }
 
-fn generate_description(nodes: &[usf_poc_composition::CompiledNode]) -> String {
+fn generate_description(nodes: &[composition_graph::CompiledNode]) -> String {
     let nodes = nodes
         .iter()
         .map(|node| {

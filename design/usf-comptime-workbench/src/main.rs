@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use eframe::egui;
 use graph_editor::GraphEditor;
-use usf_poc_composition::Catalog;
+use usf_poc::composition_graph::Catalog;
 
 fn main() -> eframe::Result {
     let graph_path =

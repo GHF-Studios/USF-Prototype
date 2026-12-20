@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{RustCall, ValueTransfer};
+use super::{RustCall, ValueTransfer};
 
 /// Emit ordinary Rust statements for the graph's validated call sequence.
 pub fn generate_rust_body(calls: &[RustCall]) -> String {

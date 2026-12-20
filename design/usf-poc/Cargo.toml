@@ -3,11 +3,17 @@ name = "usf-poc"
 version = "0.0.13"
 edition = "2021"
 
+[features]
+default = ["runtime"]
+runtime = ["dep:bevy_app", "dep:bevy_ecs"]
+
 [dependencies]
 usf = { path = "../usf" }
-bevy_app = { version = "0.20", default-features = false, features = ["std"] }
-bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"] }
+bevy_app = { version = "0.20", default-features = false, features = ["std"], optional = true }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"], optional = true }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
 
 [build-dependencies]
-usf-poc-composition = { path = "../usf-poc-composition" }
+serde = { version = "1", features = ["derive"] }
 toml = "0.8"

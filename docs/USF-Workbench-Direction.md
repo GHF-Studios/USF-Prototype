@@ -7,15 +7,15 @@ Keep the `usf` core contract minimal; place simulation and composition behavior 
 | Area | Owns | Boundary |
 |---|---|---|
 | `usf` | The minimal backend-free typed Field contract | No POC behavior, Bevy, graph editing, or UI |
-| `usf-poc` and its UI-free `usf-poc-composition` support crate | Gravity/Phenomenon behavior, Universe runtime and definition, and the POC graph model/validation/Rust build support | This is POC implementation code, not UI; no `egui`/`eframe` or workbench presentation |
+| `usf-poc` | Gravity/Phenomenon behavior, Universe runtime and definition, plus graph model, validation, catalogue and Rust build support | All POC implementation code lives here; no `egui`/`eframe` or workbench presentation |
 | `usf-poc-workbench` and `usf-comptime-workbench` | Runtime inspection/control UI and compile-time graph editing UI | They consume POC surfaces and do not define USF core contracts or simulation algorithms |
 
 ## Two tools, two lifecycles
 
 ### Node authoring workbench
 
-- This is a separate UI executable, `usf-comptime-workbench`, launched with `cargo run -p usf-comptime-workbench`. It edits and previews graphs through the UI-free POC composition model; node catalogue semantics, graph validation, and Rust generation live in `usf-poc-composition`, and the POC build consumes that same implementation.
-- The editable graph composes authored Rust implementations. A node is a stable reference to a real Rust unit plus its declared typed value ports and state-access contract; implementations may be functions, associated functions, or type/module-backed units. Function-backed units are a convenient first adapter, not the definition of a Node.
+- This is a separate UI executable, `usf-comptime-workbench`, launched with `cargo run -p usf-comptime-workbench`. It edits and previews graphs through the UI-free `usf_poc::composition_graph` API. The graph model, catalogue, validation and Rust glue generation live in the POC package, and the POC build uses the same implementation.
+- The editable graph composes authored Rust implementations. A node is a stable reference to a real Rust unit plus declared typed value ports and field-use annotations; implementations may be functions, associated functions, or type/module-backed units. Function-backed units are a convenient first adapter, not the definition of a Node. The annotations validate binding types and initialization order; the Rust adapter remains responsible for actual field access.
 - Gravity is an example composed from Rust code units, not a special built-in Node kind. Its `PointMasses` relationship must represent initialization of one typed field followed by read/write access to that same field; it is not a value copied between nodes.
 - The graph composes compatible Rust-backed Nodes into kernel logic. The editor preflights declared port and access types, then Rust compilation remains the authoritative type check of generated composition.
 - The intended editing experience is a typed visual graph in the family of Blender Geometry Nodes and Unity Shader Graph: configured Nodes expose meaningful input/output ports, and connections compose existing Rust implementations into build-time Rust.

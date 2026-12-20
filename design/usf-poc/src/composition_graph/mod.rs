@@ -77,7 +77,7 @@ mod tests {
     }
 
     fn gravity_catalog() -> Catalog {
-        Catalog::from_toml(include_str!("../../usf-poc/graphs/rust-units.toml")).unwrap()
+        Catalog::from_toml(include_str!("../../graphs/rust-units.toml")).unwrap()
     }
 
     #[test]
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn checked_in_gravity_graph_loads_and_validates() {
-        let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
+        let graph: Graph = toml::from_str(include_str!("../../graphs/gravity.toml"))
             .expect("checked-in gravity graph should parse");
 
         assert_eq!(graph.validate(&gravity_catalog()), Ok(()));
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn graph_calls_pass_the_bound_rust_field_key_to_each_adapter() {
-        let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
+        let graph: Graph = toml::from_str(include_str!("../../graphs/gravity.toml"))
             .expect("checked-in gravity graph should parse");
 
         assert_eq!(
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn compiled_description_tracks_ordered_calls_connections_and_field_uses() {
-        let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
+        let graph: Graph = toml::from_str(include_str!("../../graphs/gravity.toml"))
             .expect("checked-in gravity graph should parse");
         let description = graph.compiled_description(&gravity_catalog()).unwrap();
 
