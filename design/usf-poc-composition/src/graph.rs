@@ -251,7 +251,7 @@ impl std::fmt::Display for GraphError {
             }
             Self::ReusedMovedOutput { node, port } => write!(
                 f,
-                "value output `{port}` on `{}` is moved to multiple inputs; mark extra connections as clone",
+                "value output `{port}` on `{}` is reused with a move connection; mark all connections as clone for fan-out",
                 node.0
             ),
             Self::CompositionCycle => write!(f, "composition dependencies contain a cycle"),
@@ -390,7 +390,7 @@ impl Graph {
         }
 
         let mut connected_inputs = BTreeSet::new();
-        let mut moved_outputs = BTreeSet::new();
+        let mut output_uses = BTreeMap::new();
         for edge in &self.values {
             let (Some(from), Some(to)) = (nodes.get(&edge.from_node), nodes.get(&edge.to_node))
             else {
@@ -416,14 +416,11 @@ impl Graph {
                             port: edge.to_port.clone(),
                         });
                     }
-                    if edge.transfer == ValueTransfer::Move
-                        && !moved_outputs.insert((edge.from_node.clone(), edge.from_port.clone()))
-                    {
-                        errors.push(GraphError::ReusedMovedOutput {
-                            node: edge.from_node.clone(),
-                            port: edge.from_port.clone(),
-                        });
-                    }
+                    let (count, has_move) = output_uses
+                        .entry((edge.from_node.clone(), edge.from_port.clone()))
+                        .or_insert((0, false));
+                    *count += 1;
+                    *has_move |= edge.transfer == ValueTransfer::Move;
                 }
                 (None, _) => errors.push(GraphError::UnknownValuePort {
                     node: edge.from_node.clone(),
@@ -433,6 +430,12 @@ impl Graph {
                     node: edge.to_node.clone(),
                     port: edge.to_port.clone(),
                 }),
+            }
+        }
+
+        for ((node, port), (count, has_move)) in output_uses {
+            if count > 1 && has_move {
+                errors.push(GraphError::ReusedMovedOutput { node, port });
             }
         }
 

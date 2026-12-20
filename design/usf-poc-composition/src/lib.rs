@@ -455,6 +455,73 @@ port = "masses"
     }
 
     #[test]
+    fn rejects_mixed_move_clone_fan_out_with_move_consumer_first() {
+        let mut graph = valid_graph();
+        graph.nodes.extend([
+            Node::new("source", "scalar_source"),
+            Node::new("move_sink", "scalar_sink"),
+            Node::new("clone_sink", "scalar_sink"),
+        ]);
+        graph.values.extend([
+            ValueConnection::new("source", "value", "move_sink", "value"),
+            ValueConnection::new("source", "value", "clone_sink", "value").cloned(),
+        ]);
+
+        let errors = graph.validate(&catalog()).unwrap_err();
+        assert!(errors.iter().any(|error| matches!(
+            error,
+            super::GraphError::ReusedMovedOutput { node, port }
+                if node == &super::NodeId::from("source") && port == "value"
+        )));
+    }
+
+    #[test]
+    fn rejects_mixed_move_clone_fan_out_with_clone_consumer_first() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("source", "scalar_source"),
+                Node::new("clone_sink", "scalar_sink"),
+                Node::new("move_sink", "scalar_sink"),
+            ],
+            values: vec![
+                ValueConnection::new("source", "value", "clone_sink", "value").cloned(),
+                ValueConnection::new("source", "value", "move_sink", "value"),
+            ],
+            ..Graph::default()
+        };
+
+        let errors = graph.validate(&catalog()).unwrap_err();
+        assert!(errors.iter().any(|error| matches!(
+            error,
+            super::GraphError::ReusedMovedOutput { node, port }
+                if node == &super::NodeId::from("source") && port == "value"
+        )));
+    }
+
+    #[test]
+    fn accepts_clone_only_fan_out_and_generates_a_clone_for_each_consumer() {
+        let graph = Graph {
+            nodes: vec![
+                Node::new("source", "scalar_source"),
+                Node::new("sink_a", "scalar_sink"),
+                Node::new("sink_b", "scalar_sink"),
+            ],
+            values: vec![
+                ValueConnection::new("source", "value", "sink_a", "value").cloned(),
+                ValueConnection::new("source", "value", "sink_b", "value").cloned(),
+            ],
+            ..Graph::default()
+        };
+
+        assert_eq!(graph.validate(&catalog()), Ok(()));
+        let calls = graph.ordered_rust_calls(&catalog()).unwrap();
+        assert_eq!(
+            super::generate_rust_body(&calls),
+            "    let _node_0_output_0 = example::scalar(context);\n    let () = example::sink(context, _node_0_output_0.clone());\n    let () = example::sink(context, _node_0_output_0.clone());\n"
+        );
+    }
+
+    #[test]
     fn rejects_moving_one_output_into_multiple_inputs() {
         let mut graph = valid_graph();
         graph.nodes.extend([
