@@ -42,9 +42,9 @@
 - Split B08 into whole-system/backend experiments and a core portability check for the actual small API.
 - Promote an abstraction only with concrete reuse evidence and a stable contract smaller/clearer than POC-local implementations.
 
-- [ ] Revise Stage 1 scope and success wording without deleting historical rationale or marking research IDs closed.
-- [ ] Update current-implementation notes to describe the target boundary as a proposal until code is migrated.
-- [ ] Review all references to `usf::Universe`, core `SpatialScale`, and core Bevy ownership for stale claims.
+- [x] Revise Stage 1 scope and success wording without deleting historical rationale or marking research IDs closed.
+- [x] At the initial docs pass, describe the target boundary as proposed while the pre-migration implementation was still current.
+- [x] Review all references to `usf::Universe`, core `SpatialScale`, and core Bevy ownership for stale claims.
 
 ### Task 2: Specify and test the backend-free field primitive
 
@@ -61,9 +61,9 @@
 - `Field<K: FieldKey>` stores `BTreeMap<K::Address, K::Value>` and exposes `Default`, `read(&K::Address) -> Option<&K::Value>`, and `write(K::Address, K::Value)`.
 - No Bevy or thread-safety bounds in the portable primitive.
 
-- [ ] Add field tests for missing reads, replacement writes, ordered address independence, and a value type that does not implement `Ord` or `PartialOrd`.
-- [ ] Run the focused `usf` tests and confirm the test module imports no Bevy types.
-- [ ] Remove Bevy dependencies and the obsolete runtime/domain/scale modules.
+- [x] Add field tests for missing reads, replacement writes, ordered address independence, and a value type that does not implement `Ord` or `PartialOrd`.
+- [x] Run the focused `usf` tests and confirm the test module imports no Bevy types.
+- [x] Remove Bevy dependencies and the obsolete runtime/domain/scale modules.
 
 ### Task 3: Move runtime and scale ownership into the POC
 
@@ -78,6 +78,7 @@
 - Modify: `design/usf-poc/src/definition/tests.rs`
 - Modify: `design/usf-poc/src/workbench/session.rs`
 - Modify: `design/usf-poc-workbench/src/app.rs`
+- Modify: `design/usf-poc-workbench/Cargo.toml`
 - Modify: `design/usf-poc-composition/src/{catalog.rs,graph.rs,lib.rs}` and `design/usf-poc/graphs/{gravity.toml,rust-units.toml}`
 - Modify: `design/usf-comptime-workbench/src/graph_editor.rs`
 
@@ -89,19 +90,19 @@
 - `PointMasses::Address = SpatialScale`.
 - Compile-time graph field metadata calls the address property `address_type` and uses `SpatialScale`, not the removed core domain label `PerScale`.
 
-- [ ] Add POC runtime tests for reverse scale traversal and one host update invoking the registered scale systems.
-- [ ] Move Bevy dependencies from `usf` to `usf-poc`; adapt fields through `FieldResource<K>`.
-- [ ] Preserve the generated graph’s initialization and update path and update all scale imports.
-- [ ] Rename graph field metadata from domain to address type throughout its catalog, validation, editor, and TOML definitions; preserve value-wire typing and graph semantics.
-- [ ] Keep existing gravity, session, graph, reset, edit, hierarchy, and scale-zero-only tests.
-- [ ] Run focused `usf-poc` tests; then run the default runtime workbench to confirm it still starts and steps.
+- [x] Add POC runtime tests for reverse scale traversal and one host update invoking the registered scale systems.
+- [x] Move Bevy dependencies from `usf` to `usf-poc`; adapt fields through `FieldResource<K>`.
+- [x] Preserve the generated graph’s initialization and update path and update all scale imports.
+- [x] Rename graph field metadata from domain to address type throughout its catalog, validation, editor, and TOML definitions; preserve value-wire typing and graph semantics.
+- [x] Keep existing gravity, session, graph, reset, edit, hierarchy, and scale-zero-only tests.
+- [x] Run focused `usf-poc` tests; then run the default runtime workbench to confirm it still starts and steps.
 
 ### Task 4: Verify, review, and commit the boundary change
 
-**Files:** all files changed by Tasks 1–3.
+**Files:** current-state sections in `docs/USF-Stage-1-Proposal.md`, `docs/USF-Living-Research-Map.md`, `docs/USF-Pseudo-Architecture.md`, and `docs/USF-Workbench-Direction.md`; this plan and the SDD ledger.
 
-- [ ] Run workspace tests and compilation with Vapor’s nightly toolchain and `CARGO_TARGET_DIR=/tmp/usf-prototype-target`.
-- [ ] Check `cargo tree -p usf` and confirm Bevy is absent.
-- [ ] Recheck the Cargo.lock baseline hash and ensure it remains untracked and unstaged.
-- [ ] Ask an independent reviewer to inspect the complete diff for core creep, graph behavior loss, and stale research claims; address concrete findings.
-- [ ] Commit coherent changes on `main` with descriptive messages; do not stage unrelated files.
+- [x] Update current-state docs from “pending migration” to implemented, preserving the historical `6719e14` record and open scenario status.
+- [x] Check `cargo tree -p usf` and confirm Bevy is absent; use the recorded final Task 3 GUI evidence and fresh workspace suite.
+- [x] Recheck the Cargo.lock baseline hash and ensure it remains untracked and unstaged.
+- [x] Ask an independent reviewer to inspect the complete diff for core creep, graph behavior loss, and stale research claims; address concrete findings.
+- [x] Commit coherent changes on `main` with descriptive messages; do not stage unrelated files.

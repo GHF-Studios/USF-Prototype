@@ -1,6 +1,6 @@
 # USF Stage 1 — Provisional Architecture Proposal
 
-**Status:** working proposal; Stage 0 is open. The minimal core boundary below is proposed pending code migration; whole-system runtime contracts and scenario decisions remain open.
+**Status:** working proposal; Stage 0 is open. The minimal core boundary below is implemented in the current repository checkpoint; whole-system runtime contracts and scenario decisions remain open.
 
 This document turns the Living Research Map's Stage 1 gate into a reviewable whole-system experiment. B01–B08 retain their research meaning. POC scenario evidence and reusable core guarantees are separate: implementing a scenario in `usf-poc` does not establish a contract in `usf`. The earlier integrated-baseline rationale is retained below; its responsibilities are research obligations for the experiment, not a required core API.
 
@@ -18,9 +18,9 @@ The proposed envelope for those research scenarios is:
 - a small number of cooperative, authored domain models;
 - one reference backend and one Bevy-backed adapter for the same public scenarios.
 
-These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No graph format, field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: its configured Scale 0–35 traversal and data at Scale 0 are preserved during the boundary migration. Visiting empty scales does not satisfy multiscale research.
+These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No graph format, field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: its configured Scale 0–35 traversal and data at Scale 0 were preserved by the boundary migration. Visiting empty scales does not satisfy multiscale research.
 
-The immediate boundary proposal keeps `usf` as a small backend-free typed field primitive. `usf` contains `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. This migration preserves existing POC behavior; it does not by itself complete Stage 1.
+The current boundary keeps `usf` as a small backend-free typed field primitive. `usf` contains `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
 
 ## 2. Responsibilities that need contracts
 
@@ -87,9 +87,9 @@ B08 retains one research ID with two separately reported results. Passing core p
 
 An ordinary Rust callback that never returns cannot be hard-stopped by a cooperative counter. Stage 1 must therefore either restrict work to cooperative operations, isolate execution with a stronger mechanism, or narrow the bounded-execution claim. A time budget alone is not a guarantee of termination.
 
-## 5. Proposed minimal core and POC ownership
+## 5. Minimal core and POC ownership
 
-The proposed core API is limited to the following typed storage shape:
+The implemented core API is limited to the following typed storage shape:
 
 ```rust
 pub trait FieldKey {
@@ -102,14 +102,14 @@ pub trait FieldKey {
 
 `Field<K>` uses `BTreeMap` storage: distinct key types distinguish fields, addresses select entries, reads return an optional stored value, and writes insert or replace a value at an address. Only addresses need `Ord` for that storage. `FieldKey` and its values acquire no `Send`, `Sync`, `'static`, ordering, or Bevy resource bounds from the core; a POC Bevy resource adapter imposes its own bounds locally. The core does not interpret an address as physical space, time, scale, identity, or a simulation domain.
 
-| Owner | Proposed responsibility |
+| Owner | Current responsibility |
 |---|---|
 | `usf` | `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only; backend-free typed storage. |
 | `usf-poc` | `SpatialScale`, universe creation and stepping, seed metadata, private Bevy `App`/World and schedules, resource wrappers, scale policy, graph adapter, and the graph-composed two-mass definition. |
 | POC domain code | Gravity, initial facts, POC identity and validation; later scenario-specific propagation, semantic authority, responsibility, and fallback experiments. |
 | Workbenches and POC adapters | Authored graph/editor data, owned presentation snapshots, inspection and commands. |
 
-The POC must retain typed field initialization and update through the generated graph. Its reverse Scale 35→0 traversal is deliberate computational order, with point masses at Scale 0 only; neither that traversal nor the graph's `PerScale` label creates a core domain contract. Seed metadata stays metadata until a generation experiment defines and implements more.
+The POC retains typed field initialization and update through the generated graph. Its reverse Scale 35→0 traversal is deliberate computational order, with point masses at Scale 0 only; neither that traversal nor the graph's `SpatialScale` address type creates a core domain contract. Seed metadata stays metadata until a generation experiment defines and implements more.
 
 **Promotion rule:** promote an abstraction into `usf` only with concrete reuse evidence and a stable contract smaller/clearer than POC-local implementations. Record the consumers, shared invariant and reduced complexity before extraction. A passing demo, an anticipated second backend, or a name in B01–B08 is insufficient. A successful whole-system scenario may remain entirely POC-local.
 
@@ -139,7 +139,7 @@ Stage 1 does not claim general multiscale representation or transfer, partial si
 
 ## 8. Pre-migration evidence and current research gaps
 
-At the pre-migration checkpoint `6719e14`, `design/usf` contains a thin Bevy App wrapper (`usf::runtime::Universe`), core `SpatialScale` and domain abstractions. `UniverseSeed` is stored but does not generate state; `Field<K>` is a Bevy resource, and the POC uses scale addresses; updates run each scale in computational order. Section 5 describes the proposed boundary pending code migration, not an already implemented API. These existing facts supply no canonical spatial addresses/time, finite-speed influence, stable public identity, semantic authority, model responsibility, canonical conflict/fallback outcomes, or resource envelope; removing the core wrapper will not supply those semantics either.
+At the pre-migration checkpoint `6719e14`, `design/usf` contained a thin Bevy App wrapper (`usf::runtime::Universe`), core `SpatialScale` and domain abstractions. `UniverseSeed` was stored but did not generate state; `Field<K>` was a Bevy resource, and the POC used scale addresses; updates ran each scale in computational order. Section 5 now records the implemented boundary. Neither the old implementation nor the migration supplies canonical spatial addresses/time, finite-speed influence, stable public identity, semantic authority, model responsibility, canonical conflict/fallback outcomes, or a resource envelope; moving the wrapper out of core does not supply those semantics either.
 
 The gravity POC computes all source contributions in the same update, so it is a useful collection and computed-field demonstration but cannot pass B02. Its `PhenomenonId`, gravity validation, hierarchy, and field values remain POC-owned. The runtime and compile-time workbenches stay outside the core and do not close B01–B08.
 
@@ -152,6 +152,6 @@ The gravity POC computes all source contributions in the same update, so it is a
 | B05 | POC phenomenon IDs are maintained across local scene edits and reset. | Not met; this is not backend representation replacement or public identity continuity. |
 | B06 | Gravity validation returns POC-local errors for invalid settings/records. | Partial local validation only; canonical precedence, unsupported-case policy, and conflict outcomes are absent. |
 | B07 | Some numeric failures return errors; the N-body solver has no general workload cap or tick atomicity contract. | Not met. |
-| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** at `6719e14`, `usf` directly depends on Bevy; the backend-free field API is proposed pending migration. | Neither result is established at this checkpoint. The later core portability check must be reported independently of the still-open system experiment. |
+| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** the current `usf` exposes backend-free `FieldKey` and `Field<K>`; only addresses require ordering, while values need no ordering or Bevy bounds. | The core portability slice is implemented and independently reviewed; workspace checks and `cargo tree -p usf` confirm the current package boundary. Whole-system/backend evidence remains open. |
 
-The POC and existing workspace tests are useful prior evidence. Preserving that behavior and establishing the narrow core boundary is the immediate migration target; completing B01–B08 remains a broader research target. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.
+The POC and workspace tests are evidence for the narrow current implementation. Completing B01–B08 remains a broader research target. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.
