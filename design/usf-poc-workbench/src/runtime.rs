@@ -113,6 +113,7 @@ pub struct ComputedFieldSample {
     pub source_field_id: String,
     pub field_name: String,
     pub description: String,
+    pub address: FieldAddress,
     pub location: [f64; 3],
     pub value: InspectableValue,
 }
@@ -145,7 +146,12 @@ pub trait EguiWorkbenchContent: WorkbenchBackend {
     ) -> bool {
         false
     }
-    fn draw_inspector(&mut self, view: &mut RuntimeView, ui: &mut egui::Ui);
+    fn draw_inspector(
+        &mut self,
+        snapshot: &WorkbenchSnapshot,
+        view: &mut RuntimeView,
+        ui: &mut egui::Ui,
+    );
 }
 
 pub struct WorkbenchApp<B: EguiWorkbenchContent> {
@@ -186,6 +192,7 @@ pub fn run_native<B: EguiWorkbenchContent>(title: &'static str, backend: B) -> e
 impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let context = ui.ctx().clone();
+        let view_at_frame_start = self.view;
         let snapshot = self.backend.snapshot(&self.view);
         let mut step_requested = false;
         let mut reset_requested = false;
@@ -259,8 +266,11 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
             .default_size(340.0)
             .resizable(true)
             .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .show(ui, |ui| self.backend.draw_inspector(&mut self.view, ui));
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    draw_computed_field_inspector(&snapshot, ui);
+                    ui.separator();
+                    self.backend.draw_inspector(&snapshot, &mut self.view, ui);
+                });
             });
 
         egui::Panel::top("workbench_workspace_title")
@@ -298,7 +308,12 @@ impl<B: EguiWorkbenchContent> eframe::App for WorkbenchApp<B> {
             self.next_update = Instant::now() + UPDATE_INTERVAL;
         }
 
-        if content_changed || step_requested || reset_requested || run_state_changed {
+        if content_changed
+            || self.view != view_at_frame_start
+            || step_requested
+            || reset_requested
+            || run_state_changed
+        {
             context.request_repaint();
         }
         if self.running {
@@ -451,5 +466,56 @@ fn draw_value(value: &InspectableValue, ui: &mut egui::Ui) {
                 ui.collapsing(format!("[{index}]"), |ui| draw_value(value, ui));
             }
         }
+    }
+}
+
+fn draw_computed_field_inspector(snapshot: &WorkbenchSnapshot, ui: &mut egui::Ui) {
+    ui.heading("Computed field at viewpoint");
+    if snapshot.computed_field_samples.is_empty() {
+        ui.label("No computed-field sample at this scale and location.");
+        return;
+    }
+
+    for sample in &snapshot.computed_field_samples {
+        ui.label(&sample.field_name);
+        ui.label(&sample.description);
+        ui.label(computed_field_sample_location(sample));
+        draw_value(&sample.value, ui);
+        ui.add_space(6.0);
+    }
+}
+
+fn computed_field_sample_location(sample: &ComputedFieldSample) -> String {
+    format!(
+        "{} · [{:.6}, {:.6}, {:.6}]",
+        address_label(&sample.address),
+        sample.location[0],
+        sample.location[1],
+        sample.location[2]
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        computed_field_sample_location, ComputedFieldSample, FieldAddress, InspectableValue,
+    };
+
+    #[test]
+    fn computed_field_inspector_location_includes_scale_and_all_three_coordinates() {
+        let sample = ComputedFieldSample {
+            field_id: "gravity".into(),
+            source_field_id: "point_masses".into(),
+            field_name: "Gravitational acceleration".into(),
+            description: "Sampled from current masses".into(),
+            address: FieldAddress::Scale(0),
+            location: [1.25, -2.0, 0.5],
+            value: InspectableValue::Vector3([3.0, -4.25, 0.125]),
+        };
+
+        assert_eq!(
+            computed_field_sample_location(&sample),
+            "Scale 0 · [1.250000, -2.000000, 0.500000]"
+        );
     }
 }

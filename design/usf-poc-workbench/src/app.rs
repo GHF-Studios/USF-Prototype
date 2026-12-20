@@ -369,6 +369,7 @@ impl WorkbenchBackend for PocWorkbench {
                     source_field_id: "point_masses".into(),
                     field_name: "Gravitational acceleration".into(),
                     description: "Sampled from the computed 3D gravitational interaction field, using current PointMasses as its sources.".into(),
+                    address: FieldAddress::Scale(view.scale),
                     location: view.position,
                     value: InspectableValue::Vector3(acceleration.0),
                 }]
@@ -464,7 +465,12 @@ impl EguiWorkbenchContent for PocWorkbench {
     ) -> bool {
         self.draw_phenomena_actions(snapshot, view, ui)
     }
-    fn draw_inspector(&mut self, view: &mut RuntimeView, ui: &mut egui::Ui) {
+    fn draw_inspector(
+        &mut self,
+        _snapshot: &WorkbenchSnapshot,
+        view: &mut RuntimeView,
+        ui: &mut egui::Ui,
+    ) {
         self.draw_poc_inspector(view, ui);
     }
 }
@@ -533,6 +539,10 @@ mod tests {
             "gravitational_acceleration"
         );
         assert_eq!(snapshot.computed_field_samples[0].source_field_id, field.id);
+        assert_eq!(
+            snapshot.computed_field_samples[0].address,
+            FieldAddress::Scale(0)
+        );
         assert_eq!(snapshot.computed_field_samples[0].location, [0.0; 3]);
         assert_eq!(
             snapshot.computed_field_samples[0].value,

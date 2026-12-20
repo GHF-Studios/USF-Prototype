@@ -26,7 +26,7 @@ Develop two related tools around USF while keeping both outside the simulation c
 - It navigates runtime State, inspects Fields, shows Phenomena in a hierarchy, and watches simulation behavior. Definition-specific editing is currently a POC extension: gravity settings rebuild the demo instance, and are not yet a generic Definition snapshot or command contract. The Phenomena page can add a point mass at the workbench viewpoint or remove an added point mass.
 - The first shared data projection keeps each Field address distinct from its stored value. A value projection can describe scalars, vectors, records, sequences, or opaque values without imposing `Ord` or `PartialOrd` on domain values.
 - Runtime scale navigation reads the scale range declared by the Universe. Field and value projections remain explicit in the POC adapter; there is no general field catalogue yet.
-- Adapter-specific egui extensions still own the gravity radar and typed point-mass editor. This is a deliberate current seam, not a claim that every runtime view is already data-driven.
+- The shared runtime shell shows the current computed-field sample in the persistent inspector, including its selected scale, exact 3D location, and structured value. The POC adapter still owns the gravity radar and typed point-mass editor. This is a deliberate current seam, not a claim that every runtime view is already data-driven.
 - It may display read-only build provenance for a compiled kernel when the running program provides it. This is observation of a specific build, not live graph editing.
 - Any state editing is an explicit runtime intervention, distinct from changing a definition and rebuilding.
 
