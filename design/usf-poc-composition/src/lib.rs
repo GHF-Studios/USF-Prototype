@@ -19,12 +19,14 @@ mod tests {
                 "masses",
                 "PointMasses",
                 "PerScale",
+                "example::PointMasses",
                 AccessMode::Initialize,
             ),
             RustUnit::new("advance", "example::advance").field(
                 "masses",
                 "PointMasses",
                 "PerScale",
+                "example::PointMasses",
                 AccessMode::ReadWrite,
             ),
             RustUnit::new("scalar_source", "example::scalar").output("value", "f64"),
@@ -72,6 +74,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn graph_calls_pass_the_bound_rust_field_key_to_each_adapter() {
+        let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
+            .expect("checked-in gravity graph should parse");
+
+        assert_eq!(
+            graph.ordered_rust_calls(&gravity_catalog()),
+            Ok(vec![
+                super::graph::RustCall {
+                    path: "crate::definition::gravity::initialize_point_masses".into(),
+                    field_key_types: vec!["crate::gravity::PointMasses".into()],
+                },
+                super::graph::RustCall {
+                    path: "crate::definition::gravity::advance_point_masses".into(),
+                    field_key_types: vec!["crate::gravity::PointMasses".into()],
+                },
+            ])
+        );
+    }
+
     fn valid_graph() -> Graph {
         Graph {
             nodes: vec![
@@ -83,6 +105,7 @@ mod tests {
                 id: "bodies".into(),
                 value_type: "PointMasses".into(),
                 domain: "PerScale".into(),
+                rust_key_type: "example::PointMasses".into(),
                 uses: vec![
                     FieldUse::new("init", "masses"),
                     FieldUse::new("tick", "masses"),
@@ -94,6 +117,36 @@ mod tests {
     #[test]
     fn accepts_initializer_and_tick_bound_to_the_same_persistent_field() {
         assert_eq!(valid_graph().validate(&catalog()), Ok(()));
+    }
+
+    #[test]
+    fn graph_binding_selects_the_key_instead_of_the_editor_suggestion() {
+        let mut graph = valid_graph();
+        graph.fields[0].rust_key_type = "example::AlternatePointMasses".into();
+
+        assert_eq!(graph.validate(&catalog()), Ok(()));
+        assert!(graph
+            .ordered_rust_calls(&catalog())
+            .unwrap()
+            .iter()
+            .all(|call| call.field_key_types == ["example::AlternatePointMasses"]));
+    }
+
+    #[test]
+    fn rejects_distinct_persistent_bindings_with_the_same_rust_field_key() {
+        let mut graph = valid_graph();
+        graph.nodes.push(Node::new("other-init", "initialize"));
+        graph.fields.push(FieldBinding {
+            id: "second-binding".into(),
+            value_type: "PointMasses".into(),
+            domain: "PerScale".into(),
+            rust_key_type: "example::PointMasses".into(),
+            uses: vec![FieldUse::new("other-init", "masses")],
+        });
+
+        assert!(graph.validate(&catalog()).unwrap_err().iter().any(|error| {
+            matches!(error, super::GraphError::DuplicateFieldKeyType(key) if key == "example::PointMasses")
+        }));
     }
 
     #[test]

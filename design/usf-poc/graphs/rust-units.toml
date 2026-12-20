@@ -6,6 +6,7 @@ rust_path = "crate::definition::gravity::initialize_point_masses"
 id = "point-masses"
 value_type = "PointMasses"
 domain = "PerScale"
+suggested_rust_key_type = "crate::gravity::PointMasses"
 access = "initialize"
 
 [[units]]
@@ -16,4 +17,5 @@ rust_path = "crate::definition::gravity::advance_point_masses"
 id = "point-masses"
 value_type = "PointMasses"
 domain = "PerScale"
+suggested_rust_key_type = "crate::gravity::PointMasses"
 access = "read_write"

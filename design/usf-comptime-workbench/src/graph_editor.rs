@@ -125,6 +125,7 @@ impl GraphEditor {
                     id: binding_id,
                     value_type: port.value_type.clone(),
                     domain: port.domain.clone(),
+                    rust_key_type: port.suggested_rust_key_type.clone(),
                     uses: vec![FieldUse::new(node_id.clone(), port.id.clone())],
                 });
             }
@@ -266,11 +267,15 @@ impl GraphEditor {
             });
 
             columns[2].heading("Persistent field contracts");
-            columns[2].small("These declarations are checked before build. The Rust adapters perform the actual field access.");
-            for field in &self.graph.fields {
+            columns[2].small("Rust key paths select typed fields. Adapters perform access; the POC build checks key paths against Rust.");
+            for field in &mut self.graph.fields {
                 columns[2].group(|ui| {
                     ui.strong(&field.id);
                     ui.label(format!("{} · {}", field.value_type, field.domain));
+                    ui.horizontal(|ui| {
+                        ui.label("Rust key");
+                        ui.text_edit_singleline(&mut field.rust_key_type);
+                    });
                     for usage in &field.uses {
                         let node = self.graph.nodes.iter().find(|node| node.id == usage.node);
                         let access = node
@@ -361,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn adding_another_initializer_creates_a_separate_persistent_field() {
+    fn adding_another_initializer_requires_a_distinct_rust_field_key() {
         let catalog = gravity_catalog();
         let graph: Graph =
             toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml")).unwrap();
@@ -378,6 +383,16 @@ mod tests {
         editor.add_selected_unit();
 
         assert_eq!(editor.graph.fields.len(), 2);
+        assert!(editor
+            .graph
+            .validate(&editor.catalog)
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(
+                error,
+                usf_poc_composition::GraphError::DuplicateFieldKeyType(_)
+            )));
+        editor.graph.fields[1].rust_key_type = "crate::gravity::AnotherPointMasses".into();
         assert_eq!(editor.graph.validate(&editor.catalog), Ok(()));
     }
 

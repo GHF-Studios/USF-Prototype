@@ -87,7 +87,14 @@ pub struct FieldBinding {
     pub id: String,
     pub value_type: String,
     pub domain: String,
+    pub rust_key_type: String,
     pub uses: Vec<FieldUse>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RustCall {
+    pub path: String,
+    pub field_key_types: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,11 +115,13 @@ pub enum GraphError {
     UnknownValuePort { node: NodeId, port: String },
     ValueTypeMismatch { from: String, to: String },
     DuplicateFieldId(String),
+    DuplicateFieldKeyType(String),
     UnknownFieldPort { node: NodeId, port: String },
     FieldTypeMismatch { binding: String, port: String },
     InitializerCount { binding: String, count: usize },
     DuplicateFieldUse { node: NodeId, port: String },
     UnboundFieldPort { node: NodeId, port: String },
+    MissingFieldKeyType { binding: String },
 }
 
 impl std::fmt::Display for GraphError {
@@ -136,6 +145,9 @@ impl std::fmt::Display for GraphError {
                 write!(f, "value type mismatch: `{from}` cannot connect to `{to}`")
             }
             Self::DuplicateFieldId(id) => write!(f, "duplicate field binding id `{id}`"),
+            Self::DuplicateFieldKeyType(key) => {
+                write!(f, "multiple field bindings use Rust FieldKey type `{key}`")
+            }
             Self::UnknownFieldPort { node, port } => {
                 write!(f, "node `{}` has no field access port `{port}`", node.0)
             }
@@ -165,6 +177,9 @@ impl std::fmt::Display for GraphError {
                     port, node.0
                 )
             }
+            Self::MissingFieldKeyType { binding } => {
+                write!(f, "field binding `{binding}` has no Rust FieldKey type")
+            }
         }
     }
 }
@@ -173,11 +188,38 @@ impl Graph {
     /// Return adapter call paths in the graph's authored composition order.
     /// The actual calls are still checked when generated Rust is compiled.
     pub fn ordered_rust_paths(&self, catalog: &Catalog) -> Result<Vec<String>, Vec<GraphError>> {
+        Ok(self
+            .ordered_rust_calls(catalog)?
+            .into_iter()
+            .map(|call| call.path)
+            .collect())
+    }
+
+    pub fn ordered_rust_calls(&self, catalog: &Catalog) -> Result<Vec<RustCall>, Vec<GraphError>> {
         self.validate(catalog)?;
         Ok(self
             .nodes
             .iter()
-            .filter_map(|node| catalog.get(&node.unit).map(|unit| unit.rust_path.clone()))
+            .filter_map(|node| {
+                catalog.get(&node.unit).map(|unit| RustCall {
+                    path: unit.rust_path.clone(),
+                    field_key_types: unit
+                        .fields
+                        .iter()
+                        .filter_map(|port| {
+                            self.fields
+                                .iter()
+                                .find(|binding| {
+                                    binding
+                                        .uses
+                                        .iter()
+                                        .any(|usage| usage.node == node.id && usage.port == port.id)
+                                })
+                                .map(|binding| binding.rust_key_type.clone())
+                        })
+                        .collect(),
+                })
+            })
             .collect())
     }
 
@@ -232,11 +274,21 @@ impl Graph {
         }
 
         let mut field_ids = BTreeSet::new();
+        let mut field_key_types = BTreeSet::new();
         let mut bound_ports = BTreeSet::new();
         for binding in &self.fields {
             if !field_ids.insert(binding.id.clone()) {
                 errors.push(GraphError::DuplicateFieldId(binding.id.clone()));
                 continue;
+            }
+            if binding.rust_key_type.trim().is_empty() {
+                errors.push(GraphError::MissingFieldKeyType {
+                    binding: binding.id.clone(),
+                });
+            } else if !field_key_types.insert(binding.rust_key_type.clone()) {
+                errors.push(GraphError::DuplicateFieldKeyType(
+                    binding.rust_key_type.clone(),
+                ));
             }
             let mut initializers = 0;
             for usage in &binding.uses {

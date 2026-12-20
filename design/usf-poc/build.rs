@@ -14,7 +14,7 @@ fn main() {
     let graph: Graph = toml::from_str(&source).expect("parse gravity graph");
     let units = fs::read_to_string(&units_path).expect("read Rust unit catalogue");
     let catalog = Catalog::from_toml(&units).expect("parse Rust unit catalogue");
-    let calls = graph.ordered_rust_paths(&catalog).unwrap_or_else(|errors| {
+    let calls = graph.ordered_rust_calls(&catalog).unwrap_or_else(|errors| {
         panic!(
             "invalid gravity graph: {}",
             errors
@@ -27,7 +27,14 @@ fn main() {
 
     let body = calls
         .iter()
-        .map(|path| format!("    {path}(context);\n"))
+        .map(|call| {
+            let generic_types = if call.field_key_types.is_empty() {
+                String::new()
+            } else {
+                format!("::<{}>", call.field_key_types.join(", "))
+            };
+            format!("    {}{}(context);\n", call.path, generic_types)
+        })
         .collect::<String>();
     let generated = format!(
         "pub(super) fn apply_graph(context: &mut crate::composition::Context<'_, '_>) {{\n{body}}}\n"

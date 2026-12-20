@@ -10,6 +10,7 @@ unit = "advance-point-masses"
 id = "point-masses"
 value_type = "PointMasses"
 domain = "PerScale"
+rust_key_type = "crate::gravity::PointMasses"
 
 [[fields.uses]]
 node = "initialize-masses"
