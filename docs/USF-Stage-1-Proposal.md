@@ -122,4 +122,15 @@ The current `design/usf` crate is a thin Bevy App wrapper. `UniverseSeed` is sto
 
 The gravity POC computes all source contributions in the same update, so it is a useful collection and computed-field demonstration but cannot pass B02. Its `PhenomenonId`, gravity validation, hierarchy, and field values remain POC-owned. The runtime and compile-time workbenches stay outside the core and do not close B01–B08.
 
+| Scenario | Current evidence | Stage 1 status |
+|---|---|---|
+| B01 | `UniverseSeed` is stored; the POC creates authored Mass A/Mass B constants and advances without an observer. | Partial demo only; seed-driven generation and initial semantic classification are absent. |
+| B02 | Gravity samples every current source during the same update; scale iteration is computational ordering. | Not met; no finite propagation interval or physical-arrival contract. |
+| B03 | No authoritative, stateful semantic classification is exposed by the core. | Not met. |
+| B04 | The POC composes pairwise gravity contributions, but model responsibility and alternate-model selection are absent. | Not met as a model-composition contract. |
+| B05 | POC phenomenon IDs are maintained across local scene edits and reset. | Not met; this is not backend representation replacement or public identity continuity. |
+| B06 | Gravity validation returns POC-local errors for invalid settings/records. | Partial local validation only; canonical precedence, unsupported-case policy, and conflict outcomes are absent. |
+| B07 | Some numeric failures return errors; the N-body solver has no general workload cap or tick atomicity contract. | Not met. |
+| B08 | The core directly depends on Bevy and exposes no second backend or second model using a portable contract. | Not met. |
+
 The POC and current workspace tests are therefore useful prior evidence, not the Stage 1 implementation target by themselves. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.
