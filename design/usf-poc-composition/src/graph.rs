@@ -131,6 +131,41 @@ pub struct ValueInput {
     pub transfer: ValueTransfer,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledDescription {
+    pub calls: Vec<RustCall>,
+    pub nodes: Vec<CompiledNode>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledNode {
+    pub id: NodeId,
+    pub unit: String,
+    pub variant: Option<String>,
+    pub callable: String,
+    pub inputs: Vec<CompiledValueInput>,
+    pub fields: Vec<CompiledFieldUse>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledValueInput {
+    pub port: String,
+    pub value_type: String,
+    pub source_node: NodeId,
+    pub source_port: String,
+    pub transfer: ValueTransfer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledFieldUse {
+    pub binding_id: String,
+    pub port: String,
+    pub value_type: String,
+    pub address_type: String,
+    pub rust_key_type: String,
+    pub access: AccessMode,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Graph {
     #[serde(default)]
@@ -296,6 +331,78 @@ impl std::fmt::Display for GraphError {
 }
 
 impl Graph {
+    /// Describe the graph in the exact order and with the call paths validated for Rust generation.
+    /// Port types and access modes are editor-authored catalogue metadata, not compiler reflection.
+    pub fn compiled_description(
+        &self,
+        catalog: &Catalog,
+    ) -> Result<CompiledDescription, Vec<GraphError>> {
+        let calls = self.ordered_rust_calls(catalog)?;
+        let mut nodes = Vec::with_capacity(calls.len());
+
+        for call in &calls {
+            let node = self
+                .nodes
+                .iter()
+                .find(|node| node.id == call.node)
+                .expect("validated Rust call has an authored node");
+            let unit = catalog
+                .resolve(&node.unit, node.variant.as_deref())
+                .expect("validated Rust call resolves to a catalogue unit");
+            let inputs = call
+                .inputs
+                .iter()
+                .map(|input| {
+                    let port = unit
+                        .inputs
+                        .iter()
+                        .find(|port| port.id == input.port)
+                        .expect("validated input exists in resolved unit");
+                    CompiledValueInput {
+                        port: input.port.clone(),
+                        value_type: port.value_type.clone(),
+                        source_node: input.source_node.clone(),
+                        source_port: input.source_port.clone(),
+                        transfer: input.transfer,
+                    }
+                })
+                .collect();
+            let fields = unit
+                .fields
+                .iter()
+                .filter_map(|port| {
+                    self.fields
+                        .iter()
+                        .find(|binding| {
+                            binding
+                                .uses
+                                .iter()
+                                .any(|usage| usage.node == node.id && usage.port == port.id)
+                        })
+                        .map(|binding| CompiledFieldUse {
+                            binding_id: binding.id.clone(),
+                            port: port.id.clone(),
+                            value_type: binding.value_type.clone(),
+                            address_type: binding.address_type.clone(),
+                            rust_key_type: binding.rust_key_type.clone(),
+                            access: port.access,
+                        })
+                })
+                .collect();
+
+            nodes.push(CompiledNode {
+                id: call.node.clone(),
+                unit: node.unit.clone(),
+                variant: node.variant.clone(),
+                callable: call.path.clone(),
+                inputs,
+                fields,
+            });
+        }
+
+        Ok(CompiledDescription { calls, nodes })
+    }
+
     /// Return adapter call paths in dependency order, preserving authored order among ready nodes.
     /// The actual calls are still checked when generated Rust is compiled.
     pub fn ordered_rust_paths(&self, catalog: &Catalog) -> Result<Vec<String>, Vec<GraphError>> {

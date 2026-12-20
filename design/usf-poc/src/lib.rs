@@ -1,4 +1,5 @@
 mod composition;
+pub use composition::{CompiledFieldUse, CompiledInput, CompiledNode};
 pub mod definition;
 pub mod gravity;
 pub mod phenomena;

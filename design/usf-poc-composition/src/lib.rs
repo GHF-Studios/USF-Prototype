@@ -8,7 +8,8 @@ pub use catalog::{
 };
 pub use codegen::generate_rust_body;
 pub use graph::{
-    AccessMode, FieldBinding, FieldUse, Graph, GraphError, Node, NodeId, RustCall, ValueConnection,
+    AccessMode, CompiledDescription, CompiledFieldUse, CompiledNode, CompiledValueInput,
+    FieldBinding, FieldUse, Graph, GraphError, Node, NodeId, RustCall, ValueConnection,
     ValueInput, ValueTransfer,
 };
 
@@ -150,6 +151,64 @@ mod tests {
                     outputs: vec![],
                 },
             ])
+        );
+    }
+
+    #[test]
+    fn compiled_description_tracks_ordered_calls_connections_and_field_uses() {
+        let graph: Graph = toml::from_str(include_str!("../../usf-poc/graphs/gravity.toml"))
+            .expect("checked-in gravity graph should parse");
+        let description = graph.compiled_description(&gravity_catalog()).unwrap();
+
+        assert_eq!(
+            description
+                .calls
+                .iter()
+                .map(|call| (call.node.0.as_str(), call.path.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "initial-masses",
+                    "crate::definition::gravity::take_initial_masses"
+                ),
+                (
+                    "initialize-masses",
+                    "crate::definition::gravity::initialize_point_masses"
+                ),
+                (
+                    "advance-masses",
+                    "crate::definition::gravity::advance_point_masses"
+                ),
+            ]
+        );
+        assert_eq!(
+            description
+                .nodes
+                .iter()
+                .map(|node| (node.id.0.as_str(), node.unit.as_str(), node.variant.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                ("initial-masses", "take-initial-masses", Some("scene")),
+                ("initialize-masses", "initialize-point-masses", None),
+                ("advance-masses", "advance-point-masses", None),
+            ]
+        );
+        assert_eq!(
+            description.nodes[1].inputs,
+            [super::graph::CompiledValueInput {
+                port: "masses".into(),
+                value_type: "Vec<PointMass>".into(),
+                source_node: "initial-masses".into(),
+                source_port: "masses".into(),
+                transfer: super::ValueTransfer::Move,
+            }]
+        );
+        assert_eq!(description.nodes[1].fields[0].binding_id, "point-masses");
+        assert_eq!(description.nodes[1].fields[0].access, AccessMode::Initialize);
+        assert_eq!(description.nodes[2].fields[0].access, AccessMode::ReadWrite);
+        assert_eq!(
+            description.nodes[1].callable,
+            "crate::definition::gravity::initialize_point_masses"
         );
     }
 

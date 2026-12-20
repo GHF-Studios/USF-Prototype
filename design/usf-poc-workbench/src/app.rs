@@ -1,7 +1,8 @@
 use crate::runtime::{
     ComputedFieldSample, EguiWorkbenchContent, FieldAddress, FieldEntrySnapshot, FieldSnapshot,
-    InspectableValue, PhenomenonSnapshot, RuntimeView, WorkbenchBackend, WorkbenchCommand,
-    WorkbenchPage, WorkbenchSnapshot,
+    CompiledFieldUseSnapshot, CompiledInputSnapshot, CompiledNodeSnapshot, InspectableValue,
+    PhenomenonSnapshot, RuntimeView, WorkbenchBackend, WorkbenchCommand, WorkbenchPage,
+    WorkbenchSnapshot,
 };
 use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
 use usf_poc::runtime::SpatialScale;
@@ -267,7 +268,7 @@ impl PocWorkbench {
         ui.label("Edits update the live field and become the reset state.");
     }
 
-    fn draw_settings(&mut self, ui: &mut egui::Ui) {
+    fn draw_settings(&mut self, snapshot: &WorkbenchSnapshot, ui: &mut egui::Ui) {
         ui.heading("Gravity definition");
         ui.label("This prototype's gravity rule is an update closure.");
         ui.label("Edit the draft; the running universe keeps the active values until applied.");
@@ -305,6 +306,46 @@ impl PocWorkbench {
         }
         ui.add_space(10.0);
         ui.label("Apply replaces the active gravity settings, restores current scene inputs, and clears elapsed updates.");
+        ui.add_space(16.0);
+        ui.separator();
+        ui.heading("Compiled Rust composition");
+        ui.label("Generated call order from the validated build graph. Port types and field access are authored in the Rust-unit catalogue; Rust compilation checks the generated calls.");
+        if snapshot.compiled_composition.is_empty() {
+            ui.label("No compiled graph description was provided by this POC.");
+        }
+        for (index, node) in snapshot.compiled_composition.iter().enumerate() {
+            ui.group(|ui| {
+                ui.horizontal(|ui| {
+                    ui.strong(format!("{:02} · {}", index + 1, node.id));
+                    ui.label(format!("Rust unit: {}", node.unit));
+                    if let Some(variant) = &node.variant {
+                        ui.label(format!("configuration: {variant}"));
+                    }
+                });
+                ui.monospace(node.callable.as_str());
+                for input in &node.inputs {
+                    ui.label(format!(
+                        "input {}: {} from {}.{} ({})",
+                        input.port,
+                        input.value_type,
+                        input.source_node,
+                        input.source_port,
+                        input.transfer
+                    ));
+                }
+                for field in &node.fields {
+                    ui.label(format!(
+                        "field {}: {} at {} · binding {} · key {} · {}",
+                        field.port,
+                        field.value_type,
+                        field.address_type,
+                        field.binding_id,
+                        field.rust_key_type,
+                        field.access
+                    ));
+                }
+            });
+        }
     }
 
     fn draw_phenomena_actions(
@@ -435,6 +476,40 @@ impl WorkbenchBackend for PocWorkbench {
                 })
                 .collect(),
             computed_field_samples,
+            compiled_composition: self
+                .session
+                .compiled_composition()
+                .iter()
+                .map(|node| CompiledNodeSnapshot {
+                    id: node.id.into(),
+                    unit: node.unit.into(),
+                    variant: node.variant.map(str::to_owned),
+                    callable: node.callable.into(),
+                    inputs: node
+                        .inputs
+                        .iter()
+                        .map(|input| CompiledInputSnapshot {
+                            port: input.port.into(),
+                            value_type: input.value_type.into(),
+                            source_node: input.source_node.into(),
+                            source_port: input.source_port.into(),
+                            transfer: input.transfer.into(),
+                        })
+                        .collect(),
+                    fields: node
+                        .fields
+                        .iter()
+                        .map(|field| CompiledFieldUseSnapshot {
+                            binding_id: field.binding_id.into(),
+                            port: field.port.into(),
+                            value_type: field.value_type.into(),
+                            address_type: field.address_type.into(),
+                            rust_key_type: field.rust_key_type.into(),
+                            access: field.access.into(),
+                        })
+                        .collect(),
+                })
+                .collect(),
         }
     }
 
@@ -487,7 +562,7 @@ impl EguiWorkbenchContent for PocWorkbench {
                     ui.label("This only describes this field in the current POC.");
                 }
             }
-            WorkbenchPage::Definition => self.draw_settings(ui),
+            WorkbenchPage::Definition => self.draw_settings(snapshot, ui),
             WorkbenchPage::Scales | WorkbenchPage::Fields => {}
             WorkbenchPage::Phenomena => {}
             WorkbenchPage::SemanticState => {
@@ -597,6 +672,27 @@ mod tests {
         assert_eq!(
             snapshot.computed_field_samples[0].address,
             FieldAddress::Scale(0)
+        );
+        assert_eq!(
+            snapshot
+                .compiled_composition
+                .iter()
+                .map(|node| node.id.as_str())
+                .collect::<Vec<_>>(),
+            ["initial-masses", "initialize-masses", "advance-masses"]
+        );
+        assert_eq!(snapshot.compiled_composition[0].variant.as_deref(), Some("scene"));
+        assert_eq!(
+            snapshot.compiled_composition[0].callable,
+            "crate::definition::gravity::take_initial_masses"
+        );
+        assert_eq!(
+            snapshot.compiled_composition[1].inputs[0].source_node,
+            "initial-masses"
+        );
+        assert_eq!(
+            snapshot.compiled_composition[2].fields[0].access,
+            "read_write"
         );
         assert_eq!(snapshot.computed_field_samples[0].location, [0.0; 3]);
         assert_eq!(

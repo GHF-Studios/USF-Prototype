@@ -197,6 +197,10 @@ impl WorkbenchSession {
         self.update_count
     }
 
+    pub fn compiled_composition(&self) -> &'static [crate::CompiledNode] {
+        crate::composition::compiled_graph()
+    }
+
     fn create_universe(
         seed: u64,
         settings: GravitySettings,
@@ -409,6 +413,25 @@ mod tests {
             .collect();
         assert_eq!(mass_ids, hierarchy_ids);
         assert!(session.phenomenon(added).is_some());
+    }
+
+    #[test]
+    fn compiled_composition_exposes_generated_node_order_and_connections() {
+        let session = WorkbenchSession::new(42);
+        let nodes = session.compiled_composition();
+
+        assert_eq!(
+            nodes.iter().map(|node| node.id).collect::<Vec<_>>(),
+            ["initial-masses", "initialize-masses", "advance-masses"]
+        );
+        assert_eq!(nodes[0].variant, Some("scene"));
+        assert_eq!(
+            nodes[1].callable,
+            "crate::definition::gravity::initialize_point_masses"
+        );
+        assert_eq!(nodes[1].inputs[0].source_node, "initial-masses");
+        assert_eq!(nodes[1].fields[0].binding_id, "point-masses");
+        assert_eq!(nodes[2].fields[0].access, "read_write");
     }
 
     #[test]

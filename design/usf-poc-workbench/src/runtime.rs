@@ -58,6 +58,36 @@ pub struct WorkbenchSnapshot {
     pub fields: Vec<FieldSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
     pub computed_field_samples: Vec<ComputedFieldSample>,
+    pub compiled_composition: Vec<CompiledNodeSnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledNodeSnapshot {
+    pub id: String,
+    pub unit: String,
+    pub variant: Option<String>,
+    pub callable: String,
+    pub inputs: Vec<CompiledInputSnapshot>,
+    pub fields: Vec<CompiledFieldUseSnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledInputSnapshot {
+    pub port: String,
+    pub value_type: String,
+    pub source_node: String,
+    pub source_port: String,
+    pub transfer: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledFieldUseSnapshot {
+    pub binding_id: String,
+    pub port: String,
+    pub value_type: String,
+    pub address_type: String,
+    pub rust_key_type: String,
+    pub access: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
