@@ -82,6 +82,10 @@ impl Universe {
     pub fn field<K: FieldKey>(&self) -> &Field<K> {
         self.app.world().resource::<Field<K>>()
     }
+
+    pub fn field_mut<K: FieldKey>(&mut self) -> &mut Field<K> {
+        self.app.world_mut().resource_mut::<Field<K>>().into_inner()
+    }
 }
 
 fn update_scales(world: &mut World) {

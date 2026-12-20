@@ -35,6 +35,49 @@ impl FieldKey for PointMasses {
     type Domain = PerScale;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GravitySettings {
+    pub dt: f64,
+    pub gravitational_constant: f64,
+    pub softening: f64,
+}
+
+impl Default for GravitySettings {
+    fn default() -> Self {
+        Self {
+            dt: 0.01,
+            gravitational_constant: 1.0,
+            softening: 0.1,
+        }
+    }
+}
+
+impl GravitySettings {
+    pub fn is_valid(self) -> bool {
+        self.dt.is_finite()
+            && self.dt > 0.0
+            && self.gravitational_constant.is_finite()
+            && self.gravitational_constant >= 0.0
+            && self.softening.is_finite()
+            && self.softening >= 0.0
+    }
+}
+
+pub fn initial_masses() -> [PointMass; 2] {
+    [
+        PointMass {
+            mass: 1.0,
+            position: Vec3([-1.0, 0.0, 0.0]),
+            velocity: Vec3([0.0; 3]),
+        },
+        PointMass {
+            mass: 1.0,
+            position: Vec3([1.0, 0.0, 0.0]),
+            velocity: Vec3([0.0; 3]),
+        },
+    ]
+}
+
 pub fn step_masses(
     masses: &[PointMass; 2],
     dt: f64,

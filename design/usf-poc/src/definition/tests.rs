@@ -1,5 +1,5 @@
 use super::define;
-use crate::gravity::{step_masses, PointMass, PointMasses, Vec3};
+use crate::gravity::{step_masses, GravitySettings, PointMass, PointMasses, Vec3};
 use usf::{
     domain::PerScale,
     field::{Field, FieldKey},
@@ -84,7 +84,10 @@ fn gravity_pulls_along_all_three_axes() {
 
 #[test]
 fn host_update_moves_bodies_only_at_scale_zero() {
-    let mut universe = Universe::create(define, UniverseSeed(42));
+    let mut universe = Universe::create(
+        |definition| define(definition, GravitySettings::default(), equal_masses()),
+        UniverseSeed(42),
+    );
     let scale_zero = SpatialScale::new(0);
     let scale_one = SpatialScale::new(1);
     let scale_thirty_five = SpatialScale::new(35);
@@ -123,7 +126,7 @@ fn independently_declared_fields_keep_distinct_state() {
     let scale = SpatialScale::new(0);
     let mut universe = Universe::create(
         |definition| {
-            define(definition);
+            define(definition, GravitySettings::default(), equal_masses());
             definition.add_field(Field::<OtherMass>::default());
             definition.add_scale_system::<OtherMass>(scale..=scale, |context, mass| {
                 mass.write(context.scale, 2.0);

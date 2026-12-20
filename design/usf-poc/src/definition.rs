@@ -1,12 +1,14 @@
 mod gravity;
 
-pub(super) use crate::gravity::PointMasses;
-
 use usf::{runtime::DefinitionContext, scale::SpatialScale};
 
-pub fn define(definition: &mut DefinitionContext<'_>) {
+pub fn define(
+    definition: &mut DefinitionContext<'_>,
+    settings: crate::gravity::GravitySettings,
+    initial_masses: [crate::gravity::PointMass; 2],
+) {
     definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(35));
-    gravity::register(definition);
+    gravity::register(definition, settings, initial_masses);
 }
 
 #[cfg(test)]
