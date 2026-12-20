@@ -382,7 +382,7 @@ impl WorkbenchBackend for PocWorkbench {
                 .notice
                 .clone()
                 .unwrap_or_else(|| "Gravity POC · 36 configured scales · 2D radar".into()),
-            scales: (0..=35).collect(),
+            scales: self.session.spatial_scale_indices().collect(),
             fields,
             phenomena: self
                 .session

@@ -74,6 +74,12 @@ impl Universe {
         self.seed.0
     }
 
+    /// Returns the spatial-scale indices declared by this Universe definition.
+    pub fn spatial_scale_indices(&self) -> RangeInclusive<i32> {
+        let scales = &self.app.world().resource::<SpatialScaleRange>().0;
+        scales.start().index()..=scales.end().index()
+    }
+
     /// Advances one host Update.
     pub fn update(&mut self) {
         self.app.update();
@@ -99,5 +105,24 @@ fn update_scales(world: &mut World) {
             coarser_scale: (index < max).then(|| SpatialScale::new(index + 1)),
         });
         world.run_schedule(ScaleUpdate);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Universe, UniverseSeed};
+    use crate::scale::SpatialScale;
+
+    #[test]
+    fn universe_exposes_the_authored_spatial_scale_range() {
+        let universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(SpatialScale::new(2)..=SpatialScale::new(4));
+            },
+            UniverseSeed(1),
+        );
+
+        let indices: Vec<_> = universe.spatial_scale_indices().collect();
+        assert_eq!(indices, [2, 3, 4]);
     }
 }

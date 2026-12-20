@@ -188,6 +188,10 @@ impl WorkbenchSession {
         self.settings
     }
 
+    pub fn spatial_scale_indices(&self) -> std::ops::RangeInclusive<i32> {
+        self.universe.spatial_scale_indices()
+    }
+
     pub fn seed(&self) -> u64 {
         self.seed
     }
