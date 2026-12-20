@@ -1,28 +1,34 @@
-use crate::gravity::{GravityError, GravitySettings, PointMass, PointMasses, step_masses};
-use std::sync::{Arc, Mutex};
-use usf::{field::Field, runtime::DefinitionContext, scale::SpatialScale};
+use crate::{
+    composition::Context,
+    gravity::{step_masses, PointMasses},
+};
+use usf::{field::Field, scale::SpatialScale};
 
-pub(super) fn register(
-    definition: &mut DefinitionContext<'_>,
-    settings: GravitySettings,
-    initial_masses: Vec<PointMass>,
-    step_error: Arc<Mutex<Option<GravityError>>>,
-) {
+pub(crate) fn initialize_point_masses(context: &mut Context<'_, '_>) {
     let scale_zero = SpatialScale::new(0);
     let mut initial = Field::<PointMasses>::default();
-    initial.write(scale_zero, initial_masses);
-    definition.add_field(initial);
-    definition.add_scale_system::<PointMasses>(scale_zero..=scale_zero, move |context, masses| {
-        let Some(current) = masses.read(context.scale).cloned() else {
-            return;
-        };
-        match step_masses(&current, settings) {
-            Ok(next) => masses.write(context.scale, next),
-            Err(error) => {
-                if let Ok(mut status) = step_error.lock() {
-                    *status = Some(error);
+    initial.write(scale_zero, std::mem::take(&mut context.initial_masses));
+    context.definition.add_field(initial);
+}
+
+pub(crate) fn advance_point_masses(context: &mut Context<'_, '_>) {
+    let settings = context.settings;
+    let step_error = context.step_error.clone();
+    let scale_zero = SpatialScale::new(0);
+    context.definition.add_scale_system::<PointMasses>(
+        scale_zero..=scale_zero,
+        move |context, masses| {
+            let Some(current) = masses.read(context.scale).cloned() else {
+                return;
+            };
+            match step_masses(&current, settings) {
+                Ok(next) => masses.write(context.scale, next),
+                Err(error) => {
+                    if let Ok(mut status) = step_error.lock() {
+                        *status = Some(error);
+                    }
                 }
             }
-        }
-    });
+        },
+    );
 }

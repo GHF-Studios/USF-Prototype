@@ -5,3 +5,7 @@ edition = "2021"
 
 [dependencies]
 usf = { path = "../usf" }
+
+[build-dependencies]
+usf-poc-composition = { path = "../usf-poc-composition" }
+toml = "0.8"

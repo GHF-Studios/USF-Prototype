@@ -1,0 +1,20 @@
+[[nodes]]
+id = "initialize-masses"
+unit = "initialize-point-masses"
+
+[[nodes]]
+id = "advance-masses"
+unit = "advance-point-masses"
+
+[[fields]]
+id = "point-masses"
+value_type = "PointMasses"
+domain = "PerScale"
+
+[[fields.uses]]
+node = "initialize-masses"
+port = "point-masses"
+
+[[fields.uses]]
+node = "advance-masses"
+port = "point-masses"
