@@ -7,10 +7,13 @@ use usf::{
     },
 };
 
-use crate::viewport::{build_probes, project_world, screen_delta_to_world, ViewMode, ViewState};
+use crate::viewport::{
+    build_probes, project_world, screen_delta_to_world, world_grid_lines, ViewMode, ViewState,
+};
 
 const MASS_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
+const VECTOR_GLYPH_WORLD_LENGTH: f64 = 2.0;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
@@ -178,19 +181,7 @@ fn draw_toolbar(ui: &mut egui::Ui, view: &mut ViewState) {
 
 fn draw_grid(painter: &egui::Painter, rect: Rect, view: &ViewState) {
     if view.mode == ViewMode::Perspective {
-        // A view-center-plane reticle gives depth context without pretending
-        // this is a world-aligned floor grid.
-        let minor = Color32::from_rgb(37, 46, 59);
-        let major = Color32::from_rgb(57, 69, 84);
-        for index in -8..=8 {
-            let fraction = index as f32 / 10.0;
-            let x = rect.center().x + fraction * rect.width();
-            let y = rect.center().y + fraction * rect.height();
-            let stroke = Stroke::new(1.0, if index == 0 { major } else { minor });
-            painter.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], stroke);
-            painter.line_segment([Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)], stroke);
-        }
-        painter.text(rect.left_top() + Vec2::new(12.0, 28.0), egui::Align2::LEFT_TOP, "view-center plane", egui::FontId::proportional(10.0), Color32::from_rgb(126, 141, 158));
+        draw_world_grid(painter, rect, view);
         return;
     }
 
@@ -264,6 +255,22 @@ fn draw_grid(painter: &egui::Painter, rect: Rect, view: &ViewState) {
         egui::FontId::monospace(11.0),
         axis_color(vertical_axis, 1.0),
     );
+}
+
+fn draw_world_grid(painter: &egui::Painter, rect: Rect, view: &ViewState) {
+    for line in world_grid_lines() {
+        let (Some(start), Some(end)) = (
+            project_world(line.start, view, rect),
+            project_world(line.end, view, rect),
+        ) else {
+            continue;
+        };
+        let (width, alpha) = if line.major { (1.8, 205.0) } else { (1.0, 82.0) };
+        painter.line_segment(
+            [start, end],
+            Stroke::new(width, axis_color(line.axis, alpha / 255.0)),
+        );
+    }
 }
 
 fn grid_spacing(span: f64) -> f64 {
@@ -372,12 +379,13 @@ struct VectorSample {
 
 fn successful_vectors(samples: &[ComputedFieldSample]) -> Vec<VectorSample> {
     samples.iter().filter_map(|sample| {
+        let probe_id = sample.probe_id?;
         let value = match sample.result.as_ref().ok()? {
             InspectableValue::Vector(values) if values.len() >= 3 => [values[0], values[1], values[2]],
             _ => return None,
         };
         Some(VectorSample {
-            probe_id: sample.probe_id,
+            probe_id: Some(probe_id),
             location: read_vec3(&InspectableValue::Vector(sample.location.clone()))?,
             value,
         })
@@ -385,16 +393,22 @@ fn successful_vectors(samples: &[ComputedFieldSample]) -> Vec<VectorSample> {
 }
 
 fn draw_vector(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3], vector: [f64; 3], color: Color32) {
-    let magnitude = length(vector);
-    if !magnitude.is_finite() || magnitude <= 1.0e-12 { return }
     let Some(start) = project_world(origin, view, rect) else { return };
-    let unit_endpoint = std::array::from_fn(|axis| origin[axis] + vector[axis] / magnitude);
-    let Some(projected) = project_world(unit_endpoint, view, rect) else { return };
-    let direction = projected - start;
-    let length = direction.length();
-    if !length.is_finite() || length <= 0.1 { return }
-    let end = start + direction / length * 18.0;
+    let endpoint = vector_endpoint(origin, vector);
+    if endpoint == origin { return }
+    let Some(end) = project_world(endpoint, view, rect) else { return };
+    if start.distance(end) <= 0.1 { return }
     painter.arrow(start, end - start, Stroke::new(1.6, color));
+}
+
+fn vector_endpoint(origin: [f64; 3], vector: [f64; 3]) -> [f64; 3] {
+    let magnitude = length(vector);
+    if !magnitude.is_finite() || magnitude <= 1.0e-12 {
+        return origin;
+    }
+    std::array::from_fn(|axis| {
+        origin[axis] + vector[axis] / magnitude * VECTOR_GLYPH_WORLD_LENGTH
+    })
 }
 
 fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {
@@ -641,7 +655,7 @@ fn mode_label(mode: ViewMode) -> &'static str { match mode { ViewMode::Xy => "XY
 
 #[cfg(test)]
 mod tests {
-    use super::{axis_projection, axis_world_delta, hit_gizmo, successful_vectors, VectorSample};
+    use super::{axis_projection, axis_world_delta, hit_gizmo, successful_vectors, vector_endpoint, VectorSample};
     use crate::viewport::{ViewMode, ViewState};
     use eframe::egui::{pos2, vec2, Rect};
     use usf::runtime::{ComputedFieldSample, InspectableValue};
@@ -662,6 +676,7 @@ mod tests {
     #[test]
     fn sample_presentation_correlates_by_probe_id_and_skips_errors() {
         let samples = vec![
+            sample(None, [99.0, 0.0, 0.0], Ok(vec![0.0, 0.0, 1.0])),
             sample(Some(4), [2.0, 0.0, 0.0], Ok(vec![0.0, -1.0, 0.0])),
             sample(Some(2), [1.0, 0.0, 0.0], Err("invalid")),
             sample(Some(9), [0.0, 0.0, 0.0], Ok(vec![1.0, 0.0, 0.0])),
@@ -671,6 +686,20 @@ mod tests {
             VectorSample { probe_id: Some(4), location: [2.0, 0.0, 0.0], value: [0.0, -1.0, 0.0] },
             VectorSample { probe_id: Some(9), location: [0.0, 0.0, 0.0], value: [1.0, 0.0, 0.0] },
         ]);
+    }
+
+    #[test]
+    fn vector_glyph_endpoint_is_a_world_space_direction_and_length() {
+        let origin = [2.0, 3.0, 4.0];
+        let endpoint = vector_endpoint(origin, [0.0, 3.0, 4.0]);
+        assert_eq!(endpoint[0], origin[0]);
+        assert!(endpoint[1] > origin[1]);
+        assert!(endpoint[2] > origin[2]);
+        assert!((super::length([
+            endpoint[0] - origin[0],
+            endpoint[1] - origin[1],
+            endpoint[2] - origin[2],
+        ]) - 2.0).abs() < 1.0e-12);
     }
 
     fn rect() -> Rect {

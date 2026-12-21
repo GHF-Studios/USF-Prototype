@@ -74,7 +74,7 @@
 **Interfaces:**
 - `ViewMode`: `Xy`, `Xz`, `Yz`, `Perspective`.
 - `ViewState`: mode, world-space center/range, perspective yaw/pitch/distance, and workbench-owned render-layer flags.
-- `build_probes(&ViewState, Rect) -> Vec<FieldProbe>` creates a bounded coarse grid on the active 2D plane or camera-parallel plane. IDs are unique and stable within that request.
+- `build_probes(&ViewState, Rect) -> Vec<FieldProbe>` creates a bounded coarse grid on the active 2D world plane or a fixed 5×5×5 world-space volume for Perspective. IDs are unique and stable within that request. (The implemented perspective design supersedes the original camera-parallel plane noted during planning.)
 - Projection helpers convert world points to screen points using a 55-degree perspective field of view and map in-plane drag deltas back to world coordinates. Perspective orbit uses primary-drag on empty space, pan uses secondary-drag, and wheel zoom is clamped to a finite positive distance; orthographic pan uses primary-drag and wheel zoom changes visible range. Perspective pan changes camera target, not object position.
 - Orthographic zoom changes visible world units per viewport height while preserving the selected slice; panning changes the two in-plane center coordinates and leaves the hidden-axis slice unchanged. Tests cover each plane and both zoom directions.
 - Perspective axis drags use closest-point projection onto each projected screen axis. Axes shorter than a 10 px hit target are not draggable and are visibly marked unavailable, avoiding unstable world deltas for edge-on axes.

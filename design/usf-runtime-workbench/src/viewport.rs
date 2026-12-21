@@ -3,6 +3,8 @@ use usf::runtime::FieldProbe;
 
 const GRID_COLUMNS: usize = 9;
 const GRID_ROWS: usize = 7;
+const FIELD_VOLUME_STEPS: usize = 5;
+const FIELD_VOLUME_HALF_EXTENT: f64 = 8.0;
 const MIN_RANGE: f64 = 1.0e-3;
 const MIN_DISTANCE: f64 = 5.0e-2;
 const MIN_VIEWPORT_SIZE: f32 = 1.0e-3;
@@ -50,6 +52,14 @@ pub struct ViewState {
     pub layers: ViewLayers,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldGridLine {
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+    pub axis: usize,
+    pub major: bool,
+}
+
 impl Default for ViewState {
     fn default() -> Self {
         Self {
@@ -69,6 +79,10 @@ impl Default for ViewState {
 pub fn build_probes(view: &ViewState, rect: Rect) -> Vec<FieldProbe> {
     if !usable_rect(rect) {
         return Vec::new();
+    }
+
+    if view.mode == ViewMode::Perspective {
+        return field_volume_probes();
     }
 
     let center = finite_center(view.center);
@@ -93,17 +107,7 @@ pub fn build_probes(view: &ViewState, rect: Rect) -> Vec<FieldProbe> {
                     center[1] + x_fraction * orthographic_half_width(view, rect),
                     center[2] + y_fraction * safe_range(view.range),
                 ],
-                ViewMode::Perspective => {
-                    let (right, up, _) = camera_basis(view);
-                    let half_height = perspective_half_height(view);
-                    add(
-                        center,
-                        add(
-                            scale(right, x_fraction * half_height * aspect(rect)),
-                            scale(up, y_fraction * half_height),
-                        ),
-                    )
-                }
+                ViewMode::Perspective => unreachable!(),
             };
             probes.push(FieldProbe {
                 id: (row * GRID_COLUMNS + column) as u64,
@@ -112,6 +116,59 @@ pub fn build_probes(view: &ViewState, rect: Rect) -> Vec<FieldProbe> {
         }
     }
     probes
+}
+
+fn field_volume_probes() -> Vec<FieldProbe> {
+    let coordinates = field_grid_coordinates();
+    let mut probes = Vec::with_capacity(FIELD_VOLUME_STEPS.pow(3));
+    for z in 0..FIELD_VOLUME_STEPS {
+        for y in 0..FIELD_VOLUME_STEPS {
+            for x in 0..FIELD_VOLUME_STEPS {
+                let id = (z * FIELD_VOLUME_STEPS * FIELD_VOLUME_STEPS
+                    + y * FIELD_VOLUME_STEPS
+                    + x) as u64;
+                probes.push(FieldProbe {
+                    id,
+                    location: vec![coordinates[x], coordinates[y], coordinates[z]],
+                });
+            }
+        }
+    }
+    probes
+}
+
+fn field_grid_coordinates() -> [f64; FIELD_VOLUME_STEPS] {
+    let step = (FIELD_VOLUME_HALF_EXTENT * 2.0) / (FIELD_VOLUME_STEPS - 1) as f64;
+    std::array::from_fn(|index| -FIELD_VOLUME_HALF_EXTENT + index as f64 * step)
+}
+
+/// A bounded, world-axis-aligned wire grid shared with the 3D field probes.
+/// Its vertices and extent are independent of camera position and projection.
+pub fn world_grid_lines() -> Vec<WorldGridLine> {
+    let coordinates = field_grid_coordinates();
+    let mut lines = Vec::with_capacity(3 * FIELD_VOLUME_STEPS * FIELD_VOLUME_STEPS);
+    for axis in 0..3 {
+        let other_axes: Vec<_> = (0..3).filter(|other| *other != axis).collect();
+        for &first in &coordinates {
+            for &second in &coordinates {
+                let mut start = [0.0; 3];
+                let mut end = [0.0; 3];
+                start[axis] = coordinates[0];
+                end[axis] = coordinates[FIELD_VOLUME_STEPS - 1];
+                start[other_axes[0]] = first;
+                end[other_axes[0]] = first;
+                start[other_axes[1]] = second;
+                end[other_axes[1]] = second;
+                lines.push(WorldGridLine {
+                    start,
+                    end,
+                    axis,
+                    major: first == 0.0 && second == 0.0,
+                });
+            }
+        }
+    }
+    lines
 }
 
 /// Project a world point through this viewport. Returns `None` for unusable
@@ -343,14 +400,54 @@ mod tests {
     }
 
     #[test]
-    fn perspective_center_projects_to_view_center_and_probe_ids_are_stable() {
+    fn perspective_probes_fill_a_fixed_world_volume_independent_of_camera() {
         let view = ViewState::default();
         let viewport = rect();
         assert_eq!(
             project_world(view.center, &view, viewport),
             Some(viewport.center())
         );
-        assert_eq!(build_probes(&view, viewport), build_probes(&view, viewport));
+        let probes = build_probes(&view, viewport);
+        assert_eq!(probes.len(), 125);
+        for axis in 0..3 {
+            let coordinates = probes
+                .iter()
+                .map(|probe| probe.location[axis])
+                .map(f64::to_bits)
+                .collect::<std::collections::BTreeSet<_>>();
+            let expected = [-8.0_f64, -4.0, 0.0, 4.0, 8.0]
+                .into_iter()
+                .map(f64::to_bits)
+                .collect();
+            assert_eq!(coordinates, expected);
+        }
+
+        let mut moved_camera = view;
+        moved_camera.center = [300.0, -200.0, 50.0];
+        moved_camera.yaw = 2.4;
+        moved_camera.pitch = -0.8;
+        moved_camera.distance = 100.0;
+        assert_eq!(probes, build_probes(&moved_camera, Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 300.0))));
+    }
+
+    #[test]
+    fn field_grid_is_a_fixed_world_space_xyz_lattice() {
+        let lines = world_grid_lines();
+        assert_eq!(lines.len(), 75);
+        for axis in 0..3 {
+            assert_eq!(lines.iter().filter(|line| line.axis == axis).count(), 25);
+        }
+        for line in &lines {
+            assert!(line.start.iter().chain(line.end.iter()).all(|value| (-8.0..=8.0).contains(value)));
+            assert_eq!(line.start[line.axis], -8.0);
+            assert_eq!(line.end[line.axis], 8.0);
+            for other_axis in 0..3 {
+                if other_axis != line.axis {
+                    assert_eq!(line.start[other_axis], line.end[other_axis]);
+                }
+            }
+        }
+        assert_eq!(world_grid_lines(), lines);
     }
 
     #[test]
