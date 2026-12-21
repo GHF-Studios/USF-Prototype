@@ -1,3 +1,4 @@
+mod pages;
 mod runtime;
 mod session;
 mod viewport;

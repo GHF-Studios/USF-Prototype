@@ -1,0 +1,743 @@
+//! Interactive field and computed-sample inspection. Providers choose source
+//! data; shared representation methods decide how world-valued data is shown.
+use super::value_editor;
+use crate::{
+    viewport::{ViewMode, ViewState},
+    visualization::{
+        Dataset, SourceIdentity,
+        providers::{self, ProviderId, ProviderRequest},
+        representations::{MethodId, ViewInstance, canvas, compatible_methods, controls},
+    },
+};
+use eframe::egui;
+use usf::runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SourceChoice {
+    Stored {
+        field_id: String,
+        address: String,
+    },
+    Computed {
+        provider: ProviderId,
+        field_id: String,
+        address: String,
+        probe_id: Option<u64>,
+    },
+}
+
+impl SourceChoice {
+    fn request(&self) -> ProviderRequest {
+        match self {
+            Self::Stored { field_id, address } => ProviderRequest::stored(field_id, address),
+            Self::Computed {
+                provider,
+                field_id,
+                address,
+                ..
+            } => ProviderRequest::computed(*provider, field_id, address),
+        }
+    }
+
+    fn label(&self, snapshot: &UniverseSnapshot) -> String {
+        match self {
+            Self::Stored { field_id, address } => snapshot
+                .fields
+                .iter()
+                .find(|field| field.id == *field_id)
+                .map(|field| format!("{} · {address}", field.name))
+                .unwrap_or_else(|| format!("{field_id} · {address}")),
+            Self::Computed {
+                provider,
+                field_id,
+                address,
+                probe_id,
+            } => {
+                let field_name = snapshot
+                    .computed_field_samples
+                    .iter()
+                    .find(|sample| sample.field_id == *field_id)
+                    .map(|sample| sample.field_name.as_str())
+                    .unwrap_or(field_id);
+                let representation = match provider {
+                    ProviderId::ComputedVectors => "vector samples",
+                    ProviderId::ComputedScalars => "scalar samples",
+                    ProviderId::ComputedMagnitude => "vector magnitude",
+                    _ => "computed samples",
+                };
+                format!(
+                    "{field_name} · {address} · probe {} · {representation}",
+                    probe_id.map_or_else(|| "center".to_owned(), |id| id.to_string())
+                )
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FieldsPage {
+    selected: Option<SourceChoice>,
+    view: Option<ViewState>,
+    feedback: Option<(bool, String)>,
+}
+
+impl FieldsPage {
+    pub fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UniverseSnapshot,
+        observation: &ObservationContext,
+    ) -> Vec<RuntimeCommand> {
+        let mut pending = Vec::new();
+        self.ensure_selection(snapshot);
+        ui.horizontal(|ui| {
+            ui.set_min_height(560.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(235.0, ui.available_height()),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.draw_navigator(ui, snapshot),
+            );
+            ui.separator();
+            ui.vertical(|ui| {
+                ui.set_min_width(290.0);
+                ui.heading("Field inspector");
+                ui.separator();
+                pending = self.draw_inspector(ui, snapshot, observation);
+            });
+            ui.separator();
+            ui.vertical(|ui| {
+                ui.set_min_width(340.0);
+                ui.heading("Representation");
+                ui.separator();
+                self.draw_visualization(ui, snapshot, observation);
+            });
+        });
+        pending
+    }
+
+    pub fn record_apply_results(&mut self, results: impl IntoIterator<Item = Result<(), String>>) {
+        let messages: Vec<_> = results
+            .into_iter()
+            .map(|result| match result {
+                Ok(()) => "Edit applied".to_owned(),
+                Err(error) => format!("Edit rejected: {error}"),
+            })
+            .collect();
+        if messages.is_empty() {
+            return;
+        }
+        let failed = messages
+            .iter()
+            .any(|message| message.starts_with("Edit rejected:"));
+        self.feedback = Some((!failed, messages.join(" · ")));
+    }
+
+    fn ensure_selection(&mut self, snapshot: &UniverseSnapshot) {
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|choice| choice_exists(choice, snapshot))
+        {
+            return;
+        }
+        self.selected = source_choices(snapshot).into_iter().next();
+        self.reset_view();
+    }
+
+    fn reset_view(&mut self) {
+        let mut view = ViewState::default();
+        view.mode = ViewMode::Xy;
+        view.instances.clear();
+        if let Some(SourceChoice::Computed {
+            provider,
+            field_id,
+            address,
+            ..
+        }) = &self.selected
+        {
+            let method = match provider {
+                ProviderId::ComputedVectors => MethodId::Vectors,
+                ProviderId::ComputedScalars | ProviderId::ComputedMagnitude => MethodId::Scalars,
+                _ => return self.assign_empty_view(view),
+            };
+            if let Ok(instance) = ViewInstance::new(
+                ProviderRequest::computed(*provider, field_id, address),
+                method,
+            ) {
+                view.instances.push(instance);
+            }
+        }
+        self.view = Some(view);
+    }
+
+    fn assign_empty_view(&mut self, view: ViewState) {
+        self.view = Some(view);
+    }
+
+    fn draw_navigator(&mut self, ui: &mut egui::Ui, snapshot: &UniverseSnapshot) {
+        ui.heading("Sources");
+        egui::ScrollArea::vertical()
+            .id_salt("fields_source_list")
+            .show(ui, |ui| {
+                ui.strong("Stored fields");
+                let physical_fields = snapshot
+                    .fields
+                    .iter()
+                    .filter(|field| field.id != "orbital-semantics");
+                if !physical_fields.clone().next().is_some() {
+                    ui.label("No stored fields exposed.");
+                }
+                for field in physical_fields {
+                    ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
+                        ui.monospace(field.id.as_str());
+                        if field.entries.is_empty() {
+                            ui.weak("No addresses in this observation.");
+                        }
+                        for entry in &field.entries {
+                            let choice = SourceChoice::Stored {
+                                field_id: field.id.clone(),
+                                address: entry.address.clone(),
+                            };
+                            if ui
+                                .selectable_label(
+                                    self.selected.as_ref() == Some(&choice),
+                                    format!("{}  ·  {}", entry.address, short_value(&entry.value)),
+                                )
+                                .clicked()
+                            {
+                                self.select(choice);
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+                ui.strong("Computed fields");
+                if snapshot.computed_field_samples.is_empty() {
+                    ui.weak("No computed samples in this observation.");
+                }
+                for choice in computed_choices(snapshot) {
+                    let label = choice.label(snapshot);
+                    if ui
+                        .selectable_label(self.selected.as_ref() == Some(&choice), label)
+                        .clicked()
+                    {
+                        self.select(choice);
+                    }
+                }
+            });
+        ui.separator();
+        ui.weak("Orbital semantics are inspected in Semantic State; they are not physical fields.");
+    }
+
+    fn select(&mut self, choice: SourceChoice) {
+        if self.selected.as_ref() != Some(&choice) {
+            self.selected = Some(choice);
+            self.feedback = None;
+            self.reset_view();
+        }
+    }
+
+    fn draw_inspector(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UniverseSnapshot,
+        observation: &ObservationContext,
+    ) -> Vec<RuntimeCommand> {
+        let mut pending = Vec::new();
+        let Some(choice) = self.selected.clone() else {
+            ui.label("Choose a field or computed sample from the navigator.");
+            return pending;
+        };
+        let request = choice.request();
+        let label = choice.label(snapshot);
+        ui.strong(label);
+        let source_snapshot = snapshot_for_choice(snapshot, &choice);
+        match providers::provide(&source_snapshot, observation, &request) {
+            Err(error) => {
+                self.feedback = Some((false, format!("Source unavailable: {error}")));
+                ui.colored_label(
+                    egui::Color32::LIGHT_RED,
+                    format!("Source unavailable: {error}"),
+                );
+            }
+            Ok(data) => {
+                ui.monospace(format!("Provider: {:?}", request.id));
+                match data.data {
+                    Dataset::StoredValues(values) => {
+                        if let Some(value) = values.first() {
+                            draw_source_identity(ui, &value.source);
+                            ui.horizontal(|ui| {
+                                ui.label("Address");
+                                ui.monospace(match &value.source {
+                                    SourceIdentity::StoredField { address, .. } => address,
+                                    _ => "—",
+                                });
+                            });
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                ui.strong("Value");
+                                ui.weak("live state · editable");
+                            });
+                            let mut edited = value.value.clone();
+                            let SourceIdentity::StoredField { field_id, address } = &value.source
+                            else {
+                                return pending;
+                            };
+                            let result = value_editor::draw(ui, &mut edited, field_id, address);
+                            if let Some(command) = result.commands.into_iter().next() {
+                                // A Core sequence mutation is the only command sent
+                                // this frame; it cannot be overwritten by this clone.
+                                pending.push(command);
+                            } else if result.changed {
+                                pending.push(RuntimeCommand::SetFieldValue {
+                                    field_id: field_id.clone(),
+                                    address: address.clone(),
+                                    value: edited,
+                                });
+                            }
+                        }
+                    }
+                    Dataset::WorldVectors(samples) => {
+                        ui.label("Computed vector samples · read-only");
+                        draw_computed_samples(
+                            ui,
+                            samples.iter().map(|sample| {
+                                (
+                                    sample.source.clone(),
+                                    sample.position,
+                                    sample
+                                        .value
+                                        .as_ref()
+                                        .map(|value| format!("{value:?}"))
+                                        .map_err(|error| error.clone()),
+                                )
+                            }),
+                        );
+                    }
+                    Dataset::WorldScalars(samples) => {
+                        ui.label("Computed scalar samples · read-only");
+                        draw_computed_samples(
+                            ui,
+                            samples.iter().map(|sample| {
+                                (
+                                    sample.source.clone(),
+                                    sample.position,
+                                    sample
+                                        .value
+                                        .as_ref()
+                                        .map(|value| format!("{value:.9}"))
+                                        .map_err(|error| error.clone()),
+                                )
+                            }),
+                        );
+                    }
+                    Dataset::CoordinateFrame(_)
+                    | Dataset::Trajectories(_)
+                    | Dataset::OrbitalSemantics(_)
+                    | Dataset::Phenomena(_)
+                    | Dataset::WorldPoints(_) => {
+                        ui.label("This provider does not expose a stored or computed field value.");
+                    }
+                }
+            }
+        }
+        if let Some((success, message)) = &self.feedback {
+            let color = if *success {
+                egui::Color32::LIGHT_GREEN
+            } else {
+                egui::Color32::LIGHT_RED
+            };
+            ui.colored_label(color, message);
+        }
+        pending
+    }
+
+    fn draw_visualization(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UniverseSnapshot,
+        observation: &ObservationContext,
+    ) {
+        let Some(view) = &mut self.view else {
+            ui.label("No view configured.");
+            return;
+        };
+        ui.label("Spatial methods use source coordinates and the shared world canvas. A field view includes its address probes; the inspector focuses the chosen probe.");
+        controls::draw(ui, &mut view.instances, snapshot, observation);
+        draw_view_configuration(ui, view);
+        let (response, painter) = ui.allocate_painter(
+            egui::vec2(
+                ui.available_width().max(280.0),
+                ui.available_height().max(250.0),
+            ),
+            egui::Sense::hover(),
+        );
+        painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
+        let output = canvas::draw_instances(&painter, response.rect, view, snapshot, observation);
+        for error in output.errors {
+            ui.colored_label(egui::Color32::LIGHT_RED, error);
+        }
+        if view.instances.is_empty() {
+            ui.centered_and_justified(|ui| {
+                ui.label("This stored field has no spatial representation method.")
+            });
+        }
+    }
+}
+
+fn draw_source_identity(ui: &mut egui::Ui, source: &SourceIdentity) {
+    match source {
+        SourceIdentity::StoredField { field_id, address } => {
+            ui.monospace(format!("{field_id} / {address}"));
+        }
+        SourceIdentity::ComputedSample {
+            field_id,
+            source_field_id,
+            address,
+            probe_id,
+        } => {
+            ui.monospace(format!(
+                "{field_id} ← {source_field_id} / {address} / probe {probe_id:?}"
+            ));
+        }
+        other => {
+            ui.monospace(format!("{other:?}"));
+        }
+    }
+}
+
+fn draw_computed_samples<'a>(
+    ui: &mut egui::Ui,
+    samples: impl Iterator<Item = (SourceIdentity, [f64; 3], Result<String, String>)> + 'a,
+) {
+    egui::ScrollArea::vertical()
+        .id_salt("computed_field_samples")
+        .show(ui, |ui| {
+            for (source, position, value) in samples {
+                ui.group(|ui| {
+                    draw_source_identity(ui, &source);
+                    ui.label(format!(
+                        "World position: [{:.3}, {:.3}, {:.3}]",
+                        position[0], position[1], position[2]
+                    ));
+                    match value {
+                        Ok(value) => {
+                            ui.monospace(value);
+                        }
+                        Err(error) => {
+                            ui.colored_label(
+                                egui::Color32::LIGHT_RED,
+                                format!("Sample failed: {error}"),
+                            );
+                        }
+                    }
+                });
+            }
+        });
+}
+
+fn short_value(value: &InspectableValue) -> String {
+    match value {
+        InspectableValue::Scalar(value) => format!("{value:.3}"),
+        InspectableValue::Vector(values) => format!("Vector{}", values.len()),
+        InspectableValue::Text(value) => value.clone(),
+        InspectableValue::Sequence(values) => format!("{} items", values.len()),
+        InspectableValue::Record { type_name, .. } => type_name.clone(),
+        InspectableValue::PhenomenonRef(id) => format!("Phenomenon #{}", id.get()),
+        InspectableValue::Opaque { type_name, .. } => type_name.clone(),
+    }
+}
+
+fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
+    snapshot
+        .fields
+        .iter()
+        .filter(|field| field.id != "orbital-semantics")
+        .flat_map(|field| {
+            field.entries.iter().map(move |entry| SourceChoice::Stored {
+                field_id: field.id.clone(),
+                address: entry.address.clone(),
+            })
+        })
+        .chain(computed_choices(snapshot))
+        .collect()
+}
+
+fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
+    let mut choices = Vec::new();
+    for sample in &snapshot.computed_field_samples {
+        let provider = match sample.result.as_ref().ok() {
+            Some(InspectableValue::Vector(values)) if values.len() == 3 => {
+                ProviderId::ComputedVectors
+            }
+            Some(InspectableValue::Scalar(_)) => ProviderId::ComputedScalars,
+            // Errors remain inspectable even when the sample no longer carries
+            // enough type information to select a more precise method.
+            None => ProviderId::ComputedScalars,
+            _ => continue,
+        };
+        let choice = SourceChoice::Computed {
+            provider,
+            field_id: sample.field_id.clone(),
+            address: sample.address.clone(),
+            probe_id: sample.probe_id,
+        };
+        if !choices.contains(&choice) {
+            choices.push(choice);
+        }
+        if provider == ProviderId::ComputedVectors {
+            let magnitude = SourceChoice::Computed {
+                provider: ProviderId::ComputedMagnitude,
+                field_id: sample.field_id.clone(),
+                address: sample.address.clone(),
+                probe_id: sample.probe_id,
+            };
+            if !choices.contains(&magnitude) {
+                choices.push(magnitude);
+            }
+        }
+    }
+    choices
+}
+
+fn snapshot_for_choice(snapshot: &UniverseSnapshot, choice: &SourceChoice) -> UniverseSnapshot {
+    let mut scoped = snapshot.clone();
+    if let SourceChoice::Computed {
+        field_id,
+        address,
+        probe_id,
+        ..
+    } = choice
+    {
+        scoped.computed_field_samples.retain(|sample| {
+            sample.field_id == *field_id
+                && sample.address == *address
+                && sample.probe_id == *probe_id
+        });
+    }
+    scoped
+}
+
+fn draw_view_configuration(ui: &mut egui::Ui, view: &mut ViewState) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Plane");
+        egui::ComboBox::from_id_salt("fields_view_mode")
+            .selected_text(match view.mode {
+                ViewMode::Xy => "X / Y",
+                ViewMode::Xz => "X / Z",
+                ViewMode::Yz => "Y / Z",
+                ViewMode::Perspective => "3D perspective",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut view.mode, ViewMode::Xy, "X / Y");
+                ui.selectable_value(&mut view.mode, ViewMode::Xz, "X / Z");
+                ui.selectable_value(&mut view.mode, ViewMode::Yz, "Y / Z");
+                ui.selectable_value(&mut view.mode, ViewMode::Perspective, "3D perspective");
+            });
+        if view.mode == ViewMode::Perspective {
+            ui.add(
+                egui::DragValue::new(&mut view.yaw)
+                    .speed(0.02)
+                    .prefix("Yaw "),
+            );
+            ui.add(
+                egui::DragValue::new(&mut view.pitch)
+                    .speed(0.02)
+                    .prefix("Pitch "),
+            );
+            ui.add(
+                egui::DragValue::new(&mut view.distance)
+                    .speed(0.1)
+                    .range(0.1..=1.0e6)
+                    .prefix("Distance "),
+            );
+        } else {
+            ui.add(
+                egui::DragValue::new(&mut view.range)
+                    .speed(0.1)
+                    .range(0.01..=1.0e6)
+                    .prefix("Range "),
+            );
+        }
+    });
+}
+
+fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
+    match choice {
+        SourceChoice::Stored { field_id, address } => snapshot.fields.iter().any(|field| {
+            field.id == *field_id
+                && field.id != "orbital-semantics"
+                && field.entries.iter().any(|entry| entry.address == *address)
+        }),
+        SourceChoice::Computed {
+            field_id,
+            address,
+            probe_id,
+            ..
+        } => snapshot.computed_field_samples.iter().any(|sample| {
+            sample.field_id == *field_id
+                && sample.address == *address
+                && sample.probe_id == *probe_id
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use usf::runtime::{ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot};
+
+    fn snapshot() -> UniverseSnapshot {
+        UniverseSnapshot {
+            seed: 1,
+            update_count: 0,
+            status: "ok".into(),
+            scales: vec!["0".into()],
+            fields: vec![FieldSnapshot {
+                id: "mass".into(),
+                name: "Mass field".into(),
+                address_type: "Scale".into(),
+                value_type: "Scalar".into(),
+                entries: vec![FieldEntrySnapshot {
+                    address: "0".into(),
+                    value: InspectableValue::Scalar(2.0),
+                }],
+            }],
+            phenomena: vec![],
+            trajectories: vec![],
+            computed_field_samples: vec![ComputedFieldSample {
+                field_id: "gravity".into(),
+                source_field_id: "mass".into(),
+                field_name: "Gravity".into(),
+                description: "test vector".into(),
+                address: "0".into(),
+                probe_id: Some(3),
+                location: vec![1.0, 2.0, 3.0],
+                result: Ok(InspectableValue::Vector(vec![0.0, -1.0, 0.0])),
+            }],
+        }
+    }
+
+    #[test]
+    fn source_choices_keep_stored_and_computed_domains_distinct() {
+        let mut sample = snapshot();
+        sample.fields.push(FieldSnapshot {
+            id: "orbital-semantics".into(),
+            name: "Orbital semantic projection".into(),
+            address_type: "Scale".into(),
+            value_type: "Record".into(),
+            entries: vec![FieldEntrySnapshot {
+                address: "0".into(),
+                value: InspectableValue::Opaque {
+                    type_name: "Orbit".into(),
+                    summary: "adapter".into(),
+                },
+            }],
+        });
+        let choices = source_choices(&sample);
+        assert!(!choices.contains(&SourceChoice::Stored {
+            field_id: "orbital-semantics".into(),
+            address: "0".into(),
+        }));
+        assert!(choices.contains(&SourceChoice::Stored {
+            field_id: "mass".into(),
+            address: "0".into()
+        }));
+        assert!(choices.contains(&SourceChoice::Computed {
+            provider: ProviderId::ComputedVectors,
+            field_id: "gravity".into(),
+            address: "0".into(),
+            probe_id: Some(3)
+        }));
+        assert!(choices.contains(&SourceChoice::Computed {
+            provider: ProviderId::ComputedMagnitude,
+            field_id: "gravity".into(),
+            address: "0".into(),
+            probe_id: Some(3)
+        }));
+        let vector_source = SourceChoice::Computed {
+            provider: ProviderId::ComputedVectors,
+            field_id: "gravity".into(),
+            address: "0".into(),
+            probe_id: Some(3),
+        };
+        let mut failed = sample.clone();
+        failed.computed_field_samples[0].result = Err("unavailable".into());
+        assert!(choice_exists(&vector_source, &failed));
+        assert!(!choices.iter().any(|choice| matches!(choice, SourceChoice::Computed { field_id, .. } if field_id == "orbital-semantics")));
+    }
+
+    #[test]
+    fn computed_navigator_keeps_probe_choices_and_inspector_scoping_exact() {
+        let mut snapshot = snapshot();
+        let mut second_probe = snapshot.computed_field_samples[0].clone();
+        second_probe.probe_id = Some(8);
+        second_probe.location = vec![4.0, 5.0, 6.0];
+        snapshot.computed_field_samples.push(second_probe);
+        let choices = computed_choices(&snapshot);
+        assert!(choices.contains(&SourceChoice::Computed {
+            provider: ProviderId::ComputedVectors,
+            field_id: "gravity".into(),
+            address: "0".into(),
+            probe_id: Some(3),
+        }));
+        assert!(choices.contains(&SourceChoice::Computed {
+            provider: ProviderId::ComputedVectors,
+            field_id: "gravity".into(),
+            address: "0".into(),
+            probe_id: Some(8),
+        }));
+        let scoped = snapshot_for_choice(&snapshot, &choices[0]);
+        assert_eq!(scoped.computed_field_samples.len(), 1);
+        assert_eq!(scoped.computed_field_samples[0].probe_id, Some(3));
+        assert_eq!(snapshot.computed_field_samples.len(), 2);
+    }
+
+    #[test]
+    fn failed_computed_samples_remain_navigable_and_apply_errors_are_retained() {
+        let mut snapshot = snapshot();
+        snapshot.computed_field_samples[0].result = Err("sample unavailable".into());
+        let choice = computed_choices(&snapshot).remove(0);
+        assert!(matches!(
+            choice,
+            SourceChoice::Computed {
+                provider: ProviderId::ComputedScalars,
+                ..
+            }
+        ));
+        let mut page = FieldsPage::default();
+        page.record_apply_results([Err("stale value".into()), Err("read only".into())]);
+        let (success, message) = page.feedback.expect("apply feedback");
+        assert!(!success);
+        assert!(message.contains("stale value"));
+        assert!(message.contains("read only"));
+    }
+
+    #[test]
+    fn computed_selection_is_compatible_with_shared_spatial_method() {
+        let choice = computed_choices(&snapshot()).remove(0);
+        let SourceChoice::Computed {
+            provider,
+            field_id,
+            address,
+            ..
+        } = choice
+        else {
+            panic!("computed")
+        };
+        let method = if provider == ProviderId::ComputedVectors {
+            MethodId::Vectors
+        } else {
+            MethodId::Scalars
+        };
+        let instance = ViewInstance::new(
+            ProviderRequest::computed(provider, field_id, address),
+            method,
+        )
+        .unwrap();
+        assert!(
+            compatible_methods(provider.kind())
+                .any(|candidate| candidate.id == instance.settings.method())
+        );
+    }
+}
