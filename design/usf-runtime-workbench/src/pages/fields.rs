@@ -78,7 +78,9 @@ impl SourceChoice {
 pub struct FieldsPage {
     selected: Option<SourceChoice>,
     view: Option<ViewState>,
-    feedback: Option<(bool, String)>,
+    show_all_probes: bool,
+    source_error: Option<String>,
+    apply_feedback: Option<(bool, String)>,
 }
 
 impl FieldsPage {
@@ -90,28 +92,57 @@ impl FieldsPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_selection(snapshot);
-        ui.horizontal(|ui| {
+        let mut draw_all = |page: &mut Self, ui: &mut egui::Ui| {
             ui.set_min_height(560.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(235.0, ui.available_height()),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| self.draw_navigator(ui, snapshot),
-            );
-            ui.separator();
-            ui.vertical(|ui| {
-                ui.set_min_width(290.0);
-                ui.heading("Field inspector");
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(235.0, ui.available_height()),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| page.draw_navigator(ui, snapshot),
+                );
                 ui.separator();
-                pending = self.draw_inspector(ui, snapshot, observation);
-            });
-            ui.separator();
-            ui.vertical(|ui| {
-                ui.set_min_width(340.0);
-                ui.heading("Representation");
+                ui.vertical(|ui| {
+                    ui.set_min_width(290.0);
+                    ui.heading("Field inspector");
+                    ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("fields_inspector")
+                        .max_height(380.0)
+                        .show(ui, |ui| {
+                            pending = page.draw_inspector(ui, snapshot, observation)
+                        });
+                });
                 ui.separator();
-                self.draw_visualization(ui, snapshot, observation);
+                ui.vertical(|ui| {
+                    ui.set_min_width(340.0);
+                    ui.heading("Representation");
+                    ui.separator();
+                    page.draw_visualization(ui, snapshot, observation);
+                });
             });
-        });
+        };
+        if uses_stacked_layout(ui.available_width()) {
+            egui::ScrollArea::vertical()
+                .id_salt("fields_stacked_layout")
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        self.draw_navigator(ui, snapshot);
+                        ui.separator();
+                        ui.heading("Field inspector");
+                        egui::ScrollArea::vertical()
+                            .id_salt("fields_inspector_stacked")
+                            .max_height(360.0)
+                            .show(ui, |ui| {
+                                pending = self.draw_inspector(ui, snapshot, observation)
+                            });
+                        ui.separator();
+                        ui.heading("Representation");
+                        self.draw_visualization(ui, snapshot, observation);
+                    });
+                });
+        } else {
+            draw_all(self, ui);
+        }
         pending
     }
 
@@ -129,7 +160,11 @@ impl FieldsPage {
         let failed = messages
             .iter()
             .any(|message| message.starts_with("Edit rejected:"));
-        self.feedback = Some((!failed, messages.join(" · ")));
+        self.apply_feedback = Some((!failed, messages.join(" · ")));
+    }
+
+    fn observe_source_result(&mut self, error: Option<String>) {
+        self.source_error = error;
     }
 
     fn ensure_selection(&mut self, snapshot: &UniverseSnapshot) {
@@ -232,7 +267,9 @@ impl FieldsPage {
     fn select(&mut self, choice: SourceChoice) {
         if self.selected.as_ref() != Some(&choice) {
             self.selected = Some(choice);
-            self.feedback = None;
+            self.source_error = None;
+            self.apply_feedback = None;
+            self.show_all_probes = false;
             self.reset_view();
         }
     }
@@ -251,15 +288,11 @@ impl FieldsPage {
         let request = choice.request();
         let label = choice.label(snapshot);
         ui.strong(label);
-        let source_snapshot = snapshot_for_choice(snapshot, &choice);
-        match providers::provide(&source_snapshot, observation, &request) {
-            Err(error) => {
-                self.feedback = Some((false, format!("Source unavailable: {error}")));
-                ui.colored_label(
-                    egui::Color32::LIGHT_RED,
-                    format!("Source unavailable: {error}"),
-                );
-            }
+        let source_snapshot = snapshot_for_choice(snapshot, &choice, false);
+        let provided = providers::provide(&source_snapshot, observation, &request);
+        self.observe_source_result(provided.as_ref().err().cloned());
+        match provided {
+            Err(_) => {}
             Ok(data) => {
                 ui.monospace(format!("Provider: {:?}", request.id));
                 match data.data {
@@ -341,7 +374,13 @@ impl FieldsPage {
                 }
             }
         }
-        if let Some((success, message)) = &self.feedback {
+        if let Some(error) = &self.source_error {
+            ui.colored_label(
+                egui::Color32::LIGHT_RED,
+                format!("Source unavailable: {error}"),
+            );
+        }
+        if let Some((success, message)) = &self.apply_feedback {
             let color = if *success {
                 egui::Color32::LIGHT_GREEN
             } else {
@@ -362,7 +401,10 @@ impl FieldsPage {
             ui.label("No view configured.");
             return;
         };
-        ui.label("Spatial methods use source coordinates and the shared world canvas. A field view includes its address probes; the inspector focuses the chosen probe.");
+        ui.label("Spatial methods use source coordinates and the shared world canvas.");
+        if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
+            ui.checkbox(&mut self.show_all_probes, "Show all probes at this address");
+        }
         controls::draw(ui, &mut view.instances, snapshot, observation);
         draw_view_configuration(ui, view);
         let (response, painter) = ui.allocate_painter(
@@ -373,7 +415,12 @@ impl FieldsPage {
             egui::Sense::hover(),
         );
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
-        let output = canvas::draw_instances(&painter, response.rect, view, snapshot, observation);
+        let canvas_snapshot = self.selected.as_ref().map_or_else(
+            || snapshot.clone(),
+            |choice| snapshot_for_choice(snapshot, choice, self.show_all_probes),
+        );
+        let output =
+            canvas::draw_instances(&painter, response.rect, view, &canvas_snapshot, observation);
         for error in output.errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -500,7 +547,15 @@ fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
     choices
 }
 
-fn snapshot_for_choice(snapshot: &UniverseSnapshot, choice: &SourceChoice) -> UniverseSnapshot {
+fn uses_stacked_layout(width: f32) -> bool {
+    width < 900.0
+}
+
+fn snapshot_for_choice(
+    snapshot: &UniverseSnapshot,
+    choice: &SourceChoice,
+    show_all_probes: bool,
+) -> UniverseSnapshot {
     let mut scoped = snapshot.clone();
     if let SourceChoice::Computed {
         field_id,
@@ -512,7 +567,7 @@ fn snapshot_for_choice(snapshot: &UniverseSnapshot, choice: &SourceChoice) -> Un
         scoped.computed_field_samples.retain(|sample| {
             sample.field_id == *field_id
                 && sample.address == *address
-                && sample.probe_id == *probe_id
+                && (show_all_probes || sample.probe_id == *probe_id)
         });
     }
     scoped
@@ -687,10 +742,12 @@ mod tests {
             address: "0".into(),
             probe_id: Some(8),
         }));
-        let scoped = snapshot_for_choice(&snapshot, &choices[0]);
+        let scoped = snapshot_for_choice(&snapshot, &choices[0], false);
         assert_eq!(scoped.computed_field_samples.len(), 1);
         assert_eq!(scoped.computed_field_samples[0].probe_id, Some(3));
         assert_eq!(snapshot.computed_field_samples.len(), 2);
+        let all_probes = snapshot_for_choice(&snapshot, &choices[0], true);
+        assert_eq!(all_probes.computed_field_samples.len(), 2);
     }
 
     #[test]
@@ -707,10 +764,22 @@ mod tests {
         ));
         let mut page = FieldsPage::default();
         page.record_apply_results([Err("stale value".into()), Err("read only".into())]);
-        let (success, message) = page.feedback.expect("apply feedback");
+        let (success, message) = page.apply_feedback.clone().expect("apply feedback");
         assert!(!success);
         assert!(message.contains("stale value"));
         assert!(message.contains("read only"));
+        page.observe_source_result(Some("temporarily stale source".into()));
+        assert!(page.source_error.is_some());
+        page.observe_source_result(None);
+        assert!(page.source_error.is_none());
+        assert!(page.apply_feedback.is_some());
+    }
+
+    #[test]
+    fn fields_layout_stacks_at_narrow_workbench_widths() {
+        assert!(uses_stacked_layout(430.0));
+        assert!(uses_stacked_layout(899.0));
+        assert!(!uses_stacked_layout(900.0));
     }
 
     #[test]
