@@ -1,20 +1,24 @@
-//! Static method catalog and typed per-view configuration.
+//! Typed, workbench-owned spatial representation methods.
 pub mod canvas;
 pub mod controls;
+pub mod grid;
 pub mod paths;
+pub mod points;
+pub mod scalars;
 pub mod vectors;
-use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
+
+use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
+use crate::viewport::ViewState;
+use eframe::egui::{self, Painter, Rect};
+use usf::phenomenon::PhenomenonId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodId {
     Grid,
-    Values,
     Points,
     Vectors,
     Scalars,
     Paths,
-    Orbit,
-    Hierarchy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,16 +32,6 @@ pub struct VectorSettings {
     pub scale: f64,
     pub max_world_length: f64,
     pub direction_world_length: f64,
-}
-impl Default for VectorSettings {
-    fn default() -> Self {
-        Self {
-            length_mode: VectorLengthMode::Magnitude,
-            scale: 1.0,
-            max_world_length: 0.2,
-            direction_world_length: 0.2,
-        }
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridSettings {
@@ -62,130 +56,78 @@ pub struct PathSettings {
     pub geometry: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OrbitSettings {
-    pub show_elements: bool,
-    pub show_barycenter: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HierarchySettings {
-    pub show_kind: bool,
-    pub selected_only: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MethodSettings {
     Grid(GridSettings),
-    Values { editable: bool },
     Points(PointSettings),
     Vectors(VectorSettings),
     Scalars(ScalarSettings),
     Paths(PathSettings),
-    Orbit(OrbitSettings),
-    Hierarchy(HierarchySettings),
 }
 impl MethodSettings {
-    pub fn method(&self) -> MethodId {
+    pub fn method(self) -> MethodId {
         match self {
             Self::Grid(_) => MethodId::Grid,
-            Self::Values { .. } => MethodId::Values,
             Self::Points(_) => MethodId::Points,
             Self::Vectors(_) => MethodId::Vectors,
             Self::Scalars(_) => MethodId::Scalars,
             Self::Paths(_) => MethodId::Paths,
-            Self::Orbit(_) => MethodId::Orbit,
-            Self::Hierarchy(_) => MethodId::Hierarchy,
         }
     }
 }
-#[derive(Clone, Copy, Debug)]
+
+#[derive(Clone, Debug)]
+pub struct InteractivePoint {
+    pub point: super::WorldPoint,
+    pub radius_pixels: f32,
+}
+
+pub struct DrawContext<'a> {
+    pub painter: &'a Painter,
+    pub rect: Rect,
+    pub view: &'a ViewState,
+    pub data: &'a VisualizationData,
+    pub selected: Option<PhenomenonId>,
+    pub points: &'a mut Vec<InteractivePoint>,
+}
+
+#[derive(Clone, Copy)]
 pub struct MethodDescriptor {
     pub id: MethodId,
     pub label: &'static str,
-    pub accepts: &'static [DatasetKind],
+    pub accepts: DatasetKind,
+    pub defaults: fn() -> MethodSettings,
+    pub draw: for<'a> fn(&mut DrawContext<'a>, MethodSettings) -> Result<(), String>,
+    pub show_settings: fn(&mut egui::Ui, &mut MethodSettings),
 }
+
 pub const METHODS: &[MethodDescriptor] = &[
-    MethodDescriptor {
-        id: MethodId::Grid,
-        label: "World grid",
-        accepts: &[DatasetKind::CoordinateFrame],
-    },
-    MethodDescriptor {
-        id: MethodId::Values,
-        label: "Stored values",
-        accepts: &[DatasetKind::StoredValues],
-    },
-    MethodDescriptor {
-        id: MethodId::Points,
-        label: "World points",
-        accepts: &[DatasetKind::WorldPoints],
-    },
-    MethodDescriptor {
-        id: MethodId::Vectors,
-        label: "World vectors",
-        accepts: &[DatasetKind::WorldVectors],
-    },
-    MethodDescriptor {
-        id: MethodId::Scalars,
-        label: "World scalars",
-        accepts: &[DatasetKind::WorldScalars],
-    },
-    MethodDescriptor {
-        id: MethodId::Paths,
-        label: "Trajectories",
-        accepts: &[DatasetKind::Trajectories],
-    },
-    MethodDescriptor {
-        id: MethodId::Orbit,
-        label: "Orbital semantics",
-        accepts: &[DatasetKind::OrbitalSemantics],
-    },
-    MethodDescriptor {
-        id: MethodId::Hierarchy,
-        label: "Phenomenon hierarchy/details",
-        accepts: &[DatasetKind::Phenomena],
-    },
+    grid::DESCRIPTOR,
+    points::DESCRIPTOR,
+    vectors::DESCRIPTOR,
+    scalars::DESCRIPTOR,
+    paths::DESCRIPTOR,
 ];
-pub fn compatible_methods(kind: DatasetKind) -> impl Iterator<Item = &'static MethodDescriptor> {
+
+pub fn method(id: MethodId) -> &'static MethodDescriptor {
     METHODS
         .iter()
-        .filter(move |method| method.accepts.contains(&kind))
+        .find(|method| method.id == id)
+        .expect("every spatial method has one descriptor")
 }
+
+pub fn compatible_methods(kind: DatasetKind) -> impl Iterator<Item = &'static MethodDescriptor> {
+    METHODS.iter().filter(move |method| method.accepts == kind)
+}
+
 impl MethodId {
     pub fn default_settings(self) -> MethodSettings {
-        match self {
-            Self::Grid => MethodSettings::Grid(GridSettings {
-                axes: true,
-                opacity: 0.7,
-            }),
-            Self::Values => MethodSettings::Values { editable: true },
-            Self::Points => MethodSettings::Points(PointSettings {
-                radius_pixels: 8.0,
-                labels: true,
-            }),
-            Self::Vectors => MethodSettings::Vectors(VectorSettings::default()),
-            Self::Scalars => MethodSettings::Scalars(ScalarSettings {
-                radius_pixels: 4.0,
-                range: [0.0, 1.0],
-            }),
-            Self::Paths => MethodSettings::Paths(PathSettings {
-                width_pixels: 1.0,
-                history: true,
-                prediction: true,
-                geometry: true,
-            }),
-            Self::Orbit => MethodSettings::Orbit(OrbitSettings {
-                show_elements: true,
-                show_barycenter: true,
-            }),
-            Self::Hierarchy => MethodSettings::Hierarchy(HierarchySettings {
-                show_kind: true,
-                selected_only: false,
-            }),
-        }
+        (method(self).defaults)()
     }
     pub fn accepts(self, kind: DatasetKind) -> bool {
-        compatible_methods(kind).any(|method| method.id == self)
+        method(self).accepts == kind
     }
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewInstance {
     pub provider: ProviderRequest,
@@ -204,14 +146,16 @@ impl ViewInstance {
         })
     }
     pub fn validate(&self, data: &VisualizationData) -> Result<(), String> {
-        if self.provider != data.provider || !self.settings.method().accepts(data.data.kind()) {
+        if self.provider != data.provider
+            || method(self.settings.method()).accepts != data.data.kind()
+        {
             return Err("Dataset source or kind does not match this view".into());
         }
         Ok(())
     }
 }
 
-/// Defaults are content adapters local to this workbench, never Core policy.
+/// Defaults are workbench presentation choices, separate from provider data.
 pub fn default_world_instances() -> Vec<ViewInstance> {
     use super::providers::ProviderId;
     [
@@ -263,4 +207,32 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
         instance
     })
     .collect()
+}
+
+pub(crate) fn draw_single(
+    painter: &Painter,
+    rect: Rect,
+    view: &ViewState,
+    data: &VisualizationData,
+    settings: MethodSettings,
+    selected: Option<PhenomenonId>,
+    points: &mut Vec<InteractivePoint>,
+) -> Result<(), String> {
+    let descriptor = method(settings.method());
+    if descriptor.accepts != data.data.kind() {
+        return Err(format!(
+            "{} cannot represent {:?}",
+            descriptor.label,
+            data.data.kind()
+        ));
+    }
+    let mut context = DrawContext {
+        painter,
+        rect,
+        view,
+        data,
+        selected,
+        points,
+    };
+    (descriptor.draw)(&mut context, settings)
 }

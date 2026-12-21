@@ -1,10 +1,69 @@
 //! Quantitative vector glyphs: transform values to world endpoints, then project.
-use super::{VectorLengthMode, VectorSettings};
+use super::{
+    DrawContext, MethodDescriptor, MethodId, MethodSettings, VectorLengthMode, VectorSettings,
+};
 use crate::{
     viewport::{project_world, ViewState},
-    visualization::WorldSample,
+    visualization::{Dataset, WorldSample},
 };
 use eframe::egui::{self, Color32, Rect, Stroke};
+
+pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
+    id: MethodId::Vectors,
+    label: "World vectors",
+    accepts: super::super::DatasetKind::WorldVectors,
+    defaults,
+    draw: draw_dataset,
+    show_settings,
+};
+fn defaults() -> MethodSettings {
+    MethodSettings::Vectors(VectorSettings::default())
+}
+fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
+    let MethodSettings::Vectors(settings) = settings else {
+        return;
+    };
+    ui.selectable_value(
+        &mut settings.length_mode,
+        VectorLengthMode::Magnitude,
+        "Magnitude-scaled length",
+    );
+    ui.selectable_value(
+        &mut settings.length_mode,
+        VectorLengthMode::DirectionOnly,
+        "Direction only",
+    );
+    match settings.length_mode {
+        VectorLengthMode::Magnitude => number(ui, "World units per data unit", &mut settings.scale),
+        VectorLengthMode::DirectionOnly => number(
+            ui,
+            "Direction world length",
+            &mut settings.direction_world_length,
+        ),
+    }
+    number(ui, "Maximum world length", &mut settings.max_world_length);
+}
+fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.add(egui::DragValue::new(value).speed(0.01).range(0.0..=1.0e12));
+    });
+}
+fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
+    let (Dataset::WorldVectors(samples), MethodSettings::Vectors(settings)) =
+        (&context.data.data, settings)
+    else {
+        return Err("Vectors expects world vector data".into());
+    };
+    draw(
+        context.painter,
+        context.rect,
+        context.view,
+        samples,
+        settings,
+    );
+    Ok(())
+}
 
 pub fn vector_endpoint(
     origin: [f64; 3],
@@ -46,7 +105,7 @@ pub fn vector_endpoint(
         .then_some(endpoint)
 }
 
-pub fn draw(
+fn draw(
     painter: &egui::Painter,
     rect: Rect,
     view: &ViewState,
@@ -74,11 +133,22 @@ pub fn draw(
     }
 }
 
+impl Default for VectorSettings {
+    fn default() -> Self {
+        Self {
+            length_mode: VectorLengthMode::Magnitude,
+            scale: 1.0,
+            max_world_length: 0.2,
+            direction_world_length: 0.2,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::viewport::{project_world, ViewMode, ViewState};
-    use eframe::egui::{pos2, vec2, Rect};
+    use eframe::egui::{pos2, vec2};
 
     #[test]
     fn magnitude_length_scales_linearly_before_clamping_in_world_coordinates() {
@@ -106,7 +176,6 @@ mod tests {
             Some([2.0, 3.3, 4.4])
         );
     }
-
     #[test]
     fn default_vector_length_is_short_and_capped_in_world_coordinates() {
         let settings = VectorSettings::default();
@@ -116,7 +185,6 @@ mod tests {
         assert!((endpoint[1] - 0.12).abs() < 1e-12);
         assert!((endpoint[2] - 0.16).abs() < 1e-12);
     }
-
     #[test]
     fn direction_only_uses_its_own_length_and_zero_never_creates_a_glyph() {
         let settings = VectorSettings {
@@ -146,7 +214,6 @@ mod tests {
             None
         );
     }
-
     #[test]
     fn camera_zoom_changes_projection_without_changing_samples_or_world_endpoints() {
         let origin = [1.0, 2.0, 3.0];

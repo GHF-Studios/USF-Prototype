@@ -2,6 +2,7 @@
 //! data; shared representation methods decide how world-valued data is shown.
 use super::value_editor;
 use crate::{
+    canvas_navigation,
     viewport::{ViewMode, ViewState},
     visualization::{
         providers::{self, ProviderId, ProviderRequest},
@@ -435,8 +436,9 @@ impl FieldsPage {
                 ui.available_width().max(280.0),
                 ui.available_height().max(250.0),
             ),
-            egui::Sense::hover(),
+            egui::Sense::click_and_drag(),
         );
+        canvas_navigation::handle_canvas(ui, &response, response.rect, view);
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
         let errors = draw_field_instances(
             &painter,

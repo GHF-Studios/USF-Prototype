@@ -41,7 +41,6 @@ pub enum SourceIdentity {
         field_id: String,
         address: String,
     },
-    Phenomenon(PhenomenonId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -345,13 +344,33 @@ mod adapter_tests {
 
     #[test]
     fn catalog_matrix_rejects_all_incompatible_provider_method_pairs() {
+        assert_eq!(
+            METHODS.iter().map(|method| method.id).collect::<Vec<_>>(),
+            vec![
+                MethodId::Grid,
+                MethodId::Points,
+                MethodId::Vectors,
+                MethodId::Scalars,
+                MethodId::Paths,
+            ]
+        );
+        assert!(
+            super::representations::compatible_methods(DatasetKind::OrbitalSemantics)
+                .next()
+                .is_none()
+        );
+        assert!(
+            super::representations::compatible_methods(DatasetKind::Phenomena)
+                .next()
+                .is_none()
+        );
         for provider in PROVIDERS {
             assert_eq!(provider.kind, provider.id.kind());
             for method in METHODS {
                 let request = ProviderRequest::new(provider.id);
                 assert_eq!(
                     ViewInstance::new(request, method.id).is_ok(),
-                    method.accepts.contains(&provider.kind)
+                    method.accepts == provider.kind
                 );
             }
         }
@@ -360,14 +379,19 @@ mod adapter_tests {
         let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
         let snapshot = session.observe();
         let view = ViewInstance::new(
-            ProviderRequest::stored("point-masses", "0"),
-            MethodId::Values,
+            ProviderRequest::new(ProviderId::PointMasses),
+            MethodId::Points,
         )
         .unwrap();
         let other = provide(
             &snapshot,
             session.context(),
-            &ProviderRequest::stored("orbital-semantics", "0"),
+            &ProviderRequest {
+                id: ProviderId::PointMasses,
+                field_id: Some("other".into()),
+                address: None,
+                phenomenon_id: None,
+            },
         )
         .unwrap();
         assert!(view.validate(&other).is_err());

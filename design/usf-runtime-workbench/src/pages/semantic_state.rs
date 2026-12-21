@@ -1,11 +1,12 @@
 //! Semantic-state adapter UI. Values and edits remain in the current POC
 //! projection; this page does not perform orbital classification or propagation.
 use crate::{
+    canvas_navigation,
     viewport::{ViewMode, ViewState},
     visualization::{
-        Dataset, OrbitalSemantics,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{MethodId, ViewInstance, canvas, controls},
+        representations::{canvas, controls, MethodId, ViewInstance},
+        Dataset, OrbitalSemantics,
     },
 };
 use eframe::egui;
@@ -76,9 +77,13 @@ impl SemanticStatePage {
                     draw_view_controls(ui, view);
                     controls::draw(ui, &mut view.instances, snapshot, observation);
                     let (rect, response) = ui.allocate_exact_size(
-                        egui::vec2(ui.available_width().max(250.0), ui.available_height().max(300.0)),
-                        egui::Sense::click(),
+                        egui::vec2(
+                            ui.available_width().max(250.0),
+                            ui.available_height().max(300.0),
+                        ),
+                        egui::Sense::click_and_drag(),
                     );
+                    canvas_navigation::handle_canvas(ui, &response, rect, view);
                     let painter = ui.painter_at(rect);
                     let output = canvas::draw_instances(&painter, rect, view, snapshot, observation);
                     for error in output.errors {

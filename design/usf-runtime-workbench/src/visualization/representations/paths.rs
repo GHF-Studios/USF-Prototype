@@ -1,10 +1,54 @@
 //! Reusable trajectory representation; source coordinates remain untouched.
-use super::PathSettings;
+use super::{DrawContext, MethodDescriptor, MethodId, MethodSettings, PathSettings};
+use crate::visualization::Dataset;
+use eframe::egui;
+
+pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
+    id: MethodId::Paths,
+    label: "Trajectories",
+    accepts: super::super::DatasetKind::Trajectories,
+    defaults,
+    draw: draw_dataset,
+    show_settings,
+};
+fn defaults() -> MethodSettings {
+    MethodSettings::Paths(PathSettings {
+        width_pixels: 1.0,
+        history: true,
+        prediction: true,
+        geometry: true,
+    })
+}
+fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
+    let MethodSettings::Paths(settings) = settings else {
+        return;
+    };
+    ui.checkbox(&mut settings.history, "History");
+    ui.checkbox(&mut settings.prediction, "Prediction");
+    ui.checkbox(&mut settings.geometry, "Orbit geometry");
+    ui.add(egui::Slider::new(&mut settings.width_pixels, 0.5..=6.0).text("Width (pixels)"));
+}
+fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
+    let (Dataset::Trajectories(values), MethodSettings::Paths(settings)) =
+        (&context.data.data, settings)
+    else {
+        return Err("Paths expects trajectory data".into());
+    };
+    draw(
+        context.painter,
+        context.rect,
+        context.view,
+        values,
+        settings,
+        context.selected,
+    );
+    Ok(())
+}
 use crate::{
     viewport::{project_world, ViewState},
     visualization::Trajectory,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use eframe::egui::{Color32, Pos2, Rect, Stroke};
 use usf::{phenomenon::PhenomenonId, runtime::TrajectoryKind};
 
 fn position3(values: &[f64]) -> Option<[f64; 3]> {

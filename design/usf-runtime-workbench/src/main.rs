@@ -1,3 +1,4 @@
+mod canvas_navigation;
 mod pages;
 mod runtime;
 mod session;

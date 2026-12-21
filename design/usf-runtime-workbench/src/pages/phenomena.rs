@@ -1,11 +1,12 @@
 //! Workbench display projection for Phenomenon associations and their current
 //! POC manifestations. Association labels are never interpreted as ontology.
 use crate::{
+    canvas_navigation,
     viewport::{ViewMode, ViewState},
     visualization::{
-        Dataset,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{MethodId, ViewInstance, canvas, controls},
+        representations::{canvas, controls, MethodId, ViewInstance},
+        Dataset,
     },
 };
 use eframe::egui;
@@ -135,8 +136,9 @@ impl PhenomenaPage {
                     ui.available_width().max(250.0),
                     ui.available_height().max(300.0),
                 ),
-                egui::Sense::click(),
+                egui::Sense::click_and_drag(),
             );
+            canvas_navigation::handle_canvas(ui, &response, rect, view);
             let output =
                 canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
             for error in output.errors {
