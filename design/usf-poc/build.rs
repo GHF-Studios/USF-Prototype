@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf};
 
-use usf::composition_graph::{
+use usf_composition_graph::{
     generate_rust_body, AccessMode, Catalog, CatalogDocument, CompiledNode, Graph, ValueTransfer,
 };
 

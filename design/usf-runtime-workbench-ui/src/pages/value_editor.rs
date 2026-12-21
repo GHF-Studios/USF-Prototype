@@ -1,6 +1,6 @@
 //! Recursive editor for Core-inspectable stored values.
 use eframe::egui;
-use usf::runtime::{InspectableValue, RuntimeCommand};
+use usf_runtime_api::{InspectableValue, RuntimeCommand};
 
 #[derive(Default)]
 pub struct EditResult {

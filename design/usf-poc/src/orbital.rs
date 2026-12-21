@@ -4,7 +4,7 @@ use crate::{
     gravity::{step_masses, GravitySettings, PointMass, Vec3},
     orbit::{self, OrbitPair, OrbitalElements},
 };
-use usf::runtime::InspectableValue;
+use usf_runtime_api::InspectableValue;
 
 const ENTRY_TICKS: u8 = 3;
 

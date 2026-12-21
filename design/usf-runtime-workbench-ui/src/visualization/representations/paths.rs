@@ -49,7 +49,8 @@ use crate::{
     visualization::Trajectory,
 };
 use eframe::egui::{Color32, Pos2, Rect, Stroke};
-use usf::{phenomenon::PhenomenonId, runtime::TrajectoryKind};
+use usf::phenomenon::PhenomenonId;
+use usf_runtime_api::TrajectoryKind;
 
 fn position3(values: &[f64]) -> Option<[f64; 3]> {
     if values.len() != 3 {

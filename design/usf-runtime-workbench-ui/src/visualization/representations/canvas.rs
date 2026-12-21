@@ -2,7 +2,7 @@
 use super::{draw_single, InteractivePoint};
 use crate::{viewport::ViewState, visualization::providers::provide};
 use eframe::egui::{self, Rect};
-use usf::runtime::{ObservationContext, UniverseSnapshot};
+use usf_runtime_api::{ObservationContext, UniverseSnapshot};
 
 #[derive(Default)]
 pub struct CanvasOutput {

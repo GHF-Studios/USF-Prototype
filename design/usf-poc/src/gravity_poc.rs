@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use usf::runtime::{
+use usf_runtime_api::{
     ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
     PhenomenonPropertyValue, PhenomenonSnapshot, RuntimeCommand, RuntimeCommandOutcome,
     RuntimeError, SemanticStateSnapshot, TrajectoryKind, TrajectoryPoint, TrajectorySnapshot,
@@ -834,16 +834,14 @@ mod tests {
     use super::{gravity_poc, GravityPoc, GravityState};
     use crate::definition;
     use crate::gravity::{initial_masses, GravitationalField, GravitySettings, Vec3};
-    use usf::{
-        phenomenon::PhenomenonId,
-        runtime::{
-            FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-            RuntimeCommand, TrajectoryKind, UniverseDefinition, UniverseState,
-        },
+    use usf::phenomenon::PhenomenonId;
+    use usf_runtime_api::{
+        FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
+        TrajectoryKind, UniverseDefinition, UniverseState,
     };
 
     fn duplicate_command(
-        snapshot: &usf::runtime::UniverseSnapshot,
+        snapshot: &usf_runtime_api::UniverseSnapshot,
         index: usize,
     ) -> RuntimeCommand {
         RuntimeCommand::CreatePhenomenon {

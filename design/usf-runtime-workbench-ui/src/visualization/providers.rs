@@ -1,6 +1,6 @@
 //! Snapshot decoding lives here, never in spatial representations.
 use super::*;
-use usf::runtime::{ObservationContext, UniverseSnapshot};
+use usf_runtime_api::{ObservationContext, UniverseSnapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderId {
@@ -457,7 +457,7 @@ pub fn provide(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use usf::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
+    use usf_runtime_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
     fn id(value: u64) -> PhenomenonId {
         PhenomenonId::new(value)
@@ -509,7 +509,7 @@ mod tests {
         );
         snapshot
             .semantic_states
-            .push(usf::runtime::SemanticStateSnapshot {
+            .push(usf_runtime_api::SemanticStateSnapshot {
                 definition_id: "orbital-semantics".into(),
                 subject_ids: vec![],
                 value: InspectableValue::Record {

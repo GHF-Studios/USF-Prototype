@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use eframe::egui;
-use usf::runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
+use usf_runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum SourceChoice {
@@ -704,7 +704,7 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
 mod tests {
     use super::*;
     use crate::visualization::representations::compatible_methods;
-    use usf::runtime::{ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot};
+    use usf_runtime_api::{ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot};
 
     fn snapshot() -> UniverseSnapshot {
         UniverseSnapshot {
@@ -848,7 +848,7 @@ mod tests {
         let mut sample = snapshot();
         sample
             .semantic_states
-            .push(usf::runtime::SemanticStateSnapshot {
+            .push(usf_runtime_api::SemanticStateSnapshot {
                 definition_id: "orbital-semantics".into(),
                 subject_ids: vec![],
                 value: InspectableValue::Opaque {

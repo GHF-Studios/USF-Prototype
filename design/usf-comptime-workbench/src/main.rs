@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use eframe::egui;
 use graph_editor::GraphEditor;
-use usf::composition_graph::{Catalog, CatalogDocument};
+use usf_composition_graph::{Catalog, CatalogDocument};
 
 fn main() -> eframe::Result {
     let args: Vec<_> = std::env::args_os().skip(1).collect();

@@ -1,6 +1,6 @@
 # USF Stage 1 — Provisional Architecture Proposal
 
-**Status:** working proposal; Stage 0 is open. The Core has a narrow backend-neutral runtime host seam for identity, observation, state field replacement, step, and reset. Whole-system runtime semantics and scenario decisions remain open.
+**Status:** working proposal; Stage 0 is open. Runtime host and state exchange contracts currently live in the separate `usf-runtime-api` integration crate; `usf` contains semantic vocabulary and inventory contracts. Whole-system runtime semantics and scenario decisions remain open.
 
 This document turns the Living Research Map's Stage 1 gate into a reviewable whole-system experiment. B01–B08 retain their research meaning. POC scenario evidence and reusable core guarantees are separate: implementing a scenario in `usf-poc` does not establish a contract in `usf`. The earlier integrated-baseline rationale is retained below; its responsibilities are research obligations for the experiment, not a required core API.
 
@@ -20,7 +20,7 @@ The proposed envelope for those research scenarios is:
 
 These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No graph format, field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: its configured Scale 0–35 traversal and data at Scale 0 were preserved by the boundary migration. Visiting empty scales does not satisfy multiscale research.
 
-The current boundary keeps `usf` as a small backend-free typed field primitive. `usf` contains `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
+The current boundary keeps `usf` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. Runtime host contracts live in `usf-runtime-api`; Rust graph composition and code generation live in `usf-composition-graph`. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
 
 ## 2. Responsibilities that need contracts
 
@@ -115,7 +115,7 @@ The POC retains typed field initialization and update through the generated grap
 
 ## 6. Decisions for whole-system scenario experiments
 
-These decisions bound Stage 1 research. They do not block running the existing POC through the narrow Core runtime seam, and they constrain whether that seam should grow or acquire broader semantics.
+These decisions bound Stage 1 research. They do not block running the existing POC through the narrow runtime integration API, and they constrain whether that seam should grow or acquire broader semantics.
 
 | Decision | Proposal needed | Must remain open until decided |
 |---|---|---|

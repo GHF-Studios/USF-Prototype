@@ -2,7 +2,7 @@
 use super::{compatible_methods, method, ViewInstance};
 use crate::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
 use eframe::egui;
-use usf::runtime::{ObservationContext, UniverseSnapshot};
+use usf_runtime_api::{ObservationContext, UniverseSnapshot};
 
 pub fn draw(
     ui: &mut egui::Ui,

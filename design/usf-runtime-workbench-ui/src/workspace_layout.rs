@@ -6,6 +6,7 @@
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, UiBuilder, Vec2};
 
 const MAIN_MIN_WIDTH: f32 = 500.0;
+#[cfg(test)]
 const MAIN_MIN_HEIGHT: f32 = 350.0;
 const BROWSE_MIN_WIDTH: f32 = 160.0;
 const INSPECT_MIN_WIDTH: f32 = 190.0;
@@ -41,6 +42,7 @@ pub struct WorkspacePaneRects {
     pub inspect_tab: Option<Rect>,
     pub browse_splitter: Option<Rect>,
     pub inspect_splitter: Option<Rect>,
+    #[cfg(test)]
     pub compact: bool,
 }
 
@@ -54,6 +56,7 @@ impl Default for WorkspacePaneRects {
             inspect_tab: None,
             browse_splitter: None,
             inspect_splitter: None,
+            #[cfg(test)]
             compact: false,
         }
     }
@@ -65,6 +68,7 @@ impl WorkspaceLayoutState {
     pub fn allocate(&self, available: Rect) -> WorkspacePaneRects {
         let compact = available.width() < COMPACT_BREAKPOINT;
         let mut result = WorkspacePaneRects {
+            #[cfg(test)]
             compact,
             ..Default::default()
         };

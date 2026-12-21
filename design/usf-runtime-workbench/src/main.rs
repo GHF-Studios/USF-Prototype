@@ -1,14 +1,7 @@
-mod canvas_navigation;
-mod pages;
-mod runtime;
-mod selection;
-mod session;
-mod viewport;
-mod viewport_ui;
-mod visualization;
-mod workspace_layout;
+use usf_runtime_api::UniverseDefinition;
 
-fn main() -> eframe::Result {
-    let session = session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
-    runtime::run_native("USF Runtime Workbench", session)
+fn main() {
+    let state = usf_poc::gravity_poc().instantiate(42);
+    usf_runtime_workbench_ui::run_native("USF Runtime Workbench", state)
+        .expect("run USF Runtime Workbench");
 }

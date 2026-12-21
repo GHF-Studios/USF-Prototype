@@ -1,7 +1,7 @@
 //! Scale browsing and the observation's current scale context.
 use crate::workspace_layout::WorkspaceLayoutState;
 use eframe::egui;
-use usf::runtime::{
+use usf_runtime_api::{
     FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot,
 };
 
@@ -54,10 +54,7 @@ impl ScalesPage {
             ui.separator();
             let scale = selected_scale(snapshot, observation);
             ui.label(format!("Field values at Scale {scale}"));
-            let fields = snapshot
-                .fields
-                .iter()
-                .collect::<Vec<_>>();
+            let fields = snapshot.fields.iter().collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
             } else {

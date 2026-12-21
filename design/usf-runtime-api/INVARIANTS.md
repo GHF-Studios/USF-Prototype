@@ -1,0 +1,20 @@
+# Runtime API invariants
+
+This crate is the integration seam between an authored Universe Definition,
+its live State, and a generic runtime host. It is not USF Core and it does not
+define POC simulation policy or UI rendering behavior.
+
+- Inventory access does not instantiate or mutate live state.
+- Content applies runtime commands and allocates new Phenomenon identities;
+  hosts receive the allocated identity from a successful creation outcome.
+- A Phenomenon snapshot owns projected property values. Those properties stay
+  Phenomenon state and do not become stored Field entries as a side effect of
+  observation.
+- Field probes carry caller IDs. Each sample retains its own success or local
+  evaluation error, regardless of response order.
+- Reset, stepping, and command validation remain content responsibilities;
+  this crate transports intent and reports outcomes.
+
+The focused tests protect those host/content boundary behaviors. DTO variants,
+trajectory record construction, or enum round-trips are not tested merely
+because a type exists.

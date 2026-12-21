@@ -599,7 +599,8 @@ impl Graph {
                     });
                     continue;
                 };
-                if port.value_type != binding.value_type || port.address_type != binding.address_type
+                if port.value_type != binding.value_type
+                    || port.address_type != binding.address_type
                 {
                     errors.push(GraphError::FieldTypeMismatch {
                         binding: binding.id.clone(),

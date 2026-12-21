@@ -10,7 +10,7 @@ use crate::{
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
-use usf::runtime::{InspectableValue, ObservationContext, UniverseSnapshot};
+use usf_runtime_api::{InspectableValue, ObservationContext, UniverseSnapshot};
 
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -826,7 +826,7 @@ mod runtime_ui_action_tests {
 
     #[test]
     fn phenomenon_property_edit_duplicate_and_remove_refresh_selection_and_inspector() {
-        use usf::runtime::RuntimeCommand;
+        use usf_runtime_api::RuntimeCommand;
         let context = egui::Context::default();
         let mut app = WorkbenchApp::new(WorkbenchSession::new(usf_poc::gravity_poc(), 42));
         let size = egui::vec2(1800.0, 1200.0);

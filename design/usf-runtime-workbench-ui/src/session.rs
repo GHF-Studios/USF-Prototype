@@ -1,6 +1,7 @@
-use usf::runtime::{
-    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, UniverseDefinition,
-    UniverseSnapshot, UniverseState,
+#[cfg(test)]
+use usf_runtime_api::UniverseDefinition;
+use usf_runtime_api::{
+    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, UniverseSnapshot, UniverseState,
 };
 
 /// A runtime-workbench session owns only Core contracts and their snapshots.
@@ -11,8 +12,12 @@ pub struct WorkbenchSession {
 }
 
 impl WorkbenchSession {
+    #[cfg(test)]
     pub fn new(definition: impl UniverseDefinition + 'static, seed: u64) -> Self {
-        let state = definition.instantiate(seed);
+        Self::from_state(definition.instantiate(seed))
+    }
+
+    pub fn from_state(state: Box<dyn UniverseState>) -> Self {
         Self {
             state,
             context: ObservationContext {

@@ -1,4 +1,8 @@
-use crate::{definition::DefinitionInventory, phenomenon::PhenomenonId};
+//! Backend-neutral runtime host and exchange contracts used by content and
+//! runtime tools. Kept outside USF Core because its snapshots and commands are
+//! an integration protocol, not the USF semantic vocabulary.
+
+use usf::{definition::DefinitionInventory, phenomenon::PhenomenonId};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -31,8 +35,8 @@ mod tests {
     #[test]
     fn phenomenon_snapshot_owns_typed_properties_without_field_entries() {
         use super::PhenomenonSnapshot;
-        use crate::phenomenon::PhenomenonId;
         use crate::PhenomenonPropertySnapshot;
+        use usf::phenomenon::PhenomenonId;
 
         let mut properties = vec![
             PhenomenonPropertySnapshot {
@@ -86,8 +90,8 @@ mod tests {
     #[test]
     fn universe_state_returns_content_allocated_creation_identity() {
         use super::{RuntimeCommand, RuntimeError, UniverseState};
-        use crate::phenomenon::PhenomenonId;
         use crate::RuntimeCommandOutcome;
+        use usf::phenomenon::PhenomenonId;
 
         struct ContentState;
         impl UniverseState for ContentState {
@@ -166,7 +170,7 @@ mod tests {
         use super::{
             RuntimeCommand, RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
         };
-        use crate::definition::DefinitionInventory;
+        use usf::definition::DefinitionInventory;
 
         struct Definition;
         struct State;

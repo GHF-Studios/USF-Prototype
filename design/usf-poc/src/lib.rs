@@ -1,6 +1,5 @@
 #[cfg(feature = "runtime")]
 mod composition;
-pub mod composition_graph;
 #[cfg(feature = "runtime")]
 pub use composition::{CompiledFieldUse, CompiledInput, CompiledNode};
 #[cfg(feature = "runtime")]

@@ -3,10 +3,8 @@
 pub mod providers;
 pub mod representations;
 
-use usf::{
-    phenomenon::PhenomenonId,
-    runtime::{InspectableValue, PhenomenonSnapshot, TrajectoryKind, TrajectorySnapshot},
-};
+use usf::phenomenon::PhenomenonId;
+use usf_runtime_api::{InspectableValue, PhenomenonSnapshot, TrajectoryKind, TrajectorySnapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatasetKind {
@@ -159,12 +157,12 @@ mod tests {
     use super::providers::{provide, ProviderId, ProviderRequest};
     use super::representations::{compatible_methods, MethodId, ViewInstance};
     use super::*;
-    use usf::runtime::{
+    use usf_runtime_api::{
         ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, ObservationContext,
     };
 
-    fn snapshot() -> usf::runtime::UniverseSnapshot {
-        usf::runtime::UniverseSnapshot {
+    fn snapshot() -> usf_runtime_api::UniverseSnapshot {
+        usf_runtime_api::UniverseSnapshot {
             seed: 1,
             update_count: 7,
             status: "test".into(),
@@ -176,7 +174,7 @@ mod tests {
                 value_type: "Scalar".into(),
                 entries: vec![FieldEntrySnapshot {
                     address: "2".into(),
-                    value: usf::runtime::InspectableValue::Scalar(11.0),
+                    value: usf_runtime_api::InspectableValue::Scalar(11.0),
                 }],
             }],
             semantic_states: vec![],
@@ -190,7 +188,9 @@ mod tests {
                 address: "2".into(),
                 probe_id: Some(19),
                 location: vec![4.0, 5.0, 6.0],
-                result: Ok(usf::runtime::InspectableValue::Vector(vec![0.0, -3.0, 0.0])),
+                result: Ok(usf_runtime_api::InspectableValue::Vector(vec![
+                    0.0, -3.0, 0.0,
+                ])),
             }],
         }
     }
@@ -215,7 +215,7 @@ mod tests {
         );
         assert_eq!(
             values[0].value,
-            usf::runtime::InspectableValue::Scalar(11.0)
+            usf_runtime_api::InspectableValue::Scalar(11.0)
         );
         let vectors = provide(
             &snapshot,
@@ -276,7 +276,7 @@ mod adapter_tests {
     use super::providers::{provide, ProviderId, ProviderRequest, PROVIDERS};
     use super::representations::{MethodId, ViewInstance, METHODS};
     use super::*;
-    use usf::runtime::{FieldProbe, ObservationContext};
+    use usf_runtime_api::{FieldProbe, ObservationContext};
 
     #[test]
     fn real_poc_adapters_preserve_world_data_and_selection_without_mutating_snapshot() {

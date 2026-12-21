@@ -6,13 +6,13 @@ use std::{
 
 use eframe::egui;
 use egui_snarl::{
-    InPin, InPinId, NodeId as CanvasNodeId, OutPin, OutPinId, Snarl,
     ui::{PinInfo, SnarlViewer, SnarlWidget},
+    InPin, InPinId, NodeId as CanvasNodeId, OutPin, OutPinId, Snarl,
 };
 use serde::{Deserialize, Serialize};
-use usf::composition_graph::{
-    AccessMode, Catalog, FieldBinding, FieldUse, Graph, Node, NodeId, ValueConnection,
-    generate_rust_body,
+use usf_composition_graph::{
+    generate_rust_body, AccessMode, Catalog, FieldBinding, FieldUse, Graph, Node, NodeId,
+    ValueConnection,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -170,7 +170,7 @@ impl GraphEditor {
                     let already_moved = self.graph.values.iter().any(|edge| {
                         edge.from_node == *source_node
                             && edge.from_port == *source_port
-                            && edge.transfer == usf::composition_graph::ValueTransfer::Move
+                            && edge.transfer == usf_composition_graph::ValueTransfer::Move
                     });
                     let edge = ValueConnection::new(
                         source_node.clone(),
@@ -821,7 +821,7 @@ impl GraphEditor {
                     edge.from_port,
                     edge.to_node.0,
                     edge.to_port,
-                    if edge.transfer == usf::composition_graph::ValueTransfer::Clone {
+                    if edge.transfer == usf_composition_graph::ValueTransfer::Clone {
                         "clone"
                     } else {
                         "move"
@@ -895,7 +895,7 @@ struct CanvasViewer<'a> {
 }
 
 impl CanvasViewer<'_> {
-    fn signature(&self, id: &NodeId) -> Option<usf::composition_graph::ResolvedRustUnit<'_>> {
+    fn signature(&self, id: &NodeId) -> Option<usf_composition_graph::ResolvedRustUnit<'_>> {
         let node = self.graph.nodes.iter().find(|node| &node.id == id)?;
         self.catalog
             .resolve(&node.unit, node.variant.as_deref())
@@ -1291,8 +1291,7 @@ mod tests {
     #[test]
     fn adding_and_removing_a_node_updates_its_field_binding() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let path =
             std::env::temp_dir().join(format!("usf-remove-layout-{}.toml", std::process::id()));
         let mut editor = GraphEditor {
@@ -1330,8 +1329,7 @@ mod tests {
     #[test]
     fn adding_another_initializer_requires_a_distinct_rust_field_key() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
             graph,
@@ -1351,22 +1349,20 @@ mod tests {
         editor.add_selected_unit();
         for connection in &mut editor.graph.values {
             if connection.from_node == NodeId::from("initial-masses") {
-                connection.transfer = usf::composition_graph::ValueTransfer::Clone;
+                connection.transfer = usf_composition_graph::ValueTransfer::Clone;
             }
         }
 
         assert_eq!(editor.graph.fields.len(), 2);
-        assert!(
-            editor
-                .graph
-                .validate(&editor.catalog)
-                .unwrap_err()
-                .iter()
-                .any(|error| matches!(
-                    error,
-                    usf::composition_graph::GraphError::DuplicateFieldKeyType(_)
-                ))
-        );
+        assert!(editor
+            .graph
+            .validate(&editor.catalog)
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(
+                error,
+                usf_composition_graph::GraphError::DuplicateFieldKeyType(_)
+            )));
         let field_id = editor.graph.fields[1].id.clone();
         editor.set_field_key_type(&field_id, "crate::gravity::AnotherPointMasses".into());
         assert!(editor.dirty);
@@ -1375,8 +1371,7 @@ mod tests {
 
     #[test]
     fn save_and_reload_preserve_graph_edits() {
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let path = std::env::temp_dir().join(format!("usf-graph-{}.toml", std::process::id()));
         let catalog = gravity_catalog();
         let mut editor = GraphEditor {
@@ -1436,8 +1431,7 @@ mod tests {
     #[test]
     fn canvas_projects_only_current_schema_ports_and_keeps_stable_named_bindings() {
         let catalog = gravity_catalog();
-        let mut graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let mut graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         graph
             .nodes
             .iter_mut()
@@ -1491,8 +1485,7 @@ mod tests {
     #[test]
     fn applying_a_canvas_configuration_rebuilds_pins_and_preserves_stale_edges() {
         let catalog = gravity_catalog();
-        let mut graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let mut graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         graph.values.push(ValueConnection::new(
             "initial-masses",
             "count",
@@ -1527,24 +1520,21 @@ mod tests {
         assert_eq!(editor.canvas.wires().count(), 1);
         assert_eq!(editor.graph.values, connections);
         assert!(editor.project_edge(&connections[1]).is_none());
-        assert!(
-            editor
-                .graph
-                .validate(&editor.catalog)
-                .unwrap_err()
-                .iter()
-                .any(|error| matches!(
-                    error,
-                    usf::composition_graph::GraphError::ValueTypeMismatch { .. }
-                ))
-        );
+        assert!(editor
+            .graph
+            .validate(&editor.catalog)
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(
+                error,
+                usf_composition_graph::GraphError::ValueTypeMismatch { .. }
+            )));
     }
 
     #[test]
     fn rebuilding_canvas_keeps_selection_on_the_semantic_node_id() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let selected = NodeId("initialize-masses".into());
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
@@ -1574,8 +1564,7 @@ mod tests {
 
     #[test]
     fn non_finite_editor_positions_are_discarded_on_load_and_save() {
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let path = std::env::temp_dir().join(format!("usf-layout-{}.toml", std::process::id()));
         let mut editor = GraphEditor {
             path: path.clone(),
@@ -1614,8 +1603,7 @@ mod tests {
     #[test]
     fn value_connections_can_be_replaced_and_disconnected() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
             graph,
@@ -1647,7 +1635,7 @@ mod tests {
         assert_eq!(editor.graph.values.len(), 1);
         assert_eq!(
             editor.graph.values[0].transfer,
-            usf::composition_graph::ValueTransfer::Clone
+            usf_composition_graph::ValueTransfer::Clone
         );
         let edge = editor.graph.values[0].clone();
         editor.disconnect_value(&edge);
@@ -1657,8 +1645,7 @@ mod tests {
     #[test]
     fn changing_node_configuration_keeps_connections_and_marks_graph_dirty() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let connections = graph.values.clone();
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
@@ -1681,25 +1668,22 @@ mod tests {
         assert!(editor.dirty);
         assert_eq!(editor.graph.values, connections);
         assert!(editor.status.contains("connections were kept"));
-        assert!(
-            editor
-                .graph
-                .validate(&editor.catalog)
-                .unwrap_err()
-                .iter()
-                .any(|error| matches!(
-                    error,
-                    usf::composition_graph::GraphError::UnboundValueInput { port, .. }
-                        if port == "masses"
-                ))
-        );
+        assert!(editor
+            .graph
+            .validate(&editor.catalog)
+            .unwrap_err()
+            .iter()
+            .any(|error| matches!(
+                error,
+                usf_composition_graph::GraphError::UnboundValueInput { port, .. }
+                    if port == "masses"
+            )));
     }
 
     #[test]
     fn field_accesses_can_be_disconnected_from_a_binding() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
             graph,
@@ -1733,8 +1717,7 @@ mod tests {
     #[test]
     fn connecting_incompatible_ports_is_rejected_without_changing_the_graph() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let mut editor = GraphEditor {
             path: PathBuf::from("gravity.toml"),
             graph,
@@ -1770,8 +1753,7 @@ mod tests {
     #[test]
     fn canvas_field_accesses_show_shared_bindings_and_unbound_ports() {
         let catalog = gravity_catalog();
-        let mut graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let mut graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let initializer = NodeId("initialize-masses".into());
         let advance = NodeId("advance-masses".into());
         let binding = graph.fields[0].id.clone();
@@ -1815,8 +1797,7 @@ mod tests {
     #[test]
     fn generated_rust_preview_uses_the_core_composer_and_hides_invalid_graphs() {
         let catalog = gravity_catalog();
-        let graph: Graph =
-            toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
+        let graph: Graph = toml::from_str(include_str!("../fixtures/graph.toml")).unwrap();
         let calls = graph.ordered_rust_calls(&catalog).unwrap();
         let generated = generate_rust_body(&calls);
         assert!(generated.contains("initialize_point_masses"));
@@ -1829,7 +1810,7 @@ mod tests {
     }
 
     fn gravity_catalog() -> Catalog {
-        let document: usf::composition_graph::CatalogDocument =
+        let document: usf_composition_graph::CatalogDocument =
             toml::from_str(include_str!("../fixtures/rust-units.toml")).unwrap();
         Catalog::try_new(document.units).unwrap()
     }

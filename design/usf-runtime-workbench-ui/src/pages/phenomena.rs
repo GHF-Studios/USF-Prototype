@@ -13,12 +13,10 @@ use crate::{
 };
 use eframe::egui;
 use std::collections::{BTreeMap, BTreeSet};
-use usf::{
-    phenomenon::PhenomenonId,
-    runtime::{
-        InspectableValue, ObservationContext, PhenomenonPropertyValue, PhenomenonSnapshot,
-        RuntimeCommand, UniverseSnapshot,
-    },
+use usf::phenomenon::PhenomenonId;
+use usf_runtime_api::{
+    InspectableValue, ObservationContext, PhenomenonPropertyValue, PhenomenonSnapshot,
+    RuntimeCommand, UniverseSnapshot,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

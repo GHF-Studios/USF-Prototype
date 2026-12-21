@@ -11,10 +11,8 @@ use crate::{
     workspace_layout::WorkspaceLayoutState,
 };
 use eframe::egui;
-use usf::{
-    phenomenon::PhenomenonId,
-    runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot},
-};
+use usf::phenomenon::PhenomenonId;
+use usf_runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
 
 #[derive(Default)]
 pub struct SemanticStatePage {
@@ -98,7 +96,7 @@ impl SemanticStatePage {
                     }
                 }
                 let active_geometry = snapshot.trajectories.iter().any(|path| {
-                    path.kind == usf::runtime::TrajectoryKind::Geometry && path.points.len() > 1
+                    path.kind == usf_runtime_api::TrajectoryKind::Geometry && path.points.len() > 1
                         && observation.selected_phenomenon.is_none_or(|id| path.phenomenon_id == id)
                 });
                 if !active_geometry { ui.weak("No active pair geometry is available. The map shows available histories and predictions only; no workbench orbit is inferred."); }

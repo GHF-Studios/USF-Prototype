@@ -4,6 +4,6 @@ version = "0.0.1"
 edition = "2021"
 
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-usf = { path = "../usf" }
 usf-poc = { path = "../usf-poc" }
+usf-runtime-api = { path = "../usf-runtime-api" }
+usf-runtime-workbench-ui = { path = "../usf-runtime-workbench-ui" }

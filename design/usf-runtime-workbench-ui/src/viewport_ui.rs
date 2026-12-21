@@ -1,8 +1,6 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
-use usf::{
-    phenomenon::PhenomenonId,
-    runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot},
-};
+use usf::phenomenon::PhenomenonId;
+use usf_runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
 
 use crate::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
 
@@ -686,7 +684,7 @@ mod tests {
     use super::{axis_projection, axis_world_delta, draw, hit_gizmo, ViewportUiState};
     use crate::viewport::{ViewMode, ViewState};
     use eframe::egui::{pos2, vec2, CentralPanel, Context, Rect};
-    use usf::runtime::{FieldProbe, ObservationContext, UniverseSnapshot};
+    use usf_runtime_api::{FieldProbe, ObservationContext, UniverseSnapshot};
 
     fn rect() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))

@@ -56,8 +56,9 @@ general policies imposed by the USF Core.
   checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
   relationships in one place.
 - `definition::tests::host_update_moves_bodies_only_at_scale_zero` and
-  `composition_graph::tests::graph_calls_install_phenomena_before_registering_evolution`
-  protect scale-local evolution and authored initialization order.
+  `composition::tests::generated_composition_installs_phenomena_before_registering_evolution`
+  protect scale-local evolution and ensure generated setup installs initial
+  Phenomena before registering their evolution.
 - `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
   protects failed-step atomicity; diagnostics may still report the failure.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`

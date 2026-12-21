@@ -13,7 +13,8 @@ fn equal_masses() -> Vec<PointMass> {
 #[test]
 fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     use std::collections::BTreeSet;
-    use usf::{definition::FieldDefinitionKind, runtime::UniverseDefinition};
+    use usf::definition::FieldDefinitionKind;
+    use usf_runtime_api::UniverseDefinition;
 
     let inventory = crate::gravity_poc().inventory();
     assert_eq!(
@@ -183,7 +184,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
 
 #[test]
 fn authored_definition_drives_initial_state_and_survives_runtime_edits_and_reset() {
-    use usf::runtime::{ObservationContext, RuntimeCommand, UniverseDefinition};
+    use usf_runtime_api::{ObservationContext, RuntimeCommand, UniverseDefinition};
     let definition = crate::gravity_poc();
     let inventory = definition.inventory();
     let mut state = definition.instantiate(42);
@@ -203,7 +204,7 @@ fn authored_definition_drives_initial_state_and_survives_runtime_edits_and_reset
             properties: initial.phenomena[1]
                 .properties
                 .iter()
-                .map(|p| usf::runtime::PhenomenonPropertyValue {
+                .map(|p| usf_runtime_api::PhenomenonPropertyValue {
                     id: p.id.clone(),
                     value: p.value.clone(),
                 })

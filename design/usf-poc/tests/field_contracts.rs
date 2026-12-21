@@ -1,16 +1,14 @@
 #![cfg(feature = "runtime")]
-use usf::{
-    field::FieldRead,
-    runtime::{
-        InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
-        RuntimeCommandOutcome, UniverseDefinition,
-    },
-};
+use usf::field::FieldRead;
 use usf_poc::{
     fields::mass::MassField,
     gravity::{GravityError, GravitySettings, Vec3},
     kernels::gravity::GravityKernel,
     phenomena::{PhenomenonId, PointMass},
+};
+use usf_runtime_api::{
+    InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
+    RuntimeCommandOutcome, UniverseDefinition,
 };
 
 fn bodies() -> Vec<PointMass> {
@@ -283,7 +281,7 @@ fn malformed_actor_commands_leave_state_and_next_identity_unchanged() {
 }
 #[test]
 fn every_probe_has_distinct_scalar_and_vector_results_with_local_errors() {
-    use usf::runtime::FieldProbe;
+    use usf_runtime_api::FieldProbe;
     let state = usf_poc::gravity_poc().instantiate(7);
     let probes = vec![
         FieldProbe {
