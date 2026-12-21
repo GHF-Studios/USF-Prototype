@@ -8,6 +8,7 @@
 pub struct DefinitionInventory {
     pub phenomenon_types: Vec<PhenomenonTypeDefinition>,
     pub fields: Vec<FieldDefinition>,
+    pub kernels: Vec<KernelDefinition>,
     pub classifiers: Vec<ClassifierDefinition>,
     pub semantic_states: Vec<SemanticStateDefinition>,
 }
@@ -43,6 +44,19 @@ pub enum FieldDefinitionKind {
     Computed,
 }
 
+/// A typed Rust Kernel and the content dependencies it actually reads or produces.
+/// This is descriptive inventory, with execution left to the content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KernelDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+    pub input_field_ids: Vec<String>,
+    pub input_phenomenon_type_ids: Vec<String>,
+    pub output_field_ids: Vec<String>,
+}
+
 /// A classifier declaration and the semantic-state schema it produces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClassifierDefinition {
@@ -51,6 +65,7 @@ pub struct ClassifierDefinition {
     pub rust_type: String,
     pub description: String,
     pub input_field_ids: Vec<String>,
+    pub input_phenomenon_type_ids: Vec<String>,
     pub output_semantic_state_id: String,
 }
 
@@ -74,9 +89,9 @@ pub struct DefinitionProperty {
 
 #[cfg(test)]
 mod tests {
-    use super::{
+    use crate::{
         ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
-        FieldDefinitionKind, PhenomenonTypeDefinition, SemanticStateDefinition,
+        FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
     };
 
     #[test]
@@ -92,17 +107,17 @@ mod tests {
                     rust_type: "f64".into(),
                     description: "Mass in kilograms.".into(),
                 }],
-                manifested_by_fields: vec!["point-masses".into()],
+                manifested_by_fields: vec!["mass".into()],
             }],
             fields: vec![
                 FieldDefinition {
-                    id: "point-masses".into(),
-                    name: "Point Masses".into(),
-                    rust_type: "PointMasses".into(),
-                    address_type: "SpatialScale".into(),
-                    value_type: "Vec<PointMass>".into(),
-                    description: "Stored masses by scale.".into(),
-                    kind: FieldDefinitionKind::Stored,
+                    id: "mass".into(),
+                    name: "Mass".into(),
+                    rust_type: "MassField".into(),
+                    address_type: "Vec3".into(),
+                    value_type: "f64".into(),
+                    description: "Mass at a position.".into(),
+                    kind: FieldDefinitionKind::Computed,
                     source_field_ids: vec![],
                 },
                 FieldDefinition {
@@ -113,15 +128,25 @@ mod tests {
                     value_type: "Vec3".into(),
                     description: "Acceleration from masses.".into(),
                     kind: FieldDefinitionKind::Computed,
-                    source_field_ids: vec!["point-masses".into()],
+                    source_field_ids: vec!["mass".into()],
                 },
             ],
+            kernels: vec![KernelDefinition {
+                id: "gravitational-kernel".into(),
+                name: "Gravitational Kernel".into(),
+                rust_type: "GravitationalKernel".into(),
+                description: "Evaluates gravitational acceleration.".into(),
+                input_field_ids: vec!["mass".into()],
+                input_phenomenon_type_ids: vec!["point-mass".into()],
+                output_field_ids: vec!["gravity".into()],
+            }],
             classifiers: vec![ClassifierDefinition {
                 id: "orbital-classifier".into(),
                 name: "Orbital Classifier".into(),
                 rust_type: "OrbitalClassifier".into(),
                 description: "Classifies isolated two-body motion.".into(),
-                input_field_ids: vec!["point-masses".into()],
+                input_field_ids: vec!["mass".into()],
+                input_phenomenon_type_ids: vec!["point-mass".into()],
                 output_semantic_state_id: "orbital-state".into(),
             }],
             semantic_states: vec![SemanticStateDefinition {
@@ -137,15 +162,23 @@ mod tests {
             }],
         };
 
-        assert_eq!(
-            inventory.phenomenon_types[0].manifested_by_fields,
-            ["point-masses"]
-        );
+        assert_eq!(inventory.phenomenon_types[0].manifested_by_fields, ["mass"]);
         assert_eq!(inventory.phenomenon_types[0].properties[0].rust_type, "f64");
-        assert_eq!(inventory.fields[0].kind, FieldDefinitionKind::Stored);
+        assert_eq!(inventory.fields[0].kind, FieldDefinitionKind::Computed);
         assert_eq!(inventory.fields[1].kind, FieldDefinitionKind::Computed);
-        assert_eq!(inventory.fields[1].source_field_ids, ["point-masses"]);
-        assert_eq!(inventory.classifiers[0].input_field_ids, ["point-masses"]);
+        assert_eq!(inventory.fields[1].source_field_ids, ["mass"]);
+        assert_eq!(inventory.classifiers[0].input_field_ids, ["mass"]);
+        let kernel = &inventory.kernels[0];
+        assert_eq!(kernel.input_field_ids, [inventory.fields[0].id.clone()]);
+        assert_eq!(kernel.output_field_ids, [inventory.fields[1].id.clone()]);
+        assert_eq!(
+            kernel.input_phenomenon_type_ids,
+            [inventory.phenomenon_types[0].id.clone()]
+        );
+        assert_eq!(
+            inventory.classifiers[0].input_phenomenon_type_ids,
+            [inventory.phenomenon_types[0].id.clone()]
+        );
         assert_eq!(
             inventory.classifiers[0].output_semantic_state_id,
             "orbital-state"

@@ -6,5 +6,7 @@ pub mod runtime;
 
 pub use definition::{
     ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
-    FieldDefinitionKind, PhenomenonTypeDefinition, SemanticStateDefinition,
+    FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
 };
+
+pub use field::FieldRead;

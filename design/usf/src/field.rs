@@ -1,4 +1,16 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, convert::Infallible};
+
+/// Read a stored or computed Field without prescribing its representation.
+///
+/// `Ok(None)` means no value exists at the address; `Err` means sampling failed.
+/// Address and value requirements belong to the concrete implementation.
+pub trait FieldRead {
+    type Address;
+    type Value;
+    type Error;
+
+    fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error>;
+}
 
 pub trait FieldKey {
     type Address: Ord;
@@ -27,16 +39,107 @@ impl<K: FieldKey> Field<K> {
     }
 }
 
+impl<K: FieldKey> FieldRead for Field<K>
+where
+    K::Value: Clone,
+{
+    type Address = K::Address;
+    type Value = K::Value;
+    type Error = Infallible;
+
+    fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
+        Ok(self.read(address).cloned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Field, FieldKey};
+    use crate::FieldRead;
     use std::{cell::Cell, marker::PhantomData, rc::Rc};
+
+    // Floating addresses deliberately have no Ord implementation, and neither
+    // addresses nor values need Clone for a computed Field.
+    struct Position(f64);
+    #[derive(Debug, PartialEq)]
+    struct Sample(f64);
+    #[derive(Debug, PartialEq)]
+    enum SampleError {
+        NonFinite,
+    }
+    struct LinearField;
+
+    impl FieldRead for LinearField {
+        type Address = Position;
+        type Value = Sample;
+        type Error = SampleError;
+
+        fn sample(&self, address: &Position) -> Result<Option<Sample>, SampleError> {
+            if !address.0.is_finite() {
+                Err(SampleError::NonFinite)
+            } else if address.0 < 0.0 {
+                Ok(None)
+            } else {
+                Ok(Some(Sample(2.0 * address.0 + 1.0)))
+            }
+        }
+    }
+
+    fn double_sample<F>(field: &F, position: &Position) -> Result<Option<f64>, F::Error>
+    where
+        F: FieldRead<Address = Position, Value = Sample>,
+    {
+        field
+            .sample(position)
+            .map(|value| value.map(|sample| sample.0 * 2.0))
+    }
+
+    #[test]
+    fn typed_kernel_consumes_computed_field_without_map_or_ordered_addresses() {
+        assert_eq!(double_sample(&LinearField, &Position(3.0)), Ok(Some(14.0)));
+    }
+
+    #[test]
+    fn missing_samples_and_failed_samples_remain_distinct() {
+        assert_eq!(double_sample(&LinearField, &Position(-1.0)), Ok(None));
+        assert_eq!(
+            double_sample(&LinearField, &Position(f64::NAN)),
+            Err(SampleError::NonFinite)
+        );
+    }
 
     struct IntegerField;
 
     impl FieldKey for IntegerField {
         type Address = String;
         type Value = i32;
+    }
+
+    #[test]
+    fn map_sampling_clones_values_and_preserves_missing_addresses() {
+        struct TextField;
+        impl FieldKey for TextField {
+            type Address = String;
+            type Value = String;
+        }
+
+        fn sample_text<
+            F: FieldRead<Address = String, Value = String, Error = std::convert::Infallible>,
+        >(
+            field: &F,
+            address: &String,
+        ) -> Result<Option<String>, std::convert::Infallible> {
+            field.sample(address)
+        }
+
+        let mut field = Field::<TextField>::default();
+        let address = String::from("point");
+        field.write(address.clone(), String::from("original"));
+        let mut sample = sample_text(&field, &address).unwrap().unwrap();
+        sample.push_str(" changed");
+        assert_eq!(sample, "original changed");
+        assert_eq!(sample_text(&field, &String::from("missing")), Ok(None));
+        assert_eq!(field.read(&address).map(String::as_str), Some("original"));
     }
 
     #[test]

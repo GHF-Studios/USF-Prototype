@@ -76,6 +76,7 @@ mod tests {
                 DefinitionInventory {
                     phenomenon_types: vec![],
                     fields: vec![],
+                    kernels: vec![],
                     classifiers: vec![],
                     semantic_states: vec![],
                 }
@@ -109,6 +110,7 @@ mod tests {
             DefinitionInventory {
                 phenomenon_types: vec![],
                 fields: vec![],
+                kernels: vec![],
                 classifiers: vec![],
                 semantic_states: vec![],
             }
