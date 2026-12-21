@@ -817,6 +817,98 @@ mod universe_startup_tests {
 }
 
 #[cfg(test)]
+mod runtime_ui_action_tests {
+    use super::*;
+
+    fn draw_frame(
+        context: &egui::Context,
+        app: &mut WorkbenchApp,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                let _ = app.draw_ui(ui);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    }
+
+    fn text_position(frame: &egui::FullOutput, label: &str) -> egui::Pos2 {
+        frame
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("visible UI label not found: {label}"))
+    }
+
+    fn click_label(context: &egui::Context, app: &mut WorkbenchApp, size: egui::Vec2, label: &str) {
+        let frame = draw_frame(context, app, size, vec![]);
+        let position = text_position(&frame, label);
+        let _ = draw_frame(
+            context,
+            app,
+            size,
+            vec![
+                egui::Event::PointerMoved(position),
+                egui::Event::PointerButton {
+                    pos: position,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        let _ = draw_frame(
+            context,
+            app,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: position,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+    }
+
+    #[test]
+    fn transport_navigation_and_scale_selection_work_through_the_ui() {
+        let context = egui::Context::default();
+        let mut app = WorkbenchApp::new(WorkbenchSession::new(usf_poc::gravity_poc(), 42));
+        let size = egui::vec2(1440.0, 900.0);
+
+        let initial_updates = app.session.observe().update_count;
+        click_label(&context, &mut app, size, "Step");
+        assert_eq!(app.session.observe().update_count, initial_updates + 1);
+
+        click_label(&context, &mut app, size, "Reset");
+        assert_eq!(app.session.observe().update_count, 0);
+
+        click_label(&context, &mut app, size, "Run");
+        assert!(app.running);
+        click_label(&context, &mut app, size, "Pause");
+        assert!(!app.running);
+
+        click_label(&context, &mut app, size, "Scales");
+        assert_eq!(app.page, Page::Scales);
+        click_label(&context, &mut app, size, "1");
+        assert_eq!(app.session.context().scale.as_deref(), Some("1"));
+    }
+}
+
+#[cfg(test)]
 mod universe_diagnostic_tests {
     use super::*;
 
