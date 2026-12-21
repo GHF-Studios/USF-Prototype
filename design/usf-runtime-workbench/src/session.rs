@@ -19,6 +19,7 @@ impl WorkbenchSession {
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
+                field_probes: Vec::new(),
             },
             last_error: None,
         }
@@ -44,8 +45,18 @@ impl WorkbenchSession {
         self.last_error = self.state.step().err().map(|error| error.to_string());
     }
 
-    pub fn apply(&mut self, command: RuntimeCommand) {
-        self.last_error = self.state.apply(command).err().map(|error| error.to_string());
+    pub fn apply(&mut self, command: RuntimeCommand) -> Result<(), String> {
+        match self.state.apply(command) {
+            Ok(()) => {
+                self.last_error = None;
+                Ok(())
+            }
+            Err(error) => {
+                let message = error.to_string();
+                self.last_error = Some(message.clone());
+                Err(message)
+            }
+        }
     }
 
     pub fn reset(&mut self) {

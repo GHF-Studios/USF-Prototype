@@ -1,4 +1,8 @@
-use crate::session::WorkbenchSession;
+use crate::{
+    session::WorkbenchSession,
+    viewport::ViewState,
+    viewport_ui::{self, ViewportUiState},
+};
 use eframe::egui;
 use std::time::{Duration, Instant};
 use usf::runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
@@ -31,6 +35,8 @@ pub struct WorkbenchApp {
     page: Page,
     running: bool,
     next_update: Instant,
+    viewport: ViewState,
+    viewport_ui: ViewportUiState,
 }
 
 impl WorkbenchApp {
@@ -40,6 +46,8 @@ impl WorkbenchApp {
             page: Page::Universe,
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
+            viewport: ViewState::default(),
+            viewport_ui: ViewportUiState::default(),
         }
     }
 }
@@ -67,6 +75,7 @@ impl eframe::App for WorkbenchApp {
         let mut step = false;
         let mut reset = false;
         let mut run_toggled = false;
+        let mut pending_edit = None;
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -74,13 +83,15 @@ impl eframe::App for WorkbenchApp {
                 ui.separator();
                 ui.label(format!("Seed {} · Update {}", snapshot.seed, snapshot.update_count));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    reset = ui.button("Reset").clicked();
-                    step = ui.button("Step").clicked();
-                    if ui.button(if self.running { "Pause" } else { "Run" }).clicked() {
-                        self.running = !self.running;
-                        run_toggled = true;
-                        self.next_update = Instant::now() + UPDATE_INTERVAL;
-                    }
+                    ui.add_enabled_ui(!self.viewport_ui.is_translating(), |ui| {
+                        reset = ui.button("Reset").clicked();
+                        step = ui.button("Step").clicked();
+                        if ui.button(if self.running { "Pause" } else { "Run" }).clicked() {
+                            self.running = !self.running;
+                            run_toggled = true;
+                            self.next_update = Instant::now() + UPDATE_INTERVAL;
+                        }
+                    });
                 });
             });
         });
@@ -101,11 +112,13 @@ impl eframe::App for WorkbenchApp {
             .show(ui, |ui| {
                 ui.heading("Navigate");
                 ui.separator();
-                for page in [Page::Universe, Page::Scales, Page::Fields, Page::Phenomena, Page::SemanticState] {
-                    if ui.selectable_label(self.page == page, page.label()).clicked() {
-                        self.page = page;
+                ui.add_enabled_ui(!self.viewport_ui.is_translating(), |ui| {
+                    for page in [Page::Universe, Page::Scales, Page::Fields, Page::Phenomena, Page::SemanticState] {
+                        if ui.selectable_label(self.page == page, page.label()).clicked() {
+                            self.page = page;
+                        }
                     }
-                }
+                });
             });
 
         egui::Panel::right("workbench_observation")
@@ -114,35 +127,42 @@ impl eframe::App for WorkbenchApp {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     draw_observation_controls(self.session.context_mut(), ui);
+                    draw_view_controls(&mut self.viewport, ui);
+                    let selected = self.session.context().selected_phenomenon;
+                    let scale = self.session.context().scale.clone().unwrap_or_else(|| "0".into());
+                    draw_selected_mass_inspector(&snapshot, selected, &scale, &mut self.session, ui);
                     ui.separator();
-                    ui.heading("Computed field samples");
-                    if snapshot.computed_field_samples.is_empty() {
-                        ui.label("No computed field samples in this observation.");
-                    }
-                    for sample in &snapshot.computed_field_samples {
-                        ui.group(|ui| {
-                            ui.strong(&sample.field_name);
-                            ui.label(&sample.description);
-                            ui.label(format!("{} at {:?}", sample.address, sample.location));
-                            draw_value(&sample.value, ui);
-                        });
-                    }
+                    draw_sample_inspector(&snapshot, ui);
                 });
             });
 
         egui::CentralPanel::default().show(ui, |ui| {
             ui.heading(self.page.label());
             ui.separator();
-            egui::ScrollArea::vertical().show(ui, |ui| match self.page {
-                Page::Universe => draw_universe(&snapshot, ui),
-                Page::Scales => draw_scales(&snapshot, self.session.context(), ui),
-                Page::Fields => draw_fields(&snapshot, &mut self.session, ui),
-                Page::Phenomena => draw_phenomena(&snapshot, self.session.context_mut(), ui),
-                Page::SemanticState => {
-                    ui.label("Semantic state is not projected by this Universe snapshot.");
+            match self.page {
+                Page::Universe => {
+                    pending_edit = viewport_ui::draw(
+                        ui,
+                        &mut self.viewport,
+                        self.session.context_mut(),
+                        &snapshot,
+                        &mut self.viewport_ui,
+                        &mut self.running,
+                    );
                 }
-            });
+                Page::Scales => draw_scales(&snapshot, self.session.context(), ui),
+                Page::Fields => { egui::ScrollArea::vertical().show(ui, |ui| draw_fields(&snapshot, &mut self.session, ui)); }
+                Page::Phenomena => { egui::ScrollArea::vertical().show(ui, |ui| draw_phenomena(&snapshot, self.session.context_mut(), ui)); }
+                Page::SemanticState => { ui.label("Semantic state is not projected by this Universe snapshot."); }
+            }
         });
+
+        if let Some(edit) = pending_edit {
+            if self.session.apply(edit.command).is_ok() && edit.resume_after_success {
+                self.running = true;
+                self.next_update = Instant::now() + UPDATE_INTERVAL;
+            }
+        }
 
         if reset {
             self.session.reset();
@@ -169,33 +189,123 @@ fn draw_observation_controls(observation: &mut ObservationContext, ui: &mut egui
             observation.scale = (!scale.is_empty()).then_some(scale);
         }
     });
-    for (index, axis) in ["x", "y", "z"].into_iter().enumerate() {
-        if observation.location.len() <= index {
-            observation.location.resize(index + 1, 0.0);
-        }
-        ui.horizontal(|ui| {
-            ui.label(axis);
-            ui.add(egui::DragValue::new(&mut observation.location[index]).speed(0.01));
-        });
-    }
     ui.horizontal(|ui| {
         ui.label("Radius");
         ui.add(egui::DragValue::new(&mut observation.radius).speed(0.05));
     });
 }
 
-fn draw_universe(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
-    ui.label(format!("Status: {}", snapshot.status));
-    ui.label(format!("{} scales · {} fields · {} Phenomena", snapshot.scales.len(), snapshot.fields.len(), snapshot.phenomena.len()));
-    ui.add_space(12.0);
-    ui.heading("Fields");
-    for field in &snapshot.fields {
-        ui.label(format!("{} · {} → {} · {} entries", field.name, field.address_type, field.value_type, field.entries.len()));
+fn draw_view_controls(view: &mut ViewState, ui: &mut egui::Ui) {
+    ui.collapsing("View position", |ui| {
+        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(axis);
+                ui.add(egui::DragValue::new(&mut view.center[index]).speed(0.05).max_decimals(5));
+            });
+        }
+        if view.mode == crate::viewport::ViewMode::Perspective {
+            ui.horizontal(|ui| {
+                ui.label("Distance");
+                ui.add(egui::DragValue::new(&mut view.distance).speed(0.1).range(0.1..=1.0e6));
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.label("Half range");
+                ui.add(egui::DragValue::new(&mut view.range).speed(0.1).range(0.01..=1.0e6));
+            });
+        }
+    });
+}
+
+fn draw_selected_mass_inspector(
+    snapshot: &UniverseSnapshot,
+    selected: Option<usf::phenomenon::PhenomenonId>,
+    scale: &str,
+    session: &mut WorkbenchSession,
+    ui: &mut egui::Ui,
+) {
+    ui.heading("Selection");
+    let Some(id) = selected else {
+        ui.label("Select a visible mass to inspect it.");
+        return;
+    };
+    let Some(phenomenon) = snapshot.phenomena.iter().find(|item| item.id == id) else {
+        ui.colored_label(egui::Color32::LIGHT_RED, format!("Phenomenon #{} is not in this snapshot.", id.get()));
+        return;
+    };
+    ui.label(format!("{} · {}", phenomenon.name, phenomenon.kind));
+    ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
+    let Some(field) = snapshot.fields.iter().find(|field| field.id == "point-masses") else { return };
+    let Some(entry) = field.entries.iter().find(|entry| entry.address == scale) else {
+        ui.label("No PointMasses value exists at this scale.");
+        return;
+    };
+    let mut value = entry.value.clone();
+    let InspectableValue::Sequence(items) = &mut value else { return };
+    let Some(InspectableValue::Record { fields, .. }) = items.iter_mut().find(|item| {
+        matches!(item, InspectableValue::Record { fields, .. } if fields.iter().any(|(name, value)| name == "phenomenon" && matches!(value, InspectableValue::PhenomenonRef(item_id) if *item_id == id)))
+    }) else {
+        ui.label("This Phenomenon has no point-mass value at the selected scale.");
+        return;
+    };
+    let mut changed = false;
+    for (name, value) in fields {
+        match (name.as_str(), value) {
+            ("mass", InspectableValue::Scalar(mass)) => {
+                ui.horizontal(|ui| {
+                    ui.label("Mass");
+                    changed |= ui.add(egui::DragValue::new(mass).speed(0.01).range(0.000001..=1.0e12).max_decimals(6)).changed();
+                });
+            }
+            ("position", InspectableValue::Vector(vector)) => {
+                ui.label("Position");
+                draw_vector_editor(vector, &mut changed, ui);
+            }
+            ("velocity", InspectableValue::Vector(vector)) => {
+                ui.label("Velocity");
+                draw_vector_editor(vector, &mut changed, ui);
+            }
+            ("phenomenon", InspectableValue::PhenomenonRef(_)) => {}
+            _ => {}
+        }
     }
-    ui.add_space(12.0);
-    ui.heading("Phenomena");
-    for item in snapshot.phenomena.iter().filter(|item| item.parent_id.is_none()) {
-        draw_phenomenon(item.id, &snapshot.phenomena, &mut None, ui, 0);
+    if changed {
+        let _ = session.apply(RuntimeCommand::SetFieldValue {
+            field_id: field.id.clone(),
+            address: entry.address.clone(),
+            value,
+        });
+    }
+}
+
+fn draw_vector_editor(values: &mut [f64], changed: &mut bool, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        for (axis, value) in ["X", "Y", "Z"].into_iter().zip(values.iter_mut()) {
+            ui.label(axis);
+            *changed |= ui.add(egui::DragValue::new(value).speed(0.01).max_decimals(5)).changed();
+        }
+    });
+}
+
+fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
+    ui.heading("Computed gravity field");
+    if let Some(center) = snapshot.computed_field_samples.iter().find(|sample| sample.probe_id.is_none()) {
+        ui.label(&center.description);
+        ui.label(format!("Center at {:?}", center.location));
+        draw_sample_result(&center.result, ui);
+    } else {
+        ui.label("No center sample is available.");
+    }
+    let errors: Vec<_> = snapshot.computed_field_samples.iter().filter(|sample| sample.probe_id.is_some() && sample.result.is_err()).collect();
+    if !errors.is_empty() {
+        ui.collapsing(format!("{} failed field probes", errors.len()), |ui| {
+            for sample in errors {
+                ui.group(|ui| {
+                    ui.label(format!("Probe {} at {:?}", sample.probe_id.unwrap_or_default(), sample.location));
+                    draw_sample_result(&sample.result, ui);
+                });
+            }
+        });
     }
 }
 
@@ -222,7 +332,7 @@ fn draw_fields(snapshot: &UniverseSnapshot, session: &mut WorkbenchSession, ui: 
                     ui.label(format!("Address: {}", entry.address));
                     let mut value = entry.value.clone();
                     if edit_value(&mut value, &field.id, &entry.address, &mut Vec::new(), session, ui) {
-                        session.apply(RuntimeCommand::SetFieldValue {
+                        let _ = session.apply(RuntimeCommand::SetFieldValue {
                             field_id: field.id.clone(),
                             address: entry.address.clone(),
                             value,
@@ -237,7 +347,7 @@ fn draw_fields(snapshot: &UniverseSnapshot, session: &mut WorkbenchSession, ui: 
             ui.label(format!("Source field: {} · {}", sample.source_field_id, sample.field_id));
             ui.label(&sample.description);
             ui.label(format!("Address: {} · Location: {:?}", sample.address, sample.location));
-            draw_value(&sample.value, ui);
+            draw_sample_result(&sample.result, ui);
         });
     }
 }
@@ -285,7 +395,7 @@ fn edit_value(
                     if ui.button("Duplicate item").clicked() {
                         let mut item_path = path.clone();
                         item_path.push(index);
-                        session.apply(RuntimeCommand::DuplicateSequenceItem {
+                        let _ = session.apply(RuntimeCommand::DuplicateSequenceItem {
                             field_id: field_id.into(),
                             address: address.into(),
                             path: item_path,
@@ -314,16 +424,7 @@ fn edit_value(
             ui.label(value.as_str());
             false
         }
-        InspectableValue::PhenomenonRef(id) => {
-            let mut raw_id = id.get();
-            let changed = ui
-                .add(egui::DragValue::new(&mut raw_id).speed(1.0))
-                .changed();
-            if changed {
-                *id = usf::phenomenon::PhenomenonId::new(raw_id);
-            }
-            changed
-        }
+        InspectableValue::PhenomenonRef(id) => { ui.label(format!("Phenomenon #{}", id.get())); false }
         InspectableValue::Opaque { type_name, summary } => {
             ui.label(format!("{type_name}: {summary}"));
             false
@@ -387,5 +488,12 @@ fn draw_value(value: &InspectableValue, ui: &mut egui::Ui) {
                 ui.collapsing(format!("[{index}]"), |ui| draw_value(value, ui));
             }
         }
+    }
+}
+
+fn draw_sample_result(result: &Result<InspectableValue, String>, ui: &mut egui::Ui) {
+    match result {
+        Ok(value) => draw_value(value, ui),
+        Err(error) => { ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}")); }
     }
 }

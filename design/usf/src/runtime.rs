@@ -7,6 +7,59 @@ pub struct ObservationContext {
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
+    pub field_probes: Vec<FieldProbe>,
+}
+
+/// A generic request to evaluate observable computed fields at one location.
+///
+/// The probe ID is returned with its sample so callers can correlate results
+/// with the locations they requested, independent of result ordering. Every
+/// observable computed field may return one sample for each probe; results are
+/// identified by `(field_id, probe_id)`. IDs must be unique within one
+/// `ObservationContext::field_probes` request. Location dimensionality is
+/// defined by each field, so one field may accept a probe another rejects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldProbe {
+    pub id: u64,
+    pub location: Vec<f64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ComputedFieldSample, FieldProbe, InspectableValue, ObservationContext};
+
+    #[test]
+    fn observation_context_and_samples_carry_probe_identity_and_outcome() {
+        let probe = FieldProbe {
+            id: 17,
+            location: vec![1.0, 2.0, 3.0],
+        };
+        let context = ObservationContext {
+            field_probes: vec![probe.clone()],
+            ..ObservationContext::default()
+        };
+        let success = ComputedFieldSample {
+            field_id: "gravity".into(),
+            source_field_id: "masses".into(),
+            field_name: "Gravity".into(),
+            description: "test sample".into(),
+            address: "0".into(),
+            location: probe.location.clone(),
+            probe_id: Some(probe.id),
+            result: Ok(InspectableValue::Vector(vec![0.0, -1.0, 0.0])),
+        };
+        let failure = ComputedFieldSample {
+            probe_id: Some(18),
+            location: vec![4.0, 5.0, 6.0],
+            result: Err("sample is singular".into()),
+            ..success.clone()
+        };
+
+        assert_eq!(context.field_probes, vec![probe]);
+        assert_eq!(success.probe_id, Some(17));
+        assert!(matches!(success.result, Ok(InspectableValue::Vector(_))));
+        assert_eq!(failure.result, Err("sample is singular".into()));
+    }
 }
 
 /// A definition authored against USF Core can create a live state for a run.
@@ -16,6 +69,12 @@ pub trait UniverseDefinition {
 
 /// Minimal backend-neutral operations available to a runtime host.
 pub trait UniverseState {
+    /// Return the ordinary center sample and any field samples requested by
+    /// `context`. A field should return one response per explicit probe,
+    /// including a sample-local error when that probe cannot be evaluated.
+    /// Implementations may order results freely; callers correlate them by
+    /// `(field_id, probe_id)`. A failed individual sample does not fail the
+    /// containing observation.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
     fn apply(&mut self, command: RuntimeCommand) -> Result<(), RuntimeError>;
     fn step(&mut self) -> Result<(), RuntimeError>;
@@ -113,5 +172,12 @@ pub struct ComputedFieldSample {
     pub description: String,
     pub address: String,
     pub location: Vec<f64>,
-    pub value: InspectableValue,
+    /// `None` denotes the context's ordinary center sample; `Some(id)` is a
+    /// response to a corresponding `FieldProbe` request. Probe IDs are unique
+    /// per request and scoped to this observation; combine with `field_id` to
+    /// identify a response.
+    pub probe_id: Option<u64>,
+    /// A failed sample is local to this point and does not invalidate the
+    /// containing Universe snapshot or other successful samples.
+    pub result: Result<InspectableValue, String>,
 }

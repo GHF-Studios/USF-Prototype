@@ -127,25 +127,31 @@ impl UniverseState for GravityState {
             .iter()
             .map(phenomenon_snapshot)
             .collect();
-        let computed_field_samples = selected_scale
+        let address = scale_address(context);
+        let field = selected_scale
             .and_then(|scale| self.point_masses(scale))
+            .ok_or_else(|| format!("no PointMasses value at scale `{address}`"))
             .and_then(|masses| {
-                let position = observation_position(context);
-                GravitationalField::new(masses, self.settings)
-                    .and_then(|field| field.sample(position))
-                    .ok()
-                    .map(|sample| ComputedFieldSample {
-                        field_id: "gravity-acceleration".into(),
-                        source_field_id: "point-masses".into(),
-                        field_name: "Gravitational acceleration".into(),
-                        description: "Sampled from the computed 3D gravitational interaction field using the current PointMasses at this scale.".into(),
-                        address: scale_address(context),
-                        location: position.0.to_vec(),
-                        value: InspectableValue::Vector(sample.0.to_vec()),
-                    })
-            })
-            .into_iter()
-            .collect();
+                GravitationalField::new(masses, self.settings).map_err(|error| format!("{error:?}"))
+            });
+        let center = probe_position(&context.location);
+        let mut computed_field_samples = Vec::with_capacity(context.field_probes.len() + 1);
+        computed_field_samples.push(computed_field_sample(
+            &field,
+            &address,
+            context.location.clone(),
+            center,
+            None,
+        ));
+        computed_field_samples.extend(context.field_probes.iter().map(|probe| {
+            computed_field_sample(
+                &field,
+                &address,
+                probe.location.clone(),
+                probe_position(&probe.location),
+                Some(probe.id),
+            )
+        }));
         let status = self
             .step_error
             .lock()
@@ -410,25 +416,200 @@ fn point_mass_value(body: &PointMass) -> InspectableValue {
     }
 }
 
-fn observation_position(context: &ObservationContext) -> Vec3 {
+fn probe_position(location: &[f64]) -> Result<Vec3, GravityError> {
+    if location.len() != 3 {
+        return Err(GravityError::InvalidSamplePosition);
+    }
     let mut position = [0.0; 3];
-    for (axis, coordinate) in context.location.iter().copied().take(3).enumerate() {
+    for (axis, coordinate) in location.iter().copied().take(3).enumerate() {
         position[axis] = coordinate;
     }
-    Vec3(position)
+    Ok(Vec3(position))
 }
 
 fn scale_address(context: &ObservationContext) -> String {
     context.scale.clone().unwrap_or_else(|| "0".into())
 }
 
+fn computed_field_sample(
+    field: &Result<GravitationalField<'_>, String>,
+    address: &str,
+    location: Vec<f64>,
+    position: Result<Vec3, GravityError>,
+    probe_id: Option<u64>,
+) -> ComputedFieldSample {
+    let result = position
+        .map_err(|error| format!("{error:?}"))
+        .and_then(|position| {
+            field
+                .as_ref()
+                .map_err(Clone::clone)?
+                .sample(position)
+                .map_err(|error| format!("{error:?}"))
+        })
+        .map(|sample| InspectableValue::Vector(sample.0.to_vec()));
+
+    ComputedFieldSample {
+        field_id: "gravity-acceleration".into(),
+        source_field_id: "point-masses".into(),
+        field_name: "Gravitational acceleration".into(),
+        description: "Sampled from the computed 3D gravitational interaction field using the current PointMasses at this scale.".into(),
+        address: address.into(),
+        location,
+        probe_id,
+        result,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{gravity_poc, GravityPoc};
+    use crate::gravity::{GravitationalField, GravitySettings, Vec3, initial_masses};
     use usf::{
         phenomenon::PhenomenonId,
-        runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseDefinition},
+        runtime::{FieldProbe, InspectableValue, ObservationContext, RuntimeCommand, UniverseDefinition},
     };
+
+    #[test]
+    fn observation_evaluates_requested_probes_and_preserves_their_ids_and_locations() {
+        let state = gravity_poc().instantiate(73);
+        let first = FieldProbe {
+            id: 41,
+            location: vec![0.0, 0.0, 0.0],
+        };
+        let second = FieldProbe {
+            id: 42,
+            location: vec![2.0, 3.0, -1.0],
+        };
+        let duplicate_location = FieldProbe {
+            id: 43,
+            location: second.location.clone(),
+        };
+        let snapshot = state.observe(&ObservationContext {
+            field_probes: vec![first.clone(), second.clone(), duplicate_location.clone()],
+            ..ObservationContext::default()
+        });
+        let masses = initial_masses();
+        let field = GravitationalField::new(&masses, GravitySettings::default()).unwrap();
+
+        assert_eq!(snapshot.computed_field_samples.len(), 4);
+        assert_eq!(snapshot.computed_field_samples[0].probe_id, None);
+        for probe in [&first, &second, &duplicate_location] {
+            let sample = snapshot
+                .computed_field_samples
+                .iter()
+                .find(|sample| sample.probe_id == Some(probe.id))
+                .expect("each requested probe should have a response");
+            assert_eq!(sample.location, probe.location);
+            let position = Vec3(probe.location.clone().try_into().unwrap());
+            let expected = field.sample(position).unwrap();
+            assert_eq!(
+                sample.result,
+                Ok(InspectableValue::Vector(expected.0.to_vec()))
+            );
+        }
+        assert_ne!(
+            snapshot.computed_field_samples[2].probe_id,
+            snapshot.computed_field_samples[3].probe_id
+        );
+    }
+
+    #[test]
+    fn invalid_probe_is_reported_without_hiding_successful_samples() {
+        let state = gravity_poc().instantiate(73);
+        let snapshot = state.observe(&ObservationContext {
+            field_probes: vec![
+                FieldProbe {
+                    id: 7,
+                    location: vec![0.0, 1.0, 0.0],
+                },
+                FieldProbe {
+                    id: 8,
+                    location: vec![f64::NAN, 1.0, 0.0],
+                },
+            ],
+            ..ObservationContext::default()
+        });
+
+        let successful = snapshot
+            .computed_field_samples
+            .iter()
+            .find(|sample| sample.probe_id == Some(7))
+            .expect("valid probe should have a response");
+        assert!(matches!(successful.result, Ok(InspectableValue::Vector(_))));
+        let failed = snapshot
+            .computed_field_samples
+            .iter()
+            .find(|sample| sample.probe_id == Some(8))
+            .expect("invalid probe should also have a response");
+        assert_eq!(failed.result, Err("InvalidSamplePosition".into()));
+        assert_eq!(snapshot.status, "Ready");
+    }
+
+    #[test]
+    fn unavailable_scale_returns_an_error_for_each_requested_probe() {
+        let state = gravity_poc().instantiate(73);
+        let snapshot = state.observe(&ObservationContext {
+            scale: Some("not-a-scale".into()),
+            field_probes: vec![FieldProbe {
+                id: 21,
+                location: vec![1.0, 2.0, 3.0],
+            }],
+            ..ObservationContext::default()
+        });
+
+        assert_eq!(snapshot.computed_field_samples.len(), 2);
+        assert_eq!(snapshot.computed_field_samples[0].probe_id, None);
+        assert_eq!(snapshot.computed_field_samples[1].probe_id, Some(21));
+        assert_eq!(snapshot.computed_field_samples[1].location, [1.0, 2.0, 3.0]);
+        assert!(snapshot
+            .computed_field_samples
+            .iter()
+            .all(|sample| sample.result.is_err()));
+    }
+
+    #[test]
+    fn malformed_probe_dimensions_are_errors_and_keep_the_requested_location() {
+        let state = gravity_poc().instantiate(73);
+        let short = FieldProbe {
+            id: 31,
+            location: vec![1.0, 2.0],
+        };
+        let long = FieldProbe {
+            id: 32,
+            location: vec![1.0, 2.0, 3.0, 4.0],
+        };
+        let snapshot = state.observe(&ObservationContext {
+            field_probes: vec![short.clone(), long.clone()],
+            ..ObservationContext::default()
+        });
+
+        for requested in [&short, &long] {
+            let sample = snapshot
+                .computed_field_samples
+                .iter()
+                .find(|sample| sample.probe_id == Some(requested.id))
+                .expect("each malformed request should still receive a response");
+            assert_eq!(sample.location, requested.location);
+            assert_eq!(sample.result, Err("InvalidSamplePosition".into()));
+        }
+    }
+
+    #[test]
+    fn malformed_center_dimensions_are_reported_consistently_with_probes() {
+        let state = gravity_poc().instantiate(73);
+        let snapshot = state.observe(&ObservationContext {
+            location: vec![1.0, 2.0],
+            ..ObservationContext::default()
+        });
+        let center = snapshot
+            .computed_field_samples
+            .iter()
+            .find(|sample| sample.probe_id.is_none())
+            .expect("the ordinary center sample is always present");
+        assert_eq!(center.location, [1.0, 2.0]);
+        assert_eq!(center.result, Err("InvalidSamplePosition".into()));
+    }
 
     #[test]
     fn gravity_definition_exposes_runtime_content_only_through_core_snapshot() {
