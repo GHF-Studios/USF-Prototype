@@ -1,0 +1,67 @@
+# USF POC invariants
+
+This file records the behavioral claims that the POC implementation and its
+focused regression tests are expected to preserve. These are POC choices, not
+general policies imposed by the USF Core.
+
+## Phenomena, Fields, and Semantic State
+
+- A live `PointMass` is a Phenomenon. Its identity, mass, position, and
+  velocity belong to Phenomenon state; the POC does not store a collection of
+  point masses in a Field.
+- The `mass` Field is an exact point-source measure: it sums masses at the
+  requested world position and returns zero elsewhere. It is not a continuous
+  density and does not imply a storage layout.
+- `gravity-acceleration` is evaluated at the requested position by the gravity
+  Kernel from scalar mass samples and source locations. No canonical grid is
+  allocated. Missing input and failed input sampling remain distinct errors.
+- Orbital classification is Semantic State derived from Phenomenon state. It
+  is observed separately from Phenomena and Field samples; a fallback to raw
+  gravitational motion does not overwrite the underlying actor identity.
+
+## Runtime State Changes
+
+- Runtime commands validate a candidate change before publishing it. A
+  rejected edit, create, or removal leaves the observable state unchanged.
+- The POC installs Phenomenon state before registering evolution and evolves
+  it only at scale zero; unrelated map-backed Fields keep their own state.
+- Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
+  monotonically increasing identities. Reset restores the authored scene but
+  does not rewind the identity high-water mark.
+- Accepted edits update physical state and the dependent orbital
+  classification/history together. A failed physics step does not partially
+  publish new Phenomenon state or advance the observed update count.
+
+## Regression Coverage
+
+- `field_contracts::exact_mass_measure_sums_coincident_phenomena_and_is_zero_elsewhere`
+  fixes the POC's point-source meaning.
+- `field_contracts::typed_kernel_reads_unique_positions_from_a_non_map_field`
+  checks the storage-independent input contract and one sample per unique
+  source position.
+- `field_contracts::kernel_distinguishes_absent_mass_sample_from_failed_sample`
+  protects the error distinction at the Kernel boundary.
+- `field_contracts::runtime_properties_create_remove_and_reset_preserve_identity_and_atomicity`
+  covers property projection/editing, rejected-command atomicity, protected
+  actors, removal, reset, and non-reused identities.
+- `field_contracts::malformed_actor_commands_leave_state_and_next_identity_unchanged`
+  covers malformed property payloads and the allocator's failure atomicity.
+- `gravity_poc::tests::exhausted_identity_space_rejects_creation_without_mutation`
+  covers the allocator boundary that ordinary malformed payloads cannot reach.
+- `field_contracts::every_probe_has_distinct_scalar_and_vector_results_with_local_errors`
+  covers distinct probe identities, direct/Field provenance, and local errors.
+- `field_contracts::mass_field_reports_overflow_and_kernel_propagates_it`
+  covers overflow when individually valid coincident masses are summed.
+- `definition::tests::inventory_declares_exact_content_categories_and_resolves_all_references`
+  checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
+  relationships in one place.
+- `definition::tests::host_update_moves_bodies_only_at_scale_zero` and
+  `composition_graph::tests::graph_calls_install_phenomena_before_registering_evolution`
+  protect scale-local evolution and authored initialization order.
+- `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
+  protects failed-step atomicity; diagnostics may still report the failure.
+- `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
+  protects coordinated orbital/physical edits and rejected-edit atomicity.
+- Existing numerical/orbital regression tests additionally cover two-body
+  evolution, orbital handoff, and fallback. These remain valuable behavioral
+  checks after changing where physical state is owned.

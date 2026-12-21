@@ -93,26 +93,6 @@ fn kernel_distinguishes_absent_mass_sample_from_failed_sample() {
         Err(GravityError::NumericalOverflow)
     ));
 }
-#[test]
-fn inventory_wires_the_concrete_kernel_and_separate_actor_state() {
-    let inventory = usf_poc::gravity_poc().inventory();
-    assert_eq!(inventory.kernels.len(), 1);
-    let kernel = &inventory.kernels[0];
-    assert_eq!(kernel.id, "gravity-interaction");
-    assert_eq!(kernel.rust_type, std::any::type_name::<GravityKernel>());
-    assert_eq!(kernel.input_field_ids, ["mass"]);
-    assert_eq!(kernel.input_phenomenon_type_ids, ["point-mass"]);
-    assert_eq!(kernel.output_field_ids, ["gravity-acceleration"]);
-    assert_eq!(
-        inventory.phenomenon_types[0].rust_type,
-        std::any::type_name::<PointMass>()
-    );
-    assert_eq!(
-        inventory.classifiers[0].input_phenomenon_type_ids,
-        ["point-mass"]
-    );
-    assert!(inventory.classifiers[0].input_field_ids.is_empty());
-}
 fn props() -> Vec<PhenomenonPropertyValue> {
     vec![
         PhenomenonPropertyValue {
@@ -186,9 +166,25 @@ fn runtime_properties_create_remove_and_reset_preserve_identity_and_atomicity() 
         panic!()
     };
     assert_eq!(id.get(), 3);
+    let added = state.observe(&context);
+    assert_eq!(added.phenomena.len(), stable.phenomena.len() + 1);
+    let created = added.phenomena.iter().find(|p| p.id == id).unwrap();
+    assert_eq!(created.type_id.as_deref(), Some("point-mass"));
+    for property in props() {
+        assert_eq!(
+            created
+                .properties
+                .iter()
+                .find(|p| p.id == property.id)
+                .unwrap()
+                .value,
+            property.value
+        );
+    }
     state
         .apply(RuntimeCommand::RemovePhenomenon { phenomenon_id: id })
         .unwrap();
+    assert_eq!(state.observe(&context).phenomena, stable.phenomena);
     state.reset();
     assert_eq!(state.observe(&context).phenomena, initial.phenomena);
     assert_eq!(

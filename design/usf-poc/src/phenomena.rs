@@ -53,7 +53,7 @@ pub fn is_permanent(id: PhenomenonId) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MASS_A_ID, MASS_B_ID, PhenomenonId, UNIVERSE_ID, initial_hierarchy, is_permanent};
+    use super::{initial_hierarchy, is_permanent, PhenomenonId, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 
     #[test]
     fn two_permanent_masses_are_children_of_the_universe() {

@@ -32,6 +32,25 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
             .collect::<Vec<_>>(),
         ["mass", "gravity-acceleration"]
     );
+    assert_eq!(inventory.kernels.len(), 1);
+    assert_eq!(inventory.kernels[0].id, "gravity-interaction");
+    assert_eq!(
+        inventory.phenomenon_types[0].rust_type,
+        std::any::type_name::<PointMass>()
+    );
+    assert_eq!(
+        inventory.kernels[0].rust_type,
+        std::any::type_name::<crate::kernels::gravity::GravityKernel>()
+    );
+    assert_eq!(inventory.kernels[0].input_field_ids, ["mass"]);
+    assert_eq!(
+        inventory.kernels[0].input_phenomenon_type_ids,
+        ["point-mass"]
+    );
+    assert_eq!(
+        inventory.kernels[0].output_field_ids,
+        ["gravity-acceleration"]
+    );
     assert_eq!(
         inventory
             .classifiers

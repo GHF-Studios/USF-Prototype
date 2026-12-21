@@ -179,7 +179,11 @@ mod tests {
             description
                 .nodes
                 .iter()
-                .map(|node| (node.id.0.as_str(), node.unit.as_str(), node.variant.as_deref()))
+                .map(|node| (
+                    node.id.0.as_str(),
+                    node.unit.as_str(),
+                    node.variant.as_deref()
+                ))
                 .collect::<Vec<_>>(),
             [
                 ("initial-masses", "take-initial-masses", Some("scene")),
@@ -263,9 +267,11 @@ port = "masses"
     fn rejects_a_field_binding_with_a_different_address_type() {
         let mut graph = valid_graph();
         graph.fields[0].address_type = "OtherAddress".into();
-        assert!(graph.validate(&catalog()).unwrap_err().iter().any(|error| {
-            matches!(error, super::GraphError::FieldTypeMismatch { .. })
-        }));
+        assert!(graph
+            .validate(&catalog())
+            .unwrap_err()
+            .iter()
+            .any(|error| { matches!(error, super::GraphError::FieldTypeMismatch { .. }) }));
     }
 
     #[test]

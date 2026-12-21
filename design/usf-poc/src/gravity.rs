@@ -1,6 +1,4 @@
-use crate::{
-    phenomena::{MASS_A_ID, MASS_B_ID, UNIVERSE_ID, PhenomenonId},
-};
+use crate::phenomena::{PhenomenonId, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,7 +81,11 @@ impl GravitySettings {
 }
 
 /// Sample the exact pair model through the same typed Field/Kernel path.
-pub fn sample_unsoftened_field(sources: &[PointMass], gravitational_constant: f64, position: Vec3) -> Result<Vec3, GravityError> {
+pub fn sample_unsoftened_field(
+    sources: &[PointMass],
+    gravitational_constant: f64,
+    position: Vec3,
+) -> Result<Vec3, GravityError> {
     let mass = crate::fields::mass::MassField::new(sources)?;
     crate::kernels::gravity::GravityKernel::evaluate_unsoftened(
         &mass,
@@ -113,7 +115,9 @@ pub fn initial_masses() -> Vec<PointMass> {
 /// Former radial-fall start retained for classification and fallback tests.
 pub fn radial_fall_masses() -> Vec<PointMass> {
     let mut masses = initial_masses();
-    for mass in &mut masses { mass.velocity = Vec3([0.0; 3]); }
+    for mass in &mut masses {
+        mass.velocity = Vec3([0.0; 3]);
+    }
     masses
 }
 
@@ -198,8 +202,8 @@ pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> 
 #[cfg(test)]
 mod tests {
     use super::{
-        GravitationalField, GravityError, GravitySettings, PointMass, Vec3, initial_masses,
-        step_masses,
+        initial_masses, step_masses, GravitationalField, GravityError, GravitySettings, PointMass,
+        Vec3,
     };
     use crate::phenomena::PhenomenonId;
 
@@ -312,7 +316,11 @@ mod tests {
                 .iter()
                 .map(|body| body.phenomenon)
                 .collect::<Vec<_>>(),
-            [PhenomenonId::new(11), PhenomenonId::new(12), PhenomenonId::new(13)]
+            [
+                PhenomenonId::new(11),
+                PhenomenonId::new(12),
+                PhenomenonId::new(13)
+            ]
         );
         for (before, after) in sources.iter().zip(&stepped) {
             assert_eq!(after.mass, before.mass);
