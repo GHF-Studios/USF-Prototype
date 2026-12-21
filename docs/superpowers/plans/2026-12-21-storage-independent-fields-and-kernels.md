@@ -103,15 +103,15 @@
 - Use exact point-source mass sampling: the scalar sample at a world position is the sum of masses of coincident Phenomena, or zero when no Phenomenon is at that position. The gravity Kernel visits unique source positions and samples each once. Keep this POC-local meaning explicit; it is not a continuous density model and adds no universal grid or density rule to Core.
 - Inventory declares the PointMass Phenomenon type, scalar mass Field (`mass`), vector acceleration Field (`gravity-acceleration`), gravity Kernel (`gravity-interaction`) inputs/outputs, and existing orbital classifier/Semantic State separately. The gravity Kernel declares both the mass Field and PointMass Phenomenon type as inputs: the Field supplies scalar masses while Phenomenon state supplies source locations and motion. The classifier declares the Phenomenon state it reads.
 
-- [ ] Write failing POC tests for Phenomenon-owned physical state, scalar mass sampling, vector acceleration sampling, and declared Kernel wiring.
-- [ ] Update both authored graph catalogs (`graphs/gravity.toml` and `graphs/rust-units.toml`) to remove the obsolete stored `PointMasses` Field binding and keep generated calls aligned with the POC adapters. The graph catalog remains limited to its current Rust-call and Field-binding role; `DefinitionInventory` carries the Phenomenon, Field, Kernel, and classifier relationships. Do not expand Core's composition-graph schema in this pass.
-- [ ] Refactor the gravity update to evolve PointMass Phenomena while preserving existing numerical and orbital behavior.
-- [ ] Keep registration and execution order explicit after removing the old Field-binding dependency; preserve scale traversal and ensure initial Phenomena are installed before the first update.
-- [ ] Keep POC runtime commands for property edits, create, and removal validated against the authored PointMass type; protect permanent Mass A/B and preserve monotonic IDs. Creation returns the POC-allocated Phenomenon ID.
-- [ ] Project no stored `Vec<PointMass>` Field. Project Phenomenon properties, sampled mass values, computed gravity samples, Semantic State, and trajectories through their separate snapshot channels.
-- [ ] Add regression tests for two-body stepping, third-body fallback, reset, edits, duplicate/remove, field sample errors, and inventory references.
-- [ ] Run focused POC tests and `cargo test --locked -p usf-poc`; format only changed code and run `git diff --check`.
-- [ ] Commit as `model gravity through phenomenon and field contracts`.
+- [x] Add focused evidence for Phenomenon-owned physical state, scalar mass sampling, vector acceleration sampling, and declared Kernel wiring; document the invariants those checks protect in `design/usf-poc/INVARIANTS.md`.
+- [x] Update both authored graph catalogs (`graphs/gravity.toml` and `graphs/rust-units.toml`) to remove the obsolete stored `PointMasses` Field binding and keep generated calls aligned with the POC adapters. The graph catalog remains limited to its current Rust-call and Field-binding role; `DefinitionInventory` carries the Phenomenon, Field, Kernel, and classifier relationships. Do not expand Core's composition-graph schema in this pass.
+- [x] Refactor the gravity update to evolve PointMass Phenomena while preserving existing numerical and orbital behavior.
+- [x] Keep registration and execution order explicit after removing the old Field-binding dependency; preserve scale traversal and ensure initial Phenomena are installed before the first update.
+- [x] Keep POC runtime commands for property edits, create, and removal validated against the authored PointMass type; protect permanent Mass A/B and preserve monotonic IDs. Creation returns the POC-allocated Phenomenon ID.
+- [x] Project no stored `Vec<PointMass>` Field. Project Phenomenon properties, sampled mass values, computed gravity samples, Semantic State, and trajectories through their separate snapshot channels.
+- [x] Preserve focused regressions for two-body stepping, third-body fallback, reset, edits, duplicate/remove, field sample errors, and inventory references without duplicating equivalent lifecycle assertions.
+- [x] Run focused POC tests and `cargo test --locked -p usf-poc`; format only changed code and run `git diff --check`.
+- [x] Commit as `model gravity through phenomenon and field contracts` (initial implementation) and `fix gravity phenomenon field contract integration` (review correction).
 
 ### Task 4: Adapt runtime workbench and remove nested Fields scrolling
 

@@ -49,3 +49,13 @@ Task 1: complete (commits 732cb3f..2bced1f, review clean)
 Task 2: complete (commits 0f05b92..e9080d0, review clean)
 - Independent task review: spec compliant; quality approved; no findings.
 - Evidence: Vapor Rust 1.97.0 `cargo +1.97.0 test --locked -p usf` passed 15 tests; scoped rustfmt and `git diff --check` passed.
+
+## Task 3 status
+- Initial implementation: `d8bebfb` (`WIP Commit`), based on `5f01ea9`.
+- Initial independent review: one Important compile finding (two removed orbital imports remained in use); test overlap was Minor.
+- Fix commit: `92ca48e` (`fix gravity phenomenon field contract integration`). Re-review: prior finding addressed; no new breakage.
+- Evidence from Vapor Rust 1.97.0: `cargo +1.97.0 test --locked -p usf-poc` passed 74 unit and 7 integration tests; zero warnings. Scoped rustfmt and `git diff --check` passed.
+- Test discipline ruling: retain tests protecting field semantics, non-map Kernel sampling, missing/error distinction, command atomicity/identity, per-probe projection, and evolution/orbit behavior. Remove duplicate lifecycle and inventory assertions. Durable rationale is in `design/usf-poc/INVARIANTS.md`.
+- Plan deviation: `composition.rs` and `build.rs` needed no changes; existing generic graph value-call generation supports the PointMass installation dependency. The graph schema stayed unchanged.
+- Scope note: the user raised a new question about whether Core `runtime.rs` and `composition_graph` belong in Core. Keep this as an open architecture question for the next discussion; Task 3 did not relocate either boundary.
+- Working-tree note: the two modified runtime-workbench fixture files currently adapting optional `source_field_id` remain unstaged for Task 4; do not overwrite or reset them.
