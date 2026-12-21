@@ -1,0 +1,143 @@
+# Storage-Independent Fields and Kernels Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Represent Phenomenon state, scalar/vector Fields, and typed Rust Kernels distinctly while keeping Field access independent of storage.
+
+**Architecture:** Core supplies a neutral read contract, Kernel/Field inventory data, and generic Phenomenon observation/mutation DTOs. The POC owns live PointMass Phenomena, mass and gravity Field implementations, the gravitational Kernel, and all validation/step policy. The runtime workbench consumes Core snapshots and commands, and its Fields view uses one main scroll region.
+
+**Tech Stack:** Rust, Bevy in the POC adapter, egui/eframe runtime workbench, Vapor-managed Rust 1.97.0.
+
+**Spec:** `docs/superpowers/specs/2026-12-21-storage-independent-fields-and-kernels-design.md`
+
+## Global Constraints
+
+- Keep `usf` backend-neutral; no gravity, Bevy, UI, Kernel executor, scheduler, plugin registry, or reflection.
+- Core Field addresses and values remain unconstrained; `FieldKey::Address: Ord` applies only to the existing map-backed `Field<K>`.
+- PointMass Phenomena own mass, position, and velocity; no POC snapshot or runtime command treats a collection of point masses as a Field.
+- POC-authored Rust functions/types remain authoritative for field evaluation and gravity evolution.
+- Preserve the current two-body startup, 3D gravity, runtime edits, add/remove behavior, reset, history, orbital mode, and fallback.
+- A workbench sample grid is a view request/representation, never required canonical Field storage.
+- Work on `main`; commit reviewed tasks with descriptive messages and preserve unrelated local changes.
+
+## Review Focus
+
+1. A computed/procedural Field can be consumed without using Core's BTreeMap implementation; test a concrete `FieldRead` implementation and a typed Kernel call.
+2. A missing address and a failed sample remain distinct; test both outcomes.
+3. Phenomenon properties are visible and editable without appearing as stored Field entries; test snapshot and command projection.
+4. Kernel declarations refer to the scalar mass input and vector gravity output; test inventory consistency against concrete POC types.
+5. Runtime edit, create, remove, reset, and orbital handoff preserve existing invariants; test through the POC host and workbench commands.
+
+---
+
+### Task 1: Add storage-independent Field and Kernel contracts
+
+**Files:**
+- Modify: `design/usf/src/field.rs`
+- Modify: `design/usf/src/definition.rs`
+- Modify: `design/usf/src/lib.rs`
+- Test: Core field and definition unit tests
+
+**Interfaces:**
+- Add `FieldRead` with associated `Address`, `Value`, and `Error` and `sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error>`.
+- Implement `FieldRead` for map-backed `Field<K>` only where `K::Value: Clone`; use `Infallible` for its error. Preserve `Field<K>`'s existing read/write API and unconstrained stored value type.
+- Add `KernelDefinition { id, name, rust_type, description, input_field_ids, input_phenomenon_type_ids, output_field_ids }` and `DefinitionInventory::kernels`. Declare only the content dependencies the Kernel actually reads; do not make Core enumerate Field sources.
+- Add `input_phenomenon_type_ids` to `ClassifierDefinition` so the existing orbital classifier can declare that it reads PointMass Phenomenon state as well as any Fields it samples.
+
+- [ ] Write a failing contract test for a non-map computed Field and a typed function consuming it.
+- [ ] Write failing tests for `None` versus `Err`, and map-backed sampling without changing its storage requirements.
+- [ ] Add failing inventory tests for Kernel input/output Field and Phenomenon type references, classifier Phenomenon dependencies, and export the descriptors.
+- [ ] Implement the minimal contracts and tests; do not add execution or validation policy.
+- [ ] Run `cargo test --locked -p usf`, scoped rustfmt, and `git diff --check`.
+- [ ] Commit as `add storage-independent field and kernel contracts`.
+
+### Task 2: Project and mutate Phenomenon state through Core contracts
+
+**Files:**
+- Modify: `design/usf/src/runtime.rs`
+- Modify: `design/usf/src/lib.rs`
+- Test: Core runtime DTO/command and fixture tests
+
+**Interfaces:**
+- Add `PhenomenonPropertyValue { id: String, value: InspectableValue }`; snapshots own `PhenomenonPropertySnapshot { id: String, value: InspectableValue }` records.
+- Extend `PhenomenonSnapshot` with `type_id: Option<String>` and `properties: Vec<PhenomenonPropertySnapshot>`.
+- Add `RuntimeCommand::SetPhenomenonProperty { phenomenon_id: PhenomenonId, property_id: String, value: InspectableValue }`, `CreatePhenomenon { type_id: String, properties: Vec<PhenomenonPropertyValue> }`, and `RemovePhenomenon { phenomenon_id: PhenomenonId }`.
+- Add `RuntimeCommandOutcome::{Applied, PhenomenonCreated(PhenomenonId)}` and change `UniverseState::apply` to return `Result<RuntimeCommandOutcome, RuntimeError>` so content, not the workbench, allocates identity.
+- Change `ComputedFieldSample::source_field_id` to `Option<String>` so a computed sample can originate directly from Phenomena (`None`) or from an input Field (`Some(id)`).
+- Keep Core policy-free: command variants transport intent; POC state checks type/property validity, ID uniqueness, permanent instances, and allowed removal.
+
+- [ ] Write failing tests for owned typed Phenomenon properties in snapshots, each new command, creation outcomes returned by `UniverseState::apply`, and optional computed-sample source IDs.
+- [ ] Implement the snapshot/property DTOs, commands, outcome, host signature, and optional source Field ID without changing Field or Semantic State channels.
+- [ ] Update Core, POC, and workbench test fixtures/implementations to handle the command outcome explicitly.
+- [ ] Run `cargo test --locked -p usf`, scoped rustfmt, and `git diff --check`.
+- [ ] Commit as `add generic phenomenon state commands`.
+
+### Task 3: Move gravity content to Phenomena, Fields, and a Rust Kernel
+
+**Files:**
+- Modify: `design/usf-poc/src/phenomena.rs`
+- Modify: `design/usf-poc/src/lib.rs`
+- Create: `design/usf-poc/src/fields/mod.rs`
+- Create: `design/usf-poc/src/fields/mass.rs`
+- Create: `design/usf-poc/src/fields/gravity.rs`
+- Create: `design/usf-poc/src/kernels/mod.rs`
+- Create: `design/usf-poc/src/kernels/gravity.rs`
+- Modify: `design/usf-poc/src/gravity.rs`
+- Modify: `design/usf-poc/src/gravity_poc.rs`
+- Modify: `design/usf-poc/src/definition/inventory.rs`
+- Modify: `design/usf-poc/src/definition/gravity.rs`
+- Modify: `design/usf-poc/src/composition.rs`
+- Modify: `design/usf-poc/src/composition_graph/mod.rs`
+- Modify: `design/usf-poc/build.rs`
+- Modify: `design/usf-poc/graphs/gravity.toml`
+- Modify: `design/usf-poc/graphs/rust-units.toml`
+- Modify: POC tests that currently assert the `PointMasses` Field
+
+**Interfaces:**
+- Add a POC PointMass Phenomenon state carrying ID, mass, position, and velocity. Keep presentation hierarchy metadata associated with that Phenomenon.
+- Remove `PointMasses: FieldKey<Value = Vec<PointMass>, ...>` as a stored POC Field.
+- Add a scalar mass Field implementation derived from PointMass Phenomena and a vector gravitational-acceleration Field implementation. Both implement Core `FieldRead`.
+- Add a concrete POC gravity Kernel whose typed Rust implementation consumes the mass Field and exposes gravity samples; the orbit stepper reads/writes Phenomenon state.
+- Select and document one POC-local scalar mass sampling/storage strategy that preserves the current two-body behavior; no universal grid or density rule is added to Core.
+- Inventory declares the PointMass Phenomenon type, scalar mass Field (`mass`), vector acceleration Field (`gravity-acceleration`), gravity Kernel (`gravity-interaction`) inputs/outputs, and existing orbital classifier/Semantic State separately. The gravity Kernel declares both the mass Field and PointMass Phenomenon type as inputs: the Field supplies scalar masses while Phenomenon state supplies source locations and motion. The classifier declares the Phenomenon state it reads.
+
+- [ ] Write failing POC tests for Phenomenon-owned physical state, scalar mass sampling, vector acceleration sampling, and declared Kernel wiring.
+- [ ] Update both authored graph catalogs (`graphs/gravity.toml` and `graphs/rust-units.toml`) to remove the obsolete stored `PointMasses` Field binding and keep generated calls aligned with the POC adapters. The graph catalog remains limited to its current Rust-call and Field-binding role; `DefinitionInventory` carries the Phenomenon, Field, Kernel, and classifier relationships. Do not expand Core's composition-graph schema in this pass.
+- [ ] Refactor the gravity update to evolve PointMass Phenomena while preserving existing numerical and orbital behavior.
+- [ ] Keep POC runtime commands for property edits, create, and removal validated against the authored PointMass type; protect permanent Mass A/B and preserve monotonic IDs. Creation returns the POC-allocated Phenomenon ID.
+- [ ] Project no stored `Vec<PointMass>` Field. Project Phenomenon properties, sampled mass values, computed gravity samples, Semantic State, and trajectories through their separate snapshot channels.
+- [ ] Add regression tests for two-body stepping, third-body fallback, reset, edits, duplicate/remove, field sample errors, and inventory references.
+- [ ] Run focused POC tests and `cargo test --locked -p usf-poc`; format only changed code and run `git diff --check`.
+- [ ] Commit as `model gravity through phenomenon and field contracts`.
+
+### Task 4: Adapt runtime workbench and remove nested Fields scrolling
+
+**Files:**
+- Modify: `design/usf-runtime-workbench/src/pages/phenomena.rs`
+- Modify: `design/usf-runtime-workbench/src/pages/fields.rs`
+- Modify: relevant provider/command adapters and headless UI tests
+
+**Interfaces:**
+- Phenomena page reads `PhenomenonSnapshot.properties` and sends Core Phenomenon property/create/remove commands.
+- Fields page shows scalar mass and vector gravity through the existing provider/representation model; it does not treat PointMass sequences as Fields.
+- Computed sample rows remain inside the Fields view's outer `fields_view_controls` ScrollArea; remove the nested `computed_field_samples` ScrollArea. Navigator and inspector pane scroll regions remain separate.
+
+- [ ] Write failing provider/page tests for scalar mass and vector gravity sources and Phenomenon property editing.
+- [ ] Adapt source selection and live controls to the new Core snapshot/command contract.
+- [ ] Remove the nested computed-samples ScrollArea while preserving sample failure display and probe order.
+- [ ] Verify duplicate/remove actions still operate on Phenomenon identity and that inspector/selection update after edits.
+- [ ] Run `cargo test --locked -p usf-runtime-workbench`, scoped formatting, and `git diff --check`.
+- [ ] Commit as `show phenomenon state and spatial field samples`.
+
+### Task 5: Reconcile the Living Research Map and review the integrated result
+
+**Files:**
+- Modify: `docs/USF-Living-Research-Map.md`
+- Modify: `docs/USF-Pseudo-Architecture.md`
+- Modify: `.superpowers/sdd/2026-12-21-storage-independent-fields-and-kernels/progress.md`
+
+- [ ] Replace the stale mass-field/ontology reminder with the implemented separation, and record that it informs R02.4, R03, R14, and R24 without claiming those questions are closed.
+- [ ] Record the chosen Core contracts, representation neutrality, POC implementation choice, and any remaining exact mass-sampling assumptions in the SDD ledger.
+- [ ] Run `cargo test --locked -p usf -p usf-poc -p usf-runtime-workbench` with Vapor Rust 1.97.0; record exact results.
+- [ ] Obtain an independent review of all product changes, resolve important findings, check `git status` for unrelated changes, and confirm all scoped commits are on `main`.
+- [ ] Commit the research-map and architecture update as `record field and kernel implementation evidence`.

@@ -13,6 +13,7 @@ In the gravity POC, point-mass Phenomena own their identities and physical state
 - Keep `Field<K>` as a simple map-backed Field implementation and preserve support for non-ordered, non-thread-safe values in its storage type.
 - Let a POC-authored, ordinary Rust gravity Kernel connect the mass and acceleration Fields with its actual function/type signature.
 - Make Field and Kernel definitions inspectable in the existing explicit inventory.
+- Keep current Phenomenon state edits and add/remove interactions available after moving physical state out of the mass Field.
 - Keep the workbench's requested spatial samples distinct from stored Field representation and make them reusable for scalar/vector displays.
 - Remove the nested vertical scrolling in the Fields view.
 - Correct the Living Research Map and POC boundary notes to state that Phenomena, Fields, Semantic State, and kernels have separate jobs.
@@ -34,10 +35,13 @@ In the gravity POC, point-mass Phenomena own their identities and physical state
 ## Contract and ownership
 
 - Core adds a storage-neutral `FieldRead` contract with associated `Address`, `Value`, and `Error` types. Sampling returns `Result<Option<Value>, Error>`: `None` means no value at the requested address, and `Err` means the implementation could not evaluate it. The contract does not require `Ord`, a map, a grid, Bevy, or a scheduler. The existing map-backed `Field<K>` implements it without changing its storage requirements; its read implementation may require `K::Value: Clone` to return an owned sample.
-- `FieldDefinition` continues to describe authored Field identity and its implementation/value/address types. `DefinitionInventory` gains `KernelDefinition`, with stable ID, name, Rust implementation type, description, input Field IDs, and output Field IDs. The declared relationships are inspection data; actual Rust signatures and compiler checking remain authoritative.
+- `FieldDefinition` continues to describe authored Field identity and its implementation/value/address types. `DefinitionInventory` gains `KernelDefinition`, with stable ID, name, Rust implementation type, description, input Field IDs, input Phenomenon type IDs, and output Field IDs. A Kernel can consume a scalar Field and obtain source locations from the Phenomenon state that manifests it; Core does not require Field enumeration. The declared relationships are inspection data; actual Rust signatures and compiler checking remain authoritative.
+- `ClassifierDefinition` can declare input Phenomenon type IDs as well as input Field IDs, so a recognizer that reads actor state does not invent a surrogate Field.
 - A Kernel is an ordinary Rust function or concrete type that consumes typed Field implementations and produces/evaluates output Field implementations. There is no Core Kernel trait/executor requirement. The POC's gravity algorithm is directly testable as Rust and is the implementation named by the Kernel declaration.
 - POC PointMass Phenomena own stable ID, mass, position, and velocity. The POC maintains them as live runtime state through its existing Bevy adapter. It no longer stores those records inside a Field.
+- Core runtime observation exposes a Phenomenon's optional authored type ID and typed inspectable properties. Generic runtime commands set one Phenomenon property, create a Phenomenon of an authored type with an initial property record, or remove a Phenomenon. Creation returns the new ID through a small command outcome, leaving allocation to content. These are state operations only: Core supplies no type validation, lifecycle, or authority policy. The POC validates commands and owns its Phenomenon IDs and domain rules.
 - The POC mass Field is a scalar-valued spatial Field derived from the PointMass Phenomena. Its exact source/storage/sampling implementation is POC-owned. The gravity Kernel consumes that Field and exposes gravitational acceleration as a vector-valued spatial Field. For the existing point-source behavior, the POC may implement mass sampling from the Phenomena directly; a dense or sparse sampled representation can be introduced without changing the Core contract.
+- Computed Field observations may derive from another Field or directly from Phenomena. The Core sample source-field reference is optional; the authored inventory links Phenomenon types to the Fields they manifest and Kernels to their input/output Fields.
 - Existing runtime observation remains an adapter projection. PointMass Phenomena appear in the Phenomena hierarchy; scalar mass and vector gravity appear as distinct Fields. Requested world-space probe locations are sampled through the POC Field implementation. Workbench representation methods determine how sampled scalar/vector values are drawn.
 - The Fields page uses one outer vertical scroll area for the main view. The computed-sample list becomes ordinary content inside it; the separate navigator and inspector panes retain their own scroll areas.
 
@@ -53,5 +57,6 @@ In the gravity POC, point-mass Phenomena own their identities and physical state
 
 - Keep Core Field sampling errors generic through an associated error type; domain errors remain POC types.
 - Keep the Core map-backed Field implementation and its current storage API, adding the smallest adaptation needed to implement the read contract.
+- Keep Phenomenon runtime state as generic owned property data at the Core host boundary; do not make Core infer property schemas or accept invalid/unknown types on behalf of content.
 - Put Field implementation and Kernel implementation in focused POC modules; modify workbench projection only where the current `PointMasses` Field assumption prevents showing the corrected model.
 - Treat Field and Kernel IDs as authored content IDs. Do not infer identity or schema through Rust reflection.
