@@ -811,6 +811,7 @@ mod tests {
             status: "ok".into(),
             scales: vec!["0".into()],
             fields: vec![],
+            semantic_states: vec![],
             phenomena: vec![item(5, Some(404), "Orphan")],
             trajectories: vec![],
             computed_field_samples: vec![],

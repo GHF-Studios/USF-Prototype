@@ -147,6 +147,7 @@ mod tests {
             status: "Ready".into(),
             scales: Vec::new(),
             fields: Vec::new(),
+            semantic_states: Vec::new(),
             phenomena: Vec::new(),
             computed_field_samples: Vec::new(),
             trajectories: vec![actual.clone(), predicted.clone()],
@@ -218,11 +219,22 @@ pub struct UniverseSnapshot {
     pub status: String,
     pub scales: Vec<String>,
     pub fields: Vec<FieldSnapshot>,
+    pub semantic_states: Vec<SemanticStateSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
     pub computed_field_samples: Vec<ComputedFieldSample>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
     pub trajectories: Vec<TrajectorySnapshot>,
+}
+
+/// A content-defined semantic value concerning zero or more Phenomena.
+/// Subject association is observational and implies no ownership or authority.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SemanticStateSnapshot {
+    /// ID of the authored semantic-state definition describing this value.
+    pub definition_id: String,
+    pub subject_ids: Vec<PhenomenonId>,
+    pub value: InspectableValue,
 }
 
 #[derive(Clone, Debug, PartialEq)]

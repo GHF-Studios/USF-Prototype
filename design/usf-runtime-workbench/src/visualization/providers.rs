@@ -236,9 +236,13 @@ fn trajectories(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> 
         })
         .collect()
 }
-fn orbital(snapshot: &UniverseSnapshot, address: &str) -> Result<super::OrbitalSemantics, String> {
-    // Current POC transport encoding only; this introduces no Core semantic type.
-    let value = field_value(snapshot, "orbital-semantics", address)?;
+fn orbital(snapshot: &UniverseSnapshot) -> Result<super::OrbitalSemantics, String> {
+    let state = snapshot
+        .semantic_states
+        .iter()
+        .find(|state| state.definition_id == "orbital-semantics")
+        .ok_or("No orbital semantic state observation")?;
+    let value = &state.value;
     let elements = member(value, "elements")?;
     let elements = match elements {
         InspectableValue::Record { fields, .. } if fields.is_empty() => None,
@@ -261,27 +265,16 @@ fn orbital(snapshot: &UniverseSnapshot, address: &str) -> Result<super::OrbitalS
             _ => Err("Expected pair Phenomenon reference".to_owned()),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let InspectableValue::Record { fields, .. } = member(value, "angle_conventions")? else {
-        return Err("Expected angle conventions".into());
-    };
-    let angle_conventions = fields
-        .iter()
-        .map(|(key, value)| Ok((key.clone(), text(value)?)))
-        .collect::<Result<Vec<_>, String>>()?;
     Ok(super::OrbitalSemantics {
         source: SourceIdentity::OrbitalSemantics {
-            field_id: "orbital-semantics".into(),
-            address: address.into(),
+            definition_id: state.definition_id.clone(),
+            subject_ids: state.subject_ids.clone(),
         },
         active_model: text(member(value, "active_model")?)?,
-        classification: text(member(value, "classification")?)?,
-        reason: text(member(value, "reason")?)?,
         pair,
-        perturbation_ratio: number(member(value, "perturbation_ratio")?)?,
-        simulation_time: number(member(value, "simulation_time")?)?,
         barycenter: vec3(member(value, "barycenter")?)?,
+        barycenter_velocity: vec3(member(value, "barycenter_velocity")?)?,
         elements,
-        angle_conventions,
     })
 }
 
@@ -418,8 +411,8 @@ pub fn provide(
             request.phenomenon_id.or(context.selected_phenomenon),
         )),
         ProviderId::OrbitalSemantics => {
-            description = "Adapter over the current POC field-shaped orbital projection; no Core ontology implied".into();
-            Dataset::OrbitalSemantics(orbital(snapshot, address)?)
+            description = "Adapter over the POC orbital semantic state observation".into();
+            Dataset::OrbitalSemantics(orbital(snapshot)?)
         }
         ProviderId::Phenomena => {
             let selected_id = request.phenomenon_id.or(context.selected_phenomenon);
@@ -474,6 +467,7 @@ mod tests {
             status: String::new(),
             scales: vec!["0".into()],
             fields: vec![],
+            semantic_states: vec![],
             phenomena: vec![],
             trajectories: vec![
                 TrajectorySnapshot {
@@ -499,6 +493,66 @@ mod tests {
             ],
             computed_field_samples: vec![],
         }
+    }
+
+    #[test]
+    fn orbital_provider_preserves_absence_and_never_uses_field_values() {
+        let mut snapshot = snapshot();
+        let request = ProviderRequest::new(ProviderId::OrbitalSemantics);
+        let context = ObservationContext::default();
+        assert_eq!(
+            provide(&snapshot, &context, &request).unwrap_err(),
+            "No orbital semantic state observation"
+        );
+        snapshot
+            .semantic_states
+            .push(usf::runtime::SemanticStateSnapshot {
+                definition_id: "orbital-semantics".into(),
+                subject_ids: vec![],
+                value: InspectableValue::Record {
+                    type_name: "OrbitalSemanticState".into(),
+                    fields: vec![
+                        (
+                            "active_model".into(),
+                            InspectableValue::Text("softened-n-body".into()),
+                        ),
+                        ("pair".into(), InspectableValue::Sequence(vec![])),
+                        (
+                            "elements".into(),
+                            InspectableValue::Record {
+                                type_name: "OrbitalElements".into(),
+                                fields: vec![],
+                            },
+                        ),
+                        ("barycenter".into(), InspectableValue::Vector(vec![0.0; 3])),
+                        (
+                            "barycenter_velocity".into(),
+                            InspectableValue::Vector(vec![0.0; 3]),
+                        ),
+                    ],
+                },
+            });
+        let Dataset::OrbitalSemantics(state) = provide(&snapshot, &context, &request).unwrap().data
+        else {
+            panic!("orbital dataset expected");
+        };
+        assert_eq!(state.active_model, "softened-n-body");
+        assert!(state.pair.is_empty());
+        assert!(state.elements.is_none());
+        assert_eq!(
+            provide(
+                &snapshot,
+                &context,
+                &ProviderRequest::stored("orbital-semantics", "0")
+            )
+            .unwrap_err(),
+            "No stored value at orbital-semantics/0"
+        );
+        snapshot.semantic_states[0].value = InspectableValue::Text("unavailable".into());
+        assert_eq!(
+            provide(&snapshot, &context, &request).unwrap_err(),
+            "Expected record"
+        );
     }
 
     #[test]

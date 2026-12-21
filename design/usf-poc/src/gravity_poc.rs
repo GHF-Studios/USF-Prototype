@@ -3,13 +3,13 @@ use std::{collections::{BTreeMap, VecDeque}, sync::{Arc, Mutex}};
 use usf::runtime::{
     ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
     PhenomenonSnapshot, RuntimeCommand, RuntimeError, UniverseDefinition, UniverseSnapshot,
-    UniverseState, TrajectoryKind, TrajectoryPoint, TrajectorySnapshot,
+    UniverseState, TrajectoryKind, TrajectoryPoint, TrajectorySnapshot, SemanticStateSnapshot,
 };
 
 use crate::{
     definition,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, PointMasses, Vec3, sample_unsoftened_field},
-    orbital::{OrbitalClassifier, orbital_semantics_value},
+    orbital::{OrbitalClassifier, orbital_semantic_state_value},
     orbit::OrbitalElements,
     phenomena::{Phenomenon, initial_hierarchy},
     runtime::{SpatialScale, Universe, UniverseSeed},
@@ -220,19 +220,17 @@ impl UniverseState for GravityState {
             })
             .collect();
         let semantic = self.orbital_classifier.lock().map(|semantic| semantic.clone()).unwrap_or_else(|_| OrbitalClassifier::new());
-        let semantic_value = Some(orbital_semantics_value(&semantic));
         let fields = vec![FieldSnapshot {
             id: definition::POINT_MASSES_ID.into(),
             name: "PointMasses".into(),
             address_type: "SpatialScale".into(),
             value_type: "Vec<PointMass>".into(),
             entries,
-        }, FieldSnapshot {
-            id: definition::ORBITAL_STATE_ID.into(),
-            name: "Orbital Semantics".into(),
-            address_type: "SpatialScale".into(),
-            value_type: "OrbitalSemanticState".into(),
-            entries: semantic_value.into_iter().map(|value| FieldEntrySnapshot { address: "0".into(), value }).collect(),
+        }];
+        let semantic_states = vec![SemanticStateSnapshot {
+            definition_id: definition::ORBITAL_STATE_ID.into(),
+            subject_ids: semantic.state.pair.map(|pair| vec![pair.first, pair.second]).unwrap_or_default(),
+            value: orbital_semantic_state_value(&semantic.state),
         }];
         let phenomena = self
             .phenomena
@@ -285,6 +283,7 @@ impl UniverseState for GravityState {
             status,
             scales,
             fields,
+            semantic_states,
             phenomena,
             computed_field_samples,
             trajectories,
@@ -672,6 +671,100 @@ mod tests {
     };
 
     #[test]
+    fn observation_separates_semantic_state_from_stored_and_computed_fields() {
+        let state = gravity_poc().instantiate(73);
+        let snapshot = state.observe(&ObservationContext {
+            location: vec![0.0, 0.0, 0.0],
+            ..ObservationContext::default()
+        });
+
+        assert_eq!(snapshot.fields.len(), 1);
+        assert_eq!(snapshot.fields[0].id, definition::POINT_MASSES_ID);
+        assert_eq!(snapshot.computed_field_samples.len(), 1);
+        assert_eq!(
+            snapshot.computed_field_samples[0].field_id,
+            definition::GRAVITY_ACCELERATION_ID
+        );
+        assert!(snapshot.computed_field_samples[0].result.is_ok());
+        assert_eq!(snapshot.semantic_states.len(), 1);
+        let semantic = &snapshot.semantic_states[0];
+        assert_eq!(semantic.definition_id, definition::ORBITAL_STATE_ID);
+        assert!(semantic.subject_ids.is_empty());
+        let InspectableValue::Record { type_name, fields } = &semantic.value else {
+            panic!("semantic record expected");
+        };
+        assert_eq!(type_name, "OrbitalSemanticState");
+        assert_eq!(
+            fields
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "active_model",
+                "pair",
+                "elements",
+                "barycenter",
+                "barycenter_velocity"
+            ]
+        );
+        assert!(fields.iter().any(|(name, value)| name == "active_model"
+            && value == &InspectableValue::Text("softened-n-body".into())));
+        assert!(
+            fields
+                .iter()
+                .any(|(name, value)| name == "pair" && value == &InspectableValue::Sequence(vec![]))
+        );
+        assert!(fields.iter().any(|(name, value)| name == "elements"
+            && matches!(value, InspectableValue::Record { fields, .. } if fields.is_empty())));
+    }
+
+    #[test]
+    fn third_body_fallback_observation_has_no_pair_or_fabricated_elements() {
+        let mut state = gravity_poc().instantiate(1);
+        for _ in 0..4 {
+            state.step().unwrap();
+        }
+        assert_eq!(
+            state
+                .observe(&ObservationContext::default())
+                .semantic_states[0]
+                .subject_ids
+                .len(),
+            2
+        );
+        state
+            .apply(RuntimeCommand::DuplicateSequenceItem {
+                field_id: definition::POINT_MASSES_ID.into(),
+                address: "0".into(),
+                path: vec![0],
+            })
+            .unwrap();
+        state.step().unwrap();
+
+        let snapshot = state.observe(&ObservationContext::default());
+        let semantic = &snapshot.semantic_states[0];
+        assert!(semantic.subject_ids.is_empty());
+        let InspectableValue::Record { fields, .. } = &semantic.value else {
+            panic!("semantic record expected");
+        };
+        assert!(fields.iter().any(|(name, value)| name == "active_model"
+            && value == &InspectableValue::Text("softened-n-body".into())));
+        assert!(
+            fields
+                .iter()
+                .any(|(name, value)| name == "pair" && value == &InspectableValue::Sequence(vec![]))
+        );
+        assert!(fields.iter().any(|(name, value)| name == "elements"
+            && matches!(value, InspectableValue::Record { fields, .. } if fields.is_empty())));
+        assert!(
+            snapshot
+                .trajectories
+                .iter()
+                .all(|path| path.kind != TrajectoryKind::Geometry)
+        );
+    }
+
+    #[test]
     fn observation_evaluates_requested_probes_and_preserves_their_ids_and_locations() {
         let state = gravity_poc().instantiate(73);
         let first = FieldProbe {
@@ -825,7 +918,8 @@ mod tests {
 
         assert_eq!(before.seed, 73);
         assert_eq!(before.scales.len(), 36);
-        assert_eq!(before.fields.len(), 2);
+        assert_eq!(before.fields.len(), 1);
+        assert_eq!(before.semantic_states.len(), 1);
         assert_eq!(before.fields[0].entries.len(), 1);
         assert_eq!(before.phenomena.len(), 3);
         assert_eq!(before.computed_field_samples.len(), 1);
@@ -854,11 +948,11 @@ mod tests {
         let mut state = gravity_poc().instantiate(1);
         for _ in 0..4 { state.step().unwrap(); }
         let snapshot = state.observe(&ObservationContext::default());
-        let semantics = snapshot.fields.iter().find(|field| field.id == definition::ORBITAL_STATE_ID).unwrap();
-        let InspectableValue::Record { fields, .. } = &semantics.entries[0].value else { panic!("semantic record expected"); };
+        let semantics = snapshot.semantic_states.iter().find(|state| state.definition_id == definition::ORBITAL_STATE_ID).unwrap();
+        let InspectableValue::Record { fields, .. } = &semantics.value else { panic!("semantic record expected"); };
         assert!(fields.iter().any(|(name, value)| name == "active_model" && value == &InspectableValue::Text("kepler-two-body".into())));
         assert!(fields.iter().any(|(name, value)| name == "barycenter" && matches!(value, InspectableValue::Vector(position) if position.len() == 3)));
-        assert!(fields.iter().any(|(name, value)| name == "simulation_time" && matches!(value, InspectableValue::Scalar(time) if *time > 0.0)));
+        assert_eq!(semantics.subject_ids, vec![PhenomenonId::new(1), PhenomenonId::new(2)]);
         assert!(snapshot.trajectories.iter().any(|path| path.kind == TrajectoryKind::History));
         assert!(snapshot.trajectories.iter().any(|path| path.kind == TrajectoryKind::Prediction));
         assert_eq!(snapshot.trajectories.iter().filter(|path| path.kind == TrajectoryKind::Geometry).count(), 2);
@@ -886,8 +980,8 @@ mod tests {
         };
         let before_field = state.observe(&probe_context).computed_field_samples.into_iter().find(|sample| sample.probe_id == Some(77)).unwrap();
         let mass_field = before.fields.iter().find(|field| field.id == definition::POINT_MASSES_ID).unwrap();
-        let semantic_field = before.fields.iter().find(|field| field.id == definition::ORBITAL_STATE_ID).unwrap();
-        let InspectableValue::Record { fields: semantic_fields, .. } = &semantic_field.entries[0].value else { panic!() };
+        let semantic_state = before.semantic_states.iter().find(|state| state.definition_id == definition::ORBITAL_STATE_ID).unwrap();
+        let InspectableValue::Record { fields: semantic_fields, .. } = &semantic_state.value else { panic!() };
         let InspectableValue::Record { fields: element_fields, .. } = semantic_fields.iter().find(|(name, _)| name == "elements").unwrap().1.clone() else { panic!() };
         let mut changed = element_fields.clone();
         for (name, value) in &mut changed {

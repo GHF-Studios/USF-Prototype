@@ -57,7 +57,6 @@ impl ScalesPage {
             let fields = snapshot
                 .fields
                 .iter()
-                .filter(|field| field.id != "orbital-semantics")
                 .collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
@@ -95,7 +94,7 @@ impl ScalesPage {
                     ui.colored_label(egui::Color32::YELLOW, "The selected scale is not present in the current snapshot.");
                 } else {
                     ui.label(format!("{} scales exposed", snapshot.scales.len()));
-                    ui.label(format!("{} field collections", snapshot.fields.iter().filter(|field| field.id != "orbital-semantics").count()));
+                    ui.label(format!("{} field collections", snapshot.fields.len()));
                 }
             });
         }
@@ -178,6 +177,7 @@ mod tests {
             status: String::new(),
             scales: vec!["0".into(), "1".into()],
             fields: Vec::new(),
+            semantic_states: Vec::new(),
             phenomena: Vec::new(),
             computed_field_samples: Vec::new(),
             trajectories: Vec::new(),

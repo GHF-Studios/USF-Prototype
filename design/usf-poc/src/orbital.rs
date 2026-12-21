@@ -379,9 +379,8 @@ mod tests {
     }
 }
 
-pub fn orbital_semantics_value(semantic: &OrbitalClassifier) -> InspectableValue {
-    let elements = semantic
-        .state
+pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> InspectableValue {
+    let elements = state
         .elements
         .map(|elements| InspectableValue::Record {
             type_name: "OrbitalElements".into(),
@@ -416,88 +415,23 @@ pub fn orbital_semantics_value(semantic: &OrbitalClassifier) -> InspectableValue
             type_name: "OrbitalElements".into(),
             fields: Vec::new(),
         });
-    let angle_conventions = semantic
-        .state
-        .elements
-        .map(|elements| {
-            let equatorial = elements.inclination.sin().abs() <= 1.0e-8;
-            let circular = elements.eccentricity <= 1.0e-8;
-            InspectableValue::Record {
-                type_name: "OrbitalAngleStatus".into(),
-                fields: vec![
-                    (
-                        "inclination".into(),
-                        InspectableValue::Text("defined".into()),
-                    ),
-                    (
-                        "longitude_ascending_node".into(),
-                        InspectableValue::Text(
-                            if equatorial {
-                                "conventional zero"
-                            } else {
-                                "defined"
-                            }
-                            .into(),
-                        ),
-                    ),
-                    (
-                        "argument_periapsis".into(),
-                        InspectableValue::Text(
-                            if circular {
-                                "conventional zero for circular orbit"
-                            } else if equatorial {
-                                "longitude of periapsis convention"
-                            } else {
-                                "defined"
-                            }
-                            .into(),
-                        ),
-                    ),
-                    (
-                        "mean_anomaly".into(),
-                        InspectableValue::Text(
-                            if circular {
-                                "circular longitude convention"
-                            } else {
-                                "defined"
-                            }
-                            .into(),
-                        ),
-                    ),
-                ],
-            }
-        })
-        .unwrap_or_else(|| InspectableValue::Record {
-            type_name: "OrbitalAngleStatus".into(),
-            fields: Vec::new(),
-        });
     InspectableValue::Record {
-        type_name: "OrbitalClassifier".into(),
+        type_name: "OrbitalSemanticState".into(),
         fields: vec![
             (
                 "active_model".into(),
-                InspectableValue::Text(semantic.model_label().into()),
-            ),
-            (
-                "classification".into(),
                 InspectableValue::Text(
-                    if semantic.state.elements.is_some() {
-                        "elliptic-binary"
-                    } else {
-                        "trajectory"
+                    match state.active_model {
+                        ActiveModel::SoftenedNBody => "softened-n-body",
+                        ActiveModel::KeplerTwoBody => "kepler-two-body",
                     }
                     .into(),
                 ),
             ),
             (
-                "reason".into(),
-                InspectableValue::Text(semantic.diagnostics.reason.clone()),
-            ),
-            (
                 "pair".into(),
                 InspectableValue::Sequence(
-                    semantic
-                        .state
+                    state
                         .pair
                         .map(|pair| {
                             vec![
@@ -508,20 +442,15 @@ pub fn orbital_semantics_value(semantic: &OrbitalClassifier) -> InspectableValue
                         .unwrap_or_default(),
                 ),
             ),
-            (
-                "perturbation_ratio".into(),
-                InspectableValue::Scalar(semantic.diagnostics.perturbation_ratio),
-            ),
-            (
-                "simulation_time".into(),
-                InspectableValue::Scalar(semantic.provenance.simulation_time),
-            ),
+            ("elements".into(), elements),
             (
                 "barycenter".into(),
-                InspectableValue::Vector(semantic.state.barycenter.0.to_vec()),
+                InspectableValue::Vector(state.barycenter.0.to_vec()),
             ),
-            ("elements".into(), elements),
-            ("angle_conventions".into(), angle_conventions),
+            (
+                "barycenter_velocity".into(),
+                InspectableValue::Vector(state.barycenter_velocity.0.to_vec()),
+            ),
         ],
     }
 }

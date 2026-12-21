@@ -51,7 +51,7 @@ impl SemanticStatePage {
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.heading("Classification");
-                ui.weak("Adapter over the POC's field-shaped orbital projection; transport shape does not define ontology.");
+                ui.weak("Current orbital semantic state supplied by the POC.");
                 if let Some(state) = semantic_state {
                     draw_summary(ui, state, snapshot);
                 } else if let Err(error) = &data {
@@ -166,8 +166,6 @@ impl SemanticStatePage {
 
 fn draw_summary(ui: &mut egui::Ui, state: &OrbitalSemantics, snapshot: &UniverseSnapshot) {
     ui.label(format!("Model: {}", state.active_model));
-    ui.label(format!("Classification: {}", state.classification));
-    ui.label(format!("Reason: {}", state.reason));
     ui.label(format!(
         "Pair: {}",
         state
@@ -178,21 +176,13 @@ fn draw_summary(ui: &mut egui::Ui, state: &OrbitalSemantics, snapshot: &Universe
             .join(" ↔ ")
     ));
     ui.label(format!(
-        "Perturbation ratio: {:.5e}",
-        state.perturbation_ratio
-    ));
-    ui.label(format!("Simulation time: {:.6}", state.simulation_time));
-    ui.label(format!(
         "Barycenter: [{:.5}, {:.5}, {:.5}]",
         state.barycenter[0], state.barycenter[1], state.barycenter[2]
     ));
-    if !state.angle_conventions.is_empty() {
-        ui.collapsing("Angular conventions", |ui| {
-            for (name, convention) in &state.angle_conventions {
-                ui.label(format!("{name}: {convention}"));
-            }
-        });
-    }
+    ui.label(format!(
+        "Barycenter velocity: [{:.5}, {:.5}, {:.5}]",
+        state.barycenter_velocity[0], state.barycenter_velocity[1], state.barycenter_velocity[2]
+    ));
 }
 
 fn draw_element_controls(
@@ -247,19 +237,22 @@ fn draw_element_controls(
     if !changed {
         return None;
     }
-    let field = snapshot
-        .fields
+    element_edit_command(snapshot, values)
+}
+
+fn element_edit_command(snapshot: &UniverseSnapshot, values: [f64; 6]) -> Option<RuntimeCommand> {
+    let semantic = snapshot
+        .semantic_states
         .iter()
-        .find(|field| field.id == "orbital-semantics")?;
-    let entry = field.entries.iter().find(|entry| entry.address == "0")?;
-    let mut value = entry.value.clone();
+        .find(|state| state.definition_id == "orbital-semantics")?;
+    let InspectableValue::Record { fields, .. } = &semantic.value else {
+        return None;
+    };
+    let Some((_, elements_value)) = fields.iter().find(|(name, _)| name == "elements") else {
+        return None;
+    };
+    let mut value = elements_value.clone();
     let InspectableValue::Record { fields, .. } = &mut value else {
-        return None;
-    };
-    let Some((_, elements_value)) = fields.iter_mut().find(|(name, _)| name == "elements") else {
-        return None;
-    };
-    let InspectableValue::Record { fields, .. } = elements_value else {
         return None;
     };
     for (name, number) in [
@@ -293,6 +286,61 @@ fn phenomenon_name(snapshot: &UniverseSnapshot, id: PhenomenonId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_element_controls_read_semantic_observation_and_apply_only_elements() {
+        let mut session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        for _ in 0..4 {
+            session.step();
+        }
+        let before = session.observe();
+        let Dataset::OrbitalSemantics(state) = providers::provide(
+            &before,
+            session.context(),
+            &ProviderRequest::new(ProviderId::OrbitalSemantics),
+        )
+        .unwrap()
+        .data
+        else {
+            panic!("orbital dataset expected");
+        };
+        let elements = state.elements.unwrap();
+        let command = element_edit_command(
+            &before,
+            [
+                3.0,
+                elements.eccentricity,
+                elements.inclination,
+                elements.longitude_ascending_node,
+                elements.argument_periapsis,
+                elements.mean_anomaly,
+            ],
+        )
+        .expect("active orbit should be editable through its semantic observation");
+        let RuntimeCommand::SetFieldValue {
+            value: InspectableValue::Record { type_name, .. },
+            ..
+        } = &command
+        else {
+            panic!("orbital element command expected");
+        };
+        assert_eq!(type_name, "OrbitalElements");
+        session.apply(command).unwrap();
+        let after = session.observe();
+        assert_ne!(before.fields, after.fields);
+        let Dataset::OrbitalSemantics(state) = providers::provide(
+            &after,
+            session.context(),
+            &ProviderRequest::new(ProviderId::OrbitalSemantics),
+        )
+        .unwrap()
+        .data
+        else {
+            panic!("orbital dataset expected");
+        };
+        assert_eq!(state.elements.unwrap().semi_major_axis, 3.0);
+        assert_eq!(after.fields.len(), 1);
+    }
 
     #[test]
     fn semantic_edit_feedback_is_visible_and_page_view_persists() {

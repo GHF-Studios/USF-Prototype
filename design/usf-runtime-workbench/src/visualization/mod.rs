@@ -38,8 +38,8 @@ pub enum SourceIdentity {
         kind: TrajectoryKind,
     },
     OrbitalSemantics {
-        field_id: String,
-        address: String,
+        definition_id: String,
+        subject_ids: Vec<PhenomenonId>,
     },
 }
 
@@ -83,20 +83,16 @@ pub struct OrbitalElements {
     pub mean_anomaly: f64,
 }
 
-/// Adapter over the current POC field-shaped projection, not a Core ontology.
+/// Adapter over the POC's content-defined semantic state observation.
 /// Angles are retained in source radians; other POC values have no assigned units.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrbitalSemantics {
     pub source: SourceIdentity,
     pub active_model: String,
-    pub classification: String,
-    pub reason: String,
     pub pair: Vec<PhenomenonId>,
-    pub perturbation_ratio: f64,
-    pub simulation_time: f64,
     pub barycenter: [f64; 3],
+    pub barycenter_velocity: [f64; 3],
     pub elements: Option<OrbitalElements>,
-    pub angle_conventions: Vec<(String, String)>,
 }
 
 /// Parent IDs are display associations. Selection is copied from observation.
@@ -178,6 +174,7 @@ mod tests {
                     value: usf::runtime::InspectableValue::Scalar(11.0),
                 }],
             }],
+            semantic_states: vec![],
             phenomena: vec![],
             trajectories: vec![],
             computed_field_samples: vec![ComputedFieldSample {
@@ -327,15 +324,15 @@ mod adapter_tests {
         )
         .unwrap();
         assert_eq!(semantic.declared_unit, None);
-        assert!(semantic.description.contains("POC field-shaped"));
+        assert!(semantic.description.contains("semantic state observation"));
         let Dataset::OrbitalSemantics(semantic) = semantic.data else {
             panic!("orbital")
         };
         assert_eq!(
             semantic.source,
             SourceIdentity::OrbitalSemantics {
-                field_id: "orbital-semantics".into(),
-                address: "0".into()
+                definition_id: "orbital-semantics".into(),
+                subject_ids: vec![]
             }
         );
         assert!(!semantic.active_model.is_empty());

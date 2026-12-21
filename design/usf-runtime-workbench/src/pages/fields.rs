@@ -231,10 +231,7 @@ impl FieldsPage {
             .id_salt("fields_source_list")
             .show(ui, |ui| {
                 ui.strong("Stored fields");
-                let physical_fields = snapshot
-                    .fields
-                    .iter()
-                    .filter(|field| field.id != "orbital-semantics");
+                let physical_fields = snapshot.fields.iter();
                 if !physical_fields.clone().next().is_some() {
                     ui.label("No stored fields exposed.");
                 }
@@ -515,7 +512,6 @@ fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
     snapshot
         .fields
         .iter()
-        .filter(|field| field.id != "orbital-semantics")
         .flat_map(|field| {
             field.entries.iter().map(move |entry| SourceChoice::Stored {
                 field_id: field.id.clone(),
@@ -695,7 +691,6 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
     match choice {
         SourceChoice::Stored { field_id, address } => snapshot.fields.iter().any(|field| {
             field.id == *field_id
-                && field.id != "orbital-semantics"
                 && field.entries.iter().any(|entry| entry.address == *address)
         }),
         SourceChoice::Computed {
@@ -733,6 +728,7 @@ mod tests {
                     value: InspectableValue::Scalar(2.0),
                 }],
             }],
+            semantic_states: vec![],
             phenomena: vec![],
             trajectories: vec![],
             computed_field_samples: vec![ComputedFieldSample {
@@ -751,18 +747,13 @@ mod tests {
     #[test]
     fn source_choices_keep_stored_and_computed_domains_distinct() {
         let mut sample = snapshot();
-        sample.fields.push(FieldSnapshot {
-            id: "orbital-semantics".into(),
-            name: "Orbital semantic projection".into(),
-            address_type: "Scale".into(),
-            value_type: "Record".into(),
-            entries: vec![FieldEntrySnapshot {
-                address: "0".into(),
-                value: InspectableValue::Opaque {
-                    type_name: "Orbit".into(),
-                    summary: "adapter".into(),
-                },
-            }],
+        sample.semantic_states.push(usf::runtime::SemanticStateSnapshot {
+            definition_id: "orbital-semantics".into(),
+            subject_ids: vec![],
+            value: InspectableValue::Opaque {
+                type_name: "Orbit".into(),
+                summary: "adapter".into(),
+            },
         });
         let choices = source_choices(&sample);
         assert!(!choices.contains(&SourceChoice::Stored {

@@ -260,7 +260,7 @@ fn draw_map_status(
     let Dataset::OrbitalSemantics(orbit) = data.data else {
         return;
     };
-    if orbit.classification == "elliptic-binary" {
+    if orbit.active_model == "kepler-two-body" {
         if let Some(position) = project_world(orbit.barycenter, view, rect) {
             let color = Color32::from_rgb(255, 230, 125);
             painter.circle_stroke(position, 8.0, Stroke::new(1.7, color));
@@ -282,13 +282,7 @@ fn draw_map_status(
     painter.text(
         rect.left_top() + Vec2::new(12.0, 29.0),
         egui::Align2::LEFT_TOP,
-        format!(
-            "{} · {} · Δ influence {:.3} · t = {:.3}",
-            orbit.active_model,
-            orbit.classification,
-            orbit.perturbation_ratio,
-            orbit.simulation_time
-        ),
+        &orbit.active_model,
         egui::FontId::proportional(12.0),
         Color32::from_rgb(225, 233, 241),
     );
@@ -306,7 +300,7 @@ fn draw_map_status(
         if let (Dataset::WorldPoints(points), Dataset::WorldVectors(velocities)) =
             (positions.data, velocities.data)
         {
-            if points.len() == 2 && orbit.classification == "elliptic-binary" {
+            if points.len() == 2 && orbit.active_model == "kepler-two-body" {
                 let first = observation
                     .selected_phenomenon
                     .and_then(|id| points.iter().find(|point| point.phenomenon_id == Some(id)))
@@ -795,6 +789,7 @@ mod tests {
             status: String::new(),
             scales: Vec::new(),
             fields: Vec::new(),
+            semantic_states: Vec::new(),
             phenomena: Vec::new(),
             computed_field_samples: Vec::new(),
             trajectories: Vec::new(),
