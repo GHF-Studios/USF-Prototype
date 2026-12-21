@@ -60,6 +60,43 @@ mod tests {
         assert!(matches!(success.result, Ok(InspectableValue::Vector(_))));
         assert_eq!(failure.result, Err("sample is singular".into()));
     }
+
+    #[test]
+    fn universe_snapshot_owns_actual_and_predicted_trajectory_segments() {
+        use super::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot, UniverseSnapshot};
+        use crate::phenomenon::PhenomenonId;
+
+        let actual = TrajectorySnapshot {
+            phenomenon_id: PhenomenonId::new(4),
+            segment_id: 2,
+            model: "softened N-body".into(),
+            kind: TrajectoryKind::History,
+            points: vec![
+                TrajectoryPoint { simulation_time: 1.0, position: vec![0.0, 1.0, 2.0] },
+                TrajectoryPoint { simulation_time: 2.0, position: vec![1.0, 2.0, 3.0] },
+            ],
+        };
+        let predicted = TrajectorySnapshot {
+            model: "Kepler two-body".into(),
+            kind: TrajectoryKind::Prediction,
+            ..actual.clone()
+        };
+        let snapshot = UniverseSnapshot {
+            seed: 1,
+            update_count: 2,
+            status: "Ready".into(),
+            scales: Vec::new(),
+            fields: Vec::new(),
+            phenomena: Vec::new(),
+            computed_field_samples: Vec::new(),
+            trajectories: vec![actual.clone(), predicted.clone()],
+        };
+
+        assert_eq!(snapshot.trajectories, [actual, predicted]);
+        assert_eq!(snapshot.trajectories[0].points[1].simulation_time, 2.0);
+        assert_eq!(snapshot.trajectories[0].kind, TrajectoryKind::History);
+        assert_eq!(snapshot.trajectories[1].kind, TrajectoryKind::Prediction);
+    }
 }
 
 /// A definition authored against USF Core can create a live state for a run.
@@ -120,6 +157,35 @@ pub struct UniverseSnapshot {
     pub fields: Vec<FieldSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
     pub computed_field_samples: Vec<ComputedFieldSample>,
+    /// Content-provided time-stamped world-space observations. Core does not
+    /// generate or persist them, and they imply no physics or display mode.
+    pub trajectories: Vec<TrajectorySnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrajectoryPoint {
+    pub simulation_time: f64,
+    pub position: Vec<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrajectorySnapshot {
+    pub phenomenon_id: PhenomenonId,
+    /// Content-defined segment identity, stable within this run. Segment IDs
+    /// change at reset, discontinuous edits, and model handoffs.
+    pub segment_id: u64,
+    /// Presentation provenance label for the content-defined producing model.
+    pub model: String,
+    /// Distinguishes captured history, predicted motion, and idealized geometry.
+    pub kind: TrajectoryKind,
+    pub points: Vec<TrajectoryPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrajectoryKind {
+    History,
+    Prediction,
+    Geometry,
 }
 
 #[derive(Clone, Debug, PartialEq)]

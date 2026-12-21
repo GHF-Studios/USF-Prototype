@@ -9,23 +9,23 @@ use usf::field::FieldKey;
 pub struct Vec3(pub [f64; 3]);
 
 impl Vec3 {
-    fn add(self, other: Self) -> Self {
+    pub(crate) fn add(self, other: Self) -> Self {
         Self(std::array::from_fn(|axis| self.0[axis] + other.0[axis]))
     }
 
-    fn subtract(self, other: Self) -> Self {
+    pub(crate) fn subtract(self, other: Self) -> Self {
         Self(std::array::from_fn(|axis| self.0[axis] - other.0[axis]))
     }
 
-    fn scale(self, factor: f64) -> Self {
+    pub(crate) fn scale(self, factor: f64) -> Self {
         Self(self.0.map(|axis| axis * factor))
     }
 
-    fn squared_length(self) -> f64 {
+    pub(crate) fn squared_length(self) -> f64 {
         self.0.iter().map(|axis| axis * axis).sum()
     }
 
-    fn is_finite(self) -> bool {
+    pub(crate) fn is_finite(self) -> bool {
         self.0.iter().all(|axis| axis.is_finite())
     }
 
@@ -55,6 +55,8 @@ pub enum GravityError {
     InvalidBody(PhenomenonId),
     DuplicatePhenomenonId(PhenomenonId),
     InvalidSamplePosition,
+    InvalidGravitationalConstant,
+    SingularUnsoftenedSample,
     NumericalOverflow,
     IdSpaceExhausted,
 }
@@ -134,21 +136,45 @@ impl<'a> GravitationalField<'a> {
     }
 }
 
+/// Sample the unsoftened inverse-square field used by the exact pair model.
+/// A point-source singularity is an explicit sample error.
+pub fn sample_unsoftened_field(sources: &[PointMass], gravitational_constant: f64, position: Vec3) -> Result<Vec3, GravityError> {
+    if !gravitational_constant.is_finite() || gravitational_constant < 0.0 { return Err(GravityError::InvalidGravitationalConstant); }
+    if !position.is_finite() { return Err(GravityError::InvalidSamplePosition); }
+    validate_bodies(sources)?;
+    sources.iter().try_fold(Vec3([0.0; 3]), |total, source| {
+        let displacement = source.position.subtract(position);
+        let distance_squared = displacement.squared_length();
+        if !distance_squared.is_finite() { return Err(GravityError::NumericalOverflow); }
+        if distance_squared <= 1.0e-24 { return Err(GravityError::SingularUnsoftenedSample); }
+        let scale = gravitational_constant * source.mass / distance_squared.powf(1.5);
+        let sampled = total.add(displacement.scale(scale));
+        sampled.is_finite().then_some(sampled).ok_or(GravityError::NumericalOverflow)
+    })
+}
+
 pub fn initial_masses() -> Vec<PointMass> {
     vec![
         PointMass {
             phenomenon: MASS_A_ID,
             mass: 1.0,
             position: Vec3([-1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0; 3]),
+            velocity: Vec3([0.0, -0.5, 0.0]),
         },
         PointMass {
             phenomenon: MASS_B_ID,
             mass: 1.0,
             position: Vec3([1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0; 3]),
+            velocity: Vec3([0.0, 0.5, 0.0]),
         },
     ]
+}
+
+/// Former radial-fall start retained for classification and fallback tests.
+pub fn radial_fall_masses() -> Vec<PointMass> {
+    let mut masses = initial_masses();
+    for mass in &mut masses { mass.velocity = Vec3([0.0; 3]); }
+    masses
 }
 
 pub fn step_masses(

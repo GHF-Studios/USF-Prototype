@@ -21,8 +21,9 @@ fn gravity_moves_equal_masses_together_symmetrically() {
     assert!(next[1].velocity.0[0] < 0.0);
     assert!((next[0].position.0[0] + next[1].position.0[0]).abs() < 1e-12);
     assert!((next[0].velocity.0[0] + next[1].velocity.0[0]).abs() < 1e-12);
-    assert_eq!(next[0].position.0[1..], [0.0, 0.0]);
-    assert_eq!(next[1].position.0[1..], [0.0, 0.0]);
+    assert!(next[0].position.0[1] < 0.0);
+    assert!(next[1].position.0[1] > 0.0);
+    assert!((next[0].position.0[1] + next[1].position.0[1]).abs() < 1e-12);
 }
 
 #[test]
@@ -83,6 +84,7 @@ fn host_update_moves_bodies_only_at_scale_zero() {
                 GravitySettings::default(),
                 equal_masses(),
                 std::sync::Arc::new(std::sync::Mutex::new(None)),
+                std::sync::Arc::new(std::sync::Mutex::new(crate::orbital::OrbitalSemantics::new())),
             )
         },
         UniverseSeed(42),
@@ -131,6 +133,7 @@ fn independently_declared_fields_keep_distinct_state() {
                 GravitySettings::default(),
                 equal_masses(),
                 std::sync::Arc::new(std::sync::Mutex::new(None)),
+                std::sync::Arc::new(std::sync::Mutex::new(crate::orbital::OrbitalSemantics::new())),
             );
             definition.add_field(Field::<OtherMass>::default());
             definition.add_scale_system::<OtherMass>(scale..=scale, |context, mass| {

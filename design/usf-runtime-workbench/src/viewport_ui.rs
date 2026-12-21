@@ -3,7 +3,7 @@ use usf::{
     phenomenon::PhenomenonId,
     runtime::{
         ComputedFieldSample, InspectableValue, ObservationContext, RuntimeCommand,
-        UniverseSnapshot,
+        UniverseSnapshot, TrajectoryKind, TrajectorySnapshot,
     },
 };
 
@@ -58,6 +58,77 @@ pub struct PendingEdit {
     pub resume_after_success: bool,
 }
 
+pub fn draw_semantic_controls(ui: &mut egui::Ui, snapshot: &UniverseSnapshot) -> Option<PendingEdit> {
+    let field = snapshot.fields.iter().find(|field| field.id == "orbital-semantics")?;
+    let entry = field.entries.iter().find(|entry| entry.address == "0")?;
+    let InspectableValue::Record { fields, .. } = &entry.value else { return None };
+    let text = |name: &str| fields.iter().find_map(|(key, value)| {
+        (key == name).then(|| if let InspectableValue::Text(text) = value { Some(text.as_str()) } else { None }).flatten()
+    });
+    let number = |name: &str| fields.iter().find_map(|(key, value)| {
+        (key == name).then(|| if let InspectableValue::Scalar(number) = value { Some(*number) } else { None }).flatten()
+    });
+    ui.heading("Orbital semantics");
+    ui.label(format!("Active model: {}", text("active_model").unwrap_or("unavailable")));
+    ui.label(format!("Classification: {}", text("classification").unwrap_or("unavailable")));
+    if let Some(ratio) = number("perturbation_ratio") { ui.label(format!("External differential influence: {ratio:.4}")); }
+    ui.label(text("reason").unwrap_or("No classification reason is available."));
+    if text("active_model") != Some("kepler-two-body") { return None; }
+    let Some(InspectableValue::Record { fields: element_fields, .. }) = fields.iter().find_map(|(key, value)| (key == "elements").then_some(value)) else { return None };
+    let conventions = fields.iter().find_map(|(key, value)| {
+        (key == "angle_conventions").then_some(value)
+    }).and_then(|value| if let InspectableValue::Record { fields, .. } = value { Some(fields.as_slice()) } else { None });
+    let mut values: Vec<(String, String, f64)> = Vec::new();
+    for (name, label) in [
+        ("semi_major_axis", "Semi-major axis"),
+        ("eccentricity", "Eccentricity"),
+        ("inclination", "Inclination (deg)"),
+        ("longitude_ascending_node", "Ascending node (deg)"),
+        ("argument_periapsis", "Periapsis argument (deg)"),
+        ("mean_anomaly", "Mean anomaly (deg)"),
+    ] {
+        let Some(value) = element_fields.iter().find_map(|(key, value)| (key == name).then(|| if let InspectableValue::Scalar(value) = value { Some(*value) } else { None }).flatten()) else { return None };
+        let angular = name != "semi_major_axis" && name != "eccentricity";
+        let displayed = if angular { value.to_degrees() } else { value };
+        let convention = conventions.and_then(|items| items.iter().find_map(|(key, value)| {
+            if key == name { if let InspectableValue::Text(text) = value { return Some(text.as_str()); } }
+            None
+        }));
+        let display_label = if angular && convention.is_some_and(|text| text != "defined") {
+            format!("{label} · {}", convention.unwrap_or_default())
+        } else { label.to_owned() };
+        values.push((name.to_owned(), display_label, displayed));
+    }
+    let mut changed = false;
+    ui.separator();
+    ui.label("Live controls · values update the active Phenomena");
+    for (name, label, value) in &mut values {
+        ui.horizontal(|ui| {
+            ui.label(label.as_str());
+            let range = match name.as_str() {
+                "semi_major_axis" => 1.0e-6..=1.0e9,
+                "eccentricity" => 0.0..=0.999_999_99,
+                "inclination" => 0.0..=180.0,
+                _ => -1.0e9..=1.0e9,
+            };
+            changed |= ui.add(egui::DragValue::new(value).speed(0.01).range(range).max_decimals(6)).changed();
+        });
+    }
+    if !changed { return None; }
+    let edited = values.into_iter().map(|(name, _, value)| {
+        let angular = name != "semi_major_axis" && name != "eccentricity";
+        (name, InspectableValue::Scalar(if angular { value.to_radians() } else { value }))
+    }).collect();
+    Some(PendingEdit {
+        command: RuntimeCommand::SetFieldValue {
+            field_id: field.id.clone(),
+            address: entry.address.clone(),
+            value: InspectableValue::Record { type_name: "OrbitalElements".into(), fields: edited },
+        },
+        resume_after_success: false,
+    })
+}
+
 pub fn draw(
     ui: &mut egui::Ui,
     view: &mut ViewState,
@@ -91,6 +162,7 @@ pub fn draw(
     if view.layers.gravity_vectors {
         draw_field_vectors(&painter, rect, view, &snapshot.computed_field_samples);
     }
+    draw_trajectories(&painter, rect, view, &snapshot.trajectories, observation.selected_phenomenon);
     if view.layers.velocity_vectors {
         for mass in &masses {
             draw_vector(&painter, rect, view, mass.position, mass.velocity, Color32::from_rgb(100, 190, 245));
@@ -146,6 +218,14 @@ pub fn draw(
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
+    draw_map_status(
+        &painter,
+        rect,
+        view,
+        snapshot,
+        &masses,
+        observation.selected_phenomenon,
+    );
     if missing > 0 {
         painter.text(
             rect.right_top() + Vec2::new(-12.0, 10.0),
@@ -156,6 +236,75 @@ pub fn draw(
         );
     }
     pending_edit
+}
+
+fn draw_map_status(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &ViewState,
+    snapshot: &UniverseSnapshot,
+    masses: &[MassView],
+    selected: Option<PhenomenonId>,
+) {
+    let Some(value) = snapshot.fields.iter().find(|field| field.id == "orbital-semantics")
+        .and_then(|field| field.entries.iter().find(|entry| entry.address == "0"))
+        .map(|entry| &entry.value) else { return };
+    let InspectableValue::Record { fields, .. } = value else { return };
+    let text = |name: &str| fields.iter().find_map(|(key, value)| {
+        if key == name { if let InspectableValue::Text(text) = value { return Some(text.as_str()); } }
+        None
+    });
+    let ratio = fields.iter().find_map(|(key, value)| {
+        if key == "perturbation_ratio" { if let InspectableValue::Scalar(value) = value { return Some(*value); } }
+        None
+    }).unwrap_or(0.0);
+    let simulation_time = fields.iter().find_map(|(key, value)| {
+        if key == "simulation_time" { if let InspectableValue::Scalar(value) = value { return Some(*value); } }
+        None
+    }).unwrap_or(0.0);
+    if text("classification") == Some("elliptic-binary") {
+        if let Some(position) = fields.iter().find_map(|(key, value)| {
+            (key == "barycenter").then(|| read_vec3(value)).flatten()
+        }).and_then(|position| project_world(position, view, rect)) {
+            painter.circle_stroke(position, 8.0, Stroke::new(1.7, Color32::from_rgb(255, 230, 125)));
+            painter.line_segment([position - Vec2::new(11.0, 0.0), position + Vec2::new(11.0, 0.0)], Stroke::new(1.4, Color32::from_rgb(255, 230, 125)));
+            painter.line_segment([position - Vec2::new(0.0, 11.0), position + Vec2::new(0.0, 11.0)], Stroke::new(1.4, Color32::from_rgb(255, 230, 125)));
+            painter.text(position + Vec2::new(12.0, -9.0), egui::Align2::LEFT_CENTER, "Barycenter", egui::FontId::proportional(11.0), Color32::from_rgb(255, 230, 125));
+        }
+    }
+    painter.text(
+        rect.left_top() + Vec2::new(12.0, 29.0),
+        egui::Align2::LEFT_TOP,
+        format!("{} · {} · Δ influence {:.3} · t = {:.3}", text("active_model").unwrap_or("model unavailable"), text("classification").unwrap_or("unclassified"), ratio, simulation_time),
+        egui::FontId::proportional(12.0),
+        Color32::from_rgb(225, 233, 241),
+    );
+    if masses.len() == 2 && text("classification") == Some("elliptic-binary") {
+        let first = selected
+            .and_then(|id| masses.iter().find(|mass| mass.id == id))
+            .unwrap_or(&masses[0]);
+        let second = masses.iter().find(|mass| mass.id != first.id).unwrap_or(&masses[1]);
+        let relative_position = std::array::from_fn::<_, 3, _>(|axis| second.position[axis] - first.position[axis]);
+        let relative_velocity = std::array::from_fn::<_, 3, _>(|axis| second.velocity[axis] - first.velocity[axis]);
+        painter.text(
+            rect.left_top() + Vec2::new(12.0, 47.0),
+            egui::Align2::LEFT_TOP,
+            format!(
+                "Relative state · Δr ({:.3}, {:.3}, {:.3}) · Δv ({:.3}, {:.3}, {:.3})",
+                relative_position[0], relative_position[1], relative_position[2],
+                relative_velocity[0], relative_velocity[1], relative_velocity[2],
+            ),
+            egui::FontId::proportional(11.0),
+            Color32::from_rgb(195, 207, 220),
+        );
+    }
+    painter.text(
+        rect.left_bottom() + Vec2::new(12.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        "Recent history  —  Short prediction  ···  One-period geometry  ━",
+        egui::FontId::proportional(11.0),
+        Color32::from_rgb(211, 218, 227),
+    );
 }
 
 fn draw_toolbar(ui: &mut egui::Ui, view: &mut ViewState) {
@@ -176,6 +325,9 @@ fn draw_toolbar(ui: &mut egui::Ui, view: &mut ViewState) {
         ui.checkbox(&mut view.layers.gravity_vectors, "Gravity");
         ui.checkbox(&mut view.layers.gravity_magnitude, "Magnitude");
         ui.checkbox(&mut view.layers.velocity_vectors, "Velocity");
+        ui.checkbox(&mut view.layers.trajectory_history, "History");
+        ui.checkbox(&mut view.layers.trajectory_prediction, "Prediction");
+        ui.checkbox(&mut view.layers.orbital_geometry, "Orbit geometry");
     });
 }
 
@@ -338,6 +490,55 @@ fn draw_masses(
             |item| item.name.clone(),
         );
         painter.text(position + Vec2::new(12.0, -8.0), egui::Align2::LEFT_CENTER, format!("{name} · {:.3} kg", mass.mass), egui::FontId::proportional(12.0), Color32::WHITE);
+    }
+}
+
+fn draw_trajectories(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &ViewState,
+    paths: &[TrajectorySnapshot],
+    selected: Option<PhenomenonId>,
+) {
+    for path in paths {
+        let visible = match path.kind {
+            TrajectoryKind::History => view.layers.trajectory_history,
+            TrajectoryKind::Prediction => view.layers.trajectory_prediction,
+            TrajectoryKind::Geometry => view.layers.orbital_geometry,
+        };
+        if !visible || path.points.len() < 2 { continue; }
+        let selected_body = selected == Some(path.phenomenon_id);
+        let color = match path.kind {
+            TrajectoryKind::History => if selected_body { Color32::from_rgb(255, 202, 102) } else { Color32::from_rgb(70, 165, 230) },
+            TrajectoryKind::Prediction => Color32::from_rgb(245, 188, 80),
+            TrajectoryKind::Geometry => Color32::from_rgb(191, 122, 245),
+        };
+        let width = if selected_body { 2.4 } else { 1.5 };
+        for pair in path.points.windows(2) {
+            let Some(a) = read_vec3(&InspectableValue::Vector(pair[0].position.clone())) else { continue };
+            let Some(b) = read_vec3(&InspectableValue::Vector(pair[1].position.clone())) else { continue };
+            if let (Some(a), Some(b)) = (project_world(a, view, rect), project_world(b, view, rect)) {
+                let stroke = Stroke::new(width, color.gamma_multiply(if path.kind == TrajectoryKind::Geometry { 0.72 } else { 1.0 }));
+                if path.kind == TrajectoryKind::Prediction {
+                    draw_dotted_segment(painter, a, b, stroke, 7.0);
+                } else {
+                    painter.line_segment([a, b], stroke);
+                }
+            }
+        }
+    }
+}
+
+fn draw_dotted_segment(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke, dash: f32) {
+    let delta = to - from;
+    let length = delta.length();
+    if length <= 0.1 { return; }
+    let direction = delta / length;
+    let mut distance = 0.0;
+    while distance < length {
+        let end = (distance + dash * 0.55).min(length);
+        painter.line_segment([from + direction * distance, from + direction * end], stroke);
+        distance += dash;
     }
 }
 

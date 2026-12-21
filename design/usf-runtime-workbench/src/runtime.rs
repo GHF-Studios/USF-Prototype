@@ -153,12 +153,15 @@ impl eframe::App for WorkbenchApp {
                 Page::Scales => draw_scales(&snapshot, self.session.context(), ui),
                 Page::Fields => { egui::ScrollArea::vertical().show(ui, |ui| draw_fields(&snapshot, &mut self.session, ui)); }
                 Page::Phenomena => { egui::ScrollArea::vertical().show(ui, |ui| draw_phenomena(&snapshot, self.session.context_mut(), ui)); }
-                Page::SemanticState => { ui.label("Semantic state is not projected by this Universe snapshot."); }
+                Page::SemanticState => {
+                    pending_edit = viewport_ui::draw_semantic_controls(ui, &snapshot);
+                }
             }
         });
 
         if let Some(edit) = pending_edit {
-            if self.session.apply(edit.command).is_ok() && edit.resume_after_success {
+            let _ = self.session.apply(edit.command);
+            if edit.resume_after_success {
                 self.running = true;
                 self.next_update = Instant::now() + UPDATE_INTERVAL;
             }

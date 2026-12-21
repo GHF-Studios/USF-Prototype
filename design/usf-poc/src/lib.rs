@@ -10,6 +10,10 @@ pub mod gravity_poc;
 #[cfg(feature = "runtime")]
 pub mod gravity;
 #[cfg(feature = "runtime")]
+pub mod orbit;
+#[cfg(feature = "runtime")]
+pub mod orbital;
+#[cfg(feature = "runtime")]
 pub mod phenomena;
 #[cfg(feature = "runtime")]
 pub mod runtime;

@@ -25,6 +25,9 @@ pub struct ViewLayers {
     pub gravity_vectors: bool,
     pub gravity_magnitude: bool,
     pub velocity_vectors: bool,
+    pub trajectory_history: bool,
+    pub trajectory_prediction: bool,
+    pub orbital_geometry: bool,
 }
 
 impl Default for ViewLayers {
@@ -34,6 +37,9 @@ impl Default for ViewLayers {
             gravity_vectors: true,
             gravity_magnitude: false,
             velocity_vectors: false,
+            trajectory_history: true,
+            trajectory_prediction: true,
+            orbital_geometry: true,
         }
     }
 }
@@ -348,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn default_layers_show_masses_and_gravity_vectors_only() {
+    fn default_layers_show_the_simulation_and_all_path_kinds() {
         assert_eq!(
             ViewLayers::default(),
             ViewLayers {
@@ -356,6 +362,9 @@ mod tests {
                 gravity_vectors: true,
                 gravity_magnitude: false,
                 velocity_vectors: false,
+                trajectory_history: true,
+                trajectory_prediction: true,
+                orbital_geometry: true,
             }
         );
     }
