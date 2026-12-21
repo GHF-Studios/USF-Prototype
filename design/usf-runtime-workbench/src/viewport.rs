@@ -1,12 +1,12 @@
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
-use usf::runtime::FieldProbe;
 use crate::visualization::representations::{default_world_instances, ViewInstance};
 pub use crate::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use usf::runtime::FieldProbe;
 
-const GRID_COLUMNS: usize = 9;
-const GRID_ROWS: usize = 7;
-const FIELD_VOLUME_STEPS: usize = 5;
-const FIELD_VOLUME_HALF_EXTENT: f64 = 8.0;
+const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
+const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
+const WORLD_GRID_STEPS: usize = 5;
+const WORLD_GRID_HALF_EXTENT: f64 = 8.0;
 const MIN_RANGE: f64 = 1.0e-3;
 const MIN_DISTANCE: f64 = 5.0e-2;
 const MIN_VIEWPORT_SIZE: f32 = 1.0e-3;
@@ -49,79 +49,112 @@ impl Default for ViewState {
     }
 }
 
-/// Build a modest, deterministic probe grid on the displayed slice. In
-/// perspective mode probes fill a fixed world-axis-aligned [-8, 8] cube.
-pub fn build_probes(view: &ViewState, rect: Rect) -> Vec<FieldProbe> {
-    if !usable_rect(rect) {
-        return Vec::new();
-    }
-
-    if view.mode == ViewMode::Perspective {
-        return field_volume_probes();
-    }
-
-    let center = finite_center(view.center);
-    let mut probes = Vec::with_capacity(GRID_COLUMNS * GRID_ROWS);
-    for row in 0..GRID_ROWS {
-        let y_fraction = row as f64 / (GRID_ROWS - 1) as f64 * 2.0 - 1.0;
-        for column in 0..GRID_COLUMNS {
-            let x_fraction = column as f64 / (GRID_COLUMNS - 1) as f64 * 2.0 - 1.0;
-            let location = match view.mode {
-                ViewMode::Xy => [
-                    center[0] + x_fraction * orthographic_half_width(view, rect),
-                    center[1] + y_fraction * safe_range(view.range),
-                    center[2],
-                ],
-                ViewMode::Xz => [
-                    center[0] + x_fraction * orthographic_half_width(view, rect),
-                    center[1],
-                    center[2] + y_fraction * safe_range(view.range),
-                ],
-                ViewMode::Yz => [
-                    center[0],
-                    center[1] + x_fraction * orthographic_half_width(view, rect),
-                    center[2] + y_fraction * safe_range(view.range),
-                ],
-                ViewMode::Perspective => unreachable!(),
-            };
-            probes.push(FieldProbe {
-                id: (row * GRID_COLUMNS + column) as u64,
-                location: location.to_vec(),
-            });
-        }
-    }
-    probes
+/// Workbench-owned world-space sample lattice. Its definition is independent
+/// of projection, camera, and panel dimensions; all viewport modes inspect the
+/// same points until this configuration is deliberately changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProbeGridConfig {
+    pub layout: ProbeLayout,
+    pub center: [f64; 3],
+    pub half_extent: [f64; 3],
+    pub counts: [usize; 3],
 }
 
-fn field_volume_probes() -> Vec<FieldProbe> {
-    let coordinates = field_grid_coordinates();
-    let mut probes = Vec::with_capacity(FIELD_VOLUME_STEPS.pow(3));
-    for z in 0..FIELD_VOLUME_STEPS {
-        for y in 0..FIELD_VOLUME_STEPS {
-            for x in 0..FIELD_VOLUME_STEPS {
-                let id = (z * FIELD_VOLUME_STEPS * FIELD_VOLUME_STEPS
-                    + y * FIELD_VOLUME_STEPS
-                    + x) as u64;
-                probes.push(FieldProbe {
-                    id,
-                    location: vec![coordinates[x], coordinates[y], coordinates[z]],
-                });
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProbeLayout {
+    Plane(ProbePlane),
+    #[default]
+    Volume,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProbePlane {
+    #[default]
+    Xy,
+    Xz,
+    Yz,
+}
+
+impl Default for ProbeGridConfig {
+    fn default() -> Self {
+        Self {
+            layout: ProbeLayout::Volume,
+            center: [0.0; 3],
+            half_extent: [8.0; 3],
+            counts: [5; 3],
+        }
+    }
+}
+
+impl ProbeGridConfig {
+    pub fn probes(&self) -> Vec<FieldProbe> {
+        let counts = self
+            .counts
+            .map(|count| count.clamp(1, MAX_PROBE_COUNT_PER_AXIS));
+        let center = finite_center(self.center);
+        let extents = self.half_extent.map(|extent| {
+            if extent.is_finite() {
+                extent.abs().min(MAX_PROBE_HALF_EXTENT)
+            } else {
+                0.0
+            }
+        });
+        let coordinates = std::array::from_fn::<_, 3, _>(|axis| {
+            let count = counts[axis];
+            (0..count)
+                .map(|index| {
+                    let fraction = if count == 1 {
+                        0.0
+                    } else {
+                        index as f64 / (count - 1) as f64 * 2.0 - 1.0
+                    };
+                    center[axis] + fraction * extents[axis]
+                })
+                .collect::<Vec<_>>()
+        });
+        let fixed_axis = match self.layout {
+            ProbeLayout::Plane(ProbePlane::Xy) => Some(2),
+            ProbeLayout::Plane(ProbePlane::Xz) => Some(1),
+            ProbeLayout::Plane(ProbePlane::Yz) => Some(0),
+            ProbeLayout::Volume => None,
+        };
+        let ranges = std::array::from_fn::<_, 3, _>(|axis| {
+            if fixed_axis == Some(axis) {
+                1
+            } else {
+                counts[axis]
+            }
+        });
+        let total = ranges.into_iter().product();
+        let mut probes = Vec::with_capacity(total);
+        for z in 0..ranges[2] {
+            for y in 0..ranges[1] {
+                for x in 0..ranges[0] {
+                    let id = (z * ranges[1] * ranges[0] + y * ranges[0] + x) as u64;
+                    let indices = [x, y, z];
+                    let location = std::array::from_fn::<_, 3, _>(|axis| {
+                        if fixed_axis == Some(axis) {
+                            center[axis]
+                        } else {
+                            coordinates[axis][indices[axis]]
+                        }
+                    });
+                    probes.push(FieldProbe {
+                        id,
+                        location: location.to_vec(),
+                    });
+                }
             }
         }
+        probes
     }
-    probes
-}
-
-fn field_grid_coordinates() -> [f64; FIELD_VOLUME_STEPS] {
-    let step = (FIELD_VOLUME_HALF_EXTENT * 2.0) / (FIELD_VOLUME_STEPS - 1) as f64;
-    std::array::from_fn(|index| -FIELD_VOLUME_HALF_EXTENT + index as f64 * step)
 }
 
 /// A bounded, world-axis-aligned wire grid shared with the 3D field probes.
 /// Its vertices and extent are independent of camera position and projection.
 pub fn world_grid_lines() -> Vec<WorldGridLine> {
-    let coordinates = field_grid_coordinates();
-    let mut lines = Vec::with_capacity(3 * FIELD_VOLUME_STEPS * FIELD_VOLUME_STEPS);
+    let coordinates = world_grid_coordinates();
+    let mut lines = Vec::with_capacity(3 * WORLD_GRID_STEPS * WORLD_GRID_STEPS);
     for axis in 0..3 {
         let other_axes: Vec<_> = (0..3).filter(|other| *other != axis).collect();
         for &first in &coordinates {
@@ -129,7 +162,7 @@ pub fn world_grid_lines() -> Vec<WorldGridLine> {
                 let mut start = [0.0; 3];
                 let mut end = [0.0; 3];
                 start[axis] = coordinates[0];
-                end[axis] = coordinates[FIELD_VOLUME_STEPS - 1];
+                end[axis] = coordinates[WORLD_GRID_STEPS - 1];
                 start[other_axes[0]] = first;
                 end[other_axes[0]] = first;
                 start[other_axes[1]] = second;
@@ -144,6 +177,11 @@ pub fn world_grid_lines() -> Vec<WorldGridLine> {
         }
     }
     lines
+}
+
+fn world_grid_coordinates() -> [f64; WORLD_GRID_STEPS] {
+    let step = (WORLD_GRID_HALF_EXTENT * 2.0) / (WORLD_GRID_STEPS - 1) as f64;
+    std::array::from_fn(|index| -WORLD_GRID_HALF_EXTENT + index as f64 * step)
 }
 
 /// Project a world point through this viewport. Returns `None` for unusable
@@ -213,14 +251,6 @@ fn orthographic_screen(x: f64, y: f64, view: &ViewState, rect: Rect) -> (f64, f6
         rect.center().x as f64 + x * pixels_per_unit,
         rect.center().y as f64 - y * pixels_per_unit,
     )
-}
-
-fn orthographic_half_width(view: &ViewState, rect: Rect) -> f64 {
-    safe_range(view.range) * aspect(rect)
-}
-
-fn aspect(rect: Rect) -> f64 {
-    (rect.width() as f64 / rect.height() as f64).max(1.0e-6)
 }
 
 fn perspective_half_height(view: &ViewState) -> f64 {
@@ -323,27 +353,72 @@ mod tests {
     }
 
     #[test]
-    fn orthographic_probes_hold_the_hidden_axis_at_the_slice() {
-        for (mode, hidden_axis) in [(ViewMode::Xy, 2), (ViewMode::Xz, 1), (ViewMode::Yz, 0)] {
-            let mut view = ViewState::default();
-            view.mode = mode;
-            view.center = [2.0, 3.0, 4.0];
+    fn probe_samples_are_independent_of_camera_and_panel_geometry() {
+        let config = ProbeGridConfig::default();
+        let probes = config.probes();
+        let mut view = ViewState::default();
+        view.center = [30.0, -20.0, 50.0];
+        view.range = 0.1;
+        view.distance = 500.0;
+        view.yaw = 2.4;
+        view.pitch = -0.8;
+        assert_eq!(config.probes(), probes);
+        assert_eq!(
+            project_world(view.center, &view, rect()),
+            Some(rect().center())
+        );
+        assert_eq!(
+            config.probes(),
+            config.probes(),
+            "resizing or panning a view has no path to the configured probe lattice"
+        );
+    }
 
-            let probes = build_probes(&view, rect());
+    #[test]
+    fn configured_plane_and_volume_have_stable_unique_bounded_probe_ids() {
+        let mut config = ProbeGridConfig::default();
+        config.layout = ProbeLayout::Plane(ProbePlane::Xz);
+        config.center = [2.0, 3.0, 4.0];
+        config.half_extent = [4.0, 7.0, 6.0];
+        config.counts = [3, 5, 7];
+        let plane = config.probes();
+        assert_eq!(plane.len(), 21);
+        assert!(plane.iter().all(|probe| probe.location[1] == 3.0));
+        let ids = plane
+            .iter()
+            .map(|probe| probe.id)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(ids.len(), plane.len());
+        assert_eq!(plane, config.probes());
+        assert_eq!(plane[0].location, vec![-2.0, 3.0, -2.0]);
 
-            assert!(!probes.is_empty());
-            assert!(probes
+        config.layout = ProbeLayout::Volume;
+        assert_eq!(config.probes().len(), 105);
+        config.counts = [usize::MAX, 0, 2];
+        let bounded = config.probes();
+        assert_eq!(bounded.len(), MAX_PROBE_COUNT_PER_AXIS * 1 * 2);
+        assert_eq!(
+            bounded
                 .iter()
-                .all(|probe| probe.location[hidden_axis] == view.center[hidden_axis]));
-            assert_eq!(
-                probes
-                    .iter()
-                    .map(|probe| probe.id)
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .len(),
-                probes.len()
-            );
-        }
+                .map(|probe| probe.id)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            bounded.len()
+        );
+    }
+
+    #[test]
+    fn explicit_probe_configuration_changes_world_samples() {
+        let config = ProbeGridConfig::default();
+        let mut changed = config.clone();
+        changed.center = [2.0, 0.0, 0.0];
+        assert_ne!(config.probes(), changed.probes());
+        changed.center = config.center;
+        changed.half_extent[0] = 4.0;
+        assert_ne!(config.probes(), changed.probes());
+        changed.half_extent = config.half_extent;
+        changed.counts = [3, 5, 5];
+        assert_ne!(config.probes(), changed.probes());
     }
 
     #[test]
@@ -369,7 +444,7 @@ mod tests {
             project_world(view.center, &view, viewport),
             Some(viewport.center())
         );
-        let probes = build_probes(&view, viewport);
+        let probes = ProbeGridConfig::default().probes();
         assert_eq!(probes.len(), 125);
         for axis in 0..3 {
             let coordinates = probes
@@ -384,12 +459,7 @@ mod tests {
             assert_eq!(coordinates, expected);
         }
 
-        let mut moved_camera = view.clone();
-        moved_camera.center = [300.0, -200.0, 50.0];
-        moved_camera.yaw = 2.4;
-        moved_camera.pitch = -0.8;
-        moved_camera.distance = 100.0;
-        assert_eq!(probes, build_probes(&moved_camera, Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 300.0))));
+        assert_eq!(probes, ProbeGridConfig::default().probes());
     }
 
     #[test]
@@ -400,7 +470,11 @@ mod tests {
             assert_eq!(lines.iter().filter(|line| line.axis == axis).count(), 25);
         }
         for line in &lines {
-            assert!(line.start.iter().chain(line.end.iter()).all(|value| (-8.0..=8.0).contains(value)));
+            assert!(line
+                .start
+                .iter()
+                .chain(line.end.iter())
+                .all(|value| (-8.0..=8.0).contains(value)));
             assert_eq!(line.start[line.axis], -8.0);
             assert_eq!(line.end[line.axis], 8.0);
             for other_axis in 0..3 {
@@ -427,7 +501,8 @@ mod tests {
         assert!(screen_delta_to_world(vec2(1.0, 1.0), &view, tiny)
             .iter()
             .all(|value| value.is_finite()));
-        assert!(build_probes(&view, tiny)
+        assert!(ProbeGridConfig::default()
+            .probes()
             .iter()
             .all(|probe| probe.location.iter().all(|value| value.is_finite())));
     }

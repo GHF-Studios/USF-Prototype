@@ -4,9 +4,9 @@ use super::value_editor;
 use crate::{
     viewport::{ViewMode, ViewState},
     visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{MethodId, ViewInstance, canvas, compatible_methods, controls},
+        representations::{canvas, compatible_methods, controls, MethodId, ViewInstance},
+        Dataset, SourceIdentity,
     },
 };
 use eframe::egui;
@@ -84,6 +84,29 @@ pub struct FieldsPage {
 }
 
 impl FieldsPage {
+    pub fn needs_probe_lattice(&self) -> bool {
+        if !self.show_all_probes {
+            return false;
+        }
+        let Some(SourceChoice::Computed {
+            provider,
+            field_id,
+            address,
+            ..
+        }) = &self.selected
+        else {
+            return false;
+        };
+        self.view.as_ref().is_some_and(|view| {
+            view.instances.iter().any(|instance| {
+                instance.visible
+                    && instance.provider.id == *provider
+                    && instance.provider.field_id.as_deref() == Some(field_id.as_str())
+                    && instance.provider.address.as_deref() == Some(address.as_str())
+            })
+        })
+    }
+
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
@@ -829,12 +852,10 @@ mod tests {
             false,
         );
         assert_eq!(other_view_snapshot.computed_field_samples.len(), 3);
-        assert!(
-            other_view_snapshot
-                .computed_field_samples
-                .iter()
-                .any(|sample| sample.field_id == "other-gravity")
-        );
+        assert!(other_view_snapshot
+            .computed_field_samples
+            .iter()
+            .any(|sample| sample.field_id == "other-gravity"));
         let selected_request =
             ProviderRequest::computed(ProviderId::ComputedVectors, "gravity", "0");
         let selected_view_snapshot = snapshot_for_instance(
@@ -905,9 +926,20 @@ mod tests {
             method,
         )
         .unwrap();
-        assert!(
-            compatible_methods(provider.kind())
-                .any(|candidate| candidate.id == instance.settings.method())
-        );
+        assert!(compatible_methods(provider.kind())
+            .any(|candidate| candidate.id == instance.settings.method()));
+    }
+
+    #[test]
+    fn probe_lattice_is_requested_only_for_visible_all_probe_computed_view() {
+        let mut page = FieldsPage::default();
+        page.selected = Some(computed_choices(&snapshot()).remove(0));
+        page.reset_view();
+        assert!(!page.needs_probe_lattice());
+
+        page.show_all_probes = true;
+        assert!(page.needs_probe_lattice());
+        page.view.as_mut().unwrap().instances[0].visible = false;
+        assert!(!page.needs_probe_lattice());
     }
 }

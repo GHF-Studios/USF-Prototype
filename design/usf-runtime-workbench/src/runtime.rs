@@ -2,8 +2,9 @@ use crate::{
     pages::fields::FieldsPage,
     pages::{phenomena::PhenomenaPage, semantic_state::SemanticStatePage},
     session::WorkbenchSession,
-    viewport::ViewState,
+    viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
     viewport_ui::{self, ViewportUiState},
+    visualization::providers::ProviderId,
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -38,6 +39,7 @@ pub struct WorkbenchApp {
     running: bool,
     next_update: Instant,
     viewport: ViewState,
+    probe_grid: ProbeGridConfig,
     viewport_ui: ViewportUiState,
     fields_page: FieldsPage,
     phenomena_page: PhenomenaPage,
@@ -52,6 +54,7 @@ impl WorkbenchApp {
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
             viewport: ViewState::default(),
+            probe_grid: ProbeGridConfig::default(),
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),
             phenomena_page: PhenomenaPage::default(),
@@ -78,8 +81,16 @@ pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Res
 impl eframe::App for WorkbenchApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let context = ui.ctx().clone();
+        let previous_probe_demand =
+            needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
+        self.session.context_mut().field_probes = if previous_probe_demand {
+            self.probe_grid.probes()
+        } else {
+            Vec::new()
+        };
         let snapshot = self.session.observe();
         let previous_observation = self.session.context().clone();
+        let previous_probe_grid = self.probe_grid.clone();
         let mut step = false;
         let mut reset = false;
         let mut run_toggled = false;
@@ -152,6 +163,7 @@ impl eframe::App for WorkbenchApp {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     draw_observation_controls(self.session.context_mut(), ui);
                     draw_view_controls(&mut self.viewport, ui);
+                    draw_probe_controls(&mut self.probe_grid, ui);
                     let selected = self.session.context().selected_phenomenon;
                     let scale = self
                         .session
@@ -232,13 +244,36 @@ impl eframe::App for WorkbenchApp {
             self.session.step();
             self.next_update = Instant::now() + UPDATE_INTERVAL;
         }
-        if *self.session.context() != previous_observation || step || reset || run_toggled {
+        if *self.session.context() != previous_observation
+            || self.probe_grid != previous_probe_grid
+            || needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page)
+                != previous_probe_demand
+            || step
+            || reset
+            || run_toggled
+        {
             context.request_repaint();
         }
         if self.running {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
         }
+    }
+}
+
+fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &FieldsPage) -> bool {
+    match page {
+        Page::Universe => viewport.instances.iter().any(|instance| {
+            instance.visible
+                && matches!(
+                    instance.provider.id,
+                    ProviderId::ComputedVectors
+                        | ProviderId::ComputedScalars
+                        | ProviderId::ComputedMagnitude
+                )
+        }),
+        Page::Fields => fields_page.needs_probe_lattice(),
+        Page::Scales | Page::Phenomena | Page::SemanticState => false,
     }
 }
 
@@ -251,10 +286,21 @@ fn draw_observation_controls(observation: &mut ObservationContext, ui: &mut egui
             observation.scale = (!scale.is_empty()).then_some(scale);
         }
     });
-    ui.horizontal(|ui| {
-        ui.label("Radius");
-        ui.add(egui::DragValue::new(&mut observation.radius).speed(0.05));
-    });
+    ui.strong("Single-point location");
+    ui.label("World coordinates, separate from the camera and probe lattice.");
+    for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+        if observation.location.len() <= index {
+            observation.location.resize(index + 1, 0.0);
+        }
+        ui.horizontal(|ui| {
+            ui.label(axis);
+            ui.add(
+                egui::DragValue::new(&mut observation.location[index])
+                    .speed(0.05)
+                    .max_decimals(4),
+            );
+        });
+    }
 }
 
 fn draw_view_controls(view: &mut ViewState, ui: &mut egui::Ui) {
@@ -288,6 +334,78 @@ fn draw_view_controls(view: &mut ViewState, ui: &mut egui::Ui) {
                 );
             });
         }
+    });
+}
+
+fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
+    ui.collapsing("Field sample locations", |ui| {
+        ui.label("World-space probe locations. Camera movement and panel size do not change them.");
+        egui::ComboBox::from_id_salt("probe_layout")
+            .selected_text(match config.layout {
+                ProbeLayout::Volume => "3D volume",
+                ProbeLayout::Plane(ProbePlane::Xy) => "XY plane",
+                ProbeLayout::Plane(ProbePlane::Xz) => "XZ plane",
+                ProbeLayout::Plane(ProbePlane::Yz) => "YZ plane",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut config.layout, ProbeLayout::Volume, "3D volume");
+                ui.selectable_value(
+                    &mut config.layout,
+                    ProbeLayout::Plane(ProbePlane::Xy),
+                    "XY plane",
+                );
+                ui.selectable_value(
+                    &mut config.layout,
+                    ProbeLayout::Plane(ProbePlane::Xz),
+                    "XZ plane",
+                );
+                ui.selectable_value(
+                    &mut config.layout,
+                    ProbeLayout::Plane(ProbePlane::Yz),
+                    "YZ plane",
+                );
+            });
+        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(axis);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("center");
+                        ui.add(
+                            egui::DragValue::new(&mut config.center[index])
+                                .speed(0.05)
+                                .max_decimals(4),
+                        );
+                    });
+                    let fixed_axis = match config.layout {
+                        ProbeLayout::Plane(ProbePlane::Xy) => 2,
+                        ProbeLayout::Plane(ProbePlane::Xz) => 1,
+                        ProbeLayout::Plane(ProbePlane::Yz) => 0,
+                        ProbeLayout::Volume => usize::MAX,
+                    };
+                    ui.add_enabled_ui(index != fixed_axis, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("half extent");
+                            ui.add(
+                                egui::DragValue::new(&mut config.half_extent[index])
+                                    .speed(0.05)
+                                    .range(0.0..=1.0e9),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("steps");
+                            ui.add(
+                                egui::DragValue::new(&mut config.counts[index])
+                                    .speed(0.1)
+                                    .range(1..=15),
+                            );
+                        });
+                    });
+                });
+            });
+        }
+        let count = config.probes().len();
+        ui.weak(format!("{count} stable probe locations"));
     });
 }
 
@@ -367,6 +485,53 @@ fn draw_selected_mass_inspector(
             address: entry.address.clone(),
             value,
         });
+    }
+}
+
+#[cfg(test)]
+mod probe_demand_tests {
+    use super::{needs_field_probe_lattice, Page};
+    use crate::{
+        pages::fields::FieldsPage, viewport::ViewState, visualization::providers::ProviderId,
+    };
+
+    #[test]
+    fn only_visible_universe_computed_views_and_active_fields_lattices_request_probes() {
+        let fields = FieldsPage::default();
+        let mut viewport = ViewState::default();
+        assert!(needs_field_probe_lattice(
+            Page::Universe,
+            &viewport,
+            &fields
+        ));
+        assert!(!needs_field_probe_lattice(Page::Scales, &viewport, &fields));
+        assert!(!needs_field_probe_lattice(
+            Page::Phenomena,
+            &viewport,
+            &fields
+        ));
+        assert!(!needs_field_probe_lattice(
+            Page::SemanticState,
+            &viewport,
+            &fields
+        ));
+        assert!(!needs_field_probe_lattice(Page::Fields, &viewport, &fields));
+
+        for instance in &mut viewport.instances {
+            if matches!(
+                instance.provider.id,
+                ProviderId::ComputedVectors
+                    | ProviderId::ComputedScalars
+                    | ProviderId::ComputedMagnitude
+            ) {
+                instance.visible = false;
+            }
+        }
+        assert!(!needs_field_probe_lattice(
+            Page::Universe,
+            &viewport,
+            &fields
+        ));
     }
 }
 

@@ -4,7 +4,7 @@ use usf::{
     runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot},
 };
 
-use crate::viewport::{ViewMode, ViewState, build_probes, project_world, screen_delta_to_world};
+use crate::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
 
 const MASS_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -12,9 +12,9 @@ const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::visualization::{
-    Dataset, SourceIdentity,
-    providers::{ProviderId, ProviderRequest, provide},
+    providers::{provide, ProviderId, ProviderRequest},
     representations::{canvas, controls},
+    Dataset, SourceIdentity,
 };
 
 #[derive(Clone, Debug)]
@@ -90,9 +90,6 @@ pub fn draw(
         Stroke::new(1.0, Color32::from_rgb(60, 72, 88)),
         egui::StrokeKind::Inside,
     );
-
-    observation.location = view.center.to_vec();
-    observation.field_probes = build_probes(view, rect);
 
     let canvas = canvas::draw_instances(&painter, rect, view, snapshot, observation);
     let points: Vec<PointView> = canvas
@@ -685,9 +682,10 @@ fn mode_label(mode: ViewMode) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{axis_projection, axis_world_delta, hit_gizmo};
+    use super::{axis_projection, axis_world_delta, draw, hit_gizmo, ViewportUiState};
     use crate::viewport::{ViewMode, ViewState};
-    use eframe::egui::{Rect, pos2, vec2};
+    use eframe::egui::{pos2, vec2, CentralPanel, Context, Rect};
+    use usf::runtime::{FieldProbe, ObservationContext, UniverseSnapshot};
 
     fn rect() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))
@@ -720,5 +718,56 @@ mod tests {
         let (_, _, y_enabled) = axis_projection([0.0; 3], 1, &view, rect());
         assert!(!x_enabled);
         assert!(y_enabled);
+    }
+
+    #[test]
+    fn viewport_camera_does_not_rewrite_observation_location_or_probe_samples() {
+        let context = Context::default();
+        let mut view = ViewState::default();
+        view.center = [91.0, -44.0, 7.0];
+        view.distance = 100.0;
+        let mut observation = ObservationContext {
+            location: vec![1.0, 2.0, 3.0],
+            field_probes: vec![FieldProbe {
+                id: 8,
+                location: vec![4.0, 5.0, 6.0],
+            }],
+            ..ObservationContext::default()
+        };
+        let before = observation.clone();
+        let snapshot = UniverseSnapshot {
+            seed: 1,
+            update_count: 0,
+            status: String::new(),
+            scales: Vec::new(),
+            fields: Vec::new(),
+            phenomena: Vec::new(),
+            computed_field_samples: Vec::new(),
+            trajectories: Vec::new(),
+        };
+        let mut interaction = ViewportUiState::default();
+        let mut running = false;
+        for size in [vec2(800.0, 600.0), vec2(420.0, 280.0)] {
+            let raw_input = eframe::egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                ..Default::default()
+            };
+            view.center[0] += 19.0;
+            view.distance *= 1.5;
+            let mut output = context.run_ui(raw_input, |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    let _ = draw(
+                        ui,
+                        &mut view,
+                        &mut observation,
+                        &snapshot,
+                        &mut interaction,
+                        &mut running,
+                    );
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(observation, before);
     }
 }
