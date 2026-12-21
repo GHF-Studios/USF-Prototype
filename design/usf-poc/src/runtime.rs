@@ -39,9 +39,39 @@ struct SpatialScaleRange(RangeInclusive<SpatialScale>);
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct ScaleUpdate;
 
+/// Live POC Phenomenon state; this collection is not a Field.
+#[derive(Resource)]
+struct PointMassState(Vec<crate::phenomena::PointMass>);
+
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
+    pub(crate) fn install_point_masses(&mut self, masses: Vec<crate::phenomena::PointMass>) {
+        assert!(
+            !self.0.world().contains_resource::<PointMassState>(),
+            "Phenomena already installed"
+        );
+        self.0.insert_resource(PointMassState(masses));
+    }
+
+    pub(crate) fn add_point_mass_system(
+        &mut self,
+        mut run: impl FnMut(&mut Vec<crate::phenomena::PointMass>) + Send + Sync + 'static,
+    ) {
+        assert!(
+            self.0.world().contains_resource::<PointMassState>(),
+            "Install Phenomena before registering evolution"
+        );
+        self.0.add_systems(
+            ScaleUpdate,
+            move |context: Res<ScaleContext>, mut state: ResMut<PointMassState>| {
+                if context.scale.index() == 0 {
+                    run(&mut state.0);
+                }
+            },
+        );
+    }
+
     pub fn set_spatial_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
         self.0.insert_resource(SpatialScaleRange(scales));
     }
@@ -111,6 +141,14 @@ impl Universe {
     /// Advances one host Update, traversing scales from coarsest to finest.
     pub fn update(&mut self) {
         self.app.update();
+    }
+
+    pub fn point_masses(&self, scale: SpatialScale) -> Option<&[crate::phenomena::PointMass]> {
+        (scale.index() == 0).then(|| self.app.world().resource::<PointMassState>().0.as_slice())
+    }
+
+    pub(crate) fn replace_point_masses(&mut self, masses: Vec<crate::phenomena::PointMass>) {
+        self.app.world_mut().resource_mut::<PointMassState>().0 = masses;
     }
 
     pub fn field<K>(&self) -> &Field<K>

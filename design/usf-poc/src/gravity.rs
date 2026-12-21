@@ -1,9 +1,7 @@
 use crate::{
     phenomena::{MASS_A_ID, MASS_B_ID, UNIVERSE_ID, PhenomenonId},
-    runtime::SpatialScale,
 };
 use std::collections::BTreeSet;
-use usf::field::FieldKey;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vec3(pub [f64; 3]);
@@ -34,20 +32,8 @@ impl Vec3 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PointMass {
-    pub phenomenon: PhenomenonId,
-    pub mass: f64,
-    pub position: Vec3,
-    pub velocity: Vec3,
-}
-
-pub struct PointMasses;
-
-impl FieldKey for PointMasses {
-    type Value = Vec<PointMass>;
-    type Address = SpatialScale;
-}
+pub use crate::fields::gravity::GravitationalField;
+pub use crate::phenomena::PointMass;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GravityError {
@@ -59,6 +45,7 @@ pub enum GravityError {
     SingularUnsoftenedSample,
     NumericalOverflow,
     IdSpaceExhausted,
+    MissingMassSample,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,62 +82,15 @@ impl GravitySettings {
     }
 }
 
-/// A continuous gravitational-acceleration field computed from the current masses.
-/// Samples are evaluated at a requested 3D position; the field is not a stored grid.
-pub struct GravitationalField<'a> {
-    sources: &'a [PointMass],
-    settings: GravitySettings,
-}
-
-impl<'a> GravitationalField<'a> {
-    pub fn new(sources: &'a [PointMass], settings: GravitySettings) -> Result<Self, GravityError> {
-        validate_settings(settings)?;
-        validate_bodies(sources)?;
-        Ok(Self { sources, settings })
-    }
-
-    pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
-        if !position.is_finite() {
-            return Err(GravityError::InvalidSamplePosition);
-        }
-        let soften = self.settings.softening;
-        let sampled = self
-            .sources
-            .iter()
-            .try_fold(Vec3([0.0; 3]), |total, source| {
-                let displacement = source.position.subtract(position);
-                let distance_squared = displacement.squared_length() + soften * soften;
-                let scale =
-                    self.settings.gravitational_constant * source.mass / distance_squared.powf(1.5);
-                let next = total.add(displacement.scale(scale));
-                if distance_squared.is_finite() && next.is_finite() {
-                    Ok(next)
-                } else {
-                    Err(GravityError::NumericalOverflow)
-                }
-            })?;
-        sampled
-            .is_finite()
-            .then_some(sampled)
-            .ok_or(GravityError::NumericalOverflow)
-    }
-}
-
-/// Sample the unsoftened inverse-square field used by the exact pair model.
-/// A point-source singularity is an explicit sample error.
+/// Sample the exact pair model through the same typed Field/Kernel path.
 pub fn sample_unsoftened_field(sources: &[PointMass], gravitational_constant: f64, position: Vec3) -> Result<Vec3, GravityError> {
-    if !gravitational_constant.is_finite() || gravitational_constant < 0.0 { return Err(GravityError::InvalidGravitationalConstant); }
-    if !position.is_finite() { return Err(GravityError::InvalidSamplePosition); }
-    validate_bodies(sources)?;
-    sources.iter().try_fold(Vec3([0.0; 3]), |total, source| {
-        let displacement = source.position.subtract(position);
-        let distance_squared = displacement.squared_length();
-        if !distance_squared.is_finite() { return Err(GravityError::NumericalOverflow); }
-        if distance_squared <= 1.0e-24 { return Err(GravityError::SingularUnsoftenedSample); }
-        let scale = gravitational_constant * source.mass / distance_squared.powf(1.5);
-        let sampled = total.add(displacement.scale(scale));
-        sampled.is_finite().then_some(sampled).ok_or(GravityError::NumericalOverflow)
-    })
+    let mass = crate::fields::mass::MassField::new(sources)?;
+    crate::kernels::gravity::GravityKernel::evaluate_unsoftened(
+        &mass,
+        sources,
+        gravitational_constant,
+    )?
+    .sample(position)
 }
 
 pub fn initial_masses() -> Vec<PointMass> {
@@ -230,14 +170,14 @@ pub fn step_masses(
         .collect()
 }
 
-fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
+pub(crate) fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
     settings
         .is_valid()
         .then_some(())
         .ok_or(GravityError::InvalidSettings)
 }
 
-fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> {
+pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
         if body.phenomenon == UNIVERSE_ID

@@ -6,23 +6,17 @@ rust_path = "crate::definition::gravity::initialize_point_masses"
 id = "masses"
 value_type = "Vec<PointMass>"
 
-[[units.fields]]
-id = "point-masses"
-value_type = "PointMasses"
-address_type = "SpatialScale"
-suggested_rust_key_type = "crate::gravity::PointMasses"
-access = "initialize"
+[[units.outputs]]
+id = "installed"
+value_type = "PointMassesInstalled"
 
 [[units]]
 id = "advance-point-masses"
 rust_path = "crate::definition::gravity::advance_point_masses"
 
-[[units.fields]]
-id = "point-masses"
-value_type = "PointMasses"
-address_type = "SpatialScale"
-suggested_rust_key_type = "crate::gravity::PointMasses"
-access = "read_write"
+[[units.inputs]]
+id = "installed"
+value_type = "PointMassesInstalled"
 
 [[units]]
 id = "take-initial-masses"

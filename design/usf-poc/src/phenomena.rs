@@ -3,7 +3,7 @@ pub use usf::phenomenon::PhenomenonId;
 pub const UNIVERSE_ID: PhenomenonId = PhenomenonId::new(0);
 pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
 pub const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
-pub(crate) const POINT_MASS_TYPE_ID: &str = "point-mass";
+pub const POINT_MASS_TYPE_ID: &str = "point-mass";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phenomenon {
@@ -72,5 +72,19 @@ mod tests {
         assert!(is_permanent(MASS_A_ID));
         assert!(is_permanent(MASS_B_ID));
         assert!(!is_permanent(PhenomenonId::new(3)));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointMass {
+    pub phenomenon: PhenomenonId,
+    pub mass: f64,
+    pub position: crate::gravity::Vec3,
+    pub velocity: crate::gravity::Vec3,
+}
+
+impl usf::phenomenon::Phenomenon for PointMass {
+    fn id(&self) -> PhenomenonId {
+        self.phenomenon
     }
 }

@@ -94,7 +94,7 @@ mod tests {
 
         assert_eq!(graph.validate(&gravity_catalog()), Ok(()));
         assert_eq!(graph.nodes.len(), 3);
-        assert_eq!(graph.fields.len(), 1);
+        assert!(graph.fields.is_empty());
         assert_eq!(
             graph.ordered_rust_paths(&gravity_catalog()),
             Ok(vec![
@@ -106,7 +106,7 @@ mod tests {
     }
 
     #[test]
-    fn graph_calls_pass_the_bound_rust_field_key_to_each_adapter() {
+    fn graph_calls_install_phenomena_before_registering_evolution() {
         let graph: Graph = toml::from_str(include_str!("../../graphs/gravity.toml"))
             .expect("checked-in gravity graph should parse");
 
@@ -123,20 +123,25 @@ mod tests {
                 RustCall {
                     node: "initialize-masses".into(),
                     path: "crate::definition::gravity::initialize_point_masses".into(),
-                    field_key_types: vec!["crate::gravity::PointMasses".into()],
+                    field_key_types: vec![],
                     inputs: vec![ValueInput {
                         port: "masses".into(),
                         source_node: "initial-masses".into(),
                         source_port: "masses".into(),
                         transfer: super::ValueTransfer::Move,
                     }],
-                    outputs: vec![],
+                    outputs: vec!["installed".into()],
                 },
                 RustCall {
                     node: "advance-masses".into(),
                     path: "crate::definition::gravity::advance_point_masses".into(),
-                    field_key_types: vec!["crate::gravity::PointMasses".into()],
-                    inputs: vec![],
+                    field_key_types: vec![],
+                    inputs: vec![ValueInput {
+                        port: "installed".into(),
+                        source_node: "initialize-masses".into(),
+                        source_port: "installed".into(),
+                        transfer: super::ValueTransfer::Move,
+                    }],
                     outputs: vec![],
                 },
             ])
@@ -192,9 +197,12 @@ mod tests {
                 transfer: super::ValueTransfer::Move,
             }]
         );
-        assert_eq!(description.nodes[1].fields[0].binding_id, "point-masses");
-        assert_eq!(description.nodes[1].fields[0].access, AccessMode::Initialize);
-        assert_eq!(description.nodes[2].fields[0].access, AccessMode::ReadWrite);
+        assert!(description.nodes.iter().all(|node| node.fields.is_empty()));
+        assert_eq!(
+            description.nodes[2].inputs[0].source_node.0,
+            "initialize-masses"
+        );
+        assert_eq!(description.nodes[2].inputs[0].source_port, "installed");
         assert_eq!(
             description.nodes[1].callable,
             "crate::definition::gravity::initialize_point_masses"

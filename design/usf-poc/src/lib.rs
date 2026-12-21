@@ -25,3 +25,8 @@ pub fn compiled_composition() -> &'static [CompiledNode] {
 
 #[cfg(feature = "runtime")]
 pub use gravity_poc::{GravityPoc, gravity_poc};
+
+#[cfg(feature = "runtime")]
+pub mod fields;
+#[cfg(feature = "runtime")]
+pub mod kernels;

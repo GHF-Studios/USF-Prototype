@@ -1,6 +1,6 @@
 use super::define;
 use crate::{
-    gravity::{GravitySettings, PointMass, PointMasses, Vec3, initial_masses, step_masses},
+    gravity::{initial_masses, step_masses, GravitySettings, PointMass, Vec3},
     phenomena::{MASS_A_ID, MASS_B_ID},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
@@ -30,7 +30,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
             .iter()
             .map(|item| item.id.as_str())
             .collect::<Vec<_>>(),
-        ["point-masses", "gravity-acceleration"]
+        ["mass", "gravity-acceleration"]
     );
     assert_eq!(
         inventory
@@ -53,6 +53,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         .iter()
         .map(|item| &item.id)
         .chain(inventory.fields.iter().map(|item| &item.id))
+        .chain(inventory.kernels.iter().map(|item| &item.id))
         .chain(inventory.classifiers.iter().map(|item| &item.id))
         .chain(inventory.semantic_states.iter().map(|item| &item.id))
         .collect();
@@ -81,6 +82,28 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     {
         assert!(field_ids.contains(id), "dangling field reference: {id}");
     }
+    let type_ids: BTreeSet<_> = inventory
+        .phenomenon_types
+        .iter()
+        .map(|item| &item.id)
+        .collect();
+    for kernel in &inventory.kernels {
+        for id in kernel
+            .input_field_ids
+            .iter()
+            .chain(&kernel.output_field_ids)
+        {
+            assert!(field_ids.contains(id));
+        }
+        for id in &kernel.input_phenomenon_type_ids {
+            assert!(type_ids.contains(id));
+        }
+    }
+    for classifier in &inventory.classifiers {
+        for id in &classifier.input_phenomenon_type_ids {
+            assert!(type_ids.contains(id));
+        }
+    }
     let states: BTreeSet<_> = inventory
         .semantic_states
         .iter()
@@ -89,15 +112,16 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     for classifier in &inventory.classifiers {
         assert!(states.contains(&classifier.output_semantic_state_id));
     }
-    assert_eq!(
-        inventory.phenomenon_types[0].manifested_by_fields,
-        ["point-masses"]
-    );
-    assert_eq!(inventory.fields[0].kind, FieldDefinitionKind::Stored);
+    assert_eq!(inventory.phenomenon_types[0].manifested_by_fields, ["mass"]);
+    assert_eq!(inventory.fields[0].kind, FieldDefinitionKind::Computed);
     assert!(inventory.fields[0].source_field_ids.is_empty());
     assert_eq!(inventory.fields[1].kind, FieldDefinitionKind::Computed);
-    assert_eq!(inventory.fields[1].source_field_ids, ["point-masses"]);
-    assert_eq!(inventory.classifiers[0].input_field_ids, ["point-masses"]);
+    assert_eq!(inventory.fields[1].source_field_ids, ["mass"]);
+    assert!(inventory.classifiers[0].input_field_ids.is_empty());
+    assert_eq!(
+        inventory.classifiers[0].input_phenomenon_type_ids,
+        ["point-mass"]
+    );
     assert_eq!(
         inventory.classifiers[0].output_semantic_state_id,
         "orbital-semantics"
@@ -145,25 +169,26 @@ fn authored_definition_drives_initial_state_and_survives_runtime_edits_and_reset
     let inventory = definition.inventory();
     let mut state = definition.instantiate(42);
     let initial = state.observe(&ObservationContext::default());
-    let stored = inventory
+    assert!(initial.fields.is_empty());
+    assert!(inventory
         .fields
         .iter()
-        .filter(|item| item.kind == usf::definition::FieldDefinitionKind::Stored)
-        .collect::<Vec<_>>();
-    assert_eq!(stored.len(), 1);
-    assert!(initial.fields.iter().any(|field| field.id == stored[0].id));
-    assert!(
-        initial
-            .computed_field_samples
-            .iter()
-            .all(|sample| sample.field_id == inventory.fields[1].id
-                && sample.source_field_id == stored[0].id)
-    );
+        .all(|field| field.kind == usf::definition::FieldDefinitionKind::Computed));
+    assert!(initial
+        .computed_field_samples
+        .iter()
+        .any(|sample| sample.field_id == "mass" && sample.source_field_id.is_none()));
     state
-        .apply(RuntimeCommand::DuplicateSequenceItem {
-            field_id: stored[0].id.clone(),
-            address: "0".into(),
-            path: vec![0],
+        .apply(RuntimeCommand::CreatePhenomenon {
+            type_id: "point-mass".into(),
+            properties: initial.phenomena[1]
+                .properties
+                .iter()
+                .map(|p| usf::runtime::PhenomenonPropertyValue {
+                    id: p.id.clone(),
+                    value: p.value.clone(),
+                })
+                .collect(),
         })
         .unwrap();
     state.step().unwrap();
@@ -259,29 +284,19 @@ fn host_update_moves_bodies_only_at_scale_zero() {
     let scale_zero = SpatialScale::new(0);
     let scale_one = SpatialScale::new(1);
     let scale_thirty_five = SpatialScale::new(35);
-    let initial = universe
-        .field::<PointMasses>()
-        .read(&scale_zero)
-        .unwrap()
-        .clone();
+    let initial = universe.point_masses(scale_zero).unwrap().to_vec();
 
     assert_eq!(initial, equal_masses());
-    assert_eq!(universe.field::<PointMasses>().read(&scale_one), None);
-    assert_eq!(
-        universe.field::<PointMasses>().read(&scale_thirty_five),
-        None
-    );
+    assert_eq!(universe.point_masses(scale_one), None);
+    assert_eq!(universe.point_masses(scale_thirty_five), None);
 
     let expected = step_masses(&initial, GravitySettings::default()).unwrap();
     universe.update();
 
-    let after = universe.field::<PointMasses>().read(&scale_zero).unwrap();
+    let after = universe.point_masses(scale_zero).unwrap();
     assert_eq!(after, &expected);
-    assert_eq!(universe.field::<PointMasses>().read(&scale_one), None);
-    assert_eq!(
-        universe.field::<PointMasses>().read(&scale_thirty_five),
-        None
-    );
+    assert_eq!(universe.point_masses(scale_one), None);
+    assert_eq!(universe.point_masses(scale_thirty_five), None);
 }
 
 #[test]
@@ -314,7 +329,7 @@ fn independently_declared_fields_keep_distinct_state() {
 
     universe.update();
     assert_eq!(universe.field::<OtherMass>().read(&scale), Some(&2.0));
-    let point_masses = universe.field::<PointMasses>().read(&scale).unwrap();
+    let point_masses = universe.point_masses(scale).unwrap();
     assert_eq!(point_masses.len(), 2);
     assert_ne!(point_masses, &equal_masses());
 }

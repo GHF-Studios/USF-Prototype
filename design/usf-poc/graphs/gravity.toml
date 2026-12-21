@@ -17,16 +17,8 @@ from_port = "masses"
 to_node = "initialize-masses"
 to_port = "masses"
 
-[[fields]]
-id = "point-masses"
-value_type = "PointMasses"
-address_type = "SpatialScale"
-rust_key_type = "crate::gravity::PointMasses"
-
-[[fields.uses]]
-node = "initialize-masses"
-port = "point-masses"
-
-[[fields.uses]]
-node = "advance-masses"
-port = "point-masses"
+[[values]]
+from_node = "initialize-masses"
+from_port = "installed"
+to_node = "advance-masses"
+to_port = "installed"

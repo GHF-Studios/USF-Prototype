@@ -1,15 +1,17 @@
 use std::{collections::{BTreeMap, VecDeque}, sync::{Arc, Mutex}};
 
 use usf::runtime::{
-    ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
-    PhenomenonSnapshot, RuntimeCommand, RuntimeError, UniverseDefinition, UniverseSnapshot,
-    UniverseState, TrajectoryKind, TrajectoryPoint, TrajectorySnapshot, SemanticStateSnapshot,
+    ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
+    PhenomenonPropertyValue, PhenomenonSnapshot, RuntimeCommand, RuntimeCommandOutcome,
+    RuntimeError, SemanticStateSnapshot, TrajectoryKind, TrajectoryPoint, TrajectorySnapshot,
+    UniverseDefinition, UniverseSnapshot, UniverseState,
 };
 
 use crate::{
     definition,
-    gravity::{GravitationalField, GravityError, GravitySettings, PointMass, PointMasses, Vec3, sample_unsoftened_field},
-    orbital::{OrbitalClassifier, orbital_semantic_state_value},
+    gravity::{
+        sample_unsoftened_field, GravitationalField, GravityError, GravitySettings, PointMass, Vec3,
+    },
     orbit::OrbitalElements,
     phenomena::{Phenomenon, initial_hierarchy},
     runtime::{SpatialScale, Universe, UniverseSeed},
@@ -108,10 +110,7 @@ impl GravityState {
     }
 
     fn point_masses(&self, scale: SpatialScale) -> Option<&[PointMass]> {
-        self.universe
-            .field::<PointMasses>()
-            .read(&scale)
-            .map(Vec::as_slice)
+        self.universe.point_masses(scale)
     }
 
     fn trajectory_snapshots(&self, semantic: &OrbitalClassifier) -> Vec<TrajectorySnapshot> {
@@ -208,25 +207,8 @@ impl UniverseState for GravityState {
         let scale_range = self.universe.spatial_scale_indices();
         let scales: Vec<_> = scale_range.clone().map(|scale| scale.to_string()).collect();
         let selected_scale = Self::selected_scale(context);
-        let entries = scale_range
-            .filter_map(|scale| {
-                self.point_masses(SpatialScale::new(scale))
-                    .map(|masses| FieldEntrySnapshot {
-                        address: scale.to_string(),
-                        value: InspectableValue::Sequence(
-                            masses.iter().map(point_mass_value).collect(),
-                        ),
-                    })
-            })
-            .collect();
         let semantic = self.orbital_classifier.lock().map(|semantic| semantic.clone()).unwrap_or_else(|_| OrbitalClassifier::new());
-        let fields = vec![FieldSnapshot {
-            id: definition::POINT_MASSES_ID.into(),
-            name: "PointMasses".into(),
-            address_type: "SpatialScale".into(),
-            value_type: "Vec<PointMass>".into(),
-            entries,
-        }];
+        let fields = vec![];
         let semantic_states = vec![SemanticStateSnapshot {
             definition_id: definition::ORBITAL_STATE_ID.into(),
             subject_ids: semantic.state.pair.map(|pair| vec![pair.first, pair.second]).unwrap_or_default(),
@@ -235,14 +217,21 @@ impl UniverseState for GravityState {
         let phenomena = self
             .phenomena
             .iter()
-            .map(phenomenon_snapshot)
+            .map(|phenomenon| {
+                phenomenon_snapshot(
+                    phenomenon,
+                    self.point_masses(SpatialScale::new(0)).and_then(|bodies| {
+                        bodies.iter().find(|body| body.phenomenon == phenomenon.id)
+                    }),
+                )
+            })
             .collect();
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
         let exact_pair = selected_scale.is_some_and(|scale| scale.index() == 0)
             && semantic.state.active_model == crate::orbital::ActiveModel::KeplerTwoBody;
         let field = selected_masses
-            .ok_or_else(|| format!("no PointMasses value at scale `{address}`"))
+            .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
                 GravitationalField::new(masses, self.settings).map_err(|error| format!("{error:?}"))
             });
@@ -270,6 +259,41 @@ impl UniverseState for GravityState {
                 Some(probe.id),
             )
         }));
+        let mass_field = selected_masses
+            .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
+            .and_then(|masses| {
+                crate::fields::mass::MassField::new(masses).map_err(|error| format!("{error:?}"))
+            });
+        for (probe_id, location) in std::iter::once((None, &context.location)).chain(
+            context
+                .field_probes
+                .iter()
+                .map(|probe| (Some(probe.id), &probe.location)),
+        ) {
+            use usf::field::FieldRead;
+            let result = probe_position(location)
+                .map_err(|error| format!("{error:?}"))
+                .and_then(|position| {
+                    mass_field
+                        .as_ref()
+                        .map_err(Clone::clone)?
+                        .sample(&position)
+                        .map_err(|error| format!("{error:?}"))
+                })
+                .and_then(|sample| sample.ok_or_else(|| "missing mass sample".into()))
+                .map(InspectableValue::Scalar);
+            computed_field_samples.push(ComputedFieldSample {
+                field_id: definition::MASS_ID.into(),
+                source_field_id: None,
+                field_name: "Mass".into(),
+                description:
+                    "Exact scalar point-source mass from Phenomena; zero away from sources.".into(),
+                address: address.clone(),
+                location: location.clone(),
+                probe_id,
+                result,
+            });
+        }
         let status = self
             .step_error
             .lock()
@@ -319,93 +343,108 @@ impl UniverseState for GravityState {
         Ok(())
     }
 
-    fn apply(&mut self, command: RuntimeCommand) -> Result<(), RuntimeError> {
+    fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
         match command {
+            RuntimeCommand::SetPhenomenonProperty {
+                phenomenon_id,
+                property_id,
+                value,
+            } => {
+                self.require_point_mass(phenomenon_id)?;
+                let mut candidate = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                let body = candidate
+                    .iter_mut()
+                    .find(|body| body.phenomenon == phenomenon_id)
+                    .unwrap();
+                let mut properties = point_mass_properties(body);
+                let property = properties
+                    .iter_mut()
+                    .find(|p| p.id == property_id)
+                    .ok_or_else(|| {
+                        RuntimeError(format!("unknown PointMass property `{property_id}`"))
+                    })?;
+                property.value = value;
+                *body = parse_point_mass_properties(
+                    phenomenon_id,
+                    properties
+                        .into_iter()
+                        .map(|p| PhenomenonPropertyValue {
+                            id: p.id,
+                            value: p.value,
+                        })
+                        .collect(),
+                )?;
+                self.validate_and_replace(candidate)?;
+                Ok(RuntimeCommandOutcome::Applied)
+            }
+            RuntimeCommand::CreatePhenomenon {
+                type_id,
+                properties,
+            } => {
+                if type_id != crate::phenomena::POINT_MASS_TYPE_ID {
+                    return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
+                }
+                let id = crate::phenomena::PhenomenonId::new(self.next_phenomenon_id);
+                let next_id = self
+                    .next_phenomenon_id
+                    .checked_add(1)
+                    .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
+                let body = parse_point_mass_properties(id, properties)?;
+                let mut candidate = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                candidate.push(body);
+                self.validate_and_replace(candidate)?;
+                self.next_phenomenon_id = next_id;
+                Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
+            }
+            RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
+                self.require_point_mass(phenomenon_id)?;
+                if crate::phenomena::is_permanent(phenomenon_id) {
+                    return Err(RuntimeError(
+                        "Mass A and Mass B are permanent Phenomena".into(),
+                    ));
+                }
+                let candidate = self
+                    .point_masses(SpatialScale::new(0))
+                    .unwrap()
+                    .iter()
+                    .copied()
+                    .filter(|body| body.phenomenon != phenomenon_id)
+                    .collect();
+                self.validate_and_replace(candidate)?;
+                Ok(RuntimeCommandOutcome::Applied)
+            }
             RuntimeCommand::SetFieldValue {
                 field_id,
                 address,
                 value,
             } => {
-                if field_id == definition::ORBITAL_STATE_ID {
-                    if address != "0" { return Err(RuntimeError("Orbital semantic state is observed only at Scale 0".into())); }
-                    let elements = parse_orbital_elements(value)?;
-                    let masses = self.point_masses(SpatialScale::new(0))
-                        .ok_or_else(|| RuntimeError("PointMasses has no value at Scale 0".into()))?.to_vec();
-                    let mut candidate = self.orbital_classifier.lock()
-                        .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?.clone();
-                    let next = candidate.apply_elements(&masses, self.settings, elements).map_err(RuntimeError)?;
-                    self.universe.field_mut::<PointMasses>().write(SpatialScale::new(0), next);
-                    *self.orbital_classifier.lock()
-                        .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))? = candidate;
-                    self.record_current_state();
-                    return Ok(());
+                if field_id != definition::ORBITAL_STATE_ID {
+                    return Err(RuntimeError(format!("field `{field_id}` is not editable")));
                 }
-                if field_id != definition::POINT_MASSES_ID {
-                    return Err(RuntimeError(format!("unknown POC field `{field_id}`")));
-                }
-                let scale = address
-                    .parse::<i32>()
-                    .map(SpatialScale::new)
-                    .map_err(|_| RuntimeError(format!("invalid SpatialScale address `{address}`")))?;
-                if scale.index() != 0 {
+                if address != "0" {
                     return Err(RuntimeError(
-                        "the gravity POC stores PointMasses only at Scale 0".into(),
+                        "Orbital semantic state is observed only at Scale 0".into(),
                     ));
                 }
-                let candidate = parse_point_masses(value)?;
-                if !candidate
-                    .iter()
-                    .any(|body| body.phenomenon == crate::phenomena::MASS_A_ID)
-                    || !candidate
-                        .iter()
-                        .any(|body| body.phenomenon == crate::phenomena::MASS_B_ID)
-                {
-                    return Err(RuntimeError(
-                        "the permanent Mass A and Mass B Phenomena must remain in PointMasses".into(),
-                    ));
-                }
-                crate::gravity::step_masses(&candidate, self.settings)
-                    .map_err(|error| RuntimeError(format!("invalid PointMasses: {error:?}")))?;
-                self.replace_point_masses(candidate);
-                Ok(())
+                let elements = parse_orbital_elements(value)?;
+                let masses = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                let mut semantic = self
+                    .orbital_classifier
+                    .lock()
+                    .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
+                let mut candidate = semantic.clone();
+                let next = candidate
+                    .apply_elements(&masses, self.settings, elements)
+                    .map_err(RuntimeError)?;
+                self.universe.replace_point_masses(next);
+                *semantic = candidate;
+                drop(semantic);
+                self.record_current_state();
+                Ok(RuntimeCommandOutcome::Applied)
             }
-            RuntimeCommand::DuplicateSequenceItem {
-                field_id,
-                address,
-                path,
-            } => {
-                if field_id != definition::POINT_MASSES_ID || address != "0" {
-                    return Err(RuntimeError("only PointMasses at Scale 0 can be duplicated".into()));
-                }
-                let [index] = path.as_slice() else {
-                    return Err(RuntimeError("PointMasses duplication requires one sequence index".into()));
-                };
-                let mut candidate = self
-                    .point_masses(SpatialScale::new(0))
-                    .ok_or_else(|| RuntimeError("PointMasses has no value at Scale 0".into()))?
-                    .to_vec();
-                let mut duplicate = candidate
-                    .get(*index)
-                    .cloned()
-                    .ok_or_else(|| RuntimeError(format!("PointMasses item {index} does not exist")))?;
-                while candidate
-                    .iter()
-                    .any(|body| body.phenomenon.get() == self.next_phenomenon_id)
-                {
-                    self.next_phenomenon_id = self
-                        .next_phenomenon_id
-                        .checked_add(1)
-                        .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-                }
-                let id = self.next_phenomenon_id;
-                self.next_phenomenon_id = id
-                    .checked_add(1)
-                    .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-                duplicate.phenomenon = usf::phenomenon::PhenomenonId::new(id);
-                candidate.push(duplicate);
-                self.replace_point_masses(candidate);
-                Ok(())
-            }
+            RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
+                "PointMass duplication requires CreatePhenomenon with copied properties".into(),
+            )),
         }
     }
 
@@ -435,11 +474,45 @@ impl GravityState {
         }
     }
 
-    fn replace_point_masses(&mut self, candidate: Vec<PointMass>) {
-        self.universe
-            .field_mut::<PointMasses>()
-            .write(SpatialScale::new(0), candidate.clone());
+    fn require_point_mass(&self, id: crate::phenomena::PhenomenonId) -> Result<(), RuntimeError> {
+        if self
+            .phenomena
+            .iter()
+            .any(|p| p.id == id && p.type_id == Some(crate::phenomena::POINT_MASS_TYPE_ID))
+            && self
+                .point_masses(SpatialScale::new(0))
+                .is_some_and(|bodies| bodies.iter().any(|body| body.phenomenon == id))
+        {
+            Ok(())
+        } else {
+            Err(RuntimeError(format!(
+                "unknown PointMass Phenomenon {}",
+                id.get()
+            )))
+        }
+    }
 
+    fn validate_and_replace(&mut self, candidate: Vec<PointMass>) -> Result<(), RuntimeError> {
+        crate::gravity::step_masses(&candidate, self.settings)
+            .map_err(|error| RuntimeError(format!("invalid PointMass state: {error:?}")))?;
+        let mut semantic = self
+            .orbital_classifier
+            .lock()
+            .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
+        let mut next_semantic = semantic.clone();
+        let retained_orbit = next_semantic.state.active_model
+            == crate::orbital::ActiveModel::KeplerTwoBody
+            && candidate.len() > 2
+            && next_semantic.state.pair.is_some_and(|pair| {
+                candidate.iter().any(|body| body.phenomenon == pair.first)
+                    && candidate.iter().any(|body| body.phenomenon == pair.second)
+            });
+        if retained_orbit {
+            next_semantic
+                .note_external_bodies_added(&candidate, self.settings.gravitational_constant);
+        } else {
+            next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
+        }
         let mut next_phenomena = Vec::with_capacity(candidate.len() + 1);
         if let Some(root) = self
             .phenomena
@@ -468,28 +541,32 @@ impl GravityState {
             next_phenomena.push(phenomenon);
         }
         self.phenomena = next_phenomena;
-        if let Ok(mut semantic) = self.orbital_classifier.lock() {
-            let retained_orbit = semantic.state.active_model == crate::orbital::ActiveModel::KeplerTwoBody
-                && candidate.len() > 2
-                && semantic.state.pair.is_some_and(|pair| candidate.iter().any(|body| body.phenomenon == pair.first)
-                    && candidate.iter().any(|body| body.phenomenon == pair.second));
-            if retained_orbit {
-                semantic.note_external_bodies_added(
-                    &candidate,
-                    self.settings.gravitational_constant,
-                );
-            }
-            else { semantic.reset_for_discontinuity("PointMasses edited"); }
-        }
+        self.universe.replace_point_masses(candidate);
+        *semantic = next_semantic;
+        drop(semantic);
         self.record_current_state();
+        Ok(())
     }
 }
 
-fn parse_point_masses(value: InspectableValue) -> Result<Vec<PointMass>, RuntimeError> {
-    let InspectableValue::Sequence(values) = value else {
-        return Err(RuntimeError("PointMasses requires a sequence of PointMass records".into()));
-    };
-    values.into_iter().map(parse_point_mass).collect()
+fn parse_point_mass_properties(
+    id: crate::phenomena::PhenomenonId,
+    properties: Vec<PhenomenonPropertyValue>,
+) -> Result<PointMass, RuntimeError> {
+    if properties
+        .iter()
+        .any(|property| property.id == "phenomenon")
+    {
+        return Err(RuntimeError(
+            "Phenomenon identity is allocated by the POC".into(),
+        ));
+    }
+    let mut fields: Vec<_> = properties.into_iter().map(|p| (p.id, p.value)).collect();
+    fields.push(("phenomenon".into(), InspectableValue::PhenomenonRef(id)));
+    parse_point_mass(InspectableValue::Record {
+        type_name: "PointMass".into(),
+        fields,
+    })
 }
 
 fn parse_orbital_elements(value: InspectableValue) -> Result<OrbitalElements, RuntimeError> {
@@ -591,34 +668,32 @@ fn create_universe(
     )
 }
 
-fn phenomenon_snapshot(phenomenon: &Phenomenon) -> PhenomenonSnapshot {
+fn phenomenon_snapshot(phenomenon: &Phenomenon, body: Option<&PointMass>) -> PhenomenonSnapshot {
     PhenomenonSnapshot {
         id: phenomenon.id,
+        type_id: phenomenon.type_id.map(str::to_owned),
+        properties: body.map(point_mass_properties).unwrap_or_default(),
         name: phenomenon.name.clone(),
         kind: phenomenon.kind.clone(),
         parent_id: phenomenon.parent,
     }
 }
 
-fn point_mass_value(body: &PointMass) -> InspectableValue {
-    InspectableValue::Record {
-        type_name: "PointMass".into(),
-        fields: vec![
-            (
-                "phenomenon".into(),
-                InspectableValue::PhenomenonRef(body.phenomenon),
-            ),
-            ("mass".into(), InspectableValue::Scalar(body.mass)),
-            (
-                "position".into(),
-                InspectableValue::Vector(body.position.0.to_vec()),
-            ),
-            (
-                "velocity".into(),
-                InspectableValue::Vector(body.velocity.0.to_vec()),
-            ),
-        ],
-    }
+fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertySnapshot> {
+    vec![
+        PhenomenonPropertySnapshot {
+            id: "mass".into(),
+            value: InspectableValue::Scalar(body.mass),
+        },
+        PhenomenonPropertySnapshot {
+            id: "position".into(),
+            value: InspectableValue::Vector(body.position.0.to_vec()),
+        },
+        PhenomenonPropertySnapshot {
+            id: "velocity".into(),
+            value: InspectableValue::Vector(body.velocity.0.to_vec()),
+        },
+    ]
 }
 
 fn probe_position(location: &[f64]) -> Result<Vec3, GravityError> {
@@ -637,7 +712,7 @@ fn scale_address(context: &ObservationContext) -> String {
 }
 
 fn computed_field_sample(
-    field: &Result<GravitationalField<'_>, String>,
+    field: &Result<GravitationalField, String>,
     sources: Option<&[PointMass]>,
     exact_pair: bool,
     gravitational_constant: f64,
@@ -660,9 +735,9 @@ fn computed_field_sample(
 
     ComputedFieldSample {
         field_id: definition::GRAVITY_ACCELERATION_ID.into(),
-        source_field_id: definition::POINT_MASSES_ID.into(),
+        source_field_id: Some(definition::MASS_ID.into()),
         field_name: "Gravitational acceleration".into(),
-        description: "Sampled from the computed 3D gravitational interaction field using the current PointMasses at this scale.".into(),
+        description: "Sampled from the computed 3D gravitational interaction field using the scalar mass Field derived from PointMass Phenomena at this scale.".into(),
         address: address.into(),
         location,
         probe_id,
@@ -678,10 +753,69 @@ mod tests {
     use usf::{
         phenomenon::PhenomenonId,
         runtime::{
-            FieldProbe, InspectableValue, ObservationContext, RuntimeCommand, TrajectoryKind,
-            UniverseDefinition, UniverseState,
+            FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue,
+            RuntimeCommand, TrajectoryKind, UniverseDefinition, UniverseState,
         },
     };
+
+    fn duplicate_command(
+        snapshot: &usf::runtime::UniverseSnapshot,
+        index: usize,
+    ) -> RuntimeCommand {
+        RuntimeCommand::CreatePhenomenon {
+            type_id: "point-mass".into(),
+            properties: snapshot
+                .phenomena
+                .iter()
+                .filter(|p| p.type_id.as_deref() == Some("point-mass"))
+                .nth(index)
+                .unwrap()
+                .properties
+                .iter()
+                .map(|p| PhenomenonPropertyValue {
+                    id: p.id.clone(),
+                    value: p.value.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn exhausted_identity_space_rejects_creation_without_mutation() {
+        let mut state = GravityState::new(1, definition::GravityDefinition::default());
+        state.next_phenomenon_id = u64::MAX;
+        let context = ObservationContext::default();
+        let before = state.observe(&context);
+        assert!(state
+            .apply(duplicate_command(&before, 0))
+            .unwrap_err()
+            .0
+            .contains("ID space exhausted"));
+        assert_eq!(state.observe(&context), before);
+        assert_eq!(state.next_phenomenon_id, u64::MAX);
+    }
+
+    #[test]
+    fn failed_host_step_preserves_phenomena_semantics_time_and_history() {
+        let mut state = GravityState::new(
+            1,
+            definition::GravityDefinition {
+                settings: GravitySettings {
+                    dt: 0.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let context = ObservationContext::default();
+        let before = state.observe(&context);
+        assert!(state.step().is_err());
+        let after = state.observe(&context);
+        assert_eq!(after.phenomena, before.phenomena);
+        assert_eq!(after.semantic_states, before.semantic_states);
+        assert_eq!(after.update_count, before.update_count);
+        assert_eq!(after.trajectories, before.trajectories);
+    }
 
     #[test]
     fn radial_fallback_reason_reaches_the_snapshot_status_consumer() {
@@ -732,9 +866,8 @@ mod tests {
             ..ObservationContext::default()
         });
 
-        assert_eq!(snapshot.fields.len(), 1);
-        assert_eq!(snapshot.fields[0].id, definition::POINT_MASSES_ID);
-        assert_eq!(snapshot.computed_field_samples.len(), 1);
+        assert!(snapshot.fields.is_empty());
+        assert_eq!(snapshot.computed_field_samples.len(), 2);
         assert_eq!(
             snapshot.computed_field_samples[0].field_id,
             definition::GRAVITY_ACCELERATION_ID
@@ -787,11 +920,10 @@ mod tests {
             2
         );
         state
-            .apply(RuntimeCommand::DuplicateSequenceItem {
-                field_id: definition::POINT_MASSES_ID.into(),
-                address: "0".into(),
-                path: vec![0],
-            })
+            .apply(duplicate_command(
+                &state.observe(&ObservationContext::default()),
+                0,
+            ))
             .unwrap();
         state.step().unwrap();
 
@@ -840,7 +972,7 @@ mod tests {
         let masses = initial_masses();
         let field = GravitationalField::new(&masses, GravitySettings::default()).unwrap();
 
-        assert_eq!(snapshot.computed_field_samples.len(), 4);
+        assert_eq!(snapshot.computed_field_samples.len(), 8);
         assert_eq!(snapshot.computed_field_samples[0].probe_id, None);
         for probe in [&first, &second, &duplicate_location] {
             let sample = snapshot
@@ -907,7 +1039,7 @@ mod tests {
             ..ObservationContext::default()
         });
 
-        assert_eq!(snapshot.computed_field_samples.len(), 2);
+        assert_eq!(snapshot.computed_field_samples.len(), 4);
         assert_eq!(snapshot.computed_field_samples[0].probe_id, None);
         assert_eq!(snapshot.computed_field_samples[1].probe_id, Some(21));
         assert_eq!(snapshot.computed_field_samples[1].location, [1.0, 2.0, 3.0]);
@@ -973,25 +1105,21 @@ mod tests {
 
         assert_eq!(before.seed, 73);
         assert_eq!(before.scales.len(), 36);
-        assert_eq!(before.fields.len(), 1);
+        assert!(before.fields.is_empty());
         assert_eq!(before.semantic_states.len(), 1);
-        assert_eq!(before.fields[0].entries.len(), 1);
         assert_eq!(before.phenomena.len(), 3);
-        assert_eq!(before.computed_field_samples.len(), 1);
-        assert!(matches!(
-            &before.fields[0].entries[0].value,
-            InspectableValue::Sequence(bodies) if bodies.len() == 2
-        ));
+        assert_eq!(before.computed_field_samples.len(), 2);
+        assert_eq!(before.phenomena[1].properties.len(), 3);
 
         state.step().unwrap();
         let after = state.observe(&context);
         assert_eq!(after.update_count, 1);
-        assert_ne!(after.fields, before.fields);
+        assert_ne!(after.phenomena, before.phenomena);
 
         state.reset();
         let reset = state.observe(&context);
         assert_eq!(reset.update_count, 0);
-        assert_eq!(reset.fields, before.fields);
+        assert_eq!(reset.phenomena, before.phenomena);
         assert!(reset
             .trajectories
             .iter()
@@ -1014,9 +1142,15 @@ mod tests {
         assert!(snapshot.trajectories.iter().any(|path| path.kind == TrajectoryKind::History && path.segment_id == 0 && path.model == "softened-n-body"));
         assert!(snapshot.trajectories.iter().any(|path| path.kind == TrajectoryKind::History && path.segment_id == 1 && path.model == "kepler-two-body"));
 
-        let InspectableValue::Sequence(masses) = &snapshot.fields.iter().find(|field| field.id == definition::POINT_MASSES_ID).unwrap().entries[0].value else { panic!() };
-        let InspectableValue::Record { fields, .. } = &masses[0] else { panic!() };
-        let InspectableValue::Vector(position) = &fields.iter().find(|(name, _)| name == "position").unwrap().1 else { panic!() };
+        let InspectableValue::Vector(position) = &snapshot.phenomena[1]
+            .properties
+            .iter()
+            .find(|p| p.id == "position")
+            .unwrap()
+            .value
+        else {
+            panic!()
+        };
         let exact_sample = state.observe(&ObservationContext {
             field_probes: vec![FieldProbe { id: 99, location: position.clone() }],
             ..ObservationContext::default()
@@ -1034,7 +1168,7 @@ mod tests {
             ..ObservationContext::default()
         };
         let before_field = state.observe(&probe_context).computed_field_samples.into_iter().find(|sample| sample.probe_id == Some(77)).unwrap();
-        let mass_field = before.fields.iter().find(|field| field.id == definition::POINT_MASSES_ID).unwrap();
+        let initial_phenomena = &before.phenomena;
         let semantic_state = before.semantic_states.iter().find(|state| state.definition_id == definition::ORBITAL_STATE_ID).unwrap();
         let InspectableValue::Record { fields: semantic_fields, .. } = &semantic_state.value else { panic!() };
         let InspectableValue::Record { fields: element_fields, .. } = semantic_fields.iter().find(|(name, _)| name == "elements").unwrap().1.clone() else { panic!() };
@@ -1047,7 +1181,7 @@ mod tests {
             field_id: definition::ORBITAL_STATE_ID.into(), address: "0".into(), value: value.clone(),
         }).unwrap();
         let after = state.observe(&ObservationContext::default());
-        assert_ne!(after.fields.iter().find(|field| field.id == definition::POINT_MASSES_ID).unwrap(), mass_field);
+        assert_ne!(&after.phenomena, initial_phenomena);
         let after_field = state.observe(&probe_context).computed_field_samples.into_iter().find(|sample| sample.probe_id == Some(77));
         assert_ne!(after_field.unwrap().result, before_field.result);
         assert!(after.trajectories.iter().any(|path| {
@@ -1070,64 +1204,27 @@ mod tests {
     }
 
     #[test]
-    fn replacing_point_masses_updates_live_hierarchy_but_reset_restores_authored_scene() {
+    fn create_remove_updates_live_hierarchy_but_reset_restores_authored_scene() {
         let mut state = gravity_poc().instantiate(73);
-        let context = ObservationContext {
-            scale: Some("0".into()),
-            ..ObservationContext::default()
-        };
+        let context = ObservationContext::default();
         let initial = state.observe(&context);
-        let InspectableValue::Sequence(mut bodies) = initial.fields[0].entries[0].value.clone()
+        let usf::runtime::RuntimeCommandOutcome::PhenomenonCreated(id) =
+            state.apply(duplicate_command(&initial, 0)).unwrap()
         else {
-            panic!("PointMasses should be projected as a sequence");
+            panic!()
         };
-        bodies.push(InspectableValue::Record {
-            type_name: "PointMass".into(),
-            fields: vec![
-                (
-                    "phenomenon".into(),
-                    InspectableValue::PhenomenonRef(PhenomenonId::new(3)),
-                ),
-                ("mass".into(), InspectableValue::Scalar(2.0)),
-                (
-                    "position".into(),
-                    InspectableValue::Vector(vec![0.0, 3.0, 0.0]),
-                ),
-                (
-                    "velocity".into(),
-                    InspectableValue::Vector(vec![0.0, 0.0, 0.0]),
-                ),
-            ],
-        });
-        state
-            .apply(RuntimeCommand::SetFieldValue {
-                field_id: definition::POINT_MASSES_ID.into(),
-                address: "0".into(),
-                value: InspectableValue::Sequence(bodies),
-            })
-            .unwrap();
         let added = state.observe(&context);
         assert_eq!(added.phenomena.len(), 4);
-        assert!(matches!(
-            &added.fields[0].entries[0].value,
-            InspectableValue::Sequence(bodies) if bodies.len() == 3
-        ));
-
-        state.reset();
-        assert_eq!(state.observe(&context).phenomena.len(), 3);
-
+        assert_eq!(
+            added.phenomena.last().unwrap().properties,
+            initial.phenomena[1].properties
+        );
         state
-            .apply(RuntimeCommand::SetFieldValue {
-                field_id: definition::POINT_MASSES_ID.into(),
-                address: "0".into(),
-                value: initial.fields[0].entries[0].value.clone(),
-            })
+            .apply(RuntimeCommand::RemovePhenomenon { phenomenon_id: id })
             .unwrap();
-        let removed = state.observe(&context);
-        assert_eq!(removed.phenomena.len(), 3);
-
+        assert_eq!(state.observe(&context).phenomena, initial.phenomena);
         state.reset();
-        assert_eq!(state.observe(&context).phenomena.len(), 3);
+        assert_eq!(state.observe(&context).phenomena, initial.phenomena);
     }
 
     #[test]
@@ -1138,11 +1235,10 @@ mod tests {
             ..ObservationContext::default()
         };
         state
-            .apply(RuntimeCommand::DuplicateSequenceItem {
-                field_id: definition::POINT_MASSES_ID.into(),
-                address: "0".into(),
-                path: vec![0],
-            })
+            .apply(duplicate_command(
+                &state.observe(&ObservationContext::default()),
+                0,
+            ))
             .unwrap();
         let added = state.observe(&context);
         let ids: Vec<_> = added.phenomena.iter().map(|item| item.id.get()).collect();

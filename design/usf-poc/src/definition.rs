@@ -1,6 +1,6 @@
 pub(crate) mod gravity;
 mod inventory;
-pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, ORBITAL_STATE_ID, POINT_MASSES_ID};
+pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, MASS_ID, ORBITAL_STATE_ID};
 
 use crate::runtime::{DefinitionContext, SpatialScale};
 
