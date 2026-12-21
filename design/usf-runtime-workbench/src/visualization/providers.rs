@@ -87,7 +87,7 @@ impl ProviderId {
         }
     }
 }
-/// A selected provider and optional explicit field/address. POC adapters use the
+/// A selected provider and optional explicit field/address/Phenomenon. POC adapters use the
 /// observation scale when no explicit address is supplied; stored fields require
 /// their exact address. Computed requests may omit the address to include all.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +95,8 @@ pub struct ProviderRequest {
     pub id: ProviderId,
     pub field_id: Option<String>,
     pub address: Option<String>,
+    /// Optional typed selection filter for providers that expose per-Phenomenon data.
+    pub phenomenon_id: Option<PhenomenonId>,
 }
 impl ProviderRequest {
     pub fn new(id: ProviderId) -> Self {
@@ -102,6 +104,7 @@ impl ProviderRequest {
             id,
             field_id: None,
             address: None,
+            phenomenon_id: None,
         }
     }
     pub fn stored(field_id: impl Into<String>, address: impl Into<String>) -> Self {
@@ -109,6 +112,7 @@ impl ProviderRequest {
             id: ProviderId::StoredField,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
+            phenomenon_id: None,
         }
     }
     pub fn computed(
@@ -120,6 +124,7 @@ impl ProviderRequest {
             id,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
+            phenomenon_id: None,
         }
     }
 }
@@ -298,7 +303,9 @@ pub fn provide(
         .to_owned();
     let mut description = String::new();
     let data = match request.id {
-        ProviderId::CoordinateFrame => Dataset::CoordinateFrame(crate::viewport::world_grid_lines()),
+        ProviderId::CoordinateFrame => {
+            Dataset::CoordinateFrame(crate::viewport::world_grid_lines())
+        }
         ProviderId::StoredField => {
             let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;
             let address = request
@@ -317,10 +324,20 @@ pub fn provide(
                 value,
             }])
         }
-        ProviderId::PointMasses => Dataset::WorldPoints(points(snapshot, address)?),
+        ProviderId::PointMasses => Dataset::WorldPoints(
+            points(snapshot, address)?
+                .into_iter()
+                .filter(|point| {
+                    request
+                        .phenomenon_id
+                        .is_none_or(|id| point.phenomenon_id == Some(id))
+                })
+                .collect(),
+        ),
         ProviderId::Velocities => Dataset::WorldVectors(
             masses(snapshot, address)?
                 .into_iter()
+                .filter(|mass| request.phenomenon_id.is_none_or(|id| id == mass.id))
                 .map(|mass| WorldSample {
                     source: SourceIdentity::StoredField {
                         field_id: "point-masses".into(),
@@ -396,16 +413,20 @@ pub fn provide(
                 Dataset::WorldScalars(scalars)
             }
         }
-        ProviderId::Trajectories => Dataset::Trajectories(trajectories(snapshot, None)),
+        ProviderId::Trajectories => Dataset::Trajectories(trajectories(
+            snapshot,
+            request.phenomenon_id.or(context.selected_phenomenon),
+        )),
         ProviderId::OrbitalSemantics => {
             description = "Adapter over the current POC field-shaped orbital projection; no Core ontology implied".into();
             Dataset::OrbitalSemantics(orbital(snapshot, address)?)
         }
         ProviderId::Phenomena => {
+            let selected_id = request.phenomenon_id.or(context.selected_phenomenon);
             let selected = snapshot
                 .phenomena
                 .iter()
-                .find(|item| Some(item.id) == context.selected_phenomenon)
+                .find(|item| Some(item.id) == selected_id)
                 .cloned();
             // Spatial details are optional: generic Core Phenomena need not have
             // POC mass records. A malformed available mass field is still an error.
@@ -415,10 +436,7 @@ pub fn provide(
             }) {
                 points(snapshot, address)?
                     .into_iter()
-                    .filter(|point| {
-                        context.selected_phenomenon.is_none()
-                            || point.phenomenon_id == context.selected_phenomenon
-                    })
+                    .filter(|point| selected_id.is_none_or(|id| point.phenomenon_id == Some(id)))
                     .collect()
             } else {
                 Vec::new()
@@ -427,7 +445,7 @@ pub fn provide(
                 hierarchy: snapshot.phenomena.clone(),
                 selected,
                 points: spatial,
-                trajectories: trajectories(snapshot, context.selected_phenomenon),
+                trajectories: trajectories(snapshot, selected_id),
             })
         }
     };
@@ -438,4 +456,86 @@ pub fn provide(
         declared_unit: None,
         data,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use usf::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
+
+    fn id(value: u64) -> PhenomenonId {
+        PhenomenonId::new(value)
+    }
+
+    fn snapshot() -> UniverseSnapshot {
+        UniverseSnapshot {
+            seed: 1,
+            update_count: 0,
+            status: String::new(),
+            scales: vec!["0".into()],
+            fields: vec![],
+            phenomena: vec![],
+            trajectories: vec![
+                TrajectorySnapshot {
+                    phenomenon_id: id(1),
+                    segment_id: 0,
+                    model: "test".into(),
+                    kind: TrajectoryKind::History,
+                    points: vec![TrajectoryPoint {
+                        simulation_time: 0.0,
+                        position: vec![0.0, 0.0, 0.0],
+                    }],
+                },
+                TrajectorySnapshot {
+                    phenomenon_id: id(2),
+                    segment_id: 0,
+                    model: "test".into(),
+                    kind: TrajectoryKind::History,
+                    points: vec![TrajectoryPoint {
+                        simulation_time: 0.0,
+                        position: vec![1.0, 0.0, 0.0],
+                    }],
+                },
+            ],
+            computed_field_samples: vec![],
+        }
+    }
+
+    #[test]
+    fn typed_phenomenon_filter_returns_only_matching_trajectories_and_empty_for_absent_id() {
+        let snapshot = snapshot();
+        let context = ObservationContext::default();
+        let selected = provide(
+            &snapshot,
+            &context,
+            &ProviderRequest {
+                id: ProviderId::Trajectories,
+                field_id: None,
+                address: None,
+                phenomenon_id: Some(id(2)),
+            },
+        )
+        .unwrap();
+        let Dataset::Trajectories(paths) = selected.data else {
+            panic!("trajectory dataset")
+        };
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].snapshot.phenomenon_id, id(2));
+
+        let absent = provide(
+            &snapshot,
+            &context,
+            &ProviderRequest {
+                id: ProviderId::Trajectories,
+                field_id: None,
+                address: None,
+                phenomenon_id: Some(id(99)),
+            },
+        )
+        .unwrap();
+        let Dataset::Trajectories(paths) = absent.data else {
+            panic!("trajectory dataset")
+        };
+        assert!(paths.is_empty());
+    }
 }

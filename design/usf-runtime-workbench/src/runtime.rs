@@ -1,5 +1,6 @@
 use crate::{
     pages::fields::FieldsPage,
+    pages::{phenomena::PhenomenaPage, semantic_state::SemanticStatePage},
     session::WorkbenchSession,
     viewport::ViewState,
     viewport_ui::{self, ViewportUiState},
@@ -39,6 +40,8 @@ pub struct WorkbenchApp {
     viewport: ViewState,
     viewport_ui: ViewportUiState,
     fields_page: FieldsPage,
+    phenomena_page: PhenomenaPage,
+    semantic_state_page: SemanticStatePage,
 }
 
 impl WorkbenchApp {
@@ -51,6 +54,8 @@ impl WorkbenchApp {
             viewport: ViewState::default(),
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),
+            phenomena_page: PhenomenaPage::default(),
+            semantic_state_page: SemanticStatePage::default(),
         }
     }
 }
@@ -186,12 +191,17 @@ impl eframe::App for WorkbenchApp {
                         self.fields_page.draw(ui, &snapshot, &previous_observation)
                 }
                 Page::Phenomena => {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        draw_phenomena(&snapshot, self.session.context_mut(), ui)
-                    });
+                    self.phenomena_page
+                        .draw(ui, &snapshot, self.session.context_mut());
                 }
                 Page::SemanticState => {
-                    pending_edit = viewport_ui::draw_semantic_controls(ui, &snapshot);
+                    pending_edit = self
+                        .semantic_state_page
+                        .draw(ui, &snapshot, self.session.context_mut())
+                        .map(|command| viewport_ui::PendingEdit {
+                            command,
+                            resume_after_success: false,
+                        });
                 }
             }
         });
@@ -205,7 +215,10 @@ impl eframe::App for WorkbenchApp {
         }
 
         if let Some(edit) = pending_edit {
-            let _ = self.session.apply(edit.command);
+            let result = self.session.apply(edit.command);
+            if self.page == Page::SemanticState {
+                self.semantic_state_page.record_apply_result(result);
+            }
             if edit.resume_after_success {
                 self.running = true;
                 self.next_update = Instant::now() + UPDATE_INTERVAL;
@@ -410,54 +423,6 @@ fn draw_scales(snapshot: &UniverseSnapshot, observation: &ObservationContext, ui
             ui.label(if selected { "●" } else { "○" });
             ui.monospace(scale);
         });
-    }
-}
-
-fn draw_phenomena(
-    snapshot: &UniverseSnapshot,
-    observation: &mut ObservationContext,
-    ui: &mut egui::Ui,
-) {
-    if snapshot.phenomena.is_empty() {
-        ui.label("No Phenomena are exposed by this Universe snapshot.");
-    }
-    for item in snapshot
-        .phenomena
-        .iter()
-        .filter(|item| item.parent_id.is_none())
-    {
-        draw_phenomenon(
-            item.id,
-            &snapshot.phenomena,
-            &mut observation.selected_phenomenon,
-            ui,
-            0,
-        );
-    }
-}
-
-fn draw_phenomenon(
-    id: usf::phenomenon::PhenomenonId,
-    all: &[usf::runtime::PhenomenonSnapshot],
-    selected: &mut Option<usf::phenomenon::PhenomenonId>,
-    ui: &mut egui::Ui,
-    depth: usize,
-) {
-    let Some(item) = all.iter().find(|item| item.id == id) else {
-        return;
-    };
-    let response = ui.horizontal(|ui| {
-        ui.add_space(depth as f32 * 14.0);
-        ui.selectable_label(
-            *selected == Some(item.id),
-            format!("{} · {} · #{}", item.name, item.kind, item.id.get()),
-        )
-    });
-    if response.inner.clicked() {
-        *selected = Some(item.id);
-    }
-    for child in all.iter().filter(|child| child.parent_id == Some(item.id)) {
-        draw_phenomenon(child.id, all, selected, ui, depth + 1);
     }
 }
 

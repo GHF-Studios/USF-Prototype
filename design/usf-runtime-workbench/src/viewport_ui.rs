@@ -4,9 +4,7 @@ use usf::{
     runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot},
 };
 
-use crate::viewport::{
-    build_probes, project_world, screen_delta_to_world, ViewMode, ViewState,
-};
+use crate::viewport::{ViewMode, ViewState, build_probes, project_world, screen_delta_to_world};
 
 const MASS_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -15,7 +13,7 @@ const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::visualization::{
     Dataset, SourceIdentity,
-    providers::{provide, ProviderId, ProviderRequest},
+    providers::{ProviderId, ProviderRequest, provide},
     representations::{canvas, controls},
 };
 
@@ -42,8 +40,16 @@ struct TranslationDrag {
 #[derive(Clone, Debug)]
 enum ActiveGesture {
     Translate(TranslationDrag),
-    Pan { start_pointer: Pos2, initial_center: [f64; 3], button: egui::PointerButton },
-    Orbit { start_pointer: Pos2, yaw: f64, pitch: f64 },
+    Pan {
+        start_pointer: Pos2,
+        initial_center: [f64; 3],
+        button: egui::PointerButton,
+    },
+    Orbit {
+        start_pointer: Pos2,
+        yaw: f64,
+        pitch: f64,
+    },
 }
 
 #[derive(Default)]
@@ -62,77 +68,6 @@ pub struct PendingEdit {
     pub resume_after_success: bool,
 }
 
-pub fn draw_semantic_controls(ui: &mut egui::Ui, snapshot: &UniverseSnapshot) -> Option<PendingEdit> {
-    let field = snapshot.fields.iter().find(|field| field.id == "orbital-semantics")?;
-    let entry = field.entries.iter().find(|entry| entry.address == "0")?;
-    let InspectableValue::Record { fields, .. } = &entry.value else { return None };
-    let text = |name: &str| fields.iter().find_map(|(key, value)| {
-        (key == name).then(|| if let InspectableValue::Text(text) = value { Some(text.as_str()) } else { None }).flatten()
-    });
-    let number = |name: &str| fields.iter().find_map(|(key, value)| {
-        (key == name).then(|| if let InspectableValue::Scalar(number) = value { Some(*number) } else { None }).flatten()
-    });
-    ui.heading("Orbital semantics");
-    ui.label(format!("Active model: {}", text("active_model").unwrap_or("unavailable")));
-    ui.label(format!("Classification: {}", text("classification").unwrap_or("unavailable")));
-    if let Some(ratio) = number("perturbation_ratio") { ui.label(format!("External differential influence: {ratio:.4}")); }
-    ui.label(text("reason").unwrap_or("No classification reason is available."));
-    if text("active_model") != Some("kepler-two-body") { return None; }
-    let Some(InspectableValue::Record { fields: element_fields, .. }) = fields.iter().find_map(|(key, value)| (key == "elements").then_some(value)) else { return None };
-    let conventions = fields.iter().find_map(|(key, value)| {
-        (key == "angle_conventions").then_some(value)
-    }).and_then(|value| if let InspectableValue::Record { fields, .. } = value { Some(fields.as_slice()) } else { None });
-    let mut values: Vec<(String, String, f64)> = Vec::new();
-    for (name, label) in [
-        ("semi_major_axis", "Semi-major axis"),
-        ("eccentricity", "Eccentricity"),
-        ("inclination", "Inclination (deg)"),
-        ("longitude_ascending_node", "Ascending node (deg)"),
-        ("argument_periapsis", "Periapsis argument (deg)"),
-        ("mean_anomaly", "Mean anomaly (deg)"),
-    ] {
-        let Some(value) = element_fields.iter().find_map(|(key, value)| (key == name).then(|| if let InspectableValue::Scalar(value) = value { Some(*value) } else { None }).flatten()) else { return None };
-        let angular = name != "semi_major_axis" && name != "eccentricity";
-        let displayed = if angular { value.to_degrees() } else { value };
-        let convention = conventions.and_then(|items| items.iter().find_map(|(key, value)| {
-            if key == name { if let InspectableValue::Text(text) = value { return Some(text.as_str()); } }
-            None
-        }));
-        let display_label = if angular && convention.is_some_and(|text| text != "defined") {
-            format!("{label} · {}", convention.unwrap_or_default())
-        } else { label.to_owned() };
-        values.push((name.to_owned(), display_label, displayed));
-    }
-    let mut changed = false;
-    ui.separator();
-    ui.label("Live controls · values update the active Phenomena");
-    for (name, label, value) in &mut values {
-        ui.horizontal(|ui| {
-            ui.label(label.as_str());
-            let range = match name.as_str() {
-                "semi_major_axis" => 1.0e-6..=1.0e9,
-                "eccentricity" => 0.0..=0.999_999_99,
-                "inclination" => 0.0..=180.0,
-                _ => -1.0e9..=1.0e9,
-            };
-            changed |= ui.add(egui::DragValue::new(value).speed(0.01).range(range).max_decimals(6)).changed();
-        });
-    }
-    if !changed { return None; }
-    let edited = values.into_iter().map(|(name, _, value)| {
-        let angular = name != "semi_major_axis" && name != "eccentricity";
-        (name, InspectableValue::Scalar(if angular { value.to_radians() } else { value }))
-    }).collect();
-    Some(PendingEdit {
-        command: RuntimeCommand::SetFieldValue {
-            field_id: field.id.clone(),
-            address: entry.address.clone(),
-            value: InspectableValue::Record { type_name: "OrbitalElements".into(), fields: edited },
-        },
-        resume_after_success: false,
-    })
-}
-
 pub fn draw(
     ui: &mut egui::Ui,
     view: &mut ViewState,
@@ -145,7 +80,8 @@ pub fn draw(
     ui.add_space(5.0);
 
     let available = ui.available_size().max(Vec2::splat(1.0));
-    let (response, painter) = ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
+    let (response, painter) =
+        ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
     let rect = response.rect;
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
@@ -159,12 +95,18 @@ pub fn draw(
     observation.field_probes = build_probes(view, rect);
 
     let canvas = canvas::draw_instances(&painter, rect, view, snapshot, observation);
-    let points: Vec<PointView> = canvas.points.into_iter().filter_map(|item| Some(PointView {
-        id: item.point.phenomenon_id?,
-        position: item.point.position,
-        source: item.point.source,
-        radius_pixels: item.radius_pixels,
-    })).collect();
+    let points: Vec<PointView> = canvas
+        .points
+        .into_iter()
+        .filter_map(|item| {
+            Some(PointView {
+                id: item.point.phenomenon_id?,
+                position: item.point.position,
+                source: item.point.source,
+                radius_pixels: item.radius_pixels,
+            })
+        })
+        .collect();
 
     let pending_edit = handle_input(
         ui,
@@ -180,14 +122,28 @@ pub fn draw(
 
     if let Some(ActiveGesture::Translate(drag)) = interaction.active.as_ref() {
         if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
-            let delta = axis_world_delta(drag.start_pointer, pointer, drag.origin, drag.axis, view, rect);
+            let delta = axis_world_delta(
+                drag.start_pointer,
+                pointer,
+                drag.origin,
+                drag.axis,
+                view,
+                rect,
+            );
             let candidate = std::array::from_fn(|axis| drag.origin[axis] + delta[axis]);
             if let Some(candidate_screen) = project_world(candidate, view, rect) {
                 painter.line_segment(
-                    [project_world(drag.origin, view, rect).unwrap_or(candidate_screen), candidate_screen],
+                    [
+                        project_world(drag.origin, view, rect).unwrap_or(candidate_screen),
+                        candidate_screen,
+                    ],
                     Stroke::new(1.0, Color32::from_rgba_unmultiplied(250, 200, 93, 150)),
                 );
-                painter.circle_filled(candidate_screen, MASS_RADIUS, Color32::from_rgba_unmultiplied(250, 200, 93, 140));
+                painter.circle_filled(
+                    candidate_screen,
+                    MASS_RADIUS,
+                    Color32::from_rgba_unmultiplied(250, 200, 93, 140),
+                );
             }
         }
     }
@@ -198,25 +154,31 @@ pub fn draw(
         }
     }
 
-    let missing = snapshot.computed_field_samples.iter()
-        .filter(|sample| sample.result.is_err()).count();
+    let missing = snapshot
+        .computed_field_samples
+        .iter()
+        .filter(|sample| sample.result.is_err())
+        .count();
     painter.text(
         rect.left_top() + Vec2::new(12.0, 10.0),
         egui::Align2::LEFT_TOP,
-        format!("{} · {} probes", mode_label(view.mode), observation.field_probes.len()),
+        format!(
+            "{} · {} probes",
+            mode_label(view.mode),
+            observation.field_probes.len()
+        ),
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
-    draw_map_status(
-        &painter,
-        rect,
-        view,
-        snapshot,
-        observation,
-    );
+    draw_map_status(&painter, rect, view, snapshot, observation);
     if !canvas.errors.is_empty() {
-        painter.text(rect.left_top() + Vec2::new(12.0, 66.0), egui::Align2::LEFT_TOP,
-            canvas.errors.join(" · "), egui::FontId::proportional(11.0), Color32::LIGHT_RED);
+        painter.text(
+            rect.left_top() + Vec2::new(12.0, 66.0),
+            egui::Align2::LEFT_TOP,
+            canvas.errors.join(" · "),
+            egui::FontId::proportional(11.0),
+            Color32::LIGHT_RED,
+        );
     }
     if missing > 0 {
         painter.text(
@@ -230,43 +192,127 @@ pub fn draw(
     pending_edit
 }
 
-fn draw_map_status(painter: &egui::Painter, rect: Rect, view: &ViewState, snapshot: &UniverseSnapshot, observation: &ObservationContext) {
-    let Ok(data) = provide(snapshot, observation, &ProviderRequest::new(ProviderId::OrbitalSemantics)) else { return };
-    let Dataset::OrbitalSemantics(orbit) = data.data else { return };
+fn draw_map_status(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &ViewState,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+) {
+    let Ok(data) = provide(
+        snapshot,
+        observation,
+        &ProviderRequest::new(ProviderId::OrbitalSemantics),
+    ) else {
+        return;
+    };
+    let Dataset::OrbitalSemantics(orbit) = data.data else {
+        return;
+    };
     if orbit.classification == "elliptic-binary" {
         if let Some(position) = project_world(orbit.barycenter, view, rect) {
             let color = Color32::from_rgb(255, 230, 125);
             painter.circle_stroke(position, 8.0, Stroke::new(1.7, color));
             for delta in [Vec2::new(11.0, 0.0), Vec2::new(0.0, 11.0)] {
-                painter.line_segment([position - delta, position + delta], Stroke::new(1.4, color));
+                painter.line_segment(
+                    [position - delta, position + delta],
+                    Stroke::new(1.4, color),
+                );
             }
-            painter.text(position + Vec2::new(12.0, -9.0), egui::Align2::LEFT_CENTER, "Barycenter", egui::FontId::proportional(11.0), color);
+            painter.text(
+                position + Vec2::new(12.0, -9.0),
+                egui::Align2::LEFT_CENTER,
+                "Barycenter",
+                egui::FontId::proportional(11.0),
+                color,
+            );
         }
     }
-    painter.text(rect.left_top() + Vec2::new(12.0, 29.0), egui::Align2::LEFT_TOP,
-        format!("{} · {} · Δ influence {:.3} · t = {:.3}", orbit.active_model, orbit.classification, orbit.perturbation_ratio, orbit.simulation_time), egui::FontId::proportional(12.0), Color32::from_rgb(225, 233, 241));
-    let positions = provide(snapshot, observation, &ProviderRequest::new(ProviderId::PointMasses));
-    let velocities = provide(snapshot, observation, &ProviderRequest::new(ProviderId::Velocities));
+    painter.text(
+        rect.left_top() + Vec2::new(12.0, 29.0),
+        egui::Align2::LEFT_TOP,
+        format!(
+            "{} · {} · Δ influence {:.3} · t = {:.3}",
+            orbit.active_model,
+            orbit.classification,
+            orbit.perturbation_ratio,
+            orbit.simulation_time
+        ),
+        egui::FontId::proportional(12.0),
+        Color32::from_rgb(225, 233, 241),
+    );
+    let positions = provide(
+        snapshot,
+        observation,
+        &ProviderRequest::new(ProviderId::PointMasses),
+    );
+    let velocities = provide(
+        snapshot,
+        observation,
+        &ProviderRequest::new(ProviderId::Velocities),
+    );
     if let (Ok(positions), Ok(velocities)) = (positions, velocities) {
-        if let (Dataset::WorldPoints(points), Dataset::WorldVectors(velocities)) = (positions.data, velocities.data) {
+        if let (Dataset::WorldPoints(points), Dataset::WorldVectors(velocities)) =
+            (positions.data, velocities.data)
+        {
             if points.len() == 2 && orbit.classification == "elliptic-binary" {
-                let first = observation.selected_phenomenon.and_then(|id| points.iter().find(|point| point.phenomenon_id == Some(id))).unwrap_or(&points[0]);
-                let second = points.iter().find(|point| point.phenomenon_id != first.phenomenon_id).unwrap_or(&points[1]);
-                let velocity = |id| velocities.iter().find(|sample| sample.phenomenon_id == id).and_then(|sample| sample.value.as_ref().ok()).copied();
-                if let (Some(first_velocity), Some(second_velocity)) = (velocity(first.phenomenon_id), velocity(second.phenomenon_id)) {
-                    let position: [f64; 3] = std::array::from_fn(|axis| second.position[axis] - first.position[axis]);
-                    let velocity: [f64; 3] = std::array::from_fn(|axis| second_velocity[axis] - first_velocity[axis]);
-                    painter.text(rect.left_top() + Vec2::new(12.0, 47.0), egui::Align2::LEFT_TOP,
-                        format!("Relative state · Δr ({:.3}, {:.3}, {:.3}) · Δv ({:.3}, {:.3}, {:.3})", position[0], position[1], position[2], velocity[0], velocity[1], velocity[2]), egui::FontId::proportional(11.0), Color32::from_rgb(195, 207, 220));
+                let first = observation
+                    .selected_phenomenon
+                    .and_then(|id| points.iter().find(|point| point.phenomenon_id == Some(id)))
+                    .unwrap_or(&points[0]);
+                let second = points
+                    .iter()
+                    .find(|point| point.phenomenon_id != first.phenomenon_id)
+                    .unwrap_or(&points[1]);
+                let velocity = |id| {
+                    velocities
+                        .iter()
+                        .find(|sample| sample.phenomenon_id == id)
+                        .and_then(|sample| sample.value.as_ref().ok())
+                        .copied()
+                };
+                if let (Some(first_velocity), Some(second_velocity)) = (
+                    velocity(first.phenomenon_id),
+                    velocity(second.phenomenon_id),
+                ) {
+                    let position: [f64; 3] =
+                        std::array::from_fn(|axis| second.position[axis] - first.position[axis]);
+                    let velocity: [f64; 3] =
+                        std::array::from_fn(|axis| second_velocity[axis] - first_velocity[axis]);
+                    painter.text(
+                        rect.left_top() + Vec2::new(12.0, 47.0),
+                        egui::Align2::LEFT_TOP,
+                        format!(
+                            "Relative state · Δr ({:.3}, {:.3}, {:.3}) · Δv ({:.3}, {:.3}, {:.3})",
+                            position[0],
+                            position[1],
+                            position[2],
+                            velocity[0],
+                            velocity[1],
+                            velocity[2]
+                        ),
+                        egui::FontId::proportional(11.0),
+                        Color32::from_rgb(195, 207, 220),
+                    );
                 }
             }
         }
     }
-    painter.text(rect.left_bottom() + Vec2::new(12.0, -10.0), egui::Align2::LEFT_BOTTOM,
-        "Recent history  —  Short prediction  ···  One-period geometry  ━", egui::FontId::proportional(11.0), Color32::from_rgb(211, 218, 227));
+    painter.text(
+        rect.left_bottom() + Vec2::new(12.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        "Recent history  —  Short prediction  ···  One-period geometry  ━",
+        egui::FontId::proportional(11.0),
+        Color32::from_rgb(211, 218, 227),
+    );
 }
 
-fn draw_toolbar(ui: &mut egui::Ui, view: &mut ViewState, snapshot: &UniverseSnapshot, observation: &ObservationContext) {
+fn draw_toolbar(
+    ui: &mut egui::Ui,
+    view: &mut ViewState,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.label("View");
         for (mode, label) in [
@@ -306,29 +352,32 @@ fn handle_input(
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
-            observation.selected_phenomenon = hit_point(pointer, points, view, rect).map(|mass| mass.id);
+            observation.selected_phenomenon =
+                hit_point(pointer, points, view, rect).map(|mass| mass.id);
         }
     }
 
     if response.drag_started_by(egui::PointerButton::Primary) {
         if let Some(pointer) = pointer {
-            let selected_mass = observation.selected_phenomenon
+            let selected_mass = observation
+                .selected_phenomenon
                 .and_then(|id| points.iter().find(|mass| mass.id == id));
             if let Some(mass) = selected_mass {
                 if let Some(axis) = hit_gizmo(pointer, mass.position, view, rect) {
                     if let SourceIdentity::StoredField { field_id, address } = &mass.source {
                         if field_id == "point-masses" {
                             if let Some(field_value) = field_value(snapshot, field_id, address) {
-                                interaction.active = Some(ActiveGesture::Translate(TranslationDrag {
-                                    id: mass.id,
-                                    axis,
-                                    origin: mass.position,
-                                    start_pointer: pointer,
-                                    field_value,
-                                    field_id: field_id.clone(),
-                                    address: address.clone(),
-                                    was_running: *running,
-                                }));
+                                interaction.active =
+                                    Some(ActiveGesture::Translate(TranslationDrag {
+                                        id: mass.id,
+                                        axis,
+                                        origin: mass.position,
+                                        start_pointer: pointer,
+                                        field_value,
+                                        field_id: field_id.clone(),
+                                        address: address.clone(),
+                                        was_running: *running,
+                                    }));
                                 *running = false;
                             }
                         }
@@ -337,7 +386,11 @@ fn handle_input(
             }
             if interaction.active.is_none() {
                 interaction.active = Some(match view.mode {
-                    ViewMode::Perspective => ActiveGesture::Orbit { start_pointer: pointer, yaw: view.yaw, pitch: view.pitch },
+                    ViewMode::Perspective => ActiveGesture::Orbit {
+                        start_pointer: pointer,
+                        yaw: view.yaw,
+                        pitch: view.pitch,
+                    },
                     _ => ActiveGesture::Pan {
                         start_pointer: pointer,
                         initial_center: view.center,
@@ -362,19 +415,31 @@ fn handle_input(
         let pointer_now = pointer.or_else(|| ui.input(|input| input.pointer.latest_pos()));
         match active {
             ActiveGesture::Translate(drag) => {
-                let (cancelled, primary_down) = ui.input(|input| (
-                    input.key_pressed(egui::Key::Escape),
-                    input.pointer.button_down(egui::PointerButton::Primary),
-                ));
+                let (cancelled, primary_down) = ui.input(|input| {
+                    (
+                        input.key_pressed(egui::Key::Escape),
+                        input.pointer.button_down(egui::PointerButton::Primary),
+                    )
+                });
                 let released = response.drag_stopped_by(egui::PointerButton::Primary);
                 let lost_capture = !primary_down && !released;
                 if released || cancelled || lost_capture {
                     let mut edit_queued = false;
                     if released && !cancelled && !lost_capture {
                         if let Some(pointer_now) = pointer_now {
-                            let delta = axis_world_delta(drag.start_pointer, pointer_now, drag.origin, drag.axis, view, rect);
-                            let candidate = std::array::from_fn(|axis| drag.origin[axis] + delta[axis]);
-                            if let Some(value) = replace_mass_position(drag.field_value, drag.id, candidate) {
+                            let delta = axis_world_delta(
+                                drag.start_pointer,
+                                pointer_now,
+                                drag.origin,
+                                drag.axis,
+                                view,
+                                rect,
+                            );
+                            let candidate =
+                                std::array::from_fn(|axis| drag.origin[axis] + delta[axis]);
+                            if let Some(value) =
+                                replace_mass_position(drag.field_value, drag.id, candidate)
+                            {
                                 edit_queued = true;
                                 pending_edit = Some(PendingEdit {
                                     command: RuntimeCommand::SetFieldValue {
@@ -387,15 +452,23 @@ fn handle_input(
                             }
                         }
                     }
-                    if drag.was_running && !edit_queued { *running = true; }
+                    if drag.was_running && !edit_queued {
+                        *running = true;
+                    }
                     interaction.active = None;
                 }
             }
-            ActiveGesture::Pan { start_pointer, initial_center, button } => {
-                let (cancelled, button_down) = ui.input(|input| (
-                    input.key_pressed(egui::Key::Escape),
-                    input.pointer.button_down(button),
-                ));
+            ActiveGesture::Pan {
+                start_pointer,
+                initial_center,
+                button,
+            } => {
+                let (cancelled, button_down) = ui.input(|input| {
+                    (
+                        input.key_pressed(egui::Key::Escape),
+                        input.pointer.button_down(button),
+                    )
+                });
                 let released = response.drag_stopped_by(button);
                 if cancelled {
                     view.center = initial_center;
@@ -405,17 +478,26 @@ fn handle_input(
                         if let Some(pointer_now) = pointer_now {
                             let delta = pointer_now - start_pointer;
                             let world = screen_delta_to_world(delta, view, rect);
-                            view.center = std::array::from_fn(|axis| initial_center[axis] - world[axis]);
+                            view.center =
+                                std::array::from_fn(|axis| initial_center[axis] - world[axis]);
                         }
                     }
-                    if released || !button_down { interaction.active = None; }
+                    if released || !button_down {
+                        interaction.active = None;
+                    }
                 }
             }
-            ActiveGesture::Orbit { start_pointer, yaw, pitch } => {
-                let (cancelled, primary_down) = ui.input(|input| (
-                    input.key_pressed(egui::Key::Escape),
-                    input.pointer.button_down(egui::PointerButton::Primary),
-                ));
+            ActiveGesture::Orbit {
+                start_pointer,
+                yaw,
+                pitch,
+            } => {
+                let (cancelled, primary_down) = ui.input(|input| {
+                    (
+                        input.key_pressed(egui::Key::Escape),
+                        input.pointer.button_down(egui::PointerButton::Primary),
+                    )
+                });
                 let released = response.drag_stopped_by(egui::PointerButton::Primary);
                 if cancelled {
                     view.yaw = yaw;
@@ -430,11 +512,14 @@ fn handle_input(
                                 view.pitch = (pitch + delta.y as f64 * 0.008).clamp(-1.5, 1.5);
                             } else {
                                 let world = screen_delta_to_world(delta, view, rect);
-                                view.center = std::array::from_fn(|axis| view.center[axis] - world[axis]);
+                                view.center =
+                                    std::array::from_fn(|axis| view.center[axis] - world[axis]);
                             }
                         }
                     }
-                    if released || !primary_down { interaction.active = None; }
+                    if released || !primary_down {
+                        interaction.active = None;
+                    }
                 }
             }
         }
@@ -444,61 +529,117 @@ fn handle_input(
         let scroll = ui.input(|input| input.smooth_scroll_delta.y);
         if scroll != 0.0 {
             let factor = (-scroll as f64 * 0.0015).exp().clamp(0.5, 2.0);
-            if view.mode == ViewMode::Perspective { view.distance = (view.distance * factor).clamp(0.1, 1.0e6); }
-            else { view.range = (view.range * factor).clamp(0.01, 1.0e6); }
+            if view.mode == ViewMode::Perspective {
+                view.distance = (view.distance * factor).clamp(0.1, 1.0e6);
+            } else {
+                view.range = (view.range * factor).clamp(0.01, 1.0e6);
+            }
         }
     }
     pending_edit
 }
 
-fn field_value(snapshot: &UniverseSnapshot, field_id: &str, address: &str) -> Option<InspectableValue> {
-    snapshot.fields.iter().find(|field| field.id == field_id)?
-        .entries.iter().find(|entry| entry.address == address).map(|entry| entry.value.clone())
+fn field_value(
+    snapshot: &UniverseSnapshot,
+    field_id: &str,
+    address: &str,
+) -> Option<InspectableValue> {
+    snapshot
+        .fields
+        .iter()
+        .find(|field| field.id == field_id)?
+        .entries
+        .iter()
+        .find(|entry| entry.address == address)
+        .map(|entry| entry.value.clone())
 }
 
-fn replace_mass_position(mut field: InspectableValue, id: PhenomenonId, position: [f64; 3]) -> Option<InspectableValue> {
-    let InspectableValue::Sequence(items) = &mut field else { return None };
+fn replace_mass_position(
+    mut field: InspectableValue,
+    id: PhenomenonId,
+    position: [f64; 3],
+) -> Option<InspectableValue> {
+    let InspectableValue::Sequence(items) = &mut field else {
+        return None;
+    };
     let item = items.iter_mut().find(|item| matches!(item, InspectableValue::Record { fields, .. } if fields.iter().any(|(name, value)| name == "phenomenon" && matches!(value, InspectableValue::PhenomenonRef(found) if *found == id))))?;
-    let InspectableValue::Record { fields, .. } = item else { return None };
+    let InspectableValue::Record { fields, .. } = item else {
+        return None;
+    };
     let (_, value) = fields.iter_mut().find(|(name, _)| name == "position")?;
     *value = InspectableValue::Vector(position.to_vec());
     Some(field)
 }
 
-fn hit_point<'a>(pointer: Pos2, points: &'a [PointView], view: &ViewState, rect: Rect) -> Option<&'a PointView> {
-    points.iter().filter_map(|mass| project_world(mass.position, view, rect).map(|position| (mass, position)))
+fn hit_point<'a>(
+    pointer: Pos2,
+    points: &'a [PointView],
+    view: &ViewState,
+    rect: Rect,
+) -> Option<&'a PointView> {
+    points
+        .iter()
+        .filter_map(|mass| {
+            project_world(mass.position, view, rect).map(|position| (mass, position))
+        })
         .filter(|(point, position)| position.distance(pointer) <= point.radius_pixels + 5.0)
         .min_by(|(_, a), (_, b)| a.distance(pointer).total_cmp(&b.distance(pointer)))
         .map(|(mass, _)| mass)
 }
 
 fn hit_gizmo(pointer: Pos2, origin: [f64; 3], view: &ViewState, rect: Rect) -> Option<usize> {
-    visible_axes(view.mode).into_iter().filter_map(|axis| {
-        let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-        if !enabled { return None }
-        (distance_to_segment(pointer, start, end) <= GIZMO_HIT_RADIUS).then_some(axis)
-    }).min_by(|a, b| {
-        let (a_start, a_end, _) = axis_projection(origin, *a, view, rect);
-        let (b_start, b_end, _) = axis_projection(origin, *b, view, rect);
-        distance_to_segment(pointer, a_start, a_end).total_cmp(&distance_to_segment(pointer, b_start, b_end))
-    })
+    visible_axes(view.mode)
+        .into_iter()
+        .filter_map(|axis| {
+            let (start, end, enabled) = axis_projection(origin, axis, view, rect);
+            if !enabled {
+                return None;
+            }
+            (distance_to_segment(pointer, start, end) <= GIZMO_HIT_RADIUS).then_some(axis)
+        })
+        .min_by(|a, b| {
+            let (a_start, a_end, _) = axis_projection(origin, *a, view, rect);
+            let (b_start, b_end, _) = axis_projection(origin, *b, view, rect);
+            distance_to_segment(pointer, a_start, a_end)
+                .total_cmp(&distance_to_segment(pointer, b_start, b_end))
+        })
 }
 
-fn axis_projection(origin: [f64; 3], axis: usize, view: &ViewState, rect: Rect) -> (Pos2, Pos2, bool) {
-    let Some(start) = project_world(origin, view, rect) else { return (rect.center(), rect.center(), false) };
+fn axis_projection(
+    origin: [f64; 3],
+    axis: usize,
+    view: &ViewState,
+    rect: Rect,
+) -> (Pos2, Pos2, bool) {
+    let Some(start) = project_world(origin, view, rect) else {
+        return (rect.center(), rect.center(), false);
+    };
     let mut endpoint = origin;
     endpoint[axis] += GIZMO_WORLD_LENGTH;
-    let Some(end) = project_world(endpoint, view, rect) else { return (start, start, false) };
+    let Some(end) = project_world(endpoint, view, rect) else {
+        return (start, start, false);
+    };
     (start, end, start.distance(end) >= MIN_GIZMO_PIXELS)
 }
 
-fn axis_world_delta(start_pointer: Pos2, pointer: Pos2, origin: [f64; 3], axis: usize, view: &ViewState, rect: Rect) -> [f64; 3] {
+fn axis_world_delta(
+    start_pointer: Pos2,
+    pointer: Pos2,
+    origin: [f64; 3],
+    axis: usize,
+    view: &ViewState,
+    rect: Rect,
+) -> [f64; 3] {
     let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-    if !enabled { return [0.0; 3] }
+    if !enabled {
+        return [0.0; 3];
+    }
     let projected_axis = end - start;
     let projected_world_unit = projected_axis / GIZMO_WORLD_LENGTH as f32;
     let denominator = projected_world_unit.length_sq();
-    if denominator <= 1.0e-6 { return [0.0; 3] }
+    if denominator <= 1.0e-6 {
+        return [0.0; 3];
+    }
     let pixels = pointer - start_pointer;
     let amount = pixels.dot(projected_world_unit) / denominator;
     let mut delta = [0.0; 3];
@@ -509,7 +650,9 @@ fn axis_world_delta(start_pointer: Pos2, pointer: Pos2, origin: [f64; 3], axis: 
 fn distance_to_segment(point: Pos2, start: Pos2, end: Pos2) -> f32 {
     let segment = end - start;
     let length_sq = segment.length_sq();
-    if length_sq <= 1.0e-6 { return point.distance(start) }
+    if length_sq <= 1.0e-6 {
+        return point.distance(start);
+    }
     let t = ((point - start).dot(segment) / length_sq).clamp(0.0, 1.0);
     point.distance(start + segment * t)
 }
@@ -524,16 +667,27 @@ fn visible_axes(mode: ViewMode) -> Vec<usize> {
 }
 
 fn axis_color(axis: usize, alpha: f32) -> Color32 {
-    match axis { 0 => Color32::from_rgba_unmultiplied(242, 98, 91, (255.0 * alpha) as u8), 1 => Color32::from_rgba_unmultiplied(108, 220, 148, (255.0 * alpha) as u8), _ => Color32::from_rgba_unmultiplied(102, 158, 255, (255.0 * alpha) as u8) }
+    match axis {
+        0 => Color32::from_rgba_unmultiplied(242, 98, 91, (255.0 * alpha) as u8),
+        1 => Color32::from_rgba_unmultiplied(108, 220, 148, (255.0 * alpha) as u8),
+        _ => Color32::from_rgba_unmultiplied(102, 158, 255, (255.0 * alpha) as u8),
+    }
 }
 
-fn mode_label(mode: ViewMode) -> &'static str { match mode { ViewMode::Xy => "XY", ViewMode::Xz => "XZ", ViewMode::Yz => "YZ", ViewMode::Perspective => "Perspective 3D" } }
+fn mode_label(mode: ViewMode) -> &'static str {
+    match mode {
+        ViewMode::Xy => "XY",
+        ViewMode::Xz => "XZ",
+        ViewMode::Yz => "YZ",
+        ViewMode::Perspective => "Perspective 3D",
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::{axis_projection, axis_world_delta, hit_gizmo};
     use crate::viewport::{ViewMode, ViewState};
-    use eframe::egui::{pos2, vec2, Rect};
+    use eframe::egui::{Rect, pos2, vec2};
 
     fn rect() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))

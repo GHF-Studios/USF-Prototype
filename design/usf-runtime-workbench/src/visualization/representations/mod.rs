@@ -3,7 +3,7 @@ pub mod canvas;
 pub mod controls;
 pub mod paths;
 pub mod vectors;
-use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
+use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodId {
@@ -230,6 +230,7 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
                 id: ProviderId::ComputedVectors,
                 field_id: Some("gravity-acceleration".into()),
                 address: None,
+                phenomenon_id: None,
             },
             MethodId::Vectors,
             true,
@@ -239,6 +240,7 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
                 id: ProviderId::ComputedMagnitude,
                 field_id: Some("gravity-acceleration".into()),
                 address: None,
+                phenomenon_id: None,
             },
             MethodId::Scalars,
             false,
