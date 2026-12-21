@@ -1,7 +1,9 @@
 //! Scale browsing and the observation's current scale context.
 use crate::workspace_layout::WorkspaceLayoutState;
 use eframe::egui;
-use usf::runtime::{InspectableValue, ObservationContext, UniverseSnapshot};
+use usf::runtime::{
+    FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot,
+};
 
 #[derive(Default)]
 pub struct ScalesPage;
@@ -50,7 +52,8 @@ impl ScalesPage {
                 ui.heading(format!("Scale {}", selected_scale(snapshot, observation)));
             });
             ui.separator();
-            ui.label("Values exposed by the current runtime snapshot");
+            let scale = selected_scale(snapshot, observation);
+            ui.label(format!("Field values at Scale {scale}"));
             let fields = snapshot
                 .fields
                 .iter()
@@ -64,10 +67,11 @@ impl ScalesPage {
                     .show(ui, |ui| {
                         for field in fields {
                             ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
-                                if field.entries.is_empty() {
-                                    ui.weak(field_value_state(field.entries.len()));
+                                let entries = field_entries_at_scale(field, scale);
+                                if entries.is_empty() {
+                                    ui.weak(field_value_state(entries.len()));
                                 }
-                                for entry in &field.entries {
+                                for entry in entries {
                                     ui.horizontal(|ui| {
                                         ui.monospace(&entry.address);
                                         draw_value(ui, &entry.value);
@@ -147,6 +151,25 @@ fn draw_value(ui: &mut egui::Ui, value: &InspectableValue) {
 mod tests {
     use super::*;
 
+    fn field_with_scales() -> FieldSnapshot {
+        FieldSnapshot {
+            id: "mass".into(),
+            name: "Mass field".into(),
+            address_type: "Scale".into(),
+            value_type: "Scalar".into(),
+            entries: vec![
+                FieldEntrySnapshot {
+                    address: "0".into(),
+                    value: InspectableValue::Scalar(12.0),
+                },
+                FieldEntrySnapshot {
+                    address: "1".into(),
+                    value: InspectableValue::Scalar(99.0),
+                },
+            ],
+        }
+    }
+
     #[test]
     fn selecting_scale_updates_observation_context() {
         let snapshot = UniverseSnapshot {
@@ -167,6 +190,12 @@ mod tests {
         assert_eq!(observation.scale.as_deref(), Some("1"));
         select_scale(&mut observation, "missing", &snapshot);
         assert_eq!(observation.scale.as_deref(), Some("1"));
+        let field = field_with_scales();
+        let values = field_entries_at_scale(&field, "1");
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].address, "1");
+        assert_eq!(values[0].value, InspectableValue::Scalar(99.0));
+        assert!(field_entries_at_scale(&field, "missing").is_empty());
         assert_eq!(
             field_value_state(0),
             "No field value is exposed at this scale."
@@ -186,4 +215,15 @@ fn field_value_state(entry_count: usize) -> &'static str {
     } else {
         "Field values are exposed in this snapshot."
     }
+}
+
+fn field_entries_at_scale<'a>(
+    field: &'a FieldSnapshot,
+    scale: &str,
+) -> Vec<&'a FieldEntrySnapshot> {
+    field
+        .entries
+        .iter()
+        .filter(|entry| entry.address == scale)
+        .collect()
 }

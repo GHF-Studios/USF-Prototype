@@ -64,7 +64,16 @@ impl PhenomenaPage {
         });
         if let Some(rect) = panes.inspector {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                draw_details(ui, snapshot, observation.selected_phenomenon);
+                if let Some(view) = &mut self.view {
+                    draw_details(
+                        ui,
+                        snapshot,
+                        observation,
+                        selection,
+                        view,
+                        panes.view.width() / panes.view.height().max(1.0),
+                    );
+                }
             });
         }
     }
@@ -162,23 +171,7 @@ impl PhenomenaPage {
                     crate::selection::SelectionKey::Phenomenon(id) => id,
                 })
                 .collect::<Vec<_>>();
-            let frame_positions = selected_positions(snapshot, observation, &selected_ids);
-            let mut frame_requested = false;
-            ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
-                let button = ui.button("Frame selection");
-                frame_requested = button.clicked();
-                if let Err(reason) = &frame_positions {
-                    button.on_hover_text(reason);
-                }
-            });
             controls::draw(ui, &mut view.instances, snapshot, observation);
-            if frame_requested {
-                if let Ok(positions) = &frame_positions {
-                    let available = ui.available_size();
-                    let aspect = (available.x / available.y.max(1.0)).max(0.1);
-                    frame_world_points(view, positions, aspect);
-                }
-            }
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(
                     ui.available_width().max(250.0),
@@ -448,11 +441,42 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
     }
 }
 
-fn draw_details(ui: &mut egui::Ui, snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) {
+fn draw_details(
+    ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+    selection: &SelectionState,
+    view: &mut ViewState,
+    view_aspect: f32,
+) {
     ui.heading("Selected Phenomenon");
     egui::ScrollArea::vertical()
         .id_salt("phenomena_details")
         .show(ui, |ui| {
+            let selected_ids = selection
+                .summary()
+                .selected
+                .into_iter()
+                .map(|key| match key {
+                    crate::selection::SelectionKey::Phenomenon(id) => id,
+                })
+                .collect::<Vec<_>>();
+            let frame_positions = selected_positions(snapshot, observation, &selected_ids);
+            let mut frame_requested = false;
+            ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
+                let button = ui.button("Frame selection");
+                frame_requested = button.clicked();
+                if let Err(reason) = &frame_positions {
+                    button.on_hover_text(reason);
+                }
+            });
+            if frame_requested {
+                if let Ok(positions) = &frame_positions {
+                    frame_world_points(view, positions, view_aspect.max(0.1));
+                }
+            }
+            ui.separator();
+            let selected = observation.selected_phenomenon;
             let Some(id) = selected else {
                 ui.weak("Choose a row or a point in the map.");
                 return;
