@@ -178,8 +178,15 @@ impl PhenomenaPage {
                 egui::Sense::click_and_drag(),
             );
             canvas_navigation::handle_canvas(ui, &response, rect, view);
-            let output =
-                canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
+            let render_view =
+                view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
+            let output = canvas::draw_instances(
+                &ui.painter_at(rect),
+                rect,
+                &render_view,
+                snapshot,
+                observation,
+            );
             for error in output.errors {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);
             }
@@ -241,6 +248,44 @@ impl PhenomenaPage {
         ];
         self.view = Some(view);
     }
+}
+
+/// Clone the persisted page view and expand only per-Phenomenon representations for
+/// a multi-selection. Core observations remain focused on one Phenomenon, while this
+/// local preview can show the full selected set without persisting generated instances.
+fn view_with_selected_phenomena(
+    view: &ViewState,
+    selected: &[PhenomenonId],
+    focused: Option<PhenomenonId>,
+) -> ViewState {
+    let mut render_view = view.clone();
+    render_view.instances = view
+        .instances
+        .iter()
+        .flat_map(|instance| {
+            let is_per_phenomenon = matches!(
+                instance.provider.id,
+                ProviderId::PointMasses | ProviderId::Trajectories
+            );
+            if is_per_phenomenon && selected.len() > 1 {
+                selected
+                    .iter()
+                    .map(|id| {
+                        let mut selected_instance = instance.clone();
+                        selected_instance.provider.phenomenon_id = Some(*id);
+                        selected_instance
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                let mut focused_instance = instance.clone();
+                if is_per_phenomenon {
+                    focused_instance.provider.phenomenon_id = focused;
+                }
+                vec![focused_instance]
+            }
+        })
+        .collect();
+    render_view
 }
 
 fn draw_view_modes(ui: &mut egui::Ui, view: &mut ViewState) {
@@ -782,6 +827,67 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("Mass B"));
         assert!(error.contains("no point manifestation"));
+    }
+
+    #[test]
+    fn multi_selection_preview_renders_and_frames_every_selected_phenomenon() {
+        use crate::visualization::representations::canvas;
+        use eframe::egui::{pos2, vec2};
+
+        let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        let snapshot = session.observe();
+        let selected = [id(1), id(2)];
+        let mut view = ViewState::default();
+        view.mode = ViewMode::Xy;
+        view.instances = vec![
+            ViewInstance::new(
+                ProviderRequest {
+                    id: ProviderId::PointMasses,
+                    field_id: None,
+                    address: Some("0".into()),
+                    phenomenon_id: None,
+                },
+                MethodId::Points,
+            )
+            .unwrap(),
+            ViewInstance::new(
+                ProviderRequest::new(ProviderId::Trajectories),
+                MethodId::Paths,
+            )
+            .unwrap(),
+        ];
+        let render_view = view_with_selected_phenomena(&view, &selected, Some(selected[0]));
+        let context = egui::Context::default();
+        context.begin_pass(Default::default());
+        let output = canvas::draw_instances(
+            &context.layer_painter(egui::LayerId::background()),
+            egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0)),
+            &render_view,
+            &snapshot,
+            session.context(),
+        );
+        let mut frame = context.end_pass();
+        frame.textures_delta.clear();
+
+        let mut visible = output
+            .points
+            .iter()
+            .filter_map(|point| point.point.phenomenon_id)
+            .collect::<Vec<_>>();
+        visible.sort();
+        assert_eq!(visible, selected);
+
+        let positions = output
+            .points
+            .iter()
+            .map(|point| point.point.position)
+            .collect::<Vec<_>>();
+        frame_world_points(&mut view, &positions, 4.0 / 3.0);
+        let half_width = view.range * 4.0 / 3.0;
+        assert!(positions.iter().all(|position| {
+            (position[0] - view.center[0]).abs() <= half_width
+                && (position[1] - view.center[1]).abs() <= view.range
+        }));
     }
 
     #[test]
