@@ -3,10 +3,13 @@ pub use usf::phenomenon::PhenomenonId;
 pub const UNIVERSE_ID: PhenomenonId = PhenomenonId::new(0);
 pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
 pub const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
+pub(crate) const POINT_MASS_TYPE_ID: &str = "point-mass";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phenomenon {
     pub id: PhenomenonId,
+    /// Declared POC type; presentation grouping records have no type.
+    pub type_id: Option<&'static str>,
     pub name: String,
     pub kind: String,
     pub parent: Option<PhenomenonId>,
@@ -22,18 +25,21 @@ pub fn initial_hierarchy() -> Vec<Phenomenon> {
     vec![
         Phenomenon {
             id: UNIVERSE_ID,
+            type_id: None,
             name: "Universe".into(),
             kind: "POC grouping root".into(),
             parent: None,
         },
         Phenomenon {
             id: MASS_A_ID,
+            type_id: Some(POINT_MASS_TYPE_ID),
             name: "Mass A".into(),
             kind: "Point mass".into(),
             parent: Some(UNIVERSE_ID),
         },
         Phenomenon {
             id: MASS_B_ID,
+            type_id: Some(POINT_MASS_TYPE_ID),
             name: "Mass B".into(),
             kind: "Point mass".into(),
             parent: Some(UNIVERSE_ID),
@@ -47,7 +53,7 @@ pub fn is_permanent(id: PhenomenonId) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MASS_A_ID, MASS_B_ID, UNIVERSE_ID, PhenomenonId, initial_hierarchy, is_permanent};
+    use super::{MASS_A_ID, MASS_B_ID, PhenomenonId, UNIVERSE_ID, initial_hierarchy, is_permanent};
 
     #[test]
     fn two_permanent_masses_are_children_of_the_universe() {

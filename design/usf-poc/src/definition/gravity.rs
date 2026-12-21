@@ -1,10 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    composition::Context,
-    gravity::PointMass,
-    orbital::OrbitalSemantics,
-    runtime::SpatialScale,
+    composition::Context, gravity::PointMass, orbital::OrbitalClassifier, runtime::SpatialScale,
 };
 use usf::field::{Field, FieldKey};
 
@@ -40,7 +37,7 @@ where
 {
     let settings = context.settings;
     let step_error = context.step_error.clone();
-    let orbital_semantics: Arc<Mutex<OrbitalSemantics>> = context.orbital_semantics.clone();
+    let orbital_classifier: Arc<Mutex<OrbitalClassifier>> = context.orbital_classifier.clone();
     let scale_zero = SpatialScale::new(0);
     context
         .definition
@@ -48,7 +45,7 @@ where
             let Some(current) = masses.read(&context.scale).cloned() else {
                 return;
             };
-            let result = orbital_semantics
+            let result = orbital_classifier
                 .lock()
                 .map_err(|_| "orbital semantic state lock poisoned".to_string())
                 .and_then(|mut semantics| semantics.step(&current, settings));

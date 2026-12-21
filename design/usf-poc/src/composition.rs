@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use crate::runtime::DefinitionContext;
 
 use crate::gravity::{GravitySettings, PointMass};
-use crate::orbital::OrbitalSemantics;
+use crate::orbital::OrbitalClassifier;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CompiledNode {
@@ -39,7 +39,7 @@ pub(super) struct Context<'borrow, 'world> {
     pub(super) settings: GravitySettings,
     pub(super) initial_masses: Vec<PointMass>,
     pub(super) step_error: Arc<Mutex<Option<String>>>,
-    pub(super) orbital_semantics: Arc<Mutex<OrbitalSemantics>>,
+    pub(super) orbital_classifier: Arc<Mutex<OrbitalClassifier>>,
 }
 
 pub(super) fn register(
@@ -47,14 +47,14 @@ pub(super) fn register(
     settings: GravitySettings,
     initial_masses: Vec<PointMass>,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_semantics: Arc<Mutex<OrbitalSemantics>>,
+    orbital_classifier: Arc<Mutex<OrbitalClassifier>>,
 ) {
     let mut context = Context {
         definition,
         settings,
         initial_masses,
         step_error,
-        orbital_semantics,
+        orbital_classifier,
     };
     apply_graph(&mut context);
 }
