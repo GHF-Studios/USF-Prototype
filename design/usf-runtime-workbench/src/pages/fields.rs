@@ -415,13 +415,16 @@ impl FieldsPage {
             egui::Sense::hover(),
         );
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
-        let canvas_snapshot = self.selected.as_ref().map_or_else(
-            || snapshot.clone(),
-            |choice| snapshot_for_choice(snapshot, choice, self.show_all_probes),
+        let errors = draw_field_instances(
+            &painter,
+            response.rect,
+            view,
+            snapshot,
+            observation,
+            self.selected.as_ref(),
+            self.show_all_probes,
         );
-        let output =
-            canvas::draw_instances(&painter, response.rect, view, &canvas_snapshot, observation);
-        for error in output.errors {
+        for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
         if view.instances.is_empty() {
@@ -571,6 +574,68 @@ fn snapshot_for_choice(
         });
     }
     scoped
+}
+
+fn snapshot_for_instance(
+    snapshot: &UniverseSnapshot,
+    request: &ProviderRequest,
+    observation: &ObservationContext,
+    selected: Option<&SourceChoice>,
+    show_all_probes: bool,
+) -> UniverseSnapshot {
+    let Some(SourceChoice::Computed {
+        field_id, address, ..
+    }) = selected
+    else {
+        return snapshot.clone();
+    };
+    let is_computed_provider = matches!(
+        request.id,
+        ProviderId::ComputedVectors | ProviderId::ComputedScalars | ProviderId::ComputedMagnitude
+    );
+    let request_address = request
+        .address
+        .as_deref()
+        .or(observation.scale.as_deref())
+        .unwrap_or("0");
+    if is_computed_provider
+        && request.field_id.as_deref() == Some(field_id.as_str())
+        && request_address == address
+    {
+        snapshot_for_choice(
+            snapshot,
+            selected.expect("matched selected source"),
+            show_all_probes,
+        )
+    } else {
+        snapshot.clone()
+    }
+}
+
+fn draw_field_instances(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    view: &ViewState,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+    selected: Option<&SourceChoice>,
+    show_all_probes: bool,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for instance in &view.instances {
+        let scoped = snapshot_for_instance(
+            snapshot,
+            &instance.provider,
+            observation,
+            selected,
+            show_all_probes,
+        );
+        let mut single_instance = view.clone();
+        single_instance.instances = vec![instance.clone()];
+        let output = canvas::draw_instances(painter, rect, &single_instance, &scoped, observation);
+        errors.extend(output.errors);
+    }
+    errors
 }
 
 fn draw_view_configuration(ui: &mut egui::Ui, view: &mut ViewState) {
@@ -748,6 +813,42 @@ mod tests {
         assert_eq!(snapshot.computed_field_samples.len(), 2);
         let all_probes = snapshot_for_choice(&snapshot, &choices[0], true);
         assert_eq!(all_probes.computed_field_samples.len(), 2);
+        let mut other_field_sample = snapshot.computed_field_samples[0].clone();
+        other_field_sample.field_id = "other-gravity".into();
+        other_field_sample.probe_id = Some(21);
+        snapshot.computed_field_samples.push(other_field_sample);
+        let mut observation = ObservationContext::default();
+        observation.scale = Some("0".into());
+        let other_request =
+            ProviderRequest::computed(ProviderId::ComputedVectors, "other-gravity", "0");
+        let other_view_snapshot = snapshot_for_instance(
+            &snapshot,
+            &other_request,
+            &observation,
+            Some(&choices[0]),
+            false,
+        );
+        assert_eq!(other_view_snapshot.computed_field_samples.len(), 3);
+        assert!(
+            other_view_snapshot
+                .computed_field_samples
+                .iter()
+                .any(|sample| sample.field_id == "other-gravity")
+        );
+        let selected_request =
+            ProviderRequest::computed(ProviderId::ComputedVectors, "gravity", "0");
+        let selected_view_snapshot = snapshot_for_instance(
+            &snapshot,
+            &selected_request,
+            &observation,
+            Some(&choices[0]),
+            false,
+        );
+        assert_eq!(selected_view_snapshot.computed_field_samples.len(), 1);
+        assert_eq!(
+            selected_view_snapshot.computed_field_samples[0].probe_id,
+            Some(3)
+        );
     }
 
     #[test]
