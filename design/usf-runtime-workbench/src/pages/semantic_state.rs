@@ -207,6 +207,8 @@ fn draw_element_controls(
     ui.separator();
     ui.strong("Live orbital controls");
     ui.label("Angles are radians. Changes are validated by the POC and applied to the live state.");
+    ui.weak("For equatorial orbits, the ascending node convention is zero; argument of periapsis gives longitude of periapsis.");
+    ui.weak("For circular orbits, argument of periapsis is zero; mean anomaly measures phase from the ascending node (+X when equatorial).");
     ui.add_enabled_ui(active, |ui| {
         for (index, label) in [
             "Semi-major axis",
@@ -286,6 +288,49 @@ fn phenomenon_name(snapshot: &UniverseSnapshot, id: PhenomenonId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_controls_explain_orbital_angle_conventions_without_changing_state() {
+        let mut session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        for _ in 0..4 {
+            session.step();
+        }
+        let snapshot = session.observe();
+        let Dataset::OrbitalSemantics(state) = providers::provide(
+            &snapshot,
+            session.context(),
+            &ProviderRequest::new(ProviderId::OrbitalSemantics),
+        )
+        .unwrap()
+        .data
+        else {
+            panic!("orbital dataset expected");
+        };
+        let context = egui::Context::default();
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                assert!(draw_element_controls(ui, &state, &snapshot).is_none());
+            });
+        });
+        output.textures_delta.clear();
+        let visible_text = output
+            .shapes
+            .iter()
+            .filter_map(|shape| {
+                if let egui::Shape::Text(text) = &shape.shape {
+                    Some(text.galley.text())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(visible_text.contains("radians"));
+        assert!(visible_text.contains("equatorial"), "{visible_text}");
+        assert!(visible_text.contains("circular"), "{visible_text}");
+        assert!(visible_text.contains("zero"), "{visible_text}");
+        assert_eq!(session.observe().semantic_states, snapshot.semantic_states);
+    }
 
     #[test]
     fn live_element_controls_read_semantic_observation_and_apply_only_elements() {

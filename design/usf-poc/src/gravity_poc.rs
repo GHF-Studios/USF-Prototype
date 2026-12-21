@@ -273,7 +273,17 @@ impl UniverseState for GravityState {
         let status = self
             .step_error
             .lock()
-            .map(|error| error.as_ref().map_or_else(|| "Ready".into(), |error| format!("Simulation step failed: {error}")))
+            .map(|error| {
+                error.as_ref().map_or_else(
+                    || {
+                        format!(
+                            "Ready · {} · perturbation ratio {:.3e}",
+                            semantic.diagnostics.reason, semantic.diagnostics.perturbation_ratio
+                        )
+                    },
+                    |error| format!("Simulation step failed: {error}"),
+                )
+            })
             .unwrap_or_else(|_| "Gravity step status unavailable".into());
 
         let trajectories = self.trajectory_snapshots(&semantic);
@@ -300,7 +310,7 @@ impl UniverseState for GravityState {
             .step_error
             .lock()
             .map_err(|_| RuntimeError("gravity step status lock poisoned".into()))?
-            .take()
+            .clone()
         {
             return Err(RuntimeError(error));
         }
@@ -662,13 +672,57 @@ fn computed_field_sample(
 
 #[cfg(test)]
 mod tests {
-    use super::{gravity_poc, GravityPoc};
+    use super::{gravity_poc, GravityPoc, GravityState};
     use crate::definition;
     use crate::gravity::{GravitationalField, GravitySettings, Vec3, initial_masses};
     use usf::{
         phenomenon::PhenomenonId,
-        runtime::{FieldProbe, InspectableValue, ObservationContext, RuntimeCommand, TrajectoryKind, UniverseDefinition},
+        runtime::{
+            FieldProbe, InspectableValue, ObservationContext, RuntimeCommand, TrajectoryKind,
+            UniverseDefinition, UniverseState,
+        },
     };
+
+    #[test]
+    fn radial_fallback_reason_reaches_the_snapshot_status_consumer() {
+        let definition = definition::GravityDefinition {
+            initial_masses: crate::gravity::radial_fall_masses(),
+            ..definition::GravityDefinition::default()
+        };
+        let mut state = GravityState::new(73, definition);
+        state.step().unwrap();
+
+        let snapshot = state.observe(&ObservationContext::default());
+        assert!(
+            snapshot.status.contains("RadialDegeneracy"),
+            "{}",
+            snapshot.status
+        );
+        assert!(!snapshot.status.contains("Simulation step failed"));
+        let InspectableValue::Record { fields, .. } = &snapshot.semantic_states[0].value else {
+            panic!("semantic record expected");
+        };
+        assert_eq!(fields.len(), 5);
+        assert!(!fields.iter().any(|(name, _)| name == "reason"));
+    }
+
+    #[test]
+    fn failed_step_status_takes_precedence_over_classifier_diagnostics_until_reset() {
+        let mut definition = definition::GravityDefinition::default();
+        definition.settings.dt = 0.0;
+        let mut state = GravityState::new(73, definition);
+        let error = state.step().unwrap_err();
+        assert!(error.0.contains("InvalidSettings"));
+        assert_eq!(
+            state.observe(&ObservationContext::default()).status,
+            format!("Simulation step failed: {error}")
+        );
+
+        state.reset();
+        let status = state.observe(&ObservationContext::default()).status;
+        assert!(status.starts_with("Ready"));
+        assert!(!status.contains("Simulation step failed"));
+    }
 
     #[test]
     fn observation_separates_semantic_state_from_stored_and_computed_fields() {
@@ -837,7 +891,8 @@ mod tests {
             .find(|sample| sample.probe_id == Some(8))
             .expect("invalid probe should also have a response");
         assert_eq!(failed.result, Err("InvalidSamplePosition".into()));
-        assert_eq!(snapshot.status, "Ready");
+        assert!(snapshot.status.starts_with("Ready"));
+        assert!(!snapshot.status.contains("Simulation step failed"));
     }
 
     #[test]
