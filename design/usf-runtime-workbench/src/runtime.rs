@@ -1,6 +1,6 @@
 use crate::{
     pages::fields::FieldsPage,
-    pages::{phenomena::PhenomenaPage, semantic_state::SemanticStatePage},
+    pages::{phenomena::PhenomenaPage, scales::ScalesPage, semantic_state::SemanticStatePage},
     selection::SelectionState,
     session::WorkbenchSession,
     viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
@@ -44,6 +44,7 @@ pub struct WorkbenchApp {
     probe_grid: ProbeGridConfig,
     viewport_ui: ViewportUiState,
     fields_page: FieldsPage,
+    scales_page: ScalesPage,
     phenomena_page: PhenomenaPage,
     semantic_state_page: SemanticStatePage,
     workspace_layout: WorkspaceLayoutState,
@@ -61,6 +62,7 @@ impl WorkbenchApp {
             probe_grid: ProbeGridConfig::default(),
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),
+            scales_page: ScalesPage::default(),
             phenomena_page: PhenomenaPage::default(),
             semantic_state_page: SemanticStatePage::default(),
             workspace_layout: WorkspaceLayoutState::default(),
@@ -248,23 +250,28 @@ impl WorkbenchApp {
                 }
             }
             Page::Scales => {
-                ui.heading(self.page.label());
-                ui.separator();
-                draw_scales(&snapshot, self.session.context(), ui);
+                self.scales_page.draw(
+                    ui,
+                    &snapshot,
+                    self.session.context_mut(),
+                    &mut self.workspace_layout,
+                );
             }
             Page::Fields => {
-                ui.heading(self.page.label());
-                ui.separator();
-                pending_field_edits = self.fields_page.draw(ui, &snapshot, &previous_observation);
+                pending_field_edits = self.fields_page.draw(
+                    ui,
+                    &snapshot,
+                    &previous_observation,
+                    &mut self.workspace_layout,
+                );
             }
             Page::Phenomena => {
-                ui.heading(self.page.label());
-                ui.separator();
                 self.phenomena_page.draw(
                     ui,
                     &snapshot,
                     self.session.context_mut(),
                     &mut self.selection,
+                    &mut self.workspace_layout,
                 );
             }
             Page::SemanticState => {
@@ -272,7 +279,12 @@ impl WorkbenchApp {
                 ui.separator();
                 pending_edit = self
                     .semantic_state_page
-                    .draw(ui, &snapshot, self.session.context_mut())
+                    .draw(
+                        ui,
+                        &snapshot,
+                        self.session.context_mut(),
+                        &mut self.workspace_layout,
+                    )
                     .map(|command| viewport_ui::PendingEdit {
                         command,
                         resume_after_success: false,
@@ -696,17 +708,6 @@ fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
                     draw_sample_result(&sample.result, ui);
                 });
             }
-        });
-    }
-}
-
-fn draw_scales(snapshot: &UniverseSnapshot, observation: &ObservationContext, ui: &mut egui::Ui) {
-    ui.label("Scales exposed by this runtime observation.");
-    for scale in &snapshot.scales {
-        let selected = observation.scale.as_deref() == Some(scale.as_str());
-        ui.horizontal(|ui| {
-            ui.label(if selected { "●" } else { "○" });
-            ui.monospace(scale);
         });
     }
 }

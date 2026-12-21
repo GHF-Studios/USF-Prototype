@@ -8,6 +8,7 @@ use crate::{
         representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, OrbitalSemantics,
     },
+    workspace_layout::WorkspaceLayoutState,
 };
 use eframe::egui;
 use usf::{
@@ -27,6 +28,7 @@ impl SemanticStatePage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        layout: &mut WorkspaceLayoutState,
     ) -> Option<RuntimeCommand> {
         self.ensure_view();
         let semantic = ProviderRequest {
@@ -37,79 +39,86 @@ impl SemanticStatePage {
         };
         let data = providers::provide(snapshot, observation, &semantic);
         let mut pending = None;
-        let layout = if !uses_stacked_layout(ui.available_width()) {
-            egui::Layout::left_to_right(egui::Align::Min)
-        } else {
-            egui::Layout::top_down(egui::Align::Min)
+        let semantic_state = match &data {
+            Ok(data) => match &data.data {
+                Dataset::OrbitalSemantics(state) => Some(state),
+                _ => None,
+            },
+            Err(_) => None,
         };
-        ui.allocate_ui_with_layout(ui.available_size(), layout, |ui| {
-            ui.vertical(|ui| {
-                ui.set_min_width(300.0);
-                ui.heading("Current classification");
+        let panes = layout.allocate(ui.available_rect_before_wrap());
+        layout.interact(ui, &panes);
+        if let Some(rect) = panes.browse {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                ui.heading("Classification");
                 ui.weak("Adapter over the POC's field-shaped orbital projection; transport shape does not define ontology.");
-                match data {
-                    Ok(data) => match &data.data {
-                        Dataset::OrbitalSemantics(state) => {
-                            draw_summary(ui, state, snapshot);
-                            pending = draw_element_controls(ui, state, snapshot);
-                        }
-                        _ => {
-                            ui.colored_label(egui::Color32::LIGHT_RED, "Provider returned an unexpected dataset.");
-                        }
-                    },
-                    Err(error) => {
-                        ui.colored_label(egui::Color32::LIGHT_RED, format!("Semantic projection unavailable: {error}"));
-                        ui.label("Selection and the map remain available while semantic data is absent.");
-                    }
-                }
-                if let Some((success, message)) = &self.feedback {
-                    ui.colored_label(
-                        if *success { egui::Color32::LIGHT_GREEN } else { egui::Color32::LIGHT_RED },
-                        message,
-                    );
+                if let Some(state) = semantic_state {
+                    draw_summary(ui, state, snapshot);
+                } else if let Err(error) = &data {
+                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Semantic projection unavailable: {error}"));
+                } else {
+                    ui.colored_label(egui::Color32::LIGHT_RED, "Provider returned an unexpected dataset.");
                 }
             });
-            ui.separator();
-            ui.vertical(|ui| {
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+            ui.set_min_size(panes.view.size());
+            ui.horizontal(|ui| {
+                ui.menu_button("Workspace panes", |ui| {
+                    ui.checkbox(&mut layout.browse_visible, "Browse");
+                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
+                });
                 ui.heading("Scale 0 · world map");
-                ui.label("This POC's orbital projection and paths are currently exposed at Scale 0. Points are manifestations of the mass state; paths are observed or supplied geometry.");
+            });
+            ui.label("Points are manifestations of the mass state; paths are observed or supplied geometry.");
+            egui::ScrollArea::vertical().id_salt("semantic_map_view").show(ui, |ui| {
                 if let Some(view) = &mut self.view {
-                    draw_view_controls(ui, view);
                     controls::draw(ui, &mut view.instances, snapshot, observation);
                     let (rect, response) = ui.allocate_exact_size(
-                        egui::vec2(
-                            ui.available_width().max(250.0),
-                            ui.available_height().max(300.0),
-                        ),
+                        egui::vec2(ui.available_width().max(250.0), ui.available_height().max(300.0)),
                         egui::Sense::click_and_drag(),
                     );
                     canvas_navigation::handle_canvas(ui, &response, rect, view);
                     let painter = ui.painter_at(rect);
                     let output = canvas::draw_instances(&painter, rect, view, snapshot, observation);
-                    for error in output.errors {
-                        ui.colored_label(egui::Color32::LIGHT_RED, error);
-                    }
+                    for error in output.errors { ui.colored_label(egui::Color32::LIGHT_RED, error); }
                     if response.clicked() {
                         if let Some(pointer) = response.interact_pointer_pos() {
                             if let Some(hit) = output.points.iter().rev().find(|item| {
                                 crate::viewport::project_world(item.point.position, view, rect)
                                     .is_some_and(|position| position.distance(pointer) <= item.radius_pixels + 4.0)
-                            }) {
-                                observation.selected_phenomenon = hit.point.phenomenon_id;
-                            }
+                            }) { observation.selected_phenomenon = hit.point.phenomenon_id; }
                         }
                     }
                 }
                 let active_geometry = snapshot.trajectories.iter().any(|path| {
-                    path.kind == usf::runtime::TrajectoryKind::Geometry
-                        && path.points.len() > 1
+                    path.kind == usf::runtime::TrajectoryKind::Geometry && path.points.len() > 1
                         && observation.selected_phenomenon.is_none_or(|id| path.phenomenon_id == id)
                 });
-                if !active_geometry {
-                    ui.weak("No active pair geometry is available. The map shows available histories and predictions only; no workbench orbit is inferred.");
-                }
+                if !active_geometry { ui.weak("No active pair geometry is available. The map shows available histories and predictions only; no workbench orbit is inferred."); }
             });
         });
+        if let Some(rect) = panes.inspector {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                ui.heading("Live orbital controls");
+                ui.separator();
+                if let Some(state) = semantic_state {
+                    pending = draw_element_controls(ui, state, snapshot);
+                } else {
+                    ui.weak("Orbital controls are unavailable without a current classification.");
+                }
+                if let Some((success, message)) = &self.feedback {
+                    ui.colored_label(
+                        if *success {
+                            egui::Color32::LIGHT_GREEN
+                        } else {
+                            egui::Color32::LIGHT_RED
+                        },
+                        message,
+                    );
+                }
+            });
+        }
         pending
     }
 
@@ -153,55 +162,6 @@ impl SemanticStatePage {
         ];
         self.view = Some(view);
     }
-}
-
-fn uses_stacked_layout(width: f32) -> bool {
-    width < 900.0
-}
-
-fn draw_view_controls(ui: &mut egui::Ui, view: &mut ViewState) {
-    ui.horizontal_wrapped(|ui| {
-        for (mode, label) in [
-            (ViewMode::Xy, "X/Y"),
-            (ViewMode::Xz, "X/Z"),
-            (ViewMode::Yz, "Y/Z"),
-            (ViewMode::Perspective, "3D"),
-        ] {
-            ui.selectable_value(&mut view.mode, mode, label);
-        }
-    });
-    ui.collapsing("Camera / world center", |ui| {
-        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(axis);
-                ui.add(
-                    egui::DragValue::new(&mut view.center[index])
-                        .speed(0.1)
-                        .max_decimals(4),
-                );
-            });
-        }
-        if view.mode == ViewMode::Perspective {
-            ui.add(
-                egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
-                    .text("Yaw"),
-            );
-            ui.add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
-            ui.add(
-                egui::DragValue::new(&mut view.distance)
-                    .speed(0.1)
-                    .range(0.1..=1.0e6)
-                    .prefix("Distance "),
-            );
-        } else {
-            ui.add(
-                egui::DragValue::new(&mut view.range)
-                    .speed(0.1)
-                    .range(0.01..=1.0e6)
-                    .prefix("Half range "),
-            );
-        }
-    });
 }
 
 fn draw_summary(ui: &mut egui::Ui, state: &OrbitalSemantics, snapshot: &UniverseSnapshot) {
@@ -332,12 +292,27 @@ fn phenomenon_name(snapshot: &UniverseSnapshot, id: PhenomenonId) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::uses_stacked_layout;
+    use super::*;
 
     #[test]
-    fn semantic_page_stacks_at_the_supported_narrow_window_width() {
-        assert!(uses_stacked_layout(430.0));
-        assert!(uses_stacked_layout(899.0));
-        assert!(!uses_stacked_layout(900.0));
+    fn semantic_edit_feedback_is_visible_and_page_view_persists() {
+        let mut page = SemanticStatePage::default();
+        page.ensure_view();
+        let view = page.view.as_mut().unwrap();
+        view.center = [12.0, -4.0, 3.0];
+        view.range = 42.0;
+        page.record_apply_result(Ok(()));
+        assert_eq!(page.view.as_ref().unwrap().center, [12.0, -4.0, 3.0]);
+        assert_eq!(page.view.as_ref().unwrap().range, 42.0);
+        assert_eq!(page.feedback.as_ref().unwrap().0, true);
+        assert!(page.feedback.as_ref().unwrap().1.contains("applied"));
+        page.record_apply_result(Err("invalid elements".into()));
+        assert_eq!(page.feedback.as_ref().unwrap().0, false);
+        assert!(page
+            .feedback
+            .as_ref()
+            .unwrap()
+            .1
+            .contains("invalid elements"));
     }
 }

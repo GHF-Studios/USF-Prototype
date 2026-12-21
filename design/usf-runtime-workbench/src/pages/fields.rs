@@ -6,7 +6,7 @@ use crate::{
     viewport::{ViewMode, ViewState},
     visualization::{
         providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, compatible_methods, controls, MethodId, ViewInstance},
+        representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, SourceIdentity,
     },
 };
@@ -113,59 +113,51 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
+        layout: &mut crate::workspace_layout::WorkspaceLayoutState,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_selection(snapshot);
-        let mut draw_all = |page: &mut Self, ui: &mut egui::Ui| {
-            ui.set_min_height(560.0);
+        let panes = layout.allocate(ui.available_rect_before_wrap());
+        layout.interact(ui, &panes);
+        if let Some(rect) = panes.browse {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                self.draw_navigator(ui, snapshot);
+            });
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+            ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(
-                    egui::vec2(235.0, ui.available_height()),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| page.draw_navigator(ui, snapshot),
-                );
-                ui.separator();
-                ui.vertical(|ui| {
-                    ui.set_min_width(290.0);
-                    ui.heading("Field inspector");
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt("fields_inspector")
-                        .max_height(380.0)
-                        .show(ui, |ui| {
-                            pending = page.draw_inspector(ui, snapshot, observation)
-                        });
+                ui.menu_button("Workspace panes", |ui| {
+                    ui.checkbox(&mut layout.browse_visible, "Browse");
+                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
                 });
-                ui.separator();
-                ui.vertical(|ui| {
-                    ui.set_min_width(340.0);
-                    ui.heading("Representation");
-                    ui.separator();
-                    page.draw_visualization(ui, snapshot, observation);
+                ui.menu_button("Sampling", |ui| {
+                    if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
+                        ui.checkbox(&mut self.show_all_probes, "Show all probes at this address");
+                    } else {
+                        ui.weak("Select a computed source to configure probes.");
+                    }
+                    if let Some(view) = &mut self.view {
+                        draw_view_configuration(ui, view);
+                    }
                 });
             });
-        };
-        if uses_stacked_layout(ui.available_width()) {
             egui::ScrollArea::vertical()
-                .id_salt("fields_stacked_layout")
+                .id_salt("fields_view_controls")
                 .show(ui, |ui| {
-                    ui.vertical(|ui| {
-                        self.draw_navigator(ui, snapshot);
-                        ui.separator();
-                        ui.heading("Field inspector");
-                        egui::ScrollArea::vertical()
-                            .id_salt("fields_inspector_stacked")
-                            .max_height(360.0)
-                            .show(ui, |ui| {
-                                pending = self.draw_inspector(ui, snapshot, observation)
-                            });
-                        ui.separator();
-                        ui.heading("Representation");
-                        self.draw_visualization(ui, snapshot, observation);
-                    });
+                    self.draw_visualization(ui, snapshot, observation);
                 });
-        } else {
-            draw_all(self, ui);
+        });
+        if let Some(rect) = panes.inspector {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                ui.heading("Field inspector");
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .id_salt("fields_inspector")
+                    .show(ui, |ui| {
+                        pending = self.draw_inspector(ui, snapshot, observation);
+                    });
+            });
         }
         pending
     }
@@ -426,11 +418,7 @@ impl FieldsPage {
             return;
         };
         ui.label("Spatial methods use source coordinates and the shared world canvas.");
-        if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-            ui.checkbox(&mut self.show_all_probes, "Show all probes at this address");
-        }
         controls::draw(ui, &mut view.instances, snapshot, observation);
-        draw_view_configuration(ui, view);
         let (response, painter) = ui.allocate_painter(
             egui::vec2(
                 ui.available_width().max(280.0),
@@ -573,10 +561,6 @@ fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
         }
     }
     choices
-}
-
-fn uses_stacked_layout(width: f32) -> bool {
-    width < 900.0
 }
 
 fn snapshot_for_choice(
@@ -730,6 +714,7 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::visualization::representations::compatible_methods;
     use usf::runtime::{ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot};
 
     fn snapshot() -> UniverseSnapshot {
@@ -900,10 +885,34 @@ mod tests {
     }
 
     #[test]
-    fn fields_layout_stacks_at_narrow_workbench_widths() {
-        assert!(uses_stacked_layout(430.0));
-        assert!(uses_stacked_layout(899.0));
-        assert!(!uses_stacked_layout(900.0));
+    fn replacing_removed_source_selects_available_source_and_resets_its_view() {
+        let mut page = FieldsPage::default();
+        page.selected = Some(SourceChoice::Stored {
+            field_id: "missing".into(),
+            address: "0".into(),
+        });
+        page.view = Some(ViewState {
+            center: [9.0, 8.0, 7.0],
+            ..Default::default()
+        });
+        page.ensure_selection(&snapshot());
+        assert_eq!(page.selected, Some(source_choices(&snapshot())[0].clone()));
+        assert_ne!(page.view.as_ref().unwrap().center, [9.0, 8.0, 7.0]);
+    }
+
+    #[test]
+    fn existing_source_keeps_its_view_settings_across_page_reentry() {
+        let current = snapshot();
+        let mut page = FieldsPage::default();
+        page.selected = Some(source_choices(&current)[0].clone());
+        page.view = Some(ViewState {
+            center: [4.0, 5.0, 6.0],
+            range: 19.0,
+            ..Default::default()
+        });
+        page.ensure_selection(&current);
+        assert_eq!(page.view.as_ref().unwrap().center, [4.0, 5.0, 6.0]);
+        assert_eq!(page.view.as_ref().unwrap().range, 19.0);
     }
 
     #[test]

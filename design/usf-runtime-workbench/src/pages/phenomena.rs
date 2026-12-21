@@ -9,6 +9,7 @@ use crate::{
         representations::{canvas, controls, MethodId, ViewInstance},
         Dataset,
     },
+    workspace_layout::WorkspaceLayoutState,
 };
 use eframe::egui;
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,25 +38,33 @@ impl PhenomenaPage {
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
+        layout: &mut WorkspaceLayoutState,
     ) {
         self.ensure_view();
-        if uses_stacked_layout(ui.available_width()) {
+        let panes = layout.allocate(ui.available_rect_before_wrap());
+        layout.interact(ui, &panes);
+        if let Some(rect) = panes.browse {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                self.draw_hierarchy(ui, snapshot, observation, selection);
+            });
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+            ui.set_min_size(panes.view.size());
+            ui.horizontal(|ui| {
+                ui.menu_button("Workspace panes", |ui| {
+                    ui.checkbox(&mut layout.browse_visible, "Browse");
+                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
+                });
+            });
             egui::ScrollArea::vertical()
-                .id_salt("phenomena_stacked")
+                .id_salt("phenomena_view")
                 .show(ui, |ui| {
-                    self.draw_hierarchy(ui, snapshot, observation, selection);
-                    ui.separator();
-                    draw_details(ui, snapshot, observation.selected_phenomenon);
-                    ui.separator();
                     self.draw_spatial(ui, snapshot, observation, selection);
                 });
-        } else {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| self.draw_hierarchy(ui, snapshot, observation, selection));
-                ui.separator();
-                ui.vertical(|ui| draw_details(ui, snapshot, observation.selected_phenomenon));
-                ui.separator();
-                ui.vertical(|ui| self.draw_spatial(ui, snapshot, observation, selection));
+        });
+        if let Some(rect) = panes.inspector {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                draw_details(ui, snapshot, observation.selected_phenomenon);
             });
         }
     }
@@ -605,10 +614,6 @@ fn matches_filter(item: &PhenomenonSnapshot, filter: &str) -> bool {
         || item.id.get().to_string().contains(filter)
 }
 
-fn uses_stacked_layout(width: f32) -> bool {
-    width < 900.0
-}
-
 /// A finite display projection: all source rows are emitted once, even with
 /// duplicate IDs, missing parents, self-links, or association cycles.
 fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
@@ -891,9 +896,16 @@ mod tests {
     }
 
     #[test]
-    fn phenomena_page_stacks_at_the_supported_narrow_window_width() {
-        assert!(uses_stacked_layout(430.0));
-        assert!(uses_stacked_layout(899.0));
-        assert!(!uses_stacked_layout(900.0));
+    fn hierarchy_filter_matches_name_kind_and_identity() {
+        let item = PhenomenonSnapshot {
+            id: PhenomenonId::new(37),
+            name: "Mass A".into(),
+            kind: "Point mass".into(),
+            parent_id: None,
+        };
+        assert!(matches_filter(&item, "mass a"));
+        assert!(matches_filter(&item, "point"));
+        assert!(matches_filter(&item, "37"));
+        assert!(!matches_filter(&item, "missing"));
     }
 }
