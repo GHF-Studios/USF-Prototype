@@ -1,4 +1,4 @@
-use crate::phenomenon::PhenomenonId;
+use crate::{definition::DefinitionInventory, phenomenon::PhenomenonId};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -62,6 +62,60 @@ mod tests {
     }
 
     #[test]
+    fn universe_definition_exposes_its_authored_inventory() {
+        use super::{
+            RuntimeCommand, RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
+        };
+        use crate::definition::DefinitionInventory;
+
+        struct Definition;
+        struct State;
+
+        impl UniverseDefinition for Definition {
+            fn inventory(&self) -> DefinitionInventory {
+                DefinitionInventory {
+                    phenomenon_types: vec![],
+                    fields: vec![],
+                    classifiers: vec![],
+                    semantic_states: vec![],
+                }
+            }
+
+            fn instantiate(&self, _seed: u64) -> Box<dyn UniverseState> {
+                Box::new(State)
+            }
+        }
+
+        impl UniverseState for State {
+            fn observe(&self, _context: &super::ObservationContext) -> UniverseSnapshot {
+                unreachable!("inventory access must not instantiate or observe state")
+            }
+
+            fn apply(&mut self, _command: RuntimeCommand) -> Result<(), RuntimeError> {
+                unreachable!("inventory access must not mutate state")
+            }
+
+            fn step(&mut self) -> Result<(), RuntimeError> {
+                unreachable!("inventory access must not step state")
+            }
+
+            fn reset(&mut self) {
+                unreachable!("inventory access must not reset state")
+            }
+        }
+
+        assert_eq!(
+            Definition.inventory(),
+            DefinitionInventory {
+                phenomenon_types: vec![],
+                fields: vec![],
+                classifiers: vec![],
+                semantic_states: vec![],
+            }
+        );
+    }
+
+    #[test]
     fn universe_snapshot_owns_actual_and_predicted_trajectory_segments() {
         use super::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot, UniverseSnapshot};
         use crate::phenomenon::PhenomenonId;
@@ -72,8 +126,14 @@ mod tests {
             model: "softened N-body".into(),
             kind: TrajectoryKind::History,
             points: vec![
-                TrajectoryPoint { simulation_time: 1.0, position: vec![0.0, 1.0, 2.0] },
-                TrajectoryPoint { simulation_time: 2.0, position: vec![1.0, 2.0, 3.0] },
+                TrajectoryPoint {
+                    simulation_time: 1.0,
+                    position: vec![0.0, 1.0, 2.0],
+                },
+                TrajectoryPoint {
+                    simulation_time: 2.0,
+                    position: vec![1.0, 2.0, 3.0],
+                },
             ],
         };
         let predicted = TrajectorySnapshot {
@@ -101,6 +161,9 @@ mod tests {
 
 /// A definition authored against USF Core can create a live state for a run.
 pub trait UniverseDefinition {
+    /// Return the explicit content inventory for this definition.
+    fn inventory(&self) -> DefinitionInventory;
+
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState>;
 }
 
