@@ -68,7 +68,7 @@
 
 - [ ] Write failing tests for owned typed Phenomenon properties in snapshots, each new command, creation outcomes returned by `UniverseState::apply`, and optional computed-sample source IDs.
 - [ ] Implement the snapshot/property DTOs, commands, outcome, host signature, and optional source Field ID without changing Field or Semantic State channels.
-- [ ] Update Core, POC, and workbench test fixtures/implementations to handle the command outcome explicitly.
+- [ ] Update Core test fixtures and verify the Core package. The POC and workbench implementations consume the new outcome and command variants in Tasks 3 and 4 respectively; downstream crates may not compile between those staged commits.
 - [ ] Run `cargo test --locked -p usf`, scoped rustfmt, and `git diff --check`.
 - [ ] Commit as `add generic phenomenon state commands`.
 
