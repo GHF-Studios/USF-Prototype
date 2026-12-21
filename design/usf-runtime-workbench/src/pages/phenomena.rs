@@ -47,7 +47,7 @@ impl PhenomenaPage {
                     ui.separator();
                     draw_details(ui, snapshot, observation.selected_phenomenon);
                     ui.separator();
-                    self.draw_spatial(ui, snapshot, observation);
+                    self.draw_spatial(ui, snapshot, observation, selection);
                 });
         } else {
             ui.horizontal(|ui| {
@@ -55,7 +55,7 @@ impl PhenomenaPage {
                 ui.separator();
                 ui.vertical(|ui| draw_details(ui, snapshot, observation.selected_phenomenon));
                 ui.separator();
-                ui.vertical(|ui| self.draw_spatial(ui, snapshot, observation));
+                ui.vertical(|ui| self.draw_spatial(ui, snapshot, observation, selection));
             });
         }
     }
@@ -128,6 +128,7 @@ impl PhenomenaPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        selection: &SelectionState,
     ) {
         ui.heading("Spatial manifestation · Scale 0");
         ui.label("This address currently exposes point-mass manifestations and stored paths when available.");
@@ -144,21 +145,31 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             draw_view_modes(ui, view);
-            let frame_position = focused_position(snapshot, observation);
-            ui.add_enabled_ui(frame_position.is_some(), |ui| {
-                let button = ui.button("Frame focused");
-                if button.clicked() {
-                    if let Some(position) = frame_position {
-                        view.center = position;
-                    }
-                }
-                if frame_position.is_none() {
-                    button.on_hover_text(
-                        "The focused Phenomenon has no point-mass manifestation at Scale 0.",
-                    );
+            let selected_ids = selection
+                .summary()
+                .selected
+                .into_iter()
+                .map(|key| match key {
+                    crate::selection::SelectionKey::Phenomenon(id) => id,
+                })
+                .collect::<Vec<_>>();
+            let frame_positions = selected_positions(snapshot, observation, &selected_ids);
+            let mut frame_requested = false;
+            ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
+                let button = ui.button("Frame selection");
+                frame_requested = button.clicked();
+                if let Err(reason) = &frame_positions {
+                    button.on_hover_text(reason);
                 }
             });
             controls::draw(ui, &mut view.instances, snapshot, observation);
+            if frame_requested {
+                if let Ok(positions) = &frame_positions {
+                    let available = ui.available_size();
+                    let aspect = (available.x / available.y.max(1.0)).max(0.1);
+                    frame_world_points(view, positions, aspect);
+                }
+            }
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(
                     ui.available_width().max(250.0),
@@ -297,31 +308,90 @@ fn draw_selection_toolbar(
     });
 }
 
-fn focused_position(
+fn selected_positions(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
-) -> Option<[f64; 3]> {
-    let id = observation.selected_phenomenon?;
-    let context = ObservationContext {
-        scale: Some("0".into()),
-        selected_phenomenon: Some(id),
-        ..observation.clone()
-    };
-    providers::provide(
-        snapshot,
-        &context,
-        &ProviderRequest {
-            id: ProviderId::PointMasses,
-            field_id: None,
-            address: Some("0".into()),
-            phenomenon_id: Some(id),
-        },
-    )
-    .ok()
-    .and_then(|data| match data.data {
-        Dataset::WorldPoints(points) => points.first().map(|point| point.position),
-        _ => None,
-    })
+    selected: &[PhenomenonId],
+) -> Result<Vec<[f64; 3]>, String> {
+    if selected.is_empty() {
+        return Err("Select at least one Phenomenon to frame.".into());
+    }
+    selected
+        .iter()
+        .map(|id| {
+            let item = snapshot
+                .phenomena
+                .iter()
+                .find(|item| item.id == *id)
+                .ok_or_else(|| format!("Phenomenon #{} is no longer in the snapshot.", id.get()))?;
+            let context = ObservationContext {
+                scale: Some("0".into()),
+                selected_phenomenon: Some(*id),
+                ..observation.clone()
+            };
+            providers::provide(
+                snapshot,
+                &context,
+                &ProviderRequest {
+                    id: ProviderId::PointMasses,
+                    field_id: None,
+                    address: Some("0".into()),
+                    phenomenon_id: Some(*id),
+                },
+            )
+            .map_err(|error| {
+                format!(
+                    "Cannot frame {}: point manifestation unavailable ({error}).",
+                    item.name
+                )
+            })
+            .and_then(|data| match data.data {
+                Dataset::WorldPoints(points) => {
+                    points.first().map(|point| point.position).ok_or_else(|| {
+                        format!(
+                            "Cannot frame {}: no point manifestation at Scale 0.",
+                            item.name
+                        )
+                    })
+                }
+                _ => Err(format!(
+                    "Cannot frame {}: no point manifestation at Scale 0.",
+                    item.name
+                )),
+            })
+        })
+        .collect()
+}
+
+fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32) {
+    if positions.is_empty() {
+        return;
+    }
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    for position in positions {
+        for axis in 0..3 {
+            minimum[axis] = minimum[axis].min(position[axis]);
+            maximum[axis] = maximum[axis].max(position[axis]);
+        }
+    }
+    view.center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+    let extent = std::array::from_fn::<_, 3, _>(|axis| maximum[axis] - minimum[axis]);
+    let aspect = f64::from(aspect).max(0.1);
+    match view.mode {
+        ViewMode::Xy => view.range = (extent[1].max(extent[0] / aspect) * 0.6).max(0.1),
+        ViewMode::Xz => view.range = (extent[2].max(extent[0] / aspect) * 0.6).max(0.1),
+        ViewMode::Yz => view.range = (extent[2].max(extent[1] / aspect) * 0.6).max(0.1),
+        ViewMode::Perspective => {
+            let radius = (extent[0] * extent[0] + extent[1] * extent[1] + extent[2] * extent[2])
+                .sqrt()
+                * 0.5;
+            let vertical_half_fov = std::f64::consts::FRAC_PI_6;
+            let horizontal_half_fov = (vertical_half_fov.tan() * aspect).atan();
+            let limiting_half_fov = vertical_half_fov.min(horizontal_half_fov);
+            view.distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
+        }
+    }
 }
 
 fn draw_details(ui: &mut egui::Ui, snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) {
@@ -673,6 +743,45 @@ mod tests {
         };
         assert!(!snapshot_has_mass(&snapshot, Some(id(5))));
         assert_eq!(hierarchy_rows(&snapshot.phenomena).len(), 1);
+    }
+
+    #[test]
+    fn frame_selection_fits_bounds_and_reports_an_unsupported_member() {
+        let mut view = ViewState::default();
+        view.mode = ViewMode::Xy;
+        frame_world_points(&mut view, &[[-3.0, 1.0, 4.0], [5.0, 7.0, 8.0]], 4.0 / 3.0);
+        assert_eq!(view.center, [1.0, 4.0, 6.0]);
+        assert!((view.range - 3.6).abs() < 1e-10);
+
+        view.mode = ViewMode::Perspective;
+        frame_world_points(&mut view, &[[-3.0, 1.0, 4.0], [5.0, 7.0, 8.0]], 4.0 / 3.0);
+        let radius = (8.0_f64.powi(2) + 6.0_f64.powi(2) + 4.0_f64.powi(2)).sqrt() * 0.5;
+        let expected_distance = radius + radius * 1.15 / std::f64::consts::FRAC_PI_6.tan();
+        assert!((view.distance - expected_distance).abs() < 1e-10);
+
+        let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        let mut snapshot = session.observe();
+        let point_masses = snapshot
+            .fields
+            .iter_mut()
+            .find(|field| field.id == "point-masses")
+            .unwrap();
+        let InspectableValue::Sequence(items) = &mut point_masses.entries[0].value else {
+            panic!("the POC point-mass field is a sequence");
+        };
+        items.retain(|item| {
+            !matches!(item,
+                InspectableValue::Record { fields, .. }
+                    if fields.iter().any(|(name, value)| {
+                        name == "phenomenon"
+                            && matches!(value, InspectableValue::PhenomenonRef(found) if *found == id(2))
+                    })
+            )
+        });
+        let error = selected_positions(&snapshot, &ObservationContext::default(), &[id(1), id(2)])
+            .unwrap_err();
+        assert!(error.contains("Mass B"));
+        assert!(error.contains("no point manifestation"));
     }
 
     #[test]
