@@ -31,9 +31,6 @@ struct TranslationDrag {
     axis: usize,
     origin: [f64; 3],
     start_pointer: Pos2,
-    field_value: InspectableValue,
-    field_id: String,
-    address: String,
     was_running: bool,
 }
 
@@ -146,7 +143,6 @@ pub fn draw(
         rect,
         view,
         observation,
-        snapshot,
         interaction,
         running,
         &points,
@@ -388,7 +384,6 @@ fn handle_input(
     rect: Rect,
     view: &mut ViewState,
     observation: &mut ObservationContext,
-    snapshot: &UniverseSnapshot,
     interaction: &mut ViewportUiState,
     running: &mut bool,
     points: &[PointView],
@@ -409,23 +404,17 @@ fn handle_input(
                 .and_then(|id| points.iter().find(|mass| mass.id == id));
             if let Some(mass) = selected_mass {
                 if let Some(axis) = hit_gizmo(pointer, mass.position, view, rect) {
-                    if let SourceIdentity::StoredField { field_id, address } = &mass.source {
-                        if field_id == "point-masses" {
-                            if let Some(field_value) = field_value(snapshot, field_id, address) {
-                                interaction.active =
-                                    Some(ActiveGesture::Translate(TranslationDrag {
-                                        id: mass.id,
-                                        axis,
-                                        origin: mass.position,
-                                        start_pointer: pointer,
-                                        field_value,
-                                        field_id: field_id.clone(),
-                                        address: address.clone(),
-                                        was_running: *running,
-                                    }));
-                                *running = false;
-                            }
-                        }
+                    if matches!(&mass.source, SourceIdentity::PhenomenonProperty { phenomenon_id, property_id }
+                        if *phenomenon_id == mass.id && property_id == "position")
+                    {
+                        interaction.active = Some(ActiveGesture::Translate(TranslationDrag {
+                            id: mass.id,
+                            axis,
+                            origin: mass.position,
+                            start_pointer: pointer,
+                            was_running: *running,
+                        }));
+                        *running = false;
                     }
                 }
             }
@@ -480,21 +469,17 @@ fn handle_input(
                                 view,
                                 rect,
                             );
-                            let candidate =
+                            let candidate: [f64; 3] =
                                 std::array::from_fn(|axis| drag.origin[axis] + delta[axis]);
-                            if let Some(value) =
-                                replace_mass_position(drag.field_value, drag.id, candidate)
-                            {
-                                edit_queued = true;
-                                pending_edit = Some(PendingEdit {
-                                    command: RuntimeCommand::SetFieldValue {
-                                        field_id: drag.field_id,
-                                        address: drag.address,
-                                        value,
-                                    },
-                                    resume_after_success: drag.was_running,
-                                });
-                            }
+                            edit_queued = true;
+                            pending_edit = Some(PendingEdit {
+                                command: RuntimeCommand::SetPhenomenonProperty {
+                                    phenomenon_id: drag.id,
+                                    property_id: "position".into(),
+                                    value: InspectableValue::Vector(candidate.to_vec()),
+                                },
+                                resume_after_success: drag.was_running,
+                            });
                         }
                     }
                     if drag.was_running && !edit_queued {
@@ -582,38 +567,6 @@ fn handle_input(
         }
     }
     pending_edit
-}
-
-fn field_value(
-    snapshot: &UniverseSnapshot,
-    field_id: &str,
-    address: &str,
-) -> Option<InspectableValue> {
-    snapshot
-        .fields
-        .iter()
-        .find(|field| field.id == field_id)?
-        .entries
-        .iter()
-        .find(|entry| entry.address == address)
-        .map(|entry| entry.value.clone())
-}
-
-fn replace_mass_position(
-    mut field: InspectableValue,
-    id: PhenomenonId,
-    position: [f64; 3],
-) -> Option<InspectableValue> {
-    let InspectableValue::Sequence(items) = &mut field else {
-        return None;
-    };
-    let item = items.iter_mut().find(|item| matches!(item, InspectableValue::Record { fields, .. } if fields.iter().any(|(name, value)| name == "phenomenon" && matches!(value, InspectableValue::PhenomenonRef(found) if *found == id))))?;
-    let InspectableValue::Record { fields, .. } = item else {
-        return None;
-    };
-    let (_, value) = fields.iter_mut().find(|(name, _)| name == "position")?;
-    *value = InspectableValue::Vector(position.to_vec());
-    Some(field)
 }
 
 fn hit_point<'a>(

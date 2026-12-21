@@ -22,13 +22,18 @@ pub enum DatasetKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceIdentity {
+    PhenomenonProperty {
+        phenomenon_id: PhenomenonId,
+        property_id: String,
+    },
     StoredField {
         field_id: String,
         address: String,
     },
     ComputedSample {
         field_id: String,
-        source_field_id: String,
+        // None means content sampled directly from Phenomena.
+        source_field_id: Option<String>,
         address: String,
         probe_id: Option<u64>,
     },
@@ -179,7 +184,7 @@ mod tests {
             trajectories: vec![],
             computed_field_samples: vec![ComputedFieldSample {
                 field_id: "acceleration".into(),
-                source_field_id: "custom".into(),
+                source_field_id: Some("custom".into()),
                 field_name: "Acceleration".into(),
                 description: "unitless".into(),
                 address: "2".into(),
@@ -225,7 +230,7 @@ mod tests {
             values[0].source,
             SourceIdentity::ComputedSample {
                 field_id: "acceleration".into(),
-                source_field_id: "custom".into(),
+                source_field_id: Some("custom".into()),
                 address: "2".into(),
                 probe_id: Some(19),
             }
@@ -291,9 +296,9 @@ mod adapter_tests {
         assert!(!points.is_empty());
         assert_eq!(
             points[0].source,
-            SourceIdentity::StoredField {
-                field_id: "point-masses".into(),
-                address: "0".into()
+            SourceIdentity::PhenomenonProperty {
+                phenomenon_id: points[0].phenomenon_id.unwrap(),
+                property_id: "position".into()
             }
         );
         let selected = points[0].phenomenon_id.unwrap();

@@ -10,7 +10,7 @@ use crate::{
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
-use usf::runtime::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
+use usf::runtime::{InspectableValue, ObservationContext, UniverseSnapshot};
 
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -123,7 +123,7 @@ impl WorkbenchApp {
         let mut run_toggled = false;
         let mut pending_edit = None;
         let mut viewport_output = None;
-        let mut pending_field_edits = Vec::new();
+        let mut pending_commands = Vec::new();
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -258,7 +258,7 @@ impl WorkbenchApp {
                 );
             }
             Page::Fields => {
-                pending_field_edits = self.fields_page.draw(
+                pending_commands = self.fields_page.draw(
                     ui,
                     &snapshot,
                     &previous_observation,
@@ -266,7 +266,7 @@ impl WorkbenchApp {
                 );
             }
             Page::Phenomena => {
-                self.phenomena_page.draw(
+                pending_commands = self.phenomena_page.draw(
                     ui,
                     &snapshot,
                     self.session.context_mut(),
@@ -292,12 +292,14 @@ impl WorkbenchApp {
             }
         });
 
-        if !pending_field_edits.is_empty() {
-            let results = pending_field_edits
+        if !pending_commands.is_empty() {
+            let results = pending_commands
                 .into_iter()
                 .map(|command| self.session.apply(command))
                 .collect::<Vec<_>>();
-            self.fields_page.record_apply_results(results);
+            if self.page == Page::Fields {
+                self.fields_page.record_apply_results(results);
+            }
         }
 
         if let Some(edit) = pending_edit {
@@ -562,61 +564,11 @@ fn draw_selected_mass_inspector(
     };
     ui.label(format!("{} · {}", phenomenon.name, phenomenon.kind));
     ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
-    let Some(field) = snapshot
-        .fields
-        .iter()
-        .find(|field| field.id == "point-masses")
-    else {
-        return;
-    };
-    let Some(entry) = field.entries.iter().find(|entry| entry.address == scale) else {
-        ui.label("No PointMasses value exists at this scale.");
-        return;
-    };
-    let mut value = entry.value.clone();
-    let InspectableValue::Sequence(items) = &mut value else {
-        return;
-    };
-    let Some(InspectableValue::Record { fields, .. }) = items.iter_mut().find(|item| {
-        matches!(item, InspectableValue::Record { fields, .. } if fields.iter().any(|(name, value)| name == "phenomenon" && matches!(value, InspectableValue::PhenomenonRef(item_id) if *item_id == id)))
-    }) else {
-        ui.label("This Phenomenon has no point-mass value at the selected scale.");
-        return;
-    };
-    let mut changed = false;
-    for (name, value) in fields {
-        match (name.as_str(), value) {
-            ("mass", InspectableValue::Scalar(mass)) => {
-                ui.horizontal(|ui| {
-                    ui.label("Mass");
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(mass)
-                                .speed(0.01)
-                                .range(0.000001..=1.0e12)
-                                .max_decimals(6),
-                        )
-                        .changed();
-                });
-            }
-            ("position", InspectableValue::Vector(vector)) => {
-                ui.label("Position");
-                draw_vector_editor(vector, &mut changed, ui);
-            }
-            ("velocity", InspectableValue::Vector(vector)) => {
-                ui.label("Velocity");
-                draw_vector_editor(vector, &mut changed, ui);
-            }
-            ("phenomenon", InspectableValue::PhenomenonRef(_)) => {}
-            _ => {}
-        }
+    if scale != "0" {
+        ui.weak("Point-mass properties belong to the Scale 0 manifestation.");
     }
-    if changed {
-        let _ = session.apply(RuntimeCommand::SetFieldValue {
-            field_id: field.id.clone(),
-            address: entry.address.clone(),
-            value,
-        });
+    for command in crate::pages::phenomena::draw_property_controls(ui, phenomenon) {
+        let _ = session.apply(command);
     }
 }
 
@@ -667,29 +619,17 @@ mod probe_demand_tests {
     }
 }
 
-fn draw_vector_editor(values: &mut [f64], changed: &mut bool, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        for (axis, value) in ["X", "Y", "Z"].into_iter().zip(values.iter_mut()) {
-            ui.label(axis);
-            *changed |= ui
-                .add(egui::DragValue::new(value).speed(0.01).max_decimals(5))
-                .changed();
-        }
-    });
-}
-
 fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
-    ui.heading("Computed gravity field");
-    if let Some(center) = snapshot
+    ui.heading("Computed fields");
+    for center in snapshot
         .computed_field_samples
         .iter()
-        .find(|sample| sample.probe_id.is_none())
+        .filter(|sample| sample.probe_id.is_none())
     {
+        ui.strong(&center.field_name);
         ui.label(&center.description);
         ui.label(format!("Center at {:?}", center.location));
         draw_sample_result(&center.result, ui);
-    } else {
-        ui.label("No center sample is available.");
     }
     let errors: Vec<_> = snapshot
         .computed_field_samples
@@ -701,7 +641,8 @@ fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
             for sample in errors {
                 ui.group(|ui| {
                     ui.label(format!(
-                        "Probe {} at {:?}",
+                        "{} · Probe {} at {:?}",
+                        sample.field_name,
                         sample.probe_id.unwrap_or_default(),
                         sample.location
                     ));
@@ -884,6 +825,127 @@ mod runtime_ui_action_tests {
     }
 
     #[test]
+    fn phenomenon_property_edit_duplicate_and_remove_refresh_selection_and_inspector() {
+        use usf::runtime::RuntimeCommand;
+        let context = egui::Context::default();
+        let mut app = WorkbenchApp::new(WorkbenchSession::new(usf_poc::gravity_poc(), 42));
+        let size = egui::vec2(1800.0, 1200.0);
+        let id = app
+            .session
+            .observe()
+            .phenomena
+            .iter()
+            .find(|item| item.type_id.as_deref() == Some("point-mass"))
+            .unwrap()
+            .id;
+        app.session
+            .apply(RuntimeCommand::SetPhenomenonProperty {
+                phenomenon_id: id,
+                property_id: "mass".into(),
+                value: InspectableValue::Scalar(7.25),
+            })
+            .unwrap();
+        app.selection.select_only(id);
+        app.session.context_mut().selected_phenomenon = Some(id);
+        app.page = Page::Phenomena;
+        let frame = draw_frame(&context, &mut app, size, vec![]);
+        let position = frame
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text().parse::<f64>() == Ok(7.25) => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("editable mass property should be visible");
+        draw_frame(
+            &context,
+            &mut app,
+            size,
+            vec![
+                egui::Event::PointerMoved(position),
+                egui::Event::PointerButton {
+                    pos: position,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        let moved = position + egui::vec2(50.0, 0.0);
+        draw_frame(
+            &context,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(moved)],
+        );
+        draw_frame(
+            &context,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(moved + egui::vec2(20.0, 0.0))],
+        );
+        draw_frame(
+            &context,
+            &mut app,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: moved + egui::vec2(20.0, 0.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let edited = app
+            .session
+            .observe()
+            .phenomena
+            .into_iter()
+            .find(|item| item.id == id)
+            .unwrap();
+        assert_ne!(
+            edited
+                .properties
+                .iter()
+                .find(|p| p.id == "mass")
+                .unwrap()
+                .value,
+            InspectableValue::Scalar(7.25)
+        );
+        assert_eq!(app.selection.focused(), Some(id));
+        click_label(&context, &mut app, size, "Duplicate Phenomenon");
+        let created = app.selection.focused().expect("new identity is selected");
+        assert_ne!(created, id);
+        let snapshot = app.session.observe();
+        let duplicate = snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.id == created)
+            .unwrap();
+        assert_eq!(duplicate.properties, edited.properties);
+        let frame = draw_frame(&context, &mut app, size, vec![]);
+        text_position(&frame, &format!("Identity: #{}", created.get()));
+        click_label(&context, &mut app, size, "Remove Phenomenon");
+        assert_eq!(app.selection.focused(), None);
+        assert_eq!(app.session.context().selected_phenomenon, None);
+        assert!(!app
+            .session
+            .observe()
+            .phenomena
+            .iter()
+            .any(|item| item.id == created));
+        assert!(app
+            .session
+            .observe()
+            .phenomena
+            .iter()
+            .any(|item| item.id == id));
+        let frame = draw_frame(&context, &mut app, size, vec![]);
+        text_position(&frame, "Choose a row or a point in the map.");
+    }
+
+    #[test]
     fn transport_navigation_and_scale_selection_work_through_the_ui() {
         let context = egui::Context::default();
         let mut app = WorkbenchApp::new(WorkbenchSession::new(usf_poc::gravity_poc(), 42));
@@ -959,7 +1021,13 @@ mod universe_diagnostic_tests {
     #[test]
     fn universe_startup_missing_mass_source_reports_a_visible_error() {
         let mut snapshot = WorkbenchSession::new(usf_poc::gravity_poc(), 42).observe();
-        snapshot.fields.retain(|field| field.id != "point-masses");
+        snapshot
+            .phenomena
+            .iter_mut()
+            .find(|item| item.type_id.as_deref() == Some("point-mass"))
+            .unwrap()
+            .properties
+            .retain(|property| property.id != "position");
         let (output, frame) = draw_snapshot(&snapshot, ViewState::default());
         assert_eq!(output.point_target_count, 0);
         assert!(!output.errors.is_empty());
@@ -989,13 +1057,7 @@ mod universe_diagnostic_tests {
     #[test]
     fn universe_startup_empty_mass_source_reports_a_visible_empty_state() {
         let mut snapshot = WorkbenchSession::new(usf_poc::gravity_poc(), 42).observe();
-        for field in &mut snapshot.fields {
-            if field.id == "point-masses" {
-                for entry in &mut field.entries {
-                    entry.value = InspectableValue::Sequence(Vec::new());
-                }
-            }
-        }
+        snapshot.phenomena.clear();
         let (output, frame) = draw_snapshot(&snapshot, ViewState::default());
         assert_eq!(output.point_target_count, 0);
         assert!(output.errors.is_empty(), "{:?}", output.errors);

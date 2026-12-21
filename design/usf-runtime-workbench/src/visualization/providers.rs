@@ -182,32 +182,42 @@ struct Mass {
     position: [f64; 3],
     velocity: [f64; 3],
 }
+// This is the POC presentation adapter, not a Core schema. Phenomena own
+// mass, position and velocity; the scalar mass Field is sampled separately.
+// Scale 0 is this POC's spatial manifestation, not an actor storage address.
 fn masses(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<Mass>, String> {
-    let InspectableValue::Sequence(items) = field_value(snapshot, "point-masses", address)? else {
-        return Err("Expected point mass sequence".into());
-    };
-    items
+    if address != "0" {
+        return Ok(Vec::new());
+    }
+    snapshot
+        .phenomena
         .iter()
-        .map(|value| {
-            let InspectableValue::PhenomenonRef(id) = member(value, "phenomenon")? else {
-                return Err("Expected Phenomenon reference".into());
+        .filter(|item| item.type_id.as_deref() == Some("point-mass"))
+        .map(|item| {
+            let property = |name: &str| {
+                item.properties
+                    .iter()
+                    .find(|property| property.id == name)
+                    .map(|property| &property.value)
+                    .ok_or_else(|| format!("Phenomenon #{} is missing {name}", item.id.get()))
             };
             Ok(Mass {
-                id: *id,
-                mass: number(member(value, "mass")?)?,
-                position: vec3(member(value, "position")?)?,
-                velocity: vec3(member(value, "velocity")?)?,
+                id: item.id,
+                mass: number(property("mass")?)?,
+                position: vec3(property("position")?)?,
+                velocity: vec3(property("velocity")?)?,
             })
         })
         .collect()
 }
+
 fn points(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<WorldPoint>, String> {
     Ok(masses(snapshot, address)?
         .into_iter()
         .map(|mass| WorldPoint {
-            source: SourceIdentity::StoredField {
-                field_id: "point-masses".into(),
-                address: address.into(),
+            source: SourceIdentity::PhenomenonProperty {
+                phenomenon_id: mass.id,
+                property_id: "position".into(),
             },
             phenomenon_id: Some(mass.id),
             position: mass.position,
@@ -332,9 +342,9 @@ pub fn provide(
                 .into_iter()
                 .filter(|mass| request.phenomenon_id.is_none_or(|id| id == mass.id))
                 .map(|mass| WorldSample {
-                    source: SourceIdentity::StoredField {
-                        field_id: "point-masses".into(),
-                        address: address.into(),
+                    source: SourceIdentity::PhenomenonProperty {
+                        phenomenon_id: mass.id,
+                        property_id: "velocity".into(),
                     },
                     phenomenon_id: Some(mass.id),
                     position: mass.position,
@@ -421,19 +431,12 @@ pub fn provide(
                 .iter()
                 .find(|item| Some(item.id) == selected_id)
                 .cloned();
-            // Spatial details are optional: generic Core Phenomena need not have
-            // POC mass records. A malformed available mass field is still an error.
-            let spatial = if snapshot.fields.iter().any(|field| {
-                field.id == "point-masses"
-                    && field.entries.iter().any(|entry| entry.address == address)
-            }) {
-                points(snapshot, address)?
-                    .into_iter()
-                    .filter(|point| selected_id.is_none_or(|id| point.phenomenon_id == Some(id)))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            // Generic Phenomena need no POC spatial properties. The POC adapter
+            // decodes only its authored type; malformed properties remain errors.
+            let spatial = points(snapshot, address)?
+                .into_iter()
+                .filter(|point| selected_id.is_none_or(|id| point.phenomenon_id == Some(id)))
+                .collect();
             Dataset::Phenomena(super::Phenomena {
                 hierarchy: snapshot.phenomena.clone(),
                 selected,

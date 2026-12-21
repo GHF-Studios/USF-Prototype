@@ -1,5 +1,6 @@
 use usf::runtime::{
-    ObservationContext, RuntimeCommand, UniverseDefinition, UniverseSnapshot, UniverseState,
+    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, UniverseDefinition,
+    UniverseSnapshot, UniverseState,
 };
 
 /// A runtime-workbench session owns only Core contracts and their snapshots.
@@ -46,8 +47,19 @@ impl WorkbenchSession {
     }
 
     pub fn apply(&mut self, command: RuntimeCommand) -> Result<(), String> {
+        let removed = match &command {
+            RuntimeCommand::RemovePhenomenon { phenomenon_id } => Some(*phenomenon_id),
+            _ => None,
+        };
         match self.state.apply(command) {
-            Ok(()) => {
+            Ok(outcome) => {
+                // Content allocates identity; selection follows the successful outcome.
+                // Rejected mutations leave the current focus intact.
+                if let RuntimeCommandOutcome::PhenomenonCreated(id) = outcome {
+                    self.context.selected_phenomenon = Some(id);
+                } else if removed.is_some() && self.context.selected_phenomenon == removed {
+                    self.context.selected_phenomenon = None;
+                }
                 self.last_error = None;
                 Ok(())
             }

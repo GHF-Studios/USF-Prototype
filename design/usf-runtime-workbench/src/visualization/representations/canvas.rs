@@ -125,7 +125,7 @@ mod tests {
         let (_, visible) = render(&view);
         assert!(!visible.points.is_empty());
         assert!(visible.points.iter().all(|target| matches!(&target.point.source,
-            crate::visualization::SourceIdentity::StoredField { field_id, address } if field_id == "point-masses" && address == "0")));
+            crate::visualization::SourceIdentity::PhenomenonProperty { property_id, .. } if property_id == "position")));
         view.instances[0].visible = false;
         let (_, hidden) = render(&view);
         assert!(hidden.points.is_empty());

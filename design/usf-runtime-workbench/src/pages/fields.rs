@@ -457,7 +457,8 @@ fn draw_source_identity(ui: &mut egui::Ui, source: &SourceIdentity) {
             probe_id,
         } => {
             ui.monospace(format!(
-                "{field_id} ← {source_field_id} / {address} / probe {probe_id:?}"
+                "{field_id} ← {} / {address} / probe {probe_id:?}",
+                source_field_id.as_deref().unwrap_or("Phenomena")
             ));
         }
         other => {
@@ -470,30 +471,24 @@ fn draw_computed_samples<'a>(
     ui: &mut egui::Ui,
     samples: impl Iterator<Item = (SourceIdentity, [f64; 3], Result<String, String>)> + 'a,
 ) {
-    egui::ScrollArea::vertical()
-        .id_salt("computed_field_samples")
-        .show(ui, |ui| {
-            for (source, position, value) in samples {
-                ui.group(|ui| {
-                    draw_source_identity(ui, &source);
-                    ui.label(format!(
-                        "World position: [{:.3}, {:.3}, {:.3}]",
-                        position[0], position[1], position[2]
-                    ));
-                    match value {
-                        Ok(value) => {
-                            ui.monospace(value);
-                        }
-                        Err(error) => {
-                            ui.colored_label(
-                                egui::Color32::LIGHT_RED,
-                                format!("Sample failed: {error}"),
-                            );
-                        }
-                    }
-                });
+    // The inspector owns scrolling; rows preserve provider/probe order.
+    for (source, position, value) in samples {
+        ui.group(|ui| {
+            draw_source_identity(ui, &source);
+            ui.label(format!(
+                "World position: [{:.3}, {:.3}, {:.3}]",
+                position[0], position[1], position[2]
+            ));
+            match value {
+                Ok(value) => {
+                    ui.monospace(value);
+                }
+                Err(error) => {
+                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}"));
+                }
             }
         });
+    }
 }
 
 fn short_value(value: &InspectableValue) -> String {
@@ -690,8 +685,7 @@ fn draw_view_configuration(ui: &mut egui::Ui, view: &mut ViewState) {
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
     match choice {
         SourceChoice::Stored { field_id, address } => snapshot.fields.iter().any(|field| {
-            field.id == *field_id
-                && field.entries.iter().any(|entry| entry.address == *address)
+            field.id == *field_id && field.entries.iter().any(|entry| entry.address == *address)
         }),
         SourceChoice::Computed {
             field_id,
@@ -733,7 +727,7 @@ mod tests {
             trajectories: vec![],
             computed_field_samples: vec![ComputedFieldSample {
                 field_id: "gravity".into(),
-                source_field_id: "mass".into(),
+                source_field_id: Some("mass".into()),
                 field_name: "Gravity".into(),
                 description: "test vector".into(),
                 address: "0".into(),
@@ -745,16 +739,123 @@ mod tests {
     }
 
     #[test]
+    fn real_mass_and_gravity_are_separate_samples_without_actor_fields() {
+        let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        let snapshot = session.observe();
+        let choices = computed_choices(&snapshot);
+        assert!(snapshot
+            .fields
+            .iter()
+            .all(|field| field.id != "point-masses"));
+        for (field_id, provider) in [
+            ("mass", ProviderId::ComputedScalars),
+            ("gravity-acceleration", ProviderId::ComputedVectors),
+        ] {
+            let choice = choices
+                .iter()
+                .find(|choice| {
+                    matches!(choice, SourceChoice::Computed {
+                field_id: found, provider: found_provider, ..
+            } if found == field_id && *found_provider == provider)
+                })
+                .expect("spatial Field source");
+            let data = providers::provide(&snapshot, session.context(), &choice.request()).unwrap();
+            match data.data {
+                Dataset::WorldScalars(samples) => {
+                    assert!(samples.iter().all(|sample| sample.value.is_ok()));
+                    assert!(samples.iter().all(|sample| matches!(
+                        &sample.source,
+                        SourceIdentity::ComputedSample {
+                            source_field_id: None,
+                            ..
+                        }
+                    )));
+                }
+                Dataset::WorldVectors(samples) => {
+                    assert!(samples.iter().all(|sample| sample.value.is_ok()));
+                    assert!(samples.iter().all(|sample| matches!(&sample.source,
+                        SourceIdentity::ComputedSample { source_field_id: Some(id), .. } if id == "mass")));
+                }
+                _ => panic!("expected spatial samples"),
+            }
+        }
+    }
+
+    #[test]
+    fn computed_rows_keep_probe_order_and_paint_sample_errors() {
+        let context = egui::Context::default();
+        let mut frame = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 800.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("fields_inspector")
+                    .show(ui, |ui| {
+                        draw_computed_samples(
+                            ui,
+                            [9, 2].into_iter().map(|id| {
+                                (
+                                    SourceIdentity::ComputedSample {
+                                        field_id: "mass".into(),
+                                        source_field_id: None,
+                                        address: "0".into(),
+                                        probe_id: Some(id),
+                                    },
+                                    [0.0; 3],
+                                    if id == 9 {
+                                        Ok("first value".into())
+                                    } else {
+                                        Err("unavailable".into())
+                                    },
+                                )
+                            }),
+                        );
+                    });
+            },
+        );
+        frame.textures_delta.clear();
+        let texts: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.pos.y)),
+                _ => None,
+            })
+            .collect();
+        let first = texts
+            .iter()
+            .find(|(text, _)| text.contains("probe Some(9)"))
+            .unwrap()
+            .1;
+        let second = texts
+            .iter()
+            .find(|(text, _)| text.contains("probe Some(2)"))
+            .unwrap()
+            .1;
+        assert!(first < second);
+        assert!(texts
+            .iter()
+            .any(|(text, _)| text == "Sample failed: unavailable"));
+    }
+
+    #[test]
     fn source_choices_keep_stored_and_computed_domains_distinct() {
         let mut sample = snapshot();
-        sample.semantic_states.push(usf::runtime::SemanticStateSnapshot {
-            definition_id: "orbital-semantics".into(),
-            subject_ids: vec![],
-            value: InspectableValue::Opaque {
-                type_name: "Orbit".into(),
-                summary: "adapter".into(),
-            },
-        });
+        sample
+            .semantic_states
+            .push(usf::runtime::SemanticStateSnapshot {
+                definition_id: "orbital-semantics".into(),
+                subject_ids: vec![],
+                value: InspectableValue::Opaque {
+                    type_name: "Orbit".into(),
+                    summary: "adapter".into(),
+                },
+            });
         let choices = source_choices(&sample);
         assert!(!choices.contains(&SourceChoice::Stored {
             field_id: "orbital-semantics".into(),

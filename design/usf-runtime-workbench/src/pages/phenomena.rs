@@ -15,7 +15,10 @@ use eframe::egui;
 use std::collections::{BTreeMap, BTreeSet};
 use usf::{
     phenomenon::PhenomenonId,
-    runtime::{InspectableValue, ObservationContext, PhenomenonSnapshot, UniverseSnapshot},
+    runtime::{
+        InspectableValue, ObservationContext, PhenomenonPropertyValue, PhenomenonSnapshot,
+        RuntimeCommand, UniverseSnapshot,
+    },
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +42,8 @@ impl PhenomenaPage {
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
-    ) {
+    ) -> Vec<RuntimeCommand> {
+        let mut pending = Vec::new();
         self.ensure_view();
         let panes = layout.allocate(ui.available_rect_before_wrap());
         layout.interact(ui, &panes);
@@ -72,10 +76,12 @@ impl PhenomenaPage {
                         selection,
                         view,
                         panes.view.width() / panes.view.height().max(1.0),
+                        &mut pending,
                     );
                 }
             });
         }
+        pending
     }
 
     fn draw_hierarchy(
@@ -203,9 +209,7 @@ impl PhenomenaPage {
                     }
                 }
             }
-            let has_point = snapshot.fields.iter().any(|field| {
-                field.id == "point-masses" && field.entries.iter().any(|entry| entry.address == "0")
-            });
+            let has_point = snapshot_has_mass(snapshot, None);
             let selected_present = snapshot
                 .phenomena
                 .iter()
@@ -448,6 +452,7 @@ fn draw_details(
     selection: &SelectionState,
     view: &mut ViewState,
     view_aspect: f32,
+    pending: &mut Vec<RuntimeCommand>,
 ) {
     ui.heading("Selected Phenomenon");
     egui::ScrollArea::vertical()
@@ -510,6 +515,8 @@ fn draw_details(
                 None => "No parent association supplied".into(),
             });
             ui.separator();
+            pending.extend(draw_property_controls(ui, item));
+            ui.separator();
             ui.strong("Stored entries that reference this identity");
             let mut found = false;
             for field in &snapshot.fields {
@@ -565,6 +572,81 @@ fn draw_details(
                 ui.weak("No point-mass manifestation is exposed at Scale 0.");
             }
         });
+}
+
+/// Properties belong to this identity. Commands cross Core; content validates
+/// edits and allocates identities for copies. No actor is rewritten as a Field.
+pub(crate) fn draw_property_controls(
+    ui: &mut egui::Ui,
+    item: &PhenomenonSnapshot,
+) -> Vec<RuntimeCommand> {
+    let mut pending = Vec::new();
+    ui.strong("Phenomenon properties");
+    for property in &item.properties {
+        ui.push_id((item.id.get(), &property.id), |ui| {
+            ui.label(&property.id);
+            let mut value = property.value.clone();
+            let mut changed = false;
+            match &mut value {
+                InspectableValue::Scalar(number) => {
+                    changed = ui
+                        .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
+                        .changed();
+                }
+                InspectableValue::Vector(values) => {
+                    ui.horizontal_wrapped(|ui| {
+                        for (axis, number) in values.iter_mut().enumerate() {
+                            ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
+                            changed |= ui
+                                .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
+                                .changed();
+                        }
+                    });
+                }
+                _ => draw_value(&value, ui),
+            }
+            if changed {
+                pending.push(RuntimeCommand::SetPhenomenonProperty {
+                    phenomenon_id: item.id,
+                    property_id: property.id.clone(),
+                    value,
+                });
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(
+                item.type_id.is_some(),
+                egui::Button::new("Duplicate Phenomenon"),
+            )
+            .clicked()
+        {
+            if let Some(command) = duplicate_command(item) {
+                pending.push(command);
+            }
+        }
+        if ui.button("Remove Phenomenon").clicked() {
+            pending.push(RuntimeCommand::RemovePhenomenon {
+                phenomenon_id: item.id,
+            });
+        }
+    });
+    pending
+}
+
+fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
+    Some(RuntimeCommand::CreatePhenomenon {
+        type_id: item.type_id.clone()?,
+        properties: item
+            .properties
+            .iter()
+            .map(|property| PhenomenonPropertyValue {
+                id: property.id.clone(),
+                value: property.value.clone(),
+            })
+            .collect(),
+    })
 }
 
 fn draw_value(value: &InspectableValue, ui: &mut egui::Ui) {
@@ -752,6 +834,8 @@ mod tests {
     fn item(identity: u64, parent: Option<u64>, name: &str) -> PhenomenonSnapshot {
         PhenomenonSnapshot {
             id: id(identity),
+            type_id: None,
+            properties: vec![],
             name: name.into(),
             kind: "Body".into(),
             parent_id: parent.map(id),
@@ -836,23 +920,12 @@ mod tests {
 
         let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
         let mut snapshot = session.observe();
-        let point_masses = snapshot
-            .fields
+        snapshot
+            .phenomena
             .iter_mut()
-            .find(|field| field.id == "point-masses")
-            .unwrap();
-        let InspectableValue::Sequence(items) = &mut point_masses.entries[0].value else {
-            panic!("the POC point-mass field is a sequence");
-        };
-        items.retain(|item| {
-            !matches!(item,
-                InspectableValue::Record { fields, .. }
-                    if fields.iter().any(|(name, value)| {
-                        name == "phenomenon"
-                            && matches!(value, InspectableValue::PhenomenonRef(found) if *found == id(2))
-                    })
-            )
-        });
+            .find(|item| item.id == id(2))
+            .unwrap()
+            .type_id = None;
         let error = selected_positions(&snapshot, &ObservationContext::default(), &[id(1), id(2)])
             .unwrap_err();
         assert!(error.contains("Mass B"));
@@ -924,6 +997,8 @@ mod tests {
     fn hierarchy_filter_matches_name_kind_and_identity() {
         let item = PhenomenonSnapshot {
             id: PhenomenonId::new(37),
+            type_id: None,
+            properties: vec![],
             name: "Mass A".into(),
             kind: "Point mass".into(),
             parent_id: None,

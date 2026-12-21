@@ -55,9 +55,15 @@ impl SemanticStatePage {
                 if let Some(state) = semantic_state {
                     draw_summary(ui, state, snapshot);
                 } else if let Err(error) = &data {
-                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Semantic projection unavailable: {error}"));
+                    ui.colored_label(
+                        egui::Color32::LIGHT_RED,
+                        format!("Semantic projection unavailable: {error}"),
+                    );
                 } else {
-                    ui.colored_label(egui::Color32::LIGHT_RED, "Provider returned an unexpected dataset.");
+                    ui.colored_label(
+                        egui::Color32::LIGHT_RED,
+                        "Provider returned an unexpected dataset.",
+                    );
                 }
             });
         }
@@ -372,7 +378,8 @@ mod tests {
         assert_eq!(type_name, "OrbitalElements");
         session.apply(command).unwrap();
         let after = session.observe();
-        assert_ne!(before.fields, after.fields);
+        assert_ne!(before.phenomena, after.phenomena);
+        assert_eq!(before.fields, after.fields);
         let Dataset::OrbitalSemantics(state) = providers::provide(
             &after,
             session.context(),
@@ -384,7 +391,7 @@ mod tests {
             panic!("orbital dataset expected");
         };
         assert_eq!(state.elements.unwrap().semi_major_axis, 3.0);
-        assert_eq!(after.fields.len(), 1);
+        assert!(after.fields.is_empty());
     }
 
     #[test]
