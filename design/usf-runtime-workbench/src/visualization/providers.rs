@@ -1,0 +1,433 @@
+//! Snapshot decoding lives here, never in spatial representations.
+use super::*;
+use usf::runtime::{ObservationContext, UniverseSnapshot};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderId {
+    StoredField,
+    PointMasses,
+    Velocities,
+    ComputedVectors,
+    ComputedScalars,
+    ComputedMagnitude,
+    Trajectories,
+    OrbitalSemantics,
+    Phenomena,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct ProviderDescriptor {
+    pub id: ProviderId,
+    pub label: &'static str,
+    pub kind: DatasetKind,
+}
+pub const PROVIDERS: &[ProviderDescriptor] = &[
+    ProviderDescriptor {
+        id: ProviderId::StoredField,
+        label: "Stored field/address",
+        kind: DatasetKind::StoredValues,
+    },
+    ProviderDescriptor {
+        id: ProviderId::PointMasses,
+        label: "POC point masses",
+        kind: DatasetKind::WorldPoints,
+    },
+    ProviderDescriptor {
+        id: ProviderId::Velocities,
+        label: "POC velocities",
+        kind: DatasetKind::WorldVectors,
+    },
+    ProviderDescriptor {
+        id: ProviderId::ComputedVectors,
+        label: "Computed vector samples",
+        kind: DatasetKind::WorldVectors,
+    },
+    ProviderDescriptor {
+        id: ProviderId::ComputedScalars,
+        label: "Computed scalar samples",
+        kind: DatasetKind::WorldScalars,
+    },
+    ProviderDescriptor {
+        id: ProviderId::ComputedMagnitude,
+        label: "Computed vector magnitudes",
+        kind: DatasetKind::WorldScalars,
+    },
+    ProviderDescriptor {
+        id: ProviderId::Trajectories,
+        label: "Content trajectories",
+        kind: DatasetKind::Trajectories,
+    },
+    ProviderDescriptor {
+        id: ProviderId::OrbitalSemantics,
+        label: "POC orbital semantics adapter",
+        kind: DatasetKind::OrbitalSemantics,
+    },
+    ProviderDescriptor {
+        id: ProviderId::Phenomena,
+        label: "Phenomenon hierarchy/details",
+        kind: DatasetKind::Phenomena,
+    },
+];
+impl ProviderId {
+    pub fn kind(self) -> DatasetKind {
+        match self {
+            Self::StoredField => DatasetKind::StoredValues,
+            Self::PointMasses => DatasetKind::WorldPoints,
+            Self::Velocities | Self::ComputedVectors => DatasetKind::WorldVectors,
+            Self::ComputedScalars | Self::ComputedMagnitude => DatasetKind::WorldScalars,
+            Self::Trajectories => DatasetKind::Trajectories,
+            Self::OrbitalSemantics => DatasetKind::OrbitalSemantics,
+            Self::Phenomena => DatasetKind::Phenomena,
+        }
+    }
+}
+/// A selected provider and optional explicit field/address. POC adapters use the
+/// observation scale when no explicit address is supplied; stored fields require
+/// their exact address. Computed requests may omit the address to include all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderRequest {
+    pub id: ProviderId,
+    pub field_id: Option<String>,
+    pub address: Option<String>,
+}
+impl ProviderRequest {
+    pub fn new(id: ProviderId) -> Self {
+        Self {
+            id,
+            field_id: None,
+            address: None,
+        }
+    }
+    pub fn stored(field_id: impl Into<String>, address: impl Into<String>) -> Self {
+        Self {
+            id: ProviderId::StoredField,
+            field_id: Some(field_id.into()),
+            address: Some(address.into()),
+        }
+    }
+    pub fn computed(
+        id: ProviderId,
+        field_id: impl Into<String>,
+        address: impl Into<String>,
+    ) -> Self {
+        Self {
+            id,
+            field_id: Some(field_id.into()),
+            address: Some(address.into()),
+        }
+    }
+}
+fn field_value<'a>(
+    snapshot: &'a UniverseSnapshot,
+    field: &str,
+    address: &str,
+) -> Result<&'a InspectableValue, String> {
+    snapshot
+        .fields
+        .iter()
+        .find(|item| item.id == field)
+        .and_then(|item| item.entries.iter().find(|entry| entry.address == address))
+        .map(|entry| &entry.value)
+        .ok_or_else(|| format!("No stored value at {field}/{address}"))
+}
+fn member<'a>(value: &'a InspectableValue, name: &str) -> Result<&'a InspectableValue, String> {
+    if let InspectableValue::Record { fields, .. } = value {
+        return fields
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+            .ok_or_else(|| format!("Missing {name}"));
+    }
+    Err("Expected record".into())
+}
+fn number(value: &InspectableValue) -> Result<f64, String> {
+    match value {
+        InspectableValue::Scalar(value) if value.is_finite() => Ok(*value),
+        _ => Err("Expected finite scalar".into()),
+    }
+}
+fn vector(values: &[f64]) -> Result<[f64; 3], String> {
+    if values.len() == 3 && values.iter().all(|value| value.is_finite()) {
+        Ok([values[0], values[1], values[2]])
+    } else {
+        Err("Expected finite 3D vector".into())
+    }
+}
+fn vec3(value: &InspectableValue) -> Result<[f64; 3], String> {
+    match value {
+        InspectableValue::Vector(values) => vector(values),
+        _ => Err("Expected 3D vector".into()),
+    }
+}
+fn text(value: &InspectableValue) -> Result<String, String> {
+    match value {
+        InspectableValue::Text(value) => Ok(value.clone()),
+        _ => Err("Expected text".into()),
+    }
+}
+struct Mass {
+    id: PhenomenonId,
+    mass: f64,
+    position: [f64; 3],
+    velocity: [f64; 3],
+}
+fn masses(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<Mass>, String> {
+    let InspectableValue::Sequence(items) = field_value(snapshot, "point-masses", address)? else {
+        return Err("Expected point mass sequence".into());
+    };
+    items
+        .iter()
+        .map(|value| {
+            let InspectableValue::PhenomenonRef(id) = member(value, "phenomenon")? else {
+                return Err("Expected Phenomenon reference".into());
+            };
+            Ok(Mass {
+                id: *id,
+                mass: number(member(value, "mass")?)?,
+                position: vec3(member(value, "position")?)?,
+                velocity: vec3(member(value, "velocity")?)?,
+            })
+        })
+        .collect()
+}
+fn points(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<WorldPoint>, String> {
+    Ok(masses(snapshot, address)?
+        .into_iter()
+        .map(|mass| WorldPoint {
+            source: SourceIdentity::StoredField {
+                field_id: "point-masses".into(),
+                address: address.into(),
+            },
+            phenomenon_id: Some(mass.id),
+            position: mass.position,
+            weight: Some(mass.mass),
+            label: snapshot
+                .phenomena
+                .iter()
+                .find(|item| item.id == mass.id)
+                .map(|item| item.name.clone())
+                .unwrap_or_else(|| format!("Phenomenon {}", mass.id.get())),
+        })
+        .collect())
+}
+fn trajectories(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> Vec<Trajectory> {
+    snapshot
+        .trajectories
+        .iter()
+        .filter(|item| selected.is_none_or(|id| id == item.phenomenon_id))
+        .map(|item| Trajectory {
+            source: SourceIdentity::Trajectory {
+                phenomenon_id: item.phenomenon_id,
+                segment_id: item.segment_id,
+                kind: item.kind,
+            },
+            snapshot: item.clone(),
+        })
+        .collect()
+}
+fn orbital(snapshot: &UniverseSnapshot, address: &str) -> Result<super::OrbitalSemantics, String> {
+    // Current POC transport encoding only; this introduces no Core semantic type.
+    let value = field_value(snapshot, "orbital-semantics", address)?;
+    let elements = member(value, "elements")?;
+    let elements = match elements {
+        InspectableValue::Record { fields, .. } if fields.is_empty() => None,
+        _ => Some(OrbitalElements {
+            semi_major_axis: number(member(elements, "semi_major_axis")?)?,
+            eccentricity: number(member(elements, "eccentricity")?)?,
+            inclination: number(member(elements, "inclination")?)?,
+            longitude_ascending_node: number(member(elements, "longitude_ascending_node")?)?,
+            argument_periapsis: number(member(elements, "argument_periapsis")?)?,
+            mean_anomaly: number(member(elements, "mean_anomaly")?)?,
+        }),
+    };
+    let InspectableValue::Sequence(pair) = member(value, "pair")? else {
+        return Err("Expected orbital pair".into());
+    };
+    let pair = pair
+        .iter()
+        .map(|item| match item {
+            InspectableValue::PhenomenonRef(id) => Ok(*id),
+            _ => Err("Expected pair Phenomenon reference".to_owned()),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let InspectableValue::Record { fields, .. } = member(value, "angle_conventions")? else {
+        return Err("Expected angle conventions".into());
+    };
+    let angle_conventions = fields
+        .iter()
+        .map(|(key, value)| Ok((key.clone(), text(value)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(super::OrbitalSemantics {
+        source: SourceIdentity::OrbitalSemantics {
+            field_id: "orbital-semantics".into(),
+            address: address.into(),
+        },
+        active_model: text(member(value, "active_model")?)?,
+        classification: text(member(value, "classification")?)?,
+        reason: text(member(value, "reason")?)?,
+        pair,
+        perturbation_ratio: number(member(value, "perturbation_ratio")?)?,
+        simulation_time: number(member(value, "simulation_time")?)?,
+        barycenter: vec3(member(value, "barycenter")?)?,
+        elements,
+        angle_conventions,
+    })
+}
+
+pub fn provide(
+    snapshot: &UniverseSnapshot,
+    context: &ObservationContext,
+    request: &ProviderRequest,
+) -> Result<VisualizationData, String> {
+    let address = request
+        .address
+        .as_deref()
+        .or(context.scale.as_deref())
+        .unwrap_or("0");
+    let mut label = PROVIDERS
+        .iter()
+        .find(|item| item.id == request.id)
+        .map(|item| item.label)
+        .unwrap_or("Visualization")
+        .to_owned();
+    let mut description = String::new();
+    let data = match request.id {
+        ProviderId::StoredField => {
+            let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;
+            let address = request
+                .address
+                .as_deref()
+                .ok_or("Choose a stored address")?;
+            let value = field_value(snapshot, field_id, address)?.clone();
+            if let Some(field) = snapshot.fields.iter().find(|field| field.id == field_id) {
+                label = field.name.clone();
+            }
+            Dataset::StoredValues(vec![StoredValue {
+                source: SourceIdentity::StoredField {
+                    field_id: field_id.into(),
+                    address: address.into(),
+                },
+                value,
+            }])
+        }
+        ProviderId::PointMasses => Dataset::WorldPoints(points(snapshot, address)?),
+        ProviderId::Velocities => Dataset::WorldVectors(
+            masses(snapshot, address)?
+                .into_iter()
+                .map(|mass| WorldSample {
+                    source: SourceIdentity::StoredField {
+                        field_id: "point-masses".into(),
+                        address: address.into(),
+                    },
+                    phenomenon_id: Some(mass.id),
+                    position: mass.position,
+                    value: Ok(mass.velocity),
+                })
+                .collect(),
+        ),
+        ProviderId::ComputedVectors
+        | ProviderId::ComputedScalars
+        | ProviderId::ComputedMagnitude => {
+            let field_id = request
+                .field_id
+                .as_deref()
+                .ok_or("Choose a computed field")?;
+            let samples: Vec<_> = snapshot
+                .computed_field_samples
+                .iter()
+                .filter(|sample| {
+                    sample.field_id == field_id
+                        && request
+                            .address
+                            .as_deref()
+                            .is_none_or(|address| sample.address == address)
+                })
+                .collect();
+            if let Some(sample) = samples.first() {
+                label = sample.field_name.clone();
+                description = sample.description.clone();
+            }
+            let mut vectors = Vec::new();
+            let mut scalars = Vec::new();
+            for sample in samples {
+                let source = SourceIdentity::ComputedSample {
+                    field_id: sample.field_id.clone(),
+                    source_field_id: sample.source_field_id.clone(),
+                    address: sample.address.clone(),
+                    probe_id: sample.probe_id,
+                };
+                // No world glyph exists for a non-3D location. Report rather than
+                // silently projecting it into a different coordinate domain.
+                let position = vector(&sample.location)?;
+                let result = sample.result.as_ref().map_err(Clone::clone);
+                if request.id == ProviderId::ComputedVectors {
+                    vectors.push(WorldSample {
+                        source,
+                        phenomenon_id: None,
+                        position,
+                        value: result.and_then(vec3),
+                    });
+                } else {
+                    let value = result.and_then(|value| {
+                        if request.id == ProviderId::ComputedMagnitude {
+                            vec3(value).map(|v| v[0].hypot(v[1]).hypot(v[2]))
+                        } else {
+                            number(value)
+                        }
+                    });
+                    scalars.push(WorldSample {
+                        source,
+                        phenomenon_id: None,
+                        position,
+                        value,
+                    });
+                }
+            }
+            if request.id == ProviderId::ComputedVectors {
+                Dataset::WorldVectors(vectors)
+            } else {
+                Dataset::WorldScalars(scalars)
+            }
+        }
+        ProviderId::Trajectories => Dataset::Trajectories(trajectories(snapshot, None)),
+        ProviderId::OrbitalSemantics => {
+            description = "Adapter over the current POC field-shaped orbital projection; no Core ontology implied".into();
+            Dataset::OrbitalSemantics(orbital(snapshot, address)?)
+        }
+        ProviderId::Phenomena => {
+            let selected = snapshot
+                .phenomena
+                .iter()
+                .find(|item| Some(item.id) == context.selected_phenomenon)
+                .cloned();
+            // Spatial details are optional: generic Core Phenomena need not have
+            // POC mass records. A malformed available mass field is still an error.
+            let spatial = if snapshot.fields.iter().any(|field| {
+                field.id == "point-masses"
+                    && field.entries.iter().any(|entry| entry.address == address)
+            }) {
+                points(snapshot, address)?
+                    .into_iter()
+                    .filter(|point| {
+                        context.selected_phenomenon.is_none()
+                            || point.phenomenon_id == context.selected_phenomenon
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Dataset::Phenomena(super::Phenomena {
+                hierarchy: snapshot.phenomena.clone(),
+                selected,
+                points: spatial,
+                trajectories: trajectories(snapshot, context.selected_phenomenon),
+            })
+        }
+    };
+    Ok(VisualizationData {
+        provider: request.clone(),
+        label,
+        description,
+        declared_unit: None,
+        data,
+    })
+}
