@@ -83,7 +83,10 @@ mod tests {
     #[test]
     fn magnitude_length_scales_linearly_before_clamping_in_world_coordinates() {
         let origin = [2.0, 3.0, 4.0];
-        let mut settings = VectorSettings::default();
+        let mut settings = VectorSettings {
+            max_world_length: 0.75,
+            ..VectorSettings::default()
+        };
         assert_eq!(
             vector_endpoint(origin, [0.0, 0.3, 0.4], settings),
             Some([2.0, 3.3, 4.4])
@@ -102,6 +105,16 @@ mod tests {
             vector_endpoint(origin, [0.0, 3.0, 4.0], settings),
             Some([2.0, 3.3, 4.4])
         );
+    }
+
+    #[test]
+    fn default_vector_length_is_short_and_capped_in_world_coordinates() {
+        let settings = VectorSettings::default();
+        assert_eq!(settings.max_world_length, 0.2);
+        assert_eq!(settings.direction_world_length, 0.2);
+        let endpoint = vector_endpoint([0.0; 3], [0.0, 3.0, 4.0], settings).unwrap();
+        assert!((endpoint[1] - 0.12).abs() < 1e-12);
+        assert!((endpoint[2] - 0.16).abs() < 1e-12);
     }
 
     #[test]
@@ -138,7 +151,11 @@ mod tests {
     fn camera_zoom_changes_projection_without_changing_samples_or_world_endpoints() {
         let origin = [1.0, 2.0, 3.0];
         let vector = [0.5, 0.0, 0.0];
-        let endpoint = vector_endpoint(origin, vector, VectorSettings::default()).unwrap();
+        let settings = VectorSettings {
+            max_world_length: 0.75,
+            ..VectorSettings::default()
+        };
+        let endpoint = vector_endpoint(origin, vector, settings).unwrap();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
         let mut view = ViewState::default();
         view.mode = ViewMode::Xy;
@@ -155,7 +172,7 @@ mod tests {
         view.center = [8.0, 2.0, -5.0];
         assert!(project_world(endpoint, &view, rect).is_some());
         assert_eq!(
-            vector_endpoint(origin, vector, VectorSettings::default()),
+            vector_endpoint(origin, vector, settings),
             Some([1.5, 2.0, 3.0])
         );
         assert_eq!(origin, [1.0, 2.0, 3.0]);

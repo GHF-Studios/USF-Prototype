@@ -34,8 +34,8 @@ impl Default for VectorSettings {
         Self {
             length_mode: VectorLengthMode::Magnitude,
             scale: 1.0,
-            max_world_length: 0.75,
-            direction_world_length: 0.75,
+            max_world_length: 0.2,
+            direction_world_length: 0.2,
         }
     }
 }
