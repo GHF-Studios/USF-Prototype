@@ -1,6 +1,7 @@
 use crate::{
     pages::fields::FieldsPage,
     pages::{phenomena::PhenomenaPage, semantic_state::SemanticStatePage},
+    selection::SelectionState,
     session::WorkbenchSession,
     viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
     viewport_ui::{self, ViewportUiState},
@@ -46,6 +47,7 @@ pub struct WorkbenchApp {
     phenomena_page: PhenomenaPage,
     semantic_state_page: SemanticStatePage,
     workspace_layout: WorkspaceLayoutState,
+    selection: SelectionState,
 }
 
 impl WorkbenchApp {
@@ -62,6 +64,7 @@ impl WorkbenchApp {
             phenomena_page: PhenomenaPage::default(),
             semantic_state_page: SemanticStatePage::default(),
             workspace_layout: WorkspaceLayoutState::default(),
+            selection: SelectionState::default(),
         }
     }
 }
@@ -92,6 +95,19 @@ impl WorkbenchApp {
         let context = ui.ctx().clone();
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
+        if context_wants_clear(&context) {
+            self.selection.clear();
+        }
+        self.selection.reconcile(
+            &self
+                .session
+                .observe()
+                .phenomena
+                .iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>(),
+        );
+        self.session.context_mut().selected_phenomenon = self.selection.focused();
         self.session.context_mut().field_probes = if previous_probe_demand {
             self.probe_grid.probes()
         } else {
@@ -174,7 +190,12 @@ impl WorkbenchApp {
                 self.workspace_layout.interact(ui, &panes);
                 if let Some(rect) = panes.browse {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                        draw_universe_browse(&snapshot, self.session.context_mut(), ui);
+                        draw_universe_browse(
+                            &snapshot,
+                            self.session.context_mut(),
+                            &mut self.selection,
+                            ui,
+                        );
                     });
                 }
                 ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
@@ -239,8 +260,12 @@ impl WorkbenchApp {
             Page::Phenomena => {
                 ui.heading(self.page.label());
                 ui.separator();
-                self.phenomena_page
-                    .draw(ui, &snapshot, self.session.context_mut());
+                self.phenomena_page.draw(
+                    ui,
+                    &snapshot,
+                    self.session.context_mut(),
+                    &mut self.selection,
+                );
             }
             Page::SemanticState => {
                 ui.heading(self.page.label());
@@ -274,6 +299,13 @@ impl WorkbenchApp {
             }
         }
 
+        // Viewport picks and the Universe hierarchy remain single-focus gestures;
+        // mirror them into the workbench selection without changing Core's contract.
+        if self.session.context().selected_phenomenon != self.selection.focused() {
+            let focused = self.session.context().selected_phenomenon;
+            self.selection.focus_only(focused);
+        }
+
         if reset {
             self.session.reset();
             self.running = false;
@@ -297,6 +329,11 @@ impl WorkbenchApp {
         }
         viewport_output
     }
+}
+
+fn context_wants_clear(context: &egui::Context) -> bool {
+    !context.egui_wants_keyboard_input()
+        && context.input(|input| input.key_pressed(egui::Key::Escape))
 }
 
 fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &FieldsPage) -> bool {
@@ -336,6 +373,7 @@ fn draw_observation_location_controls(observation: &mut ObservationContext, ui: 
 fn draw_universe_browse(
     snapshot: &UniverseSnapshot,
     observation: &mut ObservationContext,
+    selection: &mut SelectionState,
     ui: &mut egui::Ui,
 ) {
     egui::ScrollArea::vertical().show(ui, |ui| {
@@ -350,22 +388,37 @@ fn draw_universe_browse(
                 }
             });
         ui.separator();
-        ui.heading("Phenomena");
+        ui.horizontal(|ui| {
+            ui.heading("Phenomena");
+            ui.label(format!("{} selected", selection.summary().count));
+            if ui.small_button("Clear").clicked() {
+                selection.clear();
+                observation.selected_phenomenon = None;
+            }
+        });
+        let displayed = snapshot
+            .phenomena
+            .iter()
+            .map(|phenomenon| phenomenon.id)
+            .collect::<Vec<_>>();
         for phenomenon in &snapshot.phenomena {
-            let selected = observation.selected_phenomenon == Some(phenomenon.id);
             if ui
                 .selectable_label(
-                    selected,
+                    selection.contains(phenomenon.id),
                     format!("{} · {}", phenomenon.name, phenomenon.kind),
                 )
                 .clicked()
             {
-                observation.selected_phenomenon = Some(phenomenon.id);
+                let modifiers = ui.input(|input| input.modifiers);
+                if modifiers.shift {
+                    selection.extend_range(phenomenon.id, &displayed);
+                } else if modifiers.command || modifiers.ctrl {
+                    selection.toggle(phenomenon.id);
+                } else {
+                    selection.select_only(phenomenon.id);
+                }
+                observation.selected_phenomenon = selection.focused();
             }
-        }
-        if observation.selected_phenomenon.is_some() && ui.small_button("Clear selection").clicked()
-        {
-            observation.selected_phenomenon = None;
         }
     });
 }

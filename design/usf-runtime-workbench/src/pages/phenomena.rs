@@ -2,6 +2,7 @@
 //! POC manifestations. Association labels are never interpreted as ontology.
 use crate::{
     canvas_navigation,
+    selection::SelectionState,
     viewport::{ViewMode, ViewState},
     visualization::{
         providers::{self, ProviderId, ProviderRequest},
@@ -35,13 +36,14 @@ impl PhenomenaPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        selection: &mut SelectionState,
     ) {
         self.ensure_view();
         if uses_stacked_layout(ui.available_width()) {
             egui::ScrollArea::vertical()
                 .id_salt("phenomena_stacked")
                 .show(ui, |ui| {
-                    self.draw_hierarchy(ui, snapshot, observation);
+                    self.draw_hierarchy(ui, snapshot, observation, selection);
                     ui.separator();
                     draw_details(ui, snapshot, observation.selected_phenomenon);
                     ui.separator();
@@ -49,7 +51,7 @@ impl PhenomenaPage {
                 });
         } else {
             ui.horizontal(|ui| {
-                ui.vertical(|ui| self.draw_hierarchy(ui, snapshot, observation));
+                ui.vertical(|ui| self.draw_hierarchy(ui, snapshot, observation, selection));
                 ui.separator();
                 ui.vertical(|ui| draw_details(ui, snapshot, observation.selected_phenomenon));
                 ui.separator();
@@ -63,18 +65,27 @@ impl PhenomenaPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        selection: &mut SelectionState,
     ) {
         let rows = hierarchy_rows(&snapshot.phenomena);
         ui.vertical(|ui| {
             ui.vertical(|ui| {
                 ui.set_min_width(ui.available_width().min(270.0));
                 ui.heading("Phenomena");
+                draw_selection_toolbar(ui, observation, selection);
                 ui.label("Display associations supplied by this POC. They do not assert generative parentage.");
                 ui.horizontal(|ui| { ui.label("Filter"); ui.text_edit_singleline(&mut self.filter); });
                 egui::ScrollArea::vertical().id_salt("phenomena_hierarchy").show(ui, |ui| {
                     let mut duplicate_ids = BTreeMap::<PhenomenonId, usize>::new();
                     let mut showed_unattached_group = false;
                     for item in &snapshot.phenomena { *duplicate_ids.entry(item.id).or_default() += 1; }
+                    let mut displayed = Vec::new();
+                    for row in &rows {
+                        let item = &snapshot.phenomena[row.index];
+                        if matches_filter(item, &self.filter) && !displayed.contains(&item.id) {
+                            displayed.push(item.id);
+                        }
+                    }
                     for row in &rows {
                         let item = &snapshot.phenomena[row.index];
                         if !matches_filter(item, &self.filter) { continue; }
@@ -88,14 +99,17 @@ impl PhenomenaPage {
                             row.diagnostic.as_deref().map_or_else(String::new, |reason| format!(" · {reason}")));
                         ui.horizontal(|ui| {
                             ui.add_space(row.depth as f32 * 12.0);
-                            if ui
-                                .selectable_label(
-                                    observation.selected_phenomenon == Some(item.id),
-                                    label,
-                                )
-                                .clicked()
-                            {
-                                observation.selected_phenomenon = Some(item.id);
+                            let response = ui.selectable_label(selection.contains(item.id), label);
+                            if response.clicked() {
+                                let modifiers = ui.input(|input| input.modifiers);
+                                if modifiers.shift {
+                                    selection.extend_range(item.id, &displayed);
+                                } else if modifiers.command || modifiers.ctrl {
+                                    selection.toggle(item.id);
+                                } else {
+                                    selection.select_only(item.id);
+                                }
+                                observation.selected_phenomenon = selection.focused();
                             }
                         });
                     }
@@ -130,6 +144,20 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             draw_view_modes(ui, view);
+            let frame_position = focused_position(snapshot, observation);
+            ui.add_enabled_ui(frame_position.is_some(), |ui| {
+                let button = ui.button("Frame focused");
+                if button.clicked() {
+                    if let Some(position) = frame_position {
+                        view.center = position;
+                    }
+                }
+                if frame_position.is_none() {
+                    button.on_hover_text(
+                        "The focused Phenomenon has no point-mass manifestation at Scale 0.",
+                    );
+                }
+            });
             controls::draw(ui, &mut view.instances, snapshot, observation);
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(
@@ -247,6 +275,53 @@ fn draw_view_modes(ui: &mut egui::Ui, view: &mut ViewState) {
             );
         }
     });
+}
+
+fn draw_selection_toolbar(
+    ui: &mut egui::Ui,
+    observation: &mut ObservationContext,
+    selection: &mut SelectionState,
+) {
+    let summary = selection.summary();
+    ui.horizontal(|ui| {
+        ui.label(format!("{} selected", summary.count));
+        ui.add_enabled_ui(summary.count > 0, |ui| {
+            if ui.small_button("Clear").clicked() {
+                selection.clear();
+                observation.selected_phenomenon = None;
+            }
+        });
+        if summary.count > 1 {
+            ui.weak("Ctrl/Cmd-click toggles · Shift-click extends the visible range");
+        }
+    });
+}
+
+fn focused_position(
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+) -> Option<[f64; 3]> {
+    let id = observation.selected_phenomenon?;
+    let context = ObservationContext {
+        scale: Some("0".into()),
+        selected_phenomenon: Some(id),
+        ..observation.clone()
+    };
+    providers::provide(
+        snapshot,
+        &context,
+        &ProviderRequest {
+            id: ProviderId::PointMasses,
+            field_id: None,
+            address: Some("0".into()),
+            phenomenon_id: Some(id),
+        },
+    )
+    .ok()
+    .and_then(|data| match data.data {
+        Dataset::WorldPoints(points) => points.first().map(|point| point.position),
+        _ => None,
+    })
 }
 
 fn draw_details(ui: &mut egui::Ui, snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) {
