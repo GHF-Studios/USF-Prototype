@@ -19,14 +19,17 @@
 - Preserve the current two-body startup, 3D gravity, runtime edits, add/remove behavior, reset, history, orbital mode, and fallback.
 - A workbench sample grid is a view request/representation, never required canonical Field storage.
 - Work on `main`; commit reviewed tasks with descriptive messages and preserve unrelated local changes.
+- Add tests only when they protect a durable, high-value invariant; document that invariant and why it matters alongside the test. Avoid tests that only mirror DTO variants or implementation details.
 
 ## Review Focus
 
-1. A computed/procedural Field can be consumed without using Core's BTreeMap implementation; test a concrete `FieldRead` implementation and a typed Kernel call.
-2. A missing address and a failed sample remain distinct; test both outcomes.
-3. Phenomenon properties are visible and editable without appearing as stored Field entries; test snapshot and command projection.
-4. Kernel declarations refer to the scalar mass input and vector gravity output; test inventory consistency against concrete POC types.
-5. Runtime edit, create, remove, reset, and orbital handoff preserve existing invariants; test through the POC host and workbench commands.
+Review the architectural boundary and the invariants that matter to users of the contracts. Keep only a small number of tests where a regression would silently break those invariants; put their rationale in durable invariant documentation. The planned checks below record implementation history, not a requirement to add a test for every DTO or enum variant.
+
+1. A computed/procedural Field can be consumed without using Core's BTreeMap implementation.
+2. A missing address and a failed sample remain distinct outcomes.
+3. Phenomenon properties are observable and editable without being represented as stored Field entries.
+4. Kernel declarations reflect the POC's real mass Field and Phenomenon dependencies.
+5. Runtime edits and evolution preserve the user-visible POC behavior and identity constraints.
 
 ---
 
@@ -141,6 +144,6 @@
 
 - [ ] Replace the stale mass-field/ontology reminder with the implemented separation, and record that it informs R02.4, R03, R14, and R24 without claiming those questions are closed.
 - [ ] Record the chosen Core contracts, representation neutrality, POC implementation choice, and any remaining exact mass-sampling assumptions in the SDD ledger.
-- [ ] Run `cargo test --locked -p usf -p usf-poc -p usf-runtime-workbench` with Vapor Rust 1.97.0; record exact results.
-- [ ] Obtain an independent review of all product changes, resolve important findings, check `git status` for unrelated changes, and confirm all scoped commits are on `main`.
-- [ ] Commit the research-map and architecture update as `record field and kernel implementation evidence`.
+- [x] Run `cargo test --locked -p usf -p usf-poc -p usf-runtime-workbench` with Vapor Rust 1.97.0; record exact results.
+- [x] Obtain an independent review of all product changes, resolve important findings, check `git status` for unrelated changes, and confirm all scoped commits are on `main`.
+- [x] Commit the research-map, architecture, Core invariant note, and test-bar update with a descriptive message.

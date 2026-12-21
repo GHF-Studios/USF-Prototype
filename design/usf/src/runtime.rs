@@ -84,61 +84,6 @@ mod tests {
     }
 
     #[test]
-    fn phenomenon_commands_transport_owned_identifiers_and_typed_values() {
-        use super::RuntimeCommand;
-        use crate::phenomenon::PhenomenonId;
-        use crate::PhenomenonPropertyValue;
-
-        let id = PhenomenonId::new(7);
-        let set = RuntimeCommand::SetPhenomenonProperty {
-            phenomenon_id: id,
-            property_id: "label".into(),
-            value: InspectableValue::Text("edited".into()),
-        };
-        let RuntimeCommand::SetPhenomenonProperty {
-            phenomenon_id,
-            property_id,
-            value,
-        } = set
-        else {
-            panic!("expected a property command");
-        };
-        assert_eq!(phenomenon_id, id);
-        assert_eq!(property_id, "label");
-        assert_eq!(value, InspectableValue::Text("edited".into()));
-
-        let mut values = vec![PhenomenonPropertyValue {
-            id: "direction".into(),
-            value: InspectableValue::Vector(vec![3.0, 4.0]),
-        }];
-        let create = RuntimeCommand::CreatePhenomenon {
-            type_id: "actor".into(),
-            properties: values.clone(),
-        };
-        values.clear();
-        let RuntimeCommand::CreatePhenomenon {
-            type_id,
-            properties,
-        } = create
-        else {
-            panic!("expected a creation command");
-        };
-        assert_eq!(type_id, "actor");
-        assert_eq!(properties.len(), 1);
-        assert_eq!(properties[0].id, "direction");
-        assert_eq!(
-            properties[0].value,
-            InspectableValue::Vector(vec![3.0, 4.0])
-        );
-
-        let remove = RuntimeCommand::RemovePhenomenon { phenomenon_id: id };
-        let RuntimeCommand::RemovePhenomenon { phenomenon_id } = remove else {
-            panic!("expected a removal command");
-        };
-        assert_eq!(phenomenon_id, id);
-    }
-
-    #[test]
     fn universe_state_returns_content_allocated_creation_identity() {
         use super::{RuntimeCommand, RuntimeError, UniverseState};
         use crate::phenomenon::PhenomenonId;
@@ -181,27 +126,6 @@ mod tests {
             }),
             Ok(RuntimeCommandOutcome::Applied)
         );
-    }
-
-    #[test]
-    fn computed_samples_support_phenomena_or_field_sources() {
-        let direct = ComputedFieldSample {
-            field_id: "computed".into(),
-            source_field_id: None,
-            field_name: "Computed".into(),
-            description: "Content evaluation".into(),
-            address: "origin".into(),
-            location: vec![0.0],
-            probe_id: None,
-            result: Ok(InspectableValue::Scalar(4.0)),
-        };
-        let from_field = ComputedFieldSample {
-            source_field_id: Some("input".into()),
-            ..direct.clone()
-        };
-        assert_eq!(direct.source_field_id, None);
-        assert_eq!(from_field.source_field_id.as_deref(), Some("input"));
-        assert_eq!(from_field.result, Ok(InspectableValue::Scalar(4.0)));
     }
 
     #[test]
@@ -294,50 +218,6 @@ mod tests {
                 semantic_states: vec![],
             }
         );
-    }
-
-    #[test]
-    fn universe_snapshot_owns_actual_and_predicted_trajectory_segments() {
-        use super::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot, UniverseSnapshot};
-        use crate::phenomenon::PhenomenonId;
-
-        let actual = TrajectorySnapshot {
-            phenomenon_id: PhenomenonId::new(4),
-            segment_id: 2,
-            model: "softened N-body".into(),
-            kind: TrajectoryKind::History,
-            points: vec![
-                TrajectoryPoint {
-                    simulation_time: 1.0,
-                    position: vec![0.0, 1.0, 2.0],
-                },
-                TrajectoryPoint {
-                    simulation_time: 2.0,
-                    position: vec![1.0, 2.0, 3.0],
-                },
-            ],
-        };
-        let predicted = TrajectorySnapshot {
-            model: "Kepler two-body".into(),
-            kind: TrajectoryKind::Prediction,
-            ..actual.clone()
-        };
-        let snapshot = UniverseSnapshot {
-            seed: 1,
-            update_count: 2,
-            status: "Ready".into(),
-            scales: Vec::new(),
-            fields: Vec::new(),
-            semantic_states: Vec::new(),
-            phenomena: Vec::new(),
-            computed_field_samples: Vec::new(),
-            trajectories: vec![actual.clone(), predicted.clone()],
-        };
-
-        assert_eq!(snapshot.trajectories, [actual, predicted]);
-        assert_eq!(snapshot.trajectories[0].points[1].simulation_time, 2.0);
-        assert_eq!(snapshot.trajectories[0].kind, TrajectoryKind::History);
-        assert_eq!(snapshot.trajectories[1].kind, TrajectoryKind::Prediction);
     }
 }
 
