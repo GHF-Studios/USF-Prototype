@@ -5,6 +5,7 @@ use crate::{
     viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
     viewport_ui::{self, ViewportUiState},
     visualization::providers::ProviderId,
+    workspace_layout::WorkspaceLayoutState,
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -44,6 +45,7 @@ pub struct WorkbenchApp {
     fields_page: FieldsPage,
     phenomena_page: PhenomenaPage,
     semantic_state_page: SemanticStatePage,
+    workspace_layout: WorkspaceLayoutState,
 }
 
 impl WorkbenchApp {
@@ -59,6 +61,7 @@ impl WorkbenchApp {
             fields_page: FieldsPage::default(),
             phenomena_page: PhenomenaPage::default(),
             semantic_state_page: SemanticStatePage::default(),
+            workspace_layout: WorkspaceLayoutState::default(),
         }
     }
 }
@@ -163,38 +166,32 @@ impl WorkbenchApp {
                 });
             });
 
-        egui::Panel::right("workbench_observation")
-            .default_size(340.0)
-            .resizable(true)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    draw_observation_controls(self.session.context_mut(), ui);
-                    draw_view_controls(&mut self.viewport, ui);
-                    draw_probe_controls(&mut self.probe_grid, ui);
-                    let selected = self.session.context().selected_phenomenon;
-                    let scale = self
-                        .session
-                        .context()
-                        .scale
-                        .clone()
-                        .unwrap_or_else(|| "0".into());
-                    draw_selected_mass_inspector(
-                        &snapshot,
-                        selected,
-                        &scale,
-                        &mut self.session,
-                        ui,
-                    );
-                    ui.separator();
-                    draw_sample_inspector(&snapshot, ui);
-                });
-            });
-
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading(self.page.label());
-            ui.separator();
-            match self.page {
-                Page::Universe => {
+        egui::CentralPanel::default().show(ui, |ui| match self.page {
+            Page::Universe => {
+                let panes = self
+                    .workspace_layout
+                    .allocate(ui.available_rect_before_wrap());
+                self.workspace_layout.interact(ui, &panes);
+                if let Some(rect) = panes.browse {
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        draw_universe_browse(&snapshot, self.session.context_mut(), ui);
+                    });
+                }
+                ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+                    ui.set_min_size(panes.view.size());
+                    ui.horizontal(|ui| {
+                        ui.menu_button("Workspace panes", |ui| {
+                            ui.checkbox(&mut self.workspace_layout.browse_visible, "Browse");
+                            ui.checkbox(&mut self.workspace_layout.inspect_visible, "Inspect");
+                        });
+                        ui.menu_button("Observation", |ui| {
+                            draw_observation_location_controls(self.session.context_mut(), ui);
+                        });
+                        ui.menu_button("Camera", |ui| draw_view_controls(&mut self.viewport, ui));
+                        ui.menu_button("Field samples", |ui| {
+                            draw_probe_controls(&mut self.probe_grid, ui)
+                        });
+                    });
                     let mut output = viewport_ui::draw(
                         ui,
                         &mut self.viewport,
@@ -205,25 +202,56 @@ impl WorkbenchApp {
                     );
                     pending_edit = output.pending_edit.take();
                     viewport_output = Some(output);
-                }
-                Page::Scales => draw_scales(&snapshot, self.session.context(), ui),
-                Page::Fields => {
-                    pending_field_edits =
-                        self.fields_page.draw(ui, &snapshot, &previous_observation)
-                }
-                Page::Phenomena => {
-                    self.phenomena_page
-                        .draw(ui, &snapshot, self.session.context_mut());
-                }
-                Page::SemanticState => {
-                    pending_edit = self
-                        .semantic_state_page
-                        .draw(ui, &snapshot, self.session.context_mut())
-                        .map(|command| viewport_ui::PendingEdit {
-                            command,
-                            resume_after_success: false,
+                });
+                if let Some(rect) = panes.inspector {
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            let selected = self.session.context().selected_phenomenon;
+                            let scale = self
+                                .session
+                                .context()
+                                .scale
+                                .clone()
+                                .unwrap_or_else(|| "0".into());
+                            draw_selected_mass_inspector(
+                                &snapshot,
+                                selected,
+                                &scale,
+                                &mut self.session,
+                                ui,
+                            );
+                            ui.separator();
+                            draw_sample_inspector(&snapshot, ui);
                         });
+                    });
                 }
+            }
+            Page::Scales => {
+                ui.heading(self.page.label());
+                ui.separator();
+                draw_scales(&snapshot, self.session.context(), ui);
+            }
+            Page::Fields => {
+                ui.heading(self.page.label());
+                ui.separator();
+                pending_field_edits = self.fields_page.draw(ui, &snapshot, &previous_observation);
+            }
+            Page::Phenomena => {
+                ui.heading(self.page.label());
+                ui.separator();
+                self.phenomena_page
+                    .draw(ui, &snapshot, self.session.context_mut());
+            }
+            Page::SemanticState => {
+                ui.heading(self.page.label());
+                ui.separator();
+                pending_edit = self
+                    .semantic_state_page
+                    .draw(ui, &snapshot, self.session.context_mut())
+                    .map(|command| viewport_ui::PendingEdit {
+                        command,
+                        resume_after_success: false,
+                    });
             }
         });
 
@@ -287,16 +315,8 @@ fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &Fie
     }
 }
 
-fn draw_observation_controls(observation: &mut ObservationContext, ui: &mut egui::Ui) {
-    ui.heading("Observation");
-    ui.horizontal(|ui| {
-        ui.label("Scale");
-        let mut scale = observation.scale.clone().unwrap_or_default();
-        if ui.text_edit_singleline(&mut scale).changed() {
-            observation.scale = (!scale.is_empty()).then_some(scale);
-        }
-    });
-    ui.strong("Single-point location");
+fn draw_observation_location_controls(observation: &mut ObservationContext, ui: &mut egui::Ui) {
+    ui.strong("World-space sample location");
     ui.label("World coordinates, separate from the camera and probe lattice.");
     for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
         if observation.location.len() <= index {
@@ -311,6 +331,43 @@ fn draw_observation_controls(observation: &mut ObservationContext, ui: &mut egui
             );
         });
     }
+}
+
+fn draw_universe_browse(
+    snapshot: &UniverseSnapshot,
+    observation: &mut ObservationContext,
+    ui: &mut egui::Ui,
+) {
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.heading("Universe");
+        ui.separator();
+        ui.label("Scale");
+        egui::ComboBox::from_id_salt("universe_scale")
+            .selected_text(observation.scale.as_deref().unwrap_or("0"))
+            .show_ui(ui, |ui| {
+                for scale in &snapshot.scales {
+                    ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
+                }
+            });
+        ui.separator();
+        ui.heading("Phenomena");
+        for phenomenon in &snapshot.phenomena {
+            let selected = observation.selected_phenomenon == Some(phenomenon.id);
+            if ui
+                .selectable_label(
+                    selected,
+                    format!("{} · {}", phenomenon.name, phenomenon.kind),
+                )
+                .clicked()
+            {
+                observation.selected_phenomenon = Some(phenomenon.id);
+            }
+        }
+        if observation.selected_phenomenon.is_some() && ui.small_button("Clear selection").clicked()
+        {
+            observation.selected_phenomenon = None;
+        }
+    });
 }
 
 fn draw_view_controls(view: &mut ViewState, ui: &mut egui::Ui) {
