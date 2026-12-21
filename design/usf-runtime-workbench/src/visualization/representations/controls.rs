@@ -10,10 +10,46 @@ pub fn draw(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
 ) {
+    draw_controls(ui, instances, snapshot, observation, false);
+}
+
+/// Universe keeps layer controls in a menu so they cannot consume its canvas height.
+pub fn draw_layers_menu(
+    ui: &mut egui::Ui,
+    instances: &mut Vec<ViewInstance>,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+) {
+    let visible = instances.iter().filter(|instance| instance.visible).count();
+    ui.menu_button(
+        format!("Layers · {visible}/{} visible", instances.len()),
+        |ui| {
+            ui.set_min_width(280.0);
+            draw_controls(ui, instances, snapshot, observation, true);
+        },
+    );
+}
+
+fn draw_controls(
+    ui: &mut egui::Ui,
+    instances: &mut Vec<ViewInstance>,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+    vertical: bool,
+) {
     let mut remove = None;
-    ui.horizontal_wrapped(|ui| {
+    let contents = |ui: &mut egui::Ui| {
         for (index, instance) in instances.iter_mut().enumerate() {
-            ui.push_id(index, |ui| {
+            let mut row = egui::UiBuilder::new().id_salt(index);
+            if vertical {
+                row = row
+                    .max_rect(egui::Rect::from_min_size(
+                        ui.next_widget_position(),
+                        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                    ))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center));
+            }
+            ui.scope_builder(row, |ui| {
                 let label = view_label(instance.provider.id);
                 ui.checkbox(&mut instance.visible, label);
                 ui.menu_button("Options", |ui| {
@@ -105,7 +141,12 @@ pub fn draw(
                 }
             }
         });
-    });
+    };
+    if vertical {
+        ui.vertical(contents);
+    } else {
+        ui.horizontal_wrapped(contents);
+    }
     if let Some(index) = remove {
         instances.remove(index);
     }
@@ -125,6 +166,133 @@ pub fn view_label(provider: ProviderId) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn universe_startup_layers_menu_keeps_every_layer_and_options_reachable() {
+        let context = egui::Context::default();
+        let session = crate::session::WorkbenchSession::new(usf_poc::gravity_poc(), 42);
+        let snapshot = session.observe();
+        let mut instances = crate::viewport::ViewState::default().instances;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 320.0));
+        let pointer = egui::pos2(40.0, 18.0);
+        let mut frame = None;
+        for events in [
+            vec![],
+            vec![
+                egui::Event::PointerMoved(pointer),
+                egui::Event::PointerButton {
+                    pos: pointer,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            vec![egui::Event::PointerButton {
+                pos: pointer,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![],
+        ] {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        draw_layers_menu(ui, &mut instances, &snapshot, session.context())
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            frame = Some(output);
+        }
+        let frame = frame.unwrap();
+        let visible_text: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|clipped| {
+                if let egui::Shape::Text(text) = &clipped.shape {
+                    let bounds = egui::Rect::from_min_size(text.pos, text.galley.size());
+                    if screen.contains_rect(bounds) && clipped.clip_rect.contains_rect(bounds) {
+                        return Some(text.galley.text().to_owned());
+                    }
+                }
+                None
+            })
+            .collect();
+        for instance in &instances {
+            assert!(
+                visible_text
+                    .iter()
+                    .any(|text| text == view_label(instance.provider.id)),
+                "layer not reachable: {:?}; visible text: {:?}",
+                instance.provider.id,
+                visible_text
+            );
+        }
+        assert_eq!(
+            visible_text
+                .iter()
+                .filter(|text| text.as_str() == "Options")
+                .count(),
+            6
+        );
+        assert!(visible_text.iter().any(|text| text == "Add provider"));
+
+        let vector_label = frame
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Computed vector samples" => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("vector layer checkbox is visible");
+        for pressed in [true, false] {
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events: vec![
+                        egui::Event::PointerMoved(vector_label),
+                        egui::Event::PointerButton {
+                            pos: vector_label,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        draw_layers_menu(ui, &mut instances, &snapshot, session.context())
+                    });
+                },
+            );
+            output.textures_delta.clear();
+        }
+        assert!(
+            !instances
+                .iter()
+                .find(|instance| instance.provider.id == ProviderId::ComputedVectors)
+                .unwrap()
+                .visible,
+            "vector checkbox must change the rendered layer state"
+        );
+        assert!(
+            instances
+                .iter()
+                .find(|instance| instance.provider.id == ProviderId::CoordinateFrame)
+                .unwrap()
+                .visible,
+            "vector toggle must leave the grid enabled"
+        );
+    }
 
     #[test]
     fn coordinate_frame_layer_is_named_grid() {

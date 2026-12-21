@@ -68,6 +68,22 @@ pub struct PendingEdit {
     pub resume_after_success: bool,
 }
 
+/// The render result keeps allocation, targets, and visible diagnostics observable to callers.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "Render diagnostics are consumed by the startup layout regressions"
+    )
+)]
+pub struct ViewportOutput {
+    pub pending_edit: Option<PendingEdit>,
+    pub canvas_rect: Rect,
+    pub point_target_count: usize,
+    pub errors: Vec<String>,
+    pub empty_state: Option<String>,
+}
+
 pub fn draw(
     ui: &mut egui::Ui,
     view: &mut ViewState,
@@ -75,7 +91,9 @@ pub fn draw(
     snapshot: &UniverseSnapshot,
     interaction: &mut ViewportUiState,
     running: &mut bool,
-) -> Option<PendingEdit> {
+) -> ViewportOutput {
+    // Reserve the workspace before laying out local controls; the canvas uses the remainder.
+    ui.set_min_size(ui.available_size());
     draw_toolbar(ui, view, snapshot, observation);
     ui.add_space(5.0);
 
@@ -104,6 +122,23 @@ pub fn draw(
             })
         })
         .collect();
+
+    let empty_state = if canvas.errors.is_empty() {
+        if !view.instances.iter().any(|instance| instance.visible) {
+            Some("No visible layers. Enable a layer in Layers.".to_owned())
+        } else if points.is_empty()
+            && view
+                .instances
+                .iter()
+                .any(|instance| instance.visible && instance.provider.id == ProviderId::PointMasses)
+        {
+            Some("No masses to display for this observation.".to_owned())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let pending_edit = handle_input(
         ui,
@@ -169,12 +204,25 @@ pub fn draw(
     );
     draw_map_status(&painter, rect, view, snapshot, observation);
     if !canvas.errors.is_empty() {
-        painter.text(
-            rect.left_top() + Vec2::new(12.0, 66.0),
-            egui::Align2::LEFT_TOP,
+        let text = painter.layout(
             canvas.errors.join(" · "),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(12.0),
             Color32::LIGHT_RED,
+            (rect.width() - 24.0).max(1.0),
+        );
+        painter.galley(
+            rect.left_top() + Vec2::new(12.0, 66.0),
+            text,
+            Color32::LIGHT_RED,
+        );
+    }
+    if let Some(message) = &empty_state {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            message,
+            egui::FontId::proportional(14.0),
+            Color32::from_rgb(191, 204, 218),
         );
     }
     if missing > 0 {
@@ -186,7 +234,13 @@ pub fn draw(
             Color32::from_rgb(250, 150, 130),
         );
     }
-    pending_edit
+    ViewportOutput {
+        pending_edit,
+        canvas_rect: rect,
+        point_target_count: points.len(),
+        errors: canvas.errors,
+        empty_state,
+    }
 }
 
 fn draw_map_status(
@@ -323,7 +377,7 @@ fn draw_toolbar(
             }
         }
     });
-    controls::draw(ui, &mut view.instances, snapshot, observation);
+    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
 }
 
 fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {

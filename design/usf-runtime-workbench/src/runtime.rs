@@ -80,6 +80,12 @@ pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Res
 
 impl eframe::App for WorkbenchApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _ = self.draw_ui(ui);
+    }
+}
+
+impl WorkbenchApp {
+    fn draw_ui(&mut self, ui: &mut egui::Ui) -> Option<viewport_ui::ViewportOutput> {
         let context = ui.ctx().clone();
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
@@ -95,6 +101,7 @@ impl eframe::App for WorkbenchApp {
         let mut reset = false;
         let mut run_toggled = false;
         let mut pending_edit = None;
+        let mut viewport_output = None;
         let mut pending_field_edits = Vec::new();
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
@@ -188,7 +195,7 @@ impl eframe::App for WorkbenchApp {
             ui.separator();
             match self.page {
                 Page::Universe => {
-                    pending_edit = viewport_ui::draw(
+                    let mut output = viewport_ui::draw(
                         ui,
                         &mut self.viewport,
                         self.session.context_mut(),
@@ -196,6 +203,8 @@ impl eframe::App for WorkbenchApp {
                         &mut self.viewport_ui,
                         &mut self.running,
                     );
+                    pending_edit = output.pending_edit.take();
+                    viewport_output = Some(output);
                 }
                 Page::Scales => draw_scales(&snapshot, self.session.context(), ui),
                 Page::Fields => {
@@ -258,6 +267,7 @@ impl eframe::App for WorkbenchApp {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
         }
+        viewport_output
     }
 }
 
@@ -631,5 +641,164 @@ fn draw_sample_result(result: &Result<InspectableValue, String>, ui: &mut egui::
         Err(error) => {
             ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod universe_startup_tests {
+    use super::*;
+
+    #[test]
+    fn universe_startup_root_layout_keeps_a_visible_canvas_and_two_mass_targets() {
+        for (size, minimum_canvas) in [
+            (egui::vec2(1440.0, 900.0), egui::vec2(500.0, 350.0)),
+            (egui::vec2(960.0, 640.0), egui::vec2(350.0, 300.0)),
+        ] {
+            let context = egui::Context::default();
+            let mut app = WorkbenchApp::new(WorkbenchSession::new(usf_poc::gravity_poc(), 42));
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut viewport = None;
+            let mut frame = context.run_ui(input, |ui| viewport = app.draw_ui(ui));
+            frame.textures_delta.clear();
+            let viewport = viewport.expect("Universe viewport should be drawn at startup");
+            eprintln!(
+                "{size:?} startup canvas {:?}, point targets {}, errors {:?}",
+                viewport.canvas_rect, viewport.point_target_count, viewport.errors
+            );
+            assert!(
+                viewport.canvas_rect.width() >= minimum_canvas.x,
+                "canvas too narrow: {:?}",
+                viewport.canvas_rect
+            );
+            assert!(
+                viewport.canvas_rect.height() >= minimum_canvas.y,
+                "canvas too short: {:?}",
+                viewport.canvas_rect
+            );
+            assert!(
+                screen.contains_rect(viewport.canvas_rect),
+                "canvas outside window: {:?}",
+                viewport.canvas_rect
+            );
+            assert_eq!(viewport.point_target_count, 2);
+            assert!(viewport.errors.is_empty(), "{:?}", viewport.errors);
+            assert!(viewport.empty_state.is_none());
+            let visible_masses = frame
+                .shapes
+                .iter()
+                .filter(|clipped| {
+                    matches!(&clipped.shape, egui::Shape::Circle(circle)
+                    if circle.fill == egui::Color32::from_rgb(92, 178, 246)
+                    && viewport.canvas_rect.contains(circle.center)
+                    && clipped.clip_rect.contains(circle.center))
+                })
+                .count();
+            assert_eq!(
+                visible_masses, 2,
+                "both mass markers must be visibly painted"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod universe_diagnostic_tests {
+    use super::*;
+
+    fn draw_snapshot(
+        snapshot: &UniverseSnapshot,
+        mut view: ViewState,
+    ) -> (viewport_ui::ViewportOutput, egui::FullOutput) {
+        let context = egui::Context::default();
+        let mut observation = WorkbenchSession::new(usf_poc::gravity_poc(), 42)
+            .context()
+            .clone();
+        let mut interaction = ViewportUiState::default();
+        let mut running = false;
+        let mut result = None;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1440.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let mut frame = context.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                result = Some(viewport_ui::draw(
+                    ui,
+                    &mut view,
+                    &mut observation,
+                    snapshot,
+                    &mut interaction,
+                    &mut running,
+                ));
+            });
+        });
+        frame.textures_delta.clear();
+        (result.unwrap(), frame)
+    }
+
+    fn visible_text(frame: &egui::FullOutput, text: &str, canvas: egui::Rect) -> bool {
+        frame.shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Text(shape)
+                if shape.galley.text().contains(text)
+                && clipped.clip_rect.intersects(canvas)
+                && canvas.contains(shape.pos)
+                && clipped.clip_rect.contains(shape.pos))
+        })
+    }
+
+    #[test]
+    fn universe_startup_missing_mass_source_reports_a_visible_error() {
+        let mut snapshot = WorkbenchSession::new(usf_poc::gravity_poc(), 42).observe();
+        snapshot.fields.retain(|field| field.id != "point-masses");
+        let (output, frame) = draw_snapshot(&snapshot, ViewState::default());
+        assert_eq!(output.point_target_count, 0);
+        assert!(!output.errors.is_empty());
+        assert!(visible_text(&frame, &output.errors[0], output.canvas_rect));
+        assert!(
+            output.empty_state.is_none(),
+            "source failure must not look like valid empty data"
+        );
+    }
+
+    #[test]
+    fn universe_startup_hidden_layers_report_a_visible_empty_state() {
+        let snapshot = WorkbenchSession::new(usf_poc::gravity_poc(), 42).observe();
+        let mut view = ViewState::default();
+        for instance in &mut view.instances {
+            instance.visible = false;
+        }
+        let (output, frame) = draw_snapshot(&snapshot, view);
+        assert_eq!(output.point_target_count, 0);
+        assert!(output.errors.is_empty());
+        let text = output
+            .empty_state
+            .expect("hidden layers need an explicit empty state");
+        assert!(visible_text(&frame, &text, output.canvas_rect));
+    }
+
+    #[test]
+    fn universe_startup_empty_mass_source_reports_a_visible_empty_state() {
+        let mut snapshot = WorkbenchSession::new(usf_poc::gravity_poc(), 42).observe();
+        for field in &mut snapshot.fields {
+            if field.id == "point-masses" {
+                for entry in &mut field.entries {
+                    entry.value = InspectableValue::Sequence(Vec::new());
+                }
+            }
+        }
+        let (output, frame) = draw_snapshot(&snapshot, ViewState::default());
+        assert_eq!(output.point_target_count, 0);
+        assert!(output.errors.is_empty(), "{:?}", output.errors);
+        let text = output
+            .empty_state
+            .expect("valid empty data needs an explicit empty state");
+        assert!(visible_text(&frame, &text, output.canvas_rect));
     }
 }
