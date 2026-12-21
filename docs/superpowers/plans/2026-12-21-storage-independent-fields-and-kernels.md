@@ -125,12 +125,12 @@
 - Fields page shows scalar mass and vector gravity through the existing provider/representation model; it does not treat PointMass sequences as Fields.
 - Computed sample rows remain inside the Fields view's outer `fields_view_controls` ScrollArea; remove the nested `computed_field_samples` ScrollArea. Navigator and inspector pane scroll regions remain separate.
 
-- [ ] Write failing provider/page tests for scalar mass and vector gravity sources and Phenomenon property editing.
-- [ ] Adapt source selection and live controls to the new Core snapshot/command contract.
-- [ ] Remove the nested computed-samples ScrollArea while preserving sample failure display and probe order.
-- [ ] Verify duplicate/remove actions still operate on Phenomenon identity and that inspector/selection update after edits.
-- [ ] Run `cargo test --locked -p usf-runtime-workbench`, scoped formatting, and `git diff --check`.
-- [ ] Commit as `show phenomenon state and spatial field samples`.
+- [x] Add focused coverage for scalar mass and vector gravity separation and Phenomenon property editing; retain existing tests for interactions already covered.
+- [x] Adapt source selection and live controls to the new Core snapshot/command contract.
+- [x] Preserve computed sample errors and probe order; the nested sample ScrollArea was already absent in current code. Keep samples in the inspector's existing outer scroll region.
+- [x] Verify duplicate/remove actions still operate on Phenomenon identity and that inspector/selection update after edits.
+- [x] Run `cargo test --locked -p usf-runtime-workbench`, scoped formatting, and `git diff --check`.
+- [x] Commit as `show phenomenon state and spatial field samples`.
 
 ### Task 5: Reconcile the Living Research Map and review the integrated result
 

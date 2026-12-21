@@ -58,4 +58,13 @@ Task 2: complete (commits 0f05b92..e9080d0, review clean)
 - Test discipline ruling: retain tests protecting field semantics, non-map Kernel sampling, missing/error distinction, command atomicity/identity, per-probe projection, and evolution/orbit behavior. Remove duplicate lifecycle and inventory assertions. Durable rationale is in `design/usf-poc/INVARIANTS.md`.
 - Plan deviation: `composition.rs` and `build.rs` needed no changes; existing generic graph value-call generation supports the PointMass installation dependency. The graph schema stayed unchanged.
 - Scope note: the user raised a new question about whether Core `runtime.rs` and `composition_graph` belong in Core. Keep this as an open architecture question for the next discussion; Task 3 did not relocate either boundary.
-- Working-tree note: the two modified runtime-workbench fixture files currently adapting optional `source_field_id` remain unstaged for Task 4; do not overwrite or reset them.
+- At Task 3 completion, two local runtime-workbench fixture changes adapting optional `source_field_id` remained unstaged. Task 4 preserved and incorporated them into its reviewed commit.
+
+## Task 4 status
+- Commit: `a50ac7d` (`show phenomenon state and spatial field samples`), based on `fa1bbd8`.
+- Independent review: approved; no findings. The review confirmed property edits/create/remove use the Core command contract, session focus changes track returned identities, and scalar mass/vector gravity remain distinct provider sources.
+- Evidence from Vapor Rust 1.97.0: `cargo +1.97.0 test --locked -p usf-runtime-workbench` passed 66 tests; scoped rustfmt and `git diff --check` passed.
+- Added three focused tests for distinct Field samples, rendered probe ordering/errors, and Phenomenon edit/duplicate/remove selection flow; adapted 63 existing tests. No desktop/manual visual run was performed.
+- Plan/current-code ruling: computed rows are rendered in `fields_inspector`'s outer ScrollArea; `fields_view_controls` contains the spatial visualization. No nested sample ScrollArea remained in the task baseline. Keep rows in the inspector and do not relocate them merely to match the stale plan wording. Cost if wrong: inspector and viewport responsibilities could become less clear.
+- Process note: three uncovered tests were added after the initial migration run exposed stale assertions, rather than all being written red-first as the original plan phrased. This followed the user's newer request to keep only tests protecting named invariants; no extra duplicate tests were added.
+- Open owner question remains: whether Core runtime contracts and composition graph belong in Core. This task consumed existing Core contracts and did not decide or relocate those boundaries.
