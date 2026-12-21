@@ -1,0 +1,92 @@
+//! Reusable trajectory representation; source coordinates remain untouched.
+use super::PathSettings;
+use crate::{
+    viewport::{project_world, ViewState},
+    visualization::Trajectory,
+};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
+use usf::{phenomenon::PhenomenonId, runtime::TrajectoryKind};
+
+fn position3(values: &[f64]) -> Option<[f64; 3]> {
+    if values.len() != 3 {
+        return None;
+    }
+    let point = [values[0], values[1], values[2]];
+    point.iter().all(|value| value.is_finite()).then_some(point)
+}
+
+pub fn draw(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &ViewState,
+    paths: &[Trajectory],
+    settings: PathSettings,
+    selected: Option<PhenomenonId>,
+) {
+    for trajectory in paths {
+        let path = &trajectory.snapshot;
+        let visible = match path.kind {
+            TrajectoryKind::History => settings.history,
+            TrajectoryKind::Prediction => settings.prediction,
+            TrajectoryKind::Geometry => settings.geometry,
+        };
+        if !visible || path.points.len() < 2 {
+            continue;
+        }
+        let selected_body = selected == Some(path.phenomenon_id);
+        let color = match path.kind {
+            TrajectoryKind::History => {
+                if selected_body {
+                    Color32::from_rgb(255, 202, 102)
+                } else {
+                    Color32::from_rgb(70, 165, 230)
+                }
+            }
+            TrajectoryKind::Prediction => Color32::from_rgb(245, 188, 80),
+            TrajectoryKind::Geometry => Color32::from_rgb(191, 122, 245),
+        };
+        let width = settings.width_pixels * if selected_body { 1.6 } else { 1.0 };
+        for pair in path.points.windows(2) {
+            let Some(a) = position3(&pair[0].position) else {
+                continue;
+            };
+            let Some(b) = position3(&pair[1].position) else {
+                continue;
+            };
+            if let (Some(a), Some(b)) = (project_world(a, view, rect), project_world(b, view, rect))
+            {
+                let stroke = Stroke::new(
+                    width,
+                    color.gamma_multiply(if path.kind == TrajectoryKind::Geometry {
+                        0.72
+                    } else {
+                        1.0
+                    }),
+                );
+                if path.kind == TrajectoryKind::Prediction {
+                    draw_dotted_segment(painter, a, b, stroke, 7.0);
+                } else {
+                    painter.line_segment([a, b], stroke);
+                }
+            }
+        }
+    }
+}
+
+fn draw_dotted_segment(painter: &egui::Painter, from: Pos2, to: Pos2, stroke: Stroke, dash: f32) {
+    let delta = to - from;
+    let length = delta.length();
+    if length <= 0.1 {
+        return;
+    }
+    let direction = delta / length;
+    let mut distance = 0.0;
+    while distance < length {
+        let end = (distance + dash * 0.55).min(length);
+        painter.line_segment(
+            [from + direction * distance, from + direction * end],
+            stroke,
+        );
+        distance += dash;
+    }
+}

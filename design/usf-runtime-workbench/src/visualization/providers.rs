@@ -4,6 +4,7 @@ use usf::runtime::{ObservationContext, UniverseSnapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderId {
+    CoordinateFrame,
     StoredField,
     PointMasses,
     Velocities,
@@ -21,6 +22,11 @@ pub struct ProviderDescriptor {
     pub kind: DatasetKind,
 }
 pub const PROVIDERS: &[ProviderDescriptor] = &[
+    ProviderDescriptor {
+        id: ProviderId::CoordinateFrame,
+        label: "World coordinate frame",
+        kind: DatasetKind::CoordinateFrame,
+    },
     ProviderDescriptor {
         id: ProviderId::StoredField,
         label: "Stored field/address",
@@ -70,6 +76,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
 impl ProviderId {
     pub fn kind(self) -> DatasetKind {
         match self {
+            Self::CoordinateFrame => DatasetKind::CoordinateFrame,
             Self::StoredField => DatasetKind::StoredValues,
             Self::PointMasses => DatasetKind::WorldPoints,
             Self::Velocities | Self::ComputedVectors => DatasetKind::WorldVectors,
@@ -291,6 +298,7 @@ pub fn provide(
         .to_owned();
     let mut description = String::new();
     let data = match request.id {
+        ProviderId::CoordinateFrame => Dataset::CoordinateFrame(crate::viewport::world_grid_lines()),
         ProviderId::StoredField => {
             let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;
             let address = request

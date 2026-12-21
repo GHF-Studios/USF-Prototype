@@ -1,8 +1,13 @@
-//! Static method catalog and per-view configuration; no renderer registration.
+//! Static method catalog and typed per-view configuration.
+pub mod canvas;
+pub mod controls;
+pub mod paths;
+pub mod vectors;
 use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodId {
+    Grid,
     Values,
     Points,
     Vectors,
@@ -22,15 +27,22 @@ pub struct VectorSettings {
     pub length_mode: VectorLengthMode,
     pub scale: f64,
     pub max_world_length: f64,
+    pub direction_world_length: f64,
 }
 impl Default for VectorSettings {
     fn default() -> Self {
         Self {
             length_mode: VectorLengthMode::Magnitude,
             scale: 1.0,
-            max_world_length: 2.0,
+            max_world_length: 0.75,
+            direction_world_length: 0.75,
         }
     }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridSettings {
+    pub axes: bool,
+    pub opacity: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointSettings {
@@ -61,6 +73,7 @@ pub struct HierarchySettings {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MethodSettings {
+    Grid(GridSettings),
     Values { editable: bool },
     Points(PointSettings),
     Vectors(VectorSettings),
@@ -72,6 +85,7 @@ pub enum MethodSettings {
 impl MethodSettings {
     pub fn method(&self) -> MethodId {
         match self {
+            Self::Grid(_) => MethodId::Grid,
             Self::Values { .. } => MethodId::Values,
             Self::Points(_) => MethodId::Points,
             Self::Vectors(_) => MethodId::Vectors,
@@ -89,6 +103,11 @@ pub struct MethodDescriptor {
     pub accepts: &'static [DatasetKind],
 }
 pub const METHODS: &[MethodDescriptor] = &[
+    MethodDescriptor {
+        id: MethodId::Grid,
+        label: "World grid",
+        accepts: &[DatasetKind::CoordinateFrame],
+    },
     MethodDescriptor {
         id: MethodId::Values,
         label: "Stored values",
@@ -133,9 +152,13 @@ pub fn compatible_methods(kind: DatasetKind) -> impl Iterator<Item = &'static Me
 impl MethodId {
     pub fn default_settings(self) -> MethodSettings {
         match self {
+            Self::Grid => MethodSettings::Grid(GridSettings {
+                axes: true,
+                opacity: 0.7,
+            }),
             Self::Values => MethodSettings::Values { editable: true },
             Self::Points => MethodSettings::Points(PointSettings {
-                radius_pixels: 5.0,
+                radius_pixels: 8.0,
                 labels: true,
             }),
             Self::Vectors => MethodSettings::Vectors(VectorSettings::default()),
@@ -186,4 +209,56 @@ impl ViewInstance {
         }
         Ok(())
     }
+}
+
+/// Defaults are content adapters local to this workbench, never Core policy.
+pub fn default_world_instances() -> Vec<ViewInstance> {
+    use super::providers::ProviderId;
+    [
+        (
+            ProviderRequest::new(ProviderId::CoordinateFrame),
+            MethodId::Grid,
+            true,
+        ),
+        (
+            ProviderRequest::new(ProviderId::PointMasses),
+            MethodId::Points,
+            true,
+        ),
+        (
+            ProviderRequest {
+                id: ProviderId::ComputedVectors,
+                field_id: Some("gravity-acceleration".into()),
+                address: None,
+            },
+            MethodId::Vectors,
+            true,
+        ),
+        (
+            ProviderRequest {
+                id: ProviderId::ComputedMagnitude,
+                field_id: Some("gravity-acceleration".into()),
+                address: None,
+            },
+            MethodId::Scalars,
+            false,
+        ),
+        (
+            ProviderRequest::new(ProviderId::Velocities),
+            MethodId::Vectors,
+            false,
+        ),
+        (
+            ProviderRequest::new(ProviderId::Trajectories),
+            MethodId::Paths,
+            true,
+        ),
+    ]
+    .into_iter()
+    .map(|(provider, method, visible)| {
+        let mut instance = ViewInstance::new(provider, method).expect("compatible static defaults");
+        instance.visible = visible;
+        instance
+    })
+    .collect()
 }

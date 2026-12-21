@@ -1,5 +1,7 @@
 use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use usf::runtime::FieldProbe;
+use crate::visualization::representations::{default_world_instances, ViewInstance};
+pub use crate::visualization::WorldGridLine;
 
 const GRID_COLUMNS: usize = 9;
 const GRID_ROWS: usize = 7;
@@ -19,34 +21,9 @@ pub enum ViewMode {
     Perspective,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ViewLayers {
-    pub point_masses: bool,
-    pub gravity_vectors: bool,
-    pub gravity_magnitude: bool,
-    pub velocity_vectors: bool,
-    pub trajectory_history: bool,
-    pub trajectory_prediction: bool,
-    pub orbital_geometry: bool,
-}
-
-impl Default for ViewLayers {
-    fn default() -> Self {
-        Self {
-            point_masses: true,
-            gravity_vectors: true,
-            gravity_magnitude: false,
-            velocity_vectors: false,
-            trajectory_history: true,
-            trajectory_prediction: true,
-            orbital_geometry: true,
-        }
-    }
-}
-
 /// State local to one viewport, so a later multi-pane layout can give each pane
 /// its own projection and camera without changing simulation state.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
     pub center: [f64; 3],
@@ -55,15 +32,7 @@ pub struct ViewState {
     pub yaw: f64,
     pub pitch: f64,
     pub distance: f64,
-    pub layers: ViewLayers,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WorldGridLine {
-    pub start: [f64; 3],
-    pub end: [f64; 3],
-    pub axis: usize,
-    pub major: bool,
+    pub instances: Vec<ViewInstance>,
 }
 
 impl Default for ViewState {
@@ -75,13 +44,13 @@ impl Default for ViewState {
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
             distance: 18.0,
-            layers: ViewLayers::default(),
+            instances: default_world_instances(),
         }
     }
 }
 
 /// Build a modest, deterministic probe grid on the displayed slice. In
-/// perspective mode the grid lies on a plane parallel to the camera at center.
+/// perspective mode probes fill a fixed world-axis-aligned [-8, 8] cube.
 pub fn build_probes(view: &ViewState, rect: Rect) -> Vec<FieldProbe> {
     if !usable_rect(rect) {
         return Vec::new();
@@ -354,22 +323,6 @@ mod tests {
     }
 
     #[test]
-    fn default_layers_show_the_simulation_and_all_path_kinds() {
-        assert_eq!(
-            ViewLayers::default(),
-            ViewLayers {
-                point_masses: true,
-                gravity_vectors: true,
-                gravity_magnitude: false,
-                velocity_vectors: false,
-                trajectory_history: true,
-                trajectory_prediction: true,
-                orbital_geometry: true,
-            }
-        );
-    }
-
-    #[test]
     fn orthographic_probes_hold_the_hidden_axis_at_the_slice() {
         for (mode, hidden_axis) in [(ViewMode::Xy, 2), (ViewMode::Xz, 1), (ViewMode::Yz, 0)] {
             let mut view = ViewState::default();
@@ -431,7 +384,7 @@ mod tests {
             assert_eq!(coordinates, expected);
         }
 
-        let mut moved_camera = view;
+        let mut moved_camera = view.clone();
         moved_camera.center = [300.0, -200.0, 50.0];
         moved_camera.yaw = 2.4;
         moved_camera.pitch = -0.8;

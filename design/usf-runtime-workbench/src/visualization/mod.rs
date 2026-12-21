@@ -10,6 +10,7 @@ use usf::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatasetKind {
+    CoordinateFrame,
     StoredValues,
     WorldPoints,
     WorldVectors,
@@ -108,8 +109,17 @@ pub struct Phenomena {
     pub trajectories: Vec<Trajectory>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldGridLine {
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+    pub axis: usize,
+    pub major: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dataset {
+    CoordinateFrame(Vec<WorldGridLine>),
     StoredValues(Vec<StoredValue>),
     WorldPoints(Vec<WorldPoint>),
     WorldVectors(Vec<WorldSample<[f64; 3]>>),
@@ -122,6 +132,7 @@ pub enum Dataset {
 impl Dataset {
     pub fn kind(&self) -> DatasetKind {
         match self {
+            Self::CoordinateFrame(_) => DatasetKind::CoordinateFrame,
             Self::StoredValues(_) => DatasetKind::StoredValues,
             Self::WorldPoints(_) => DatasetKind::WorldPoints,
             Self::WorldVectors(_) => DatasetKind::WorldVectors,
