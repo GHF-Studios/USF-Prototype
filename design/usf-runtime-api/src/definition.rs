@@ -57,7 +57,9 @@ pub struct KernelDefinition {
     pub output_field_ids: Vec<String>,
 }
 
-/// A classifier declaration and the semantic-state schema it produces.
+/// A classifier declaration and the Rust type returned by its evaluation.
+/// The result may be evidence consumed by other content logic rather than a
+/// Semantic State value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClassifierDefinition {
     pub id: String,
@@ -66,7 +68,7 @@ pub struct ClassifierDefinition {
     pub description: String,
     pub input_field_ids: Vec<String>,
     pub input_phenomenon_type_ids: Vec<String>,
-    pub output_semantic_state_id: String,
+    pub result_rust_type: String,
 }
 
 /// A declared schema for content-defined semantic state.

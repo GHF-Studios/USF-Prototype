@@ -5,6 +5,10 @@ its live State, and a generic runtime host. It is not USF Core and it does not
 define POC simulation policy or UI rendering behavior.
 
 - Inventory access does not instantiate or mutate live state.
+- A `ClassifierDefinition` describes its classifier's Rust result type. It does
+  not imply that the result is a Semantic State value or that the API binds the
+  classifier to a Semantic State definition; content integration owns such
+  interpretation and any resulting state transition.
 - Content applies runtime commands and allocates new Phenomenon identities;
   hosts receive the allocated identity from a successful creation outcome.
 - A Phenomenon snapshot owns projected property values. Those properties stay

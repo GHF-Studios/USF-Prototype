@@ -10,7 +10,7 @@ use crate::{
         ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
         BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
     },
-    orbital_classifier::OrbitalClassifier,
+    orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
         PointMass, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
@@ -83,7 +83,8 @@ impl GravityDefinition {
                 id: ORBITAL_CLASSIFIER_ID.into(), name: "Orbital classifier".into(),
                 rust_type: rust_type::<OrbitalClassifier>(),
                 description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
-                input_field_ids: vec![], input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()], output_semantic_state_id: ORBITAL_STATE_ID.into(),
+                input_field_ids: vec![], input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
+                result_rust_type: rust_type::<ClassificationObservation>(),
             }],
             semantic_states: vec![SemanticStateDefinition {
                 id: ORBITAL_STATE_ID.into(), name: "Orbital semantic state".into(),

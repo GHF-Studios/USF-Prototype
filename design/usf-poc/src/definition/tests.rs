@@ -152,14 +152,6 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
             assert!(type_ids.contains(id));
         }
     }
-    let states: BTreeSet<_> = inventory
-        .semantic_states
-        .iter()
-        .map(|item| &item.id)
-        .collect();
-    for classifier in &inventory.classifiers {
-        assert!(states.contains(&classifier.output_semantic_state_id));
-    }
     assert_eq!(inventory.phenomenon_types[0].manifested_by_fields, ["mass"]);
     assert_eq!(inventory.fields[0].kind, FieldDefinitionKind::Computed);
     assert!(inventory.fields[0].source_field_ids.is_empty());
@@ -171,8 +163,8 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         ["point-mass"]
     );
     assert_eq!(
-        inventory.classifiers[0].output_semantic_state_id,
-        "orbital-semantics"
+        inventory.classifiers[0].result_rust_type,
+        std::any::type_name::<crate::orbital_classifier::ClassificationObservation>()
     );
     assert_eq!(
         inventory.semantic_states[0].rust_type,

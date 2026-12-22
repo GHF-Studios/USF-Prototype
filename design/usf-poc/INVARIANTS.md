@@ -38,9 +38,10 @@ general policies imposed by the USF Core.
   the integrator publishes candidate Phenomenon state only after both field
   evaluations succeed. The exact isolated two-body semantic regime may instead
   use its separately authored Kepler evolution.
-- Orbital classification is Semantic State derived from Phenomenon state. It
-  is observed separately from Phenomena and Field samples; a fallback to raw
-  gravitational motion does not overwrite the underlying actor identity.
+- Orbital Semantic State is derived from Phenomenon state through POC logic
+  that consumes classification evidence. It is observed separately from
+  Phenomena, Field samples, and the classifier's transient recognition result;
+  a fallback to raw gravitational motion does not overwrite actor identity.
 - The POC `OrbitalClassifier` owns only persistent recognition evidence and
   returns a typed observation. It does not choose an evolution model or
   advance Phenomena. `orbital_evolution` computes candidate N-body or Kepler
@@ -51,6 +52,10 @@ general policies imposed by the USF Core.
   geometry remain in `GravityState` observation code. This is a local
   candidate/commit boundary, not a general classifier/evolution/authority
   protocol.
+- The definition inventory reports the classifier's actual result type,
+  `ClassificationObservation`. The coordinator is the POC integration that
+  interprets that evidence and prepares Semantic State; the inventory does
+  not claim that the classifier directly produces that state.
 
 ## Runtime State Changes
 
@@ -100,7 +105,8 @@ general policies imposed by the USF Core.
   covers overflow when individually valid coincident masses are summed.
 - `definition::tests::inventory_declares_exact_content_categories_and_resolves_all_references`
   checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
-  relationships in one place, and fixes the inspected PointMass property set.
+  inputs/result type in one place, and fixes the inspected PointMass property
+  set.
 - `gravity_poc::tests::observation_separates_semantic_state_from_stored_and_computed_fields`
   checks that the top-level Semantic State inventory matches the fields actually
   emitted by the POC observation projection.
