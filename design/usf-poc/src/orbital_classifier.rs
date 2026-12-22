@@ -33,6 +33,9 @@ pub struct OrbitalClassifier {
 impl OrbitalClassifier {
     /// Stable content identity shared with the authored definition inventory.
     pub const DEFINITION_ID: &'static str = "orbital-classifier";
+    /// Phenomenon types this classifier can currently inspect.
+    pub const INPUT_PHENOMENON_TYPE_IDS: &'static [&'static str] =
+        &[crate::phenomena::POINT_MASS_TYPE_ID];
 
     pub fn new() -> Self {
         Self::default()

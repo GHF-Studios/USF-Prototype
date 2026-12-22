@@ -10,6 +10,11 @@ pub struct GravityKernel;
 impl GravityKernel {
     /// Stable content identity shared with the authored definition inventory.
     pub const DEFINITION_ID: &'static str = "gravity-interaction";
+    /// Field dependencies consumed by this Kernel.
+    pub const INPUT_FIELD_IDS: &'static [&'static str] =
+        &[crate::fields::mass::MassField::DEFINITION_ID];
+    /// Fields computed by this Kernel.
+    pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
 
     pub fn evaluate<F>(
         mass: &F,

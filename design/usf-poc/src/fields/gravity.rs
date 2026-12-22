@@ -11,6 +11,9 @@ pub struct GravitationalField {
 impl GravitationalField {
     /// Stable content identity shared with the authored definition inventory.
     pub const DEFINITION_ID: &'static str = "gravity-acceleration";
+    /// Authored Field dependencies represented by this computed Field.
+    pub const SOURCE_FIELD_IDS: &'static [&'static str] =
+        &[crate::fields::mass::MassField::DEFINITION_ID];
 
     pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {
