@@ -55,6 +55,17 @@ below explain design invariants; they do not claim independent verification.
   membership inspection. Its internal relation collection is keyed by Field
   ID, but the gravity POC currently consumes only the `mass` Field; it cannot
   silently author operational-looking links for other Fields.
+- A `GravityDefinition` is constructible only when its settings and initial
+  PointMass Phenomena are valid and its authored mass membership can produce
+  both initial Field representations. It samples the computed Gravity Field
+  at every initial PointMass location before accepting the definition. This
+  includes rejecting a non-finite coincident-source mass sum or initial
+  acceleration. Replacing settings or Field contributors validates a
+  candidate before updating the definition. Runtime installation therefore
+  installs both Fields as one invariant of this POC definition; it does not
+  silently omit a failed Field and defer the error until stepping. Later
+  positions can still produce numerical sample errors and remain subject to
+  runtime transition failure handling.
 - Changing the `mass` Field contributor set invalidates the current orbital
   classification before the next evolution step. N-body motion then uses the
   newly authored source set. Zero-valued contributions remain valid Field

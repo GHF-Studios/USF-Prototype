@@ -77,12 +77,12 @@ fn install_fields(
             &[]
         };
         let sources = mass_field_sources(at_scale, relations);
-        if let Ok(mass_field) = mass_field_from_point_masses(&sources) {
-            context.definition.install_field(scale, mass_field);
-        }
-        if let Ok(gravity_field) = point_mass_gravity_field(&sources, context.settings) {
-            context.definition.install_field(scale, gravity_field);
-        }
+        let mass_field = mass_field_from_point_masses(&sources)
+            .expect("GravityDefinition validates its initial Mass Field before installation");
+        let gravity_field = point_mass_gravity_field(&sources, context.settings)
+            .expect("GravityDefinition validates its initial Gravity Field before installation");
+        context.definition.install_field(scale, mass_field);
+        context.definition.install_field(scale, gravity_field);
     }
 }
 
