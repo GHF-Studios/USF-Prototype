@@ -11,12 +11,13 @@ mod commands;
 #[path = "gravity_poc_observation.rs"]
 mod observation;
 
+use crate::gravity_field_integration::point_mass_gravity_field;
 use crate::orbital::{orbital_semantic_state_value, OrbitalCoordinator};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
     fields::mass::{MassField, MassSource},
-    gravity::{GravitationalField, GravitySettings, PointMass},
+    gravity::{GravitySettings, PointMass},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
 use commands::{parse_orbital_elements, parse_point_mass_properties};
@@ -244,7 +245,8 @@ impl UniverseState for GravityState {
             .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
-                GravitationalField::new(masses, self.settings).map_err(|error| format!("{error:?}"))
+                point_mass_gravity_field(masses, self.settings)
+                    .map_err(|error| format!("{error:?}"))
             });
         let center = probe_position(&context.location);
         let mut computed_field_samples = Vec::with_capacity(context.field_probes.len() + 1);

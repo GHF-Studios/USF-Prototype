@@ -7,7 +7,8 @@ use usf_runtime_api::{
 
 use crate::{
     definition,
-    gravity::{sample_unsoftened_field, GravitationalField, GravityError, PointMass, Vec3},
+    gravity::{GravitationalField, GravityError, PointMass, Vec3},
+    gravity_field_integration::sample_unsoftened_field,
     phenomena::{
         MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,

@@ -1,9 +1,4 @@
-use crate::{
-    fields::mass::{MassField, MassSource},
-    gravity::{GravityError, GravitySettings, Vec3},
-    kernels::gravity::GravityKernel,
-    phenomena::PointMass,
-};
+use crate::gravity::{GravityError, Vec3};
 use usf::field::FieldRead;
 
 /// Computed vector Field built by the POC Kernel from scalar point-source samples.
@@ -14,20 +9,6 @@ pub struct GravitationalField {
     pub(crate) softening: Option<f64>,
 }
 impl GravitationalField {
-    pub fn new(sources: &[PointMass], settings: GravitySettings) -> Result<Self, GravityError> {
-        let mass_sources: Vec<_> = sources
-            .iter()
-            .map(|source| MassSource {
-                position: source.position,
-                mass: source.mass,
-            })
-            .collect();
-        GravityKernel::evaluate(
-            &MassField::new(mass_sources)?,
-            sources.iter().map(|source| source.position),
-            settings,
-        )
-    }
     pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {
             return Err(GravityError::InvalidSamplePosition);

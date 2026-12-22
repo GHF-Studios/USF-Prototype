@@ -1,8 +1,7 @@
 use super::{gravity_poc, GravityPoc, GravityState};
 use crate::definition;
-use crate::gravity::{
-    initial_masses, sample_unsoftened_field, GravitationalField, GravitySettings, PointMass, Vec3,
-};
+use crate::gravity::{initial_masses, GravitySettings, PointMass, Vec3};
+use crate::gravity_field_integration::{point_mass_gravity_field, sample_unsoftened_field};
 use crate::orbital::{orbital_semantic_state_value, ActiveModel, OrbitalCoordinator};
 use crate::phenomena::{
     POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
@@ -218,7 +217,7 @@ fn observation_evaluates_requested_probes_and_preserves_their_ids_and_locations(
         ..ObservationContext::default()
     });
     let masses = initial_masses();
-    let field = GravitationalField::new(&masses, GravitySettings::default()).unwrap();
+    let field = point_mass_gravity_field(&masses, GravitySettings::default()).unwrap();
 
     assert_eq!(snapshot.computed_field_samples.len(), 8);
     assert_eq!(snapshot.computed_field_samples[0].probe_id, None);
@@ -699,7 +698,7 @@ fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples
                 sample_unsoftened_field(&reference_masses, settings.gravitational_constant, probe)
                     .expect("the probe should be valid in the Kepler regime")
             } else {
-                GravitationalField::new(&reference_masses, settings)
+                point_mass_gravity_field(&reference_masses, settings)
                     .and_then(|field| field.sample(probe))
                     .expect("the probe should be valid in the N-body regime")
             };

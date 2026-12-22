@@ -7,6 +7,8 @@ pub mod definition;
 #[cfg(feature = "runtime")]
 pub mod gravity;
 #[cfg(feature = "runtime")]
+mod gravity_field_integration;
+#[cfg(feature = "runtime")]
 pub mod gravity_poc;
 #[cfg(feature = "runtime")]
 pub mod orbit;

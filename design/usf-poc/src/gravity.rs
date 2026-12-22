@@ -1,3 +1,4 @@
+use crate::gravity_field_integration::point_mass_gravity_field;
 use crate::phenomena::{PhenomenonId, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 use std::collections::BTreeSet;
 
@@ -81,28 +82,6 @@ impl GravitySettings {
     }
 }
 
-/// Sample the exact pair model through the same typed Field/Kernel path.
-pub fn sample_unsoftened_field(
-    sources: &[PointMass],
-    gravitational_constant: f64,
-    position: Vec3,
-) -> Result<Vec3, GravityError> {
-    let mass_sources: Vec<_> = sources
-        .iter()
-        .map(|source| crate::fields::mass::MassSource {
-            position: source.position,
-            mass: source.mass,
-        })
-        .collect();
-    let mass = crate::fields::mass::MassField::new(mass_sources)?;
-    crate::kernels::gravity::GravityKernel::evaluate_unsoftened(
-        &mass,
-        sources.iter().map(|source| source.position),
-        gravitational_constant,
-    )?
-    .sample(position)
-}
-
 pub fn initial_masses() -> Vec<PointMass> {
     vec![
         PointMass {
@@ -135,7 +114,7 @@ pub fn step_masses(
 ) -> Result<Vec<PointMass>, GravityError> {
     validate_settings(settings)?;
     validate_bodies(masses)?;
-    let initial_field = GravitationalField::new(masses, settings)?;
+    let initial_field = point_mass_gravity_field(masses, settings)?;
     let initial_acceleration = masses
         .iter()
         .map(|body| initial_field.sample(body.position))
@@ -157,7 +136,7 @@ pub fn step_masses(
     if moved.iter().any(|body| !body.position.is_finite()) {
         return Err(GravityError::NumericalOverflow);
     }
-    let next_field = GravitationalField::new(&moved, settings)?;
+    let next_field = point_mass_gravity_field(&moved, settings)?;
     let next_acceleration = moved
         .iter()
         .map(|body| next_field.sample(body.position))
@@ -209,10 +188,8 @@ pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> 
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        initial_masses, step_masses, GravitationalField, GravityError, GravitySettings, PointMass,
-        Vec3,
-    };
+    use super::{initial_masses, step_masses, GravityError, GravitySettings, PointMass, Vec3};
+    use crate::gravity_field_integration::point_mass_gravity_field;
     use crate::phenomena::PhenomenonId;
 
     fn body(id: u64, mass: f64, position: [f64; 3], velocity: [f64; 3]) -> PointMass {
@@ -228,7 +205,7 @@ mod tests {
     fn sampled_acceleration_points_toward_masses_and_is_symmetric() {
         let masses = initial_masses();
         let settings = GravitySettings::default();
-        let field = GravitationalField::new(&masses, settings).unwrap();
+        let field = point_mass_gravity_field(&masses, settings).unwrap();
         let left = field.sample(Vec3([-2.0, 0.0, 0.0])).unwrap();
         let right = field.sample(Vec3([2.0, 0.0, 0.0])).unwrap();
 
@@ -247,14 +224,14 @@ mod tests {
             ..GravitySettings::default()
         };
         assert_eq!(
-            GravitationalField::new(&masses, zero_gravity)
+            point_mass_gravity_field(&masses, zero_gravity)
                 .unwrap()
                 .sample(Vec3([0.0; 3]))
                 .unwrap(),
             Vec3([0.0; 3])
         );
 
-        let at_source = GravitationalField::new(&masses, GravitySettings::default())
+        let at_source = point_mass_gravity_field(&masses, GravitySettings::default())
             .unwrap()
             .sample(masses[0].position)
             .unwrap();
@@ -270,7 +247,7 @@ mod tests {
         ];
         let query = Vec3([0.25, -0.5, 0.75]);
         let settings = GravitySettings::default();
-        let sample = GravitationalField::new(&sources, settings)
+        let sample = point_mass_gravity_field(&sources, settings)
             .unwrap()
             .sample(query)
             .unwrap();
@@ -296,7 +273,7 @@ mod tests {
     #[test]
     fn empty_and_single_body_collections_have_defined_behavior() {
         let settings = GravitySettings::default();
-        let empty = GravitationalField::new(&[], settings)
+        let empty = point_mass_gravity_field(&[], settings)
             .unwrap()
             .sample(Vec3([2.0, -3.0, 4.0]))
             .unwrap();
@@ -424,7 +401,7 @@ mod tests {
             Err(GravityError::DuplicatePhenomenonId(PhenomenonId::new(9)))
         );
         assert_eq!(
-            GravitationalField::new(
+            point_mass_gravity_field(
                 &[],
                 GravitySettings {
                     softening: 0.0,
@@ -435,7 +412,7 @@ mod tests {
             Some(GravityError::InvalidSettings)
         );
         assert_eq!(
-            GravitationalField::new(&[], settings)
+            point_mass_gravity_field(&[], settings)
                 .unwrap()
                 .sample(Vec3([f64::NAN, 0.0, 0.0])),
             Err(GravityError::InvalidSamplePosition)
@@ -445,7 +422,7 @@ mod tests {
             ..settings
         };
         assert_eq!(
-            GravitationalField::new(&initial_masses(), underflowing_softening).err(),
+            point_mass_gravity_field(&initial_masses(), underflowing_softening).err(),
             Some(GravityError::InvalidSettings)
         );
         assert_eq!(
@@ -457,7 +434,7 @@ mod tests {
             ..settings
         };
         assert_eq!(
-            GravitationalField::new(&initial_masses(), denominator_underflowing_softening).err(),
+            point_mass_gravity_field(&initial_masses(), denominator_underflowing_softening).err(),
             Some(GravityError::InvalidSettings)
         );
         assert_eq!(
@@ -469,7 +446,7 @@ mod tests {
     #[test]
     fn overflow_is_reported_instead_of_returning_non_finite_physics() {
         let sources = [body(9, f64::MAX, [f64::MAX, 0.0, 0.0], [0.0; 3])];
-        let error = GravitationalField::new(&sources, GravitySettings::default())
+        let error = point_mass_gravity_field(&sources, GravitySettings::default())
             .unwrap()
             .sample(Vec3([-f64::MAX, 0.0, 0.0]))
             .unwrap_err();

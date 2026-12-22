@@ -31,9 +31,11 @@ general policies imposed by the USF Core.
   It is not a continuous density and does not imply a storage layout.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
   Kernel from scalar mass samples and a sequence of source locations. The
-  Kernel does not depend on PointMass or a Field storage representation; POC
-  content supplies locations from its Phenomena. No canonical grid is
-  allocated. Missing input and failed input sampling remain distinct errors.
+  Kernel does not depend on PointMass or a Field storage representation; the
+  dedicated POC integration module projects PointMass values into the mass
+  Field and passes source positions to the Kernel. The gravity Field module
+  does not construct itself from Phenomena. No canonical grid is allocated.
+  Missing input and failed input sampling remain distinct errors.
 - N-body velocity-Verlet advancement samples this computed `GravitationalField`
   at each body's current and candidate next position. Both acceleration stages
   therefore use the same MassField-to-Kernel path as direct field observation;
