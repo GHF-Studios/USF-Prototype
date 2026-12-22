@@ -64,7 +64,9 @@ impl FieldRead for MassField {
             .map(|source| source.mass)
             .sum();
         if mass.is_finite() {
-            Ok(Some(mass))
+            // Preserve a canonical scalar zero for empty contributions and
+            // signed-zero source values; absence remains `Ok(None)`.
+            Ok(Some(if mass == 0.0 { 0.0 } else { mass }))
         } else {
             Err(GravityError::NumericalOverflow)
         }
