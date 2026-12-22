@@ -60,6 +60,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         universe
             .step()
             .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        if tick == 96 {
+            println!("runtime creation: add an AnchoredMass contributor as Phenomenon 21");
+            universe
+                .apply(RuntimeCommand::CreatePhenomenon {
+                    type_id: "anchored-mass".into(),
+                    properties: vec![
+                        usf_runtime_api::PhenomenonPropertyValue {
+                            id: "mass".into(),
+                            value: InspectableValue::Scalar(4.0),
+                        },
+                        usf_runtime_api::PhenomenonPropertyValue {
+                            id: "position".into(),
+                            value: InspectableValue::Vector(vec![3.0, -2.0, 0.0]),
+                        },
+                    ],
+                })
+                .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        }
+        if tick == 108 {
+            println!("runtime removal: remove AnchoredMass Phenomenon 21");
+            universe
+                .apply(RuntimeCommand::RemovePhenomenon {
+                    phenomenon_id: PhenomenonId::new(21),
+                })
+                .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        }
         if tick == 120 {
             println!("runtime edit: set anchored mass 10 from 8 to 12");
             universe
@@ -83,7 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if tick == 1 || tick % 24 == 0 {
             let snapshot = universe.observe(&observation);
-            if tick == 1 || tick == 120 || tick == 192 {
+            if tick == 1 || tick == 96 || tick == 120 || tick == 192 {
                 let mass_field = snapshot
                     .fields
                     .iter()

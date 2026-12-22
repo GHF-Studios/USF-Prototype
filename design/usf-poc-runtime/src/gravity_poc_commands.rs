@@ -108,50 +108,55 @@ pub(super) fn apply(
             type_id,
             properties,
         } => {
-            if type_id != POINT_MASS_TYPE_ID {
-                return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
-            }
             let id = usf::phenomenon::PhenomenonId::new(state.next_phenomenon_id);
             let next_id = state
                 .next_phenomenon_id
                 .checked_add(1)
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-            let body = parse_point_mass_properties(id, properties)?;
             let mut candidate = state
                 .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-            candidate.push(body);
+            let mut anchored = state
+                .anchored_masses(POINT_MASS_SCALE)
+                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
+            match type_id.as_str() {
+                POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
+                ANCHORED_MASS_TYPE_ID => {
+                    anchored.push(parse_anchored_mass_properties(id, properties)?)
+                }
+                _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
+            }
             let mut field_relations = state.field_relations();
             field_relations.set(
                 FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
                 id,
                 true,
             );
-            let anchored = state
-                .anchored_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
             state.validate_and_replace(candidate, anchored, field_relations, None)?;
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
-            state.require_point_mass(phenomenon_id)?;
             if usf_poc::phenomena::is_permanent(phenomenon_id) {
                 return Err(RuntimeError(
                     "Mass A and Mass B are permanent Phenomena".into(),
                 ));
             }
+            state.require_mass_phenomenon(phenomenon_id)?;
             let candidate = state
                 .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0")
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
-            let mut field_relations = state.field_relations();
-            field_relations.remove_phenomenon(phenomenon_id);
             let anchored = state
                 .anchored_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
+                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0")
+                .into_iter()
+                .filter(|mass| mass.id() != phenomenon_id)
+                .collect();
+            let mut field_relations = state.field_relations();
+            field_relations.remove_phenomenon(phenomenon_id);
             state.validate_and_replace(candidate, anchored, field_relations, None)?;
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -219,7 +224,7 @@ pub(super) fn apply(
             phenomenon_id,
             contributes,
         } => {
-            state.require_mass_field_contributor(phenomenon_id)?;
+            state.require_mass_phenomenon(phenomenon_id)?;
             if field_id != usf_poc::fields::mass::MassField::DEFINITION_ID {
                 return Err(RuntimeError(format!(
                     "Field `{field_id}` does not accept mass contributors in this POC"
@@ -328,6 +333,66 @@ pub(super) fn parse_point_mass_properties(
                     .ok_or_else(|| RuntimeError("missing PointMass field `velocity`".into()))?,
             )?,
         },
+    ))
+}
+
+fn parse_anchored_mass_properties(
+    phenomenon: usf::phenomenon::PhenomenonId,
+    properties: Vec<PhenomenonPropertyValue>,
+) -> Result<AnchoredMass, RuntimeError> {
+    let mut mass = None;
+    let mut position = None;
+    for property in properties {
+        let property_id = property.id;
+        match (property_id.as_str(), property.value) {
+            (
+                usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID,
+                InspectableValue::Scalar(value),
+            ) => {
+                if mass.replace(value).is_some() {
+                    return Err(RuntimeError("duplicate AnchoredMass field `mass`".into()));
+                }
+            }
+            (
+                usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
+                InspectableValue::Vector(value),
+            ) => {
+                if position.replace(value).is_some() {
+                    return Err(RuntimeError(
+                        "duplicate AnchoredMass field `position`".into(),
+                    ));
+                }
+            }
+            ("phenomenon", _) => {
+                return Err(RuntimeError(
+                    "Phenomenon identity is allocated by the POC".into(),
+                ));
+            }
+            (
+                usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID
+                | usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
+                _,
+            ) => {
+                return Err(RuntimeError(format!(
+                    "invalid AnchoredMass field `{property_id}`"
+                )));
+            }
+            _ => {
+                return Err(RuntimeError(format!(
+                    "unknown AnchoredMass field `{property_id}`"
+                )));
+            }
+        }
+    }
+    let mass =
+        parse_mass(mass.ok_or_else(|| RuntimeError("missing AnchoredMass field `mass`".into()))?)?;
+    let position = parse_vector(
+        "position",
+        position.ok_or_else(|| RuntimeError("missing AnchoredMass field `position`".into()))?,
+    )?;
+    Ok(AnchoredMass::new(
+        phenomenon,
+        AnchoredMassState { mass, position },
     ))
 }
 

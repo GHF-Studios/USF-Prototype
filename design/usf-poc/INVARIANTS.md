@@ -204,7 +204,10 @@ below explain design invariants; they do not claim independent verification.
   rejected edit, create, or removal leaves the observable state unchanged.
   `gravity_poc_commands` decodes runtime API payloads and routes them into
   POC-owned typed validation and state transitions; runtime DTO types do not
-  enter the gravity solver or Field implementations.
+  enter the gravity solver or Field implementations. Runtime creation and
+  removal currently cover the POC's PointMass and AnchoredMass types; both
+  types can enter or leave the same Mass Field through their authored
+  contributor relation. This is not a general Phenomenon lifecycle contract.
 - Content evolution callbacks receive a mutable slice of the ID-ordered,
   cloned Phenomenon candidate. This lets content change Phenomenon state but
   prevents adding or removing values through the callback; those lifecycle
@@ -298,8 +301,11 @@ below explain design invariants; they do not claim independent verification.
   relationship or consistency protocol, nor does the POC permit two such
   manifestations to coexist under one ID.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
-  monotonically increasing identities. Reset restores the authored scene but
-  does not rewind the identity high-water mark.
+  monotonically increasing identities, including AnchoredMass values created
+  through the runtime command path. Removal accepts either current type while
+  rejecting the permanent identities independent of their current typed
+  manifestation. Reset restores the authored scene but does not rewind the
+  identity high-water mark.
 - Accepted edits update physical state and the dependent orbital
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.

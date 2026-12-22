@@ -383,21 +383,7 @@ impl GravityState {
         }
     }
 
-    fn require_point_mass(&self, id: usf::phenomenon::PhenomenonId) -> Result<(), RuntimeError> {
-        if self
-            .point_masses(POINT_MASS_SCALE)
-            .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id))
-        {
-            Ok(())
-        } else {
-            Err(RuntimeError(format!(
-                "unknown PointMass Phenomenon {}",
-                id.get()
-            )))
-        }
-    }
-
-    fn require_mass_field_contributor(
+    fn require_mass_phenomenon(
         &self,
         id: usf::phenomenon::PhenomenonId,
     ) -> Result<(), RuntimeError> {
