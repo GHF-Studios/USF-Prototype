@@ -27,6 +27,17 @@ and code generation now live in `usf-composition-graph`.
   authority, history, storage, or interaction with Fields and Phenomena. Those
   meanings remain with authored content and its runtime integration.
 
+## Mechanism evaluation
+
+- `Kernel<Inputs>` receives typed inputs and returns a typed candidate output
+  or content-defined error. Its mutable receiver permits mechanism-local
+  state, but evaluating it does not publish changes to Universe state.
+- `Classifier<Inputs>` has its own mutable receiver for recognition evidence
+  and returns a content-defined observation. It does not choose an evolution
+  model or publish Semantic State by virtue of implementing the contract.
+- Scheduling, constructing inputs, coordinating mechanisms, and publishing
+  authoritative state transitions remain content/runtime integration work.
+
 Runtime snapshot/command invariants are documented at
 `design/usf-runtime-api/INVARIANTS.md`; they are integration contracts rather
 than Core language contracts. Descriptive content inventory is also owned by

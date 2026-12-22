@@ -40,7 +40,10 @@ where
     type Output = FieldInstance<GravitationalField>;
     type Error = GravityError;
 
-    fn evaluate(&self, inputs: &GravityFieldInputs<'a, F>) -> Result<Self::Output, Self::Error> {
+    fn evaluate(
+        &mut self,
+        inputs: &GravityFieldInputs<'a, F>,
+    ) -> Result<Self::Output, Self::Error> {
         if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
             return Err(GravityError::UnexpectedMassFieldId);
         }
@@ -62,7 +65,7 @@ where
     type Error = GravityError;
 
     fn evaluate(
-        &self,
+        &mut self,
         inputs: &UnsoftenedGravityFieldInputs<'a, F>,
     ) -> Result<Self::Output, Self::Error> {
         if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
