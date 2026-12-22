@@ -183,6 +183,13 @@ general policies imposed by the USF Core.
   updates with the same pure model step in a plain Rust loop. This is a second
   model through the current POC host API, not a second production backend or
   evidence that one backend-neutral Definition runs on both.
+- `examples/ecs_entity_gravity.rs` runs the separate entity/relationship host
+  for eight ticks, compares the relation-selected stable identities and
+  physical states with a plain Rust gravity reference, samples three
+  world-space points from both computed gravity Fields after every tick, and
+  confirms the unconnected Phenomenon is unchanged. This is adapter evidence
+  for the selected source set; the example reuses the POC gravity algorithm
+  and does not compare the full orbital Definition or establish Core ontology.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
 - Existing numerical/orbital regression tests additionally cover two-body

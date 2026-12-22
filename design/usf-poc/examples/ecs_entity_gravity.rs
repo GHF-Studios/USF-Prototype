@@ -14,7 +14,9 @@ use bevy_ecs::{
 };
 use usf::phenomenon::PhenomenonId;
 use usf_poc::{
+    fields::mass::{MassField as MassSamples, MassSource},
     gravity::{initial_masses, step_masses, GravitySettings, Vec3},
+    kernels::gravity::GravityKernel,
     phenomena::{PointMass, MASS_A_ID, MASS_B_ID},
 };
 
@@ -106,9 +108,8 @@ fn advance_gravity(
 
 fn main() {
     let initial = initial_masses();
+    let mut reference = initial.clone();
     let settings = GravitySettings::default();
-    let expected =
-        step_masses(&initial, settings).expect("reference gravity update should succeed");
     let mut app = App::new();
     app.insert_resource(GravityConfig(settings));
     let field = app
@@ -142,57 +143,97 @@ fn main() {
         DisplayName("Unconnected test body"),
     ));
     app.add_systems(Update, advance_gravity);
-    app.update();
+    let probes = [Vec3([0.0; 3]), Vec3([0.0, 0.5, 0.0]), Vec3([0.0, 0.0, 2.0])];
+    for tick in 1..=8 {
+        reference =
+            step_masses(&reference, settings).expect("reference gravity update should succeed");
+        app.update();
 
-    let states: Vec<_> = {
-        let world = app.world_mut();
-        let mut query = world.query::<(&StablePhenomenonId, &PhysicalState)>();
-        query
-            .iter(world)
-            .map(|(id, state)| (id.0, state.position, state.velocity))
-            .collect()
-    };
-    assert_eq!(states.len(), 3);
-    assert!(states.iter().all(
-        |(_, position, velocity): &(PhenomenonId, Vec3, Vec3)| position
-            .0
+        let states: Vec<_> = {
+            let world = app.world_mut();
+            let mut query = world.query::<(&StablePhenomenonId, &PhysicalState)>();
+            query
+                .iter(world)
+                .map(|(id, state)| {
+                    (
+                        id.0,
+                        PhysicalState {
+                            mass: state.mass,
+                            position: state.position,
+                            velocity: state.velocity,
+                        },
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            states.len(),
+            3,
+            "tick {tick}: unrelated Phenomenon remains present"
+        );
+        assert!(states.iter().all(|(_, state)| {
+            state
+                .position
+                .0
+                .iter()
+                .chain(state.velocity.0.iter())
+                .all(|axis| axis.is_finite())
+        }));
+
+        let mut actual_sources: Vec<_> = states
             .iter()
-            .chain(velocity.0.iter())
-            .all(|axis| axis.is_finite())
-    ));
-    let mass_a = states.iter().find(|(id, _, _)| *id == MASS_A_ID).unwrap().1;
-    let mass_b = states.iter().find(|(id, _, _)| *id == MASS_B_ID).unwrap().1;
-    for expected_body in &expected {
-        let actual = states
+            .filter(|(id, _)| *id == MASS_A_ID || *id == MASS_B_ID)
+            .map(|(id, state)| PointMass {
+                phenomenon: *id,
+                mass: state.mass,
+                position: state.position,
+                velocity: state.velocity,
+            })
+            .collect();
+        actual_sources.sort_by_key(|body| body.phenomenon);
+        assert_eq!(
+            actual_sources, reference,
+            "tick {tick}: selected source state"
+        );
+
+        let unconnected = states
             .iter()
-            .find(|(id, _, _)| *id == expected_body.phenomenon)
-            .expect("each reference body retains its stable identity");
-        assert_eq!(actual.1, expected_body.position);
-        assert_eq!(actual.2, expected_body.velocity);
+            .find(|(id, _)| *id == PhenomenonId::new(3))
+            .unwrap()
+            .1;
+        assert_eq!(unconnected.position, Vec3([0.0, 1.0, 0.0]));
+        assert_eq!(unconnected.velocity, Vec3([0.0; 3]));
+
+        let field_samples = |sources: &[PointMass]| {
+            let mass = MassSamples::new(
+                sources
+                    .iter()
+                    .map(|body| MassSource {
+                        position: body.position,
+                        mass: body.mass,
+                    })
+                    .collect(),
+            )
+            .expect("selected mass contributions should be valid");
+            let gravity =
+                GravityKernel::evaluate(&mass, sources.iter().map(|body| body.position), settings)
+                    .expect("the computed gravity Field should be valid");
+            probes.map(|probe| gravity.sample(probe).unwrap())
+        };
+        assert_eq!(field_samples(&actual_sources), field_samples(&reference));
+        let mass_a = actual_sources
+            .iter()
+            .find(|body| body.phenomenon == MASS_A_ID)
+            .unwrap()
+            .position;
+        let mass_b = actual_sources
+            .iter()
+            .find(|body| body.phenomenon == MASS_B_ID)
+            .unwrap()
+            .position;
+        assert!(
+            (mass_a.0[0] - mass_b.0[0]).abs() < 2.0,
+            "tick {tick}: the masses should move toward one another"
+        );
     }
-    let unconnected = states
-        .iter()
-        .find(|(id, _, _)| *id == PhenomenonId::new(3))
-        .unwrap()
-        .1;
-    let unconnected_velocity = states
-        .iter()
-        .find(|(id, _, _)| *id == PhenomenonId::new(3))
-        .unwrap()
-        .2;
-    let separation = (mass_a.0[0] - mass_b.0[0]).abs();
-    assert!(
-        separation < 2.0,
-        "the masses should move toward one another"
-    );
-    assert_eq!(
-        unconnected,
-        Vec3([0.0, 1.0, 0.0]),
-        "unconnected body position is unchanged"
-    );
-    assert_eq!(
-        unconnected_velocity,
-        Vec3([0.0; 3]),
-        "unconnected body velocity is unchanged"
-    );
 }
