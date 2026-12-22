@@ -14,10 +14,10 @@ use usf::classifier::Classifier;
 use usf::field::FieldId;
 
 use super::{
-    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier, OrbitalClassifierDefinition,
     model_selection::{self, KeplerSelection, NBodySelection},
     semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
+    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
+    OrbitalClassifier, OrbitalClassifierDefinition,
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -74,6 +74,7 @@ impl OrbitalCoordinator {
         let mut semantic_state = semantic_state.clone();
         let masses =
             coordinator.advance(&mut semantic_state, masses, source_field, sources, settings)?;
+        ensure_semantic_state_coherence(&semantic_state)?;
         Ok(PreparedOrbitalStep {
             masses,
             coordinator,
@@ -231,6 +232,7 @@ impl OrbitalCoordinator {
             elements,
         )?;
         semantic_state.state_mut().elements = Some(elements);
+        ensure_semantic_state_coherence(&semantic_state)?;
         coordinator.provenance.segment_id = coordinator.provenance.segment_id.saturating_add(1);
         coordinator.diagnostics.reason = "Orbital elements edited; current state updated".into();
         Ok(PreparedOrbitalStep {
@@ -296,6 +298,21 @@ impl OrbitalCoordinator {
             semantic_state,
             "external Phenomena require full N-body trajectories; differential influence recorded",
         );
+    }
+}
+
+fn ensure_semantic_state_coherence(
+    semantic_state: &OrbitalSemanticStateInstance,
+) -> Result<(), OrbitalTransitionError> {
+    if semantic_state
+        .state()
+        .is_coherent_with(semantic_state.subject())
+    {
+        Ok(())
+    } else {
+        Err(OrbitalTransitionError::InvalidCoordinatorState(
+            TransitionStateError::InconsistentSemanticState,
+        ))
     }
 }
 

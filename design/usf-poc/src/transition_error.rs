@@ -12,6 +12,7 @@ pub enum OrbitalTransitionError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransitionStateError {
+    InconsistentSemanticState,
     NoActivePair,
     NoActiveElements,
     ElementEditRequiresActiveOrbit,

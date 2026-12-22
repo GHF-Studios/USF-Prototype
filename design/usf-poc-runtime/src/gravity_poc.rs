@@ -22,7 +22,7 @@ mod trajectory;
 use usf::field::FieldId;
 use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
 use usf_poc::orbital::{
-    ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, OrbitalSemanticStateInstance,
+    ActiveModel, OrbitalCoordinator, OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID,
 };
 use usf_poc::{
     definition::GravityDefinition,
@@ -32,9 +32,9 @@ use usf_poc::{
 };
 
 use crate::{
-    POINT_MASS_SCALE,
     inventory::definition_inventory,
-    orbital_inspection::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value},
+    orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
+    POINT_MASS_SCALE,
 };
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -423,6 +423,14 @@ impl GravityState {
                 "orbital Semantic State is not installed".into(),
             ));
         }
+        if !semantic_state
+            .state()
+            .is_coherent_with(semantic_state.subject())
+        {
+            return Err(RuntimeError(
+                "orbital Semantic State has an inconsistent mode, subject, or orbit value".into(),
+            ));
+        }
         let fields = field_integration::prepare_field_instances(
             &self.universe,
             Some(&masses),
@@ -434,10 +442,9 @@ impl GravityState {
 
         // No operation below can fail after the semantic target and Field
         // representations have been checked against this unchanged Universe.
-        assert!(
-            self.universe
-                .replace_semantic_state(POINT_MASS_SCALE, semantic_state)
-        );
+        assert!(self
+            .universe
+            .replace_semantic_state(POINT_MASS_SCALE, semantic_state));
         self.universe
             .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
         self.universe

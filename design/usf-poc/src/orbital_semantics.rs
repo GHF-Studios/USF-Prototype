@@ -13,7 +13,7 @@ pub const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 /// Semantic State. This is not the classifier's candidate classification;
 /// the POC model selector proposes changes, and evolution consumes the
 /// accepted regime from Semantic State.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveModel {
     SoftenedNBody,
     KeplerTwoBody,
@@ -61,6 +61,22 @@ pub struct OrbitalSemanticState {
     pub elements: Option<OrbitalElements>,
     pub barycenter: Vec3,
     pub barycenter_velocity: Vec3,
+}
+
+impl OrbitalSemanticState {
+    /// Whether this accepted POC mode and its subject describe a valid state.
+    pub fn is_coherent_with(&self, subject: &OrbitalSemanticSubject) -> bool {
+        let mode_matches_subject = match self.active_model {
+            ActiveModel::SoftenedNBody => {
+                matches!(subject, OrbitalSemanticSubject::Universe) && self.elements.is_none()
+            }
+            ActiveModel::KeplerTwoBody => {
+                matches!(subject, OrbitalSemanticSubject::Pair { .. })
+                    && self.elements.is_some_and(OrbitalElements::is_valid)
+            }
+        };
+        mode_matches_subject && self.barycenter.is_finite() && self.barycenter_velocity.is_finite()
+    }
 }
 
 /// Core identity paired with this POC's content-defined semantic value.
