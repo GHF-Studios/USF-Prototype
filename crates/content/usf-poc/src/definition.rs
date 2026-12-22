@@ -1,15 +1,18 @@
 use crate::{
     fields::relations::FieldPhenomenonRelations,
-    gravity::{GravityError, GravitySettings, validate_anchored_masses, validate_point_masses},
+    gravity::{validate_anchored_masses, validate_point_masses, GravityError, GravitySettings},
     orbital_classifier::OrbitalClassifierDefinition,
     phenomena::{AnchoredMassPhenomenon, PointMassPhenomenon},
 };
 use std::collections::BTreeSet;
 
 use usf_core::{
+    definition::DefinitionInventory,
     field::{FieldId, FieldRead},
     phenomenon::PhenomenonId,
 };
+
+mod inventory;
 
 /// Authored gravity settings, initial Phenomenon state, Field membership, and
 /// orbital recognition configuration.
@@ -62,6 +65,15 @@ impl std::fmt::Display for GravityDefinitionError {
 impl std::error::Error for GravityDefinitionError {}
 
 impl GravityDefinition {
+    /// Describe the concrete types and mechanisms available in the gravity POC.
+    ///
+    /// This schema is the same for every `GravityDefinition`; the instance's
+    /// initial values and contributor relationships are separate definition
+    /// data and are not listed here.
+    pub fn inventory() -> DefinitionInventory {
+        inventory::build()
+    }
+
     pub fn new(
         settings: GravitySettings,
         initial_masses: Vec<PointMassPhenomenon>,

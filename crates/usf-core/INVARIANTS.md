@@ -36,8 +36,20 @@ adjacent tool or integration API as a Core responsibility. Runtime host/exchange
 - Scheduling, constructing inputs, coordinating mechanisms, and publishing
   authoritative state transitions remain content/runtime integration work.
 
+## Content definition descriptions
+
+- `DefinitionInventory` and its descriptor records define a small, data-only
+  vocabulary for describing authored Phenomenon types, Fields, Kernels,
+  Classifiers, and Semantic State schemas. They do not register or execute
+  those concepts, inspect Rust implementations, or validate that declared
+  dependencies match runtime behavior.
+- Content owns each concrete inventory. The gravity POC builds its inventory
+  from the same IDs and type declarations used by its implementations. This
+  reduces duplicate identity declarations, but does not make descriptive
+  strings or implementation behavior compiler-verified.
+
 Runtime snapshot/command invariants are documented at
-`crates/apps/usf-runtime-workbench/src/runtime_api/INVARIANTS.md`; they are app integration contracts rather than Core language contracts. Descriptive content inventory is also owned by that app module, because it exists for inspection and does not define the behavioral Field or Phenomenon contracts. Struct construction, enum
+`crates/apps/usf-runtime-workbench/src/runtime_api/INVARIANTS.md`; they are app integration contracts rather than Core language contracts. The app protocol returns Core's data-only descriptors, while the POC authors the concrete inventory. Struct construction, enum
 round-trips, and snapshot fields that merely mirror their declared Rust shape
 are intentionally not tested on their own.
 

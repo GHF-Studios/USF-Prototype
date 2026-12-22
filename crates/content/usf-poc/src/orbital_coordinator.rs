@@ -54,10 +54,7 @@ impl OrbitalCoordinator {
     }
 
     pub fn model_label(&self, semantic_state: &OrbitalSemanticStateInstance) -> &'static str {
-        match semantic_state.state().active_model {
-            ActiveModel::SoftenedNBody => "softened-n-body",
-            ActiveModel::KeplerTwoBody => "kepler-two-body",
-        }
+        semantic_state.state().active_model.identifier()
     }
 
     /// Prepare one physical and semantic transition without changing this

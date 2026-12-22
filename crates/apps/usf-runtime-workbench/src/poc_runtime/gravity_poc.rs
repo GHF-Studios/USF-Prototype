@@ -32,7 +32,6 @@ use usf_poc::{
 };
 
 use super::{
-    inventory::definition_inventory,
     orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
     POINT_MASS_SCALE,
 };
@@ -65,8 +64,8 @@ pub fn gravity_poc() -> GravityPoc {
 }
 
 impl UniverseDefinition for GravityPoc {
-    fn inventory(&self) -> crate::runtime_api::definition::DefinitionInventory {
-        definition_inventory()
+    fn inventory(&self) -> crate::runtime_api::DefinitionInventory {
+        GravityDefinition::inventory()
     }
 
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState> {

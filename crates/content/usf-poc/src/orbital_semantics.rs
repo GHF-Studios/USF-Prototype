@@ -8,6 +8,13 @@ use usf_core::{
 
 pub const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
 pub const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
+pub const ORBITAL_STATE_TYPE_NAME: &str = "OrbitalSemanticState";
+pub const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
+pub const PAIR_PROPERTY_ID: &str = "pair";
+pub const SOURCE_FIELD_PROPERTY_ID: &str = "source_field";
+pub const ELEMENTS_PROPERTY_ID: &str = "elements";
+pub const BARYCENTER_PROPERTY_ID: &str = "barycenter";
+pub const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
 
 /// Selected POC evolution regime recorded in the authoritative orbital
 /// Semantic State. This is not the classifier's candidate classification;
@@ -17,6 +24,16 @@ pub const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 pub enum ActiveModel {
     SoftenedNBody,
     KeplerTwoBody,
+}
+
+impl ActiveModel {
+    /// Stable content key used when this value crosses the app inspection DTO.
+    pub const fn identifier(self) -> &'static str {
+        match self {
+            Self::SoftenedNBody => "softened-n-body",
+            Self::KeplerTwoBody => "kepler-two-body",
+        }
+    }
 }
 
 /// Content-defined scope of the orbital state. In trajectory mode the state

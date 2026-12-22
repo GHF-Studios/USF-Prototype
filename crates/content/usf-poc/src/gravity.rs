@@ -1,5 +1,5 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
+use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf_core::field::FieldRead;
 

@@ -3,15 +3,13 @@
 use crate::runtime_api::InspectableValue;
 use usf_poc::{
     orbit::OrbitalElements,
-    orbital::{ActiveModel, OrbitalSemanticStateInstance},
+    orbital::{
+        OrbitalSemanticStateInstance, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
+        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, ORBITAL_STATE_TYPE_NAME,
+        PAIR_PROPERTY_ID, SOURCE_FIELD_PROPERTY_ID,
+    },
 };
 
-pub(crate) const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
-pub(crate) const PAIR_PROPERTY_ID: &str = "pair";
-pub(crate) const SOURCE_FIELD_PROPERTY_ID: &str = "source_field";
-pub(crate) const ELEMENTS_PROPERTY_ID: &str = "elements";
-pub(crate) const BARYCENTER_PROPERTY_ID: &str = "barycenter";
-pub(crate) const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
 pub(crate) use usf_poc::orbital::ORBITAL_STATE_DEFINITION_ID;
 
 /// Project the POC semantic value to the shared runtime inspection contract.
@@ -34,17 +32,11 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> Ins
             fields: Vec::new(),
         });
     InspectableValue::Record {
-        type_name: "OrbitalSemanticState".into(),
+        type_name: ORBITAL_STATE_TYPE_NAME.into(),
         fields: vec![
             (
                 ACTIVE_MODEL_PROPERTY_ID.into(),
-                InspectableValue::Text(
-                    match state.active_model {
-                        ActiveModel::SoftenedNBody => "softened-n-body",
-                        ActiveModel::KeplerTwoBody => "kepler-two-body",
-                    }
-                    .into(),
-                ),
+                InspectableValue::Text(state.active_model.identifier().into()),
             ),
             (
                 PAIR_PROPERTY_ID.into(),

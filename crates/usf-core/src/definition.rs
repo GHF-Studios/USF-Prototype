@@ -1,7 +1,9 @@
-//! Descriptive content declarations exposed to runtime inspection tools.
+//! Data-only descriptions of the concepts authored by a Universe Definition.
 //!
-//! These records describe authored Rust content. They do not register,
-//! execute, validate, or reflect over the implementations they name.
+//! These records make content definitions inspectable without prescribing
+//! storage, execution, serialization, or a runtime registry. Their references
+//! describe authored relationships; they do not prove that implementations
+//! satisfy those relationships.
 
 /// Explicit authored descriptions exposed by one Universe Definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +20,7 @@ pub struct DefinitionInventory {
 pub struct PhenomenonTypeDefinition {
     pub id: String,
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub description: String,
     pub properties: Vec<DefinitionProperty>,
@@ -29,6 +32,7 @@ pub struct PhenomenonTypeDefinition {
 pub struct FieldDefinition {
     pub id: String,
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub address_type: String,
     pub value_type: String,
@@ -44,12 +48,12 @@ pub enum FieldDefinitionKind {
     Computed,
 }
 
-/// A typed Rust Kernel and the content dependencies it actually reads or produces.
-/// This is descriptive inventory, with execution left to the content.
+/// A typed Rust Kernel and the content dependencies it declares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KernelDefinition {
     pub id: String,
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub description: String,
     pub input_field_ids: Vec<String>,
@@ -64,6 +68,7 @@ pub struct KernelDefinition {
 pub struct ClassifierDefinition {
     pub id: String,
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub description: String,
     pub input_field_ids: Vec<String>,
@@ -71,20 +76,22 @@ pub struct ClassifierDefinition {
     pub result_rust_type: String,
 }
 
-/// A declared schema for content-defined semantic state.
+/// A declared schema for content-defined Semantic State.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SemanticStateDefinition {
     pub id: String,
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub description: String,
     pub properties: Vec<DefinitionProperty>,
 }
 
-/// One explicitly described named property in a Phenomenon or semantic state.
+/// One explicitly described named property in a Phenomenon or Semantic State.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DefinitionProperty {
     pub name: String,
+    /// Rust diagnostic type name; not a stable identity or reflection handle.
     pub rust_type: String,
     pub description: String,
 }

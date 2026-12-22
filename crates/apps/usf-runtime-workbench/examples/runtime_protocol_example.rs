@@ -1,10 +1,11 @@
 use std::{cell::Cell, error::Error, rc::Rc};
 
+use usf_core::definition::DefinitionInventory;
 use usf_core::field::FieldRead;
 use usf_core::{FieldId, FieldInstance, Phenomenon, PhenomenonId, SemanticState, SemanticStateId};
 use usf_runtime_workbench::runtime_api::{
-    definition::DefinitionInventory, ObservationContext, RuntimeCommand, RuntimeCommandOutcome,
-    RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
+    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, RuntimeError, UniverseDefinition,
+    UniverseSnapshot, UniverseState,
 };
 
 struct AnalyticField(Rc<Cell<f64>>);

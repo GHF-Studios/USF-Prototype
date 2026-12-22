@@ -1,7 +1,7 @@
 use crate::{
     fields::gravity::GravitationalField,
     fields::mass::{MassField, MassSourceField},
-    gravity::{GravityError, GravitySettings, Vec3, validate_settings},
+    gravity::{validate_settings, GravityError, GravitySettings, Vec3},
 };
 use usf_core::{
     field::{FieldId, FieldInstance},

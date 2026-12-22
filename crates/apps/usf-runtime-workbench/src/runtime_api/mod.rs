@@ -4,8 +4,7 @@
 
 use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
 
-pub mod definition;
-pub use definition::DefinitionInventory;
+pub use usf_core::definition::DefinitionInventory;
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]

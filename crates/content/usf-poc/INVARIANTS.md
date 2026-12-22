@@ -7,11 +7,12 @@ below explain design invariants; they do not claim independent verification.
 ## Phenomena, Fields, and Semantic State
 
 - The gravity POC's authored `GravityDefinition` is held by `GravityPoc` and
-  supplies both its read-only inventory projection and runtime instantiation.
-  The inventory describes the authored content categories and Rust
-  implementations; it does not enumerate initial Phenomenon values or claim
-  to bind or validate the implementation relationships. Runtime edits apply
-  to an instantiated state and do not rewrite the authored definition.
+  supplies its read-only inventory and runtime instantiation. The inventory is
+  authored in this crate from the IDs and Rust types used by the concrete
+  Phenomena, Fields, Kernels, Classifier, and Semantic State. It does not
+  enumerate initial Phenomenon values or prove that implementation behavior
+  matches the descriptive relationships. Runtime edits apply to an
+  instantiated state and do not rewrite the authored definition.
 
 - A live `PointMass` is a Phenomenon. Its identity, mass, position, and
   velocity belong to Phenomenon state; the POC does not store a collection of
@@ -27,8 +28,10 @@ below explain design invariants; they do not claim independent verification.
   editable PointMass property. The inventory, observation projection, and
   command parser share the same authored IDs for mass, position, and velocity;
   a create command cannot choose or replace its identity.
-- Orbital Semantic State's top-level property IDs are shared by its inventory
-  declaration and snapshot projection. The nested `OrbitalElements` record's
+- Orbital Semantic State's top-level property IDs and active-model display keys
+  are authored beside its POC value type, then shared by inventory declaration,
+  snapshot projection, diagnostics, and edit decoding. The nested
+  `OrbitalElements` record's
   IDs are shared by projection and edit decoding; that nested schema is not
   separately represented in `DefinitionInventory`.
 - The `mass` Field is an exact point-source measure over finite positions and

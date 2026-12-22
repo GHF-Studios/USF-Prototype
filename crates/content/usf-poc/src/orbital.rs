@@ -17,5 +17,9 @@ pub use semantics::{
     OrbitalSemanticStateInstance, OrbitalSemanticSubject,
 };
 
-pub use semantics::ORBITAL_STATE_DEFINITION_ID;
-pub use semantics::{ORBITAL_STATE_INSTANCE_ID, initial_orbital_semantic_state};
+pub use semantics::{initial_orbital_semantic_state, ORBITAL_STATE_INSTANCE_ID};
+pub use semantics::{
+    ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID, BARYCENTER_VELOCITY_PROPERTY_ID,
+    ELEMENTS_PROPERTY_ID, ORBITAL_STATE_DEFINITION_ID, ORBITAL_STATE_TYPE_NAME, PAIR_PROPERTY_ID,
+    SOURCE_FIELD_PROPERTY_ID,
+};

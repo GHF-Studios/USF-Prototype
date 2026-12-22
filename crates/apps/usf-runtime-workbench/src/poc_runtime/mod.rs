@@ -3,7 +3,6 @@
 mod gravity_definition_runtime;
 mod gravity_poc;
 mod gravity_poc_phenomenon_integration;
-mod inventory;
 mod orbital_inspection;
 
 use crate::composition;
