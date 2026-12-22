@@ -39,7 +39,7 @@ Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs,definition.rs}`; POC ad
 |---|---|---|---|
 | 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | Partial | Graph and runtime APIs live outside Core, and `usf` has no Serde dependency. Core still exports descriptive inventory, and no broad simulation integration contract exists. |
 | 1.2 | Concepts independent of content/application | Partial | `FieldRead` and `PhenomenonId` are neutral; Kernel, Classifier, and Semantic State have no general Core behavior contracts. |
-| 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | POC already uses Bevy; the ECS example exercises entities and a relationship. Neither establishes that Bevy belongs in Core. Apply the P46/R28.5 constraint above. |
+| 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | POC already uses Bevy; the ECS example exercises entities and a relationship, and now checks that its one-step adapter result matches the direct pure gravity step for every included body. This validates one adapter mapping, not Bevy as a Core foundation or an alternative runtime. Apply the P46/R28.5 constraint above. |
 | 1.4 | Remove needless coupling without blocking authored dependencies | Partial | Core Field and Phenomenon modules are independent; gravity interactions remain fixed to POC types and paths. |
 | 1.5 | Explicit integration boundaries | Partial | `FieldRead` is a real Field-to-consumer boundary; broader cross-concept interaction is POC-specific. |
 | 1.6 | No abstractions without behavioral/contract value | Partial | `FieldRead` has semantics; inventory string IDs and Rust type-name strings do not bind or validate implementations. |
@@ -82,7 +82,7 @@ Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity
 |---|---|---|---|
 | 3.1 | Preserve storage-independent sampling | **Met** | `FieldRead` supports stored or computed Fields; the POC Kernel is generic over that contract. |
 | 3.2 | Separate Field identity from representation | Partial | Inventory/example show ID/type distinctions, but live Field values have no logical identity. |
-| 3.3 | Discover Field domains and contributions | Partial | POC derives contributions from a supplied mass slice; no production domain/discovery API exists. ECS example demonstrates one relationship-driven snapshot only. |
+| 3.3 | Discover Field domains and contributions | Partial | Production POC derives contributions from a supplied mass slice; no production domain/discovery API exists. The ECS example selects contributors through one relationship, builds a snapshot, and matches the pure solver's one-step output; this remains a spike, not a production discovery contract. |
 | 3.4 | Multiple independently authored sources contribute | Partial | MassField aggregates all supplied point masses, but source type and contribution integration are fixed. |
 | 3.5 | Derive Fields from any relevant participant combinations | Partial | Mass derives from point masses and gravity from mass plus source positions; other source combinations are absent. |
 | 3.6 | Required, optional, conditional, and dynamic dependencies | Missing | Gravity’s mass input is fixed and required; no general authored dependency policy exists. |
@@ -253,7 +253,7 @@ The next review pass should begin from the actual source for each proposed imple
 
 ### Current implementation checkpoint
 
-The production POC now uses its live PointMass state as the sole source for the PointMass Phenomena exposed to the workbench. The grouping root and hierarchy/type/name/property projection are derived when observing; edits, create/remove, evolution, and reset therefore cannot leave a separately stored descriptive list stale. This is the first production slice for checklist 2.2. It does not provide generic Phenomenon state, authored rename/parent relationships, arbitrary types, or the three constituent-domain hierarchies. The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a separate narrow, removable spike: it exercises one ECS relation-derived input selection, not an architecture verdict or B08 pass.
+The production POC now uses its live PointMass state as the sole source for the PointMass Phenomena exposed to the workbench. The grouping root and hierarchy/type/name/property projection are derived when observing; edits, create/remove, evolution, and reset therefore cannot leave a separately stored descriptive list stale. This is the first production slice for checklist 2.2. It does not provide generic Phenomenon state, authored rename/parent relationships, arbitrary types, or the three constituent-domain hierarchies. The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a separate narrow, removable spike: it selects contributors through one ECS relationship and compares its one-step state to a direct pure-solver reference. This tests adapter equivalence for one mapping, not an alternative backend, architecture verdict, or B08 pass.
 
 Run with Vapor Rust 1.97.0:
 

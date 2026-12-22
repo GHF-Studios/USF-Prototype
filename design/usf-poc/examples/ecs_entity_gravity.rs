@@ -105,13 +105,17 @@ fn advance_gravity(
 }
 
 fn main() {
+    let initial = initial_masses();
+    let settings = GravitySettings::default();
+    let expected =
+        step_masses(&initial, settings).expect("reference gravity update should succeed");
     let mut app = App::new();
-    app.insert_resource(GravityConfig(GravitySettings::default()));
+    app.insert_resource(GravityConfig(settings));
     let field = app
         .world_mut()
         .spawn((FieldId(1), MassField, MassFieldContributors(Vec::new())))
         .id();
-    for (index, body) in initial_masses().into_iter().enumerate() {
+    for (index, body) in initial.into_iter().enumerate() {
         let name = if index == 0 { "Mass A" } else { "Mass B" };
         app.world_mut().spawn((
             StablePhenomenonId(body.phenomenon),
@@ -158,6 +162,14 @@ fn main() {
     ));
     let mass_a = states.iter().find(|(id, _, _)| *id == MASS_A_ID).unwrap().1;
     let mass_b = states.iter().find(|(id, _, _)| *id == MASS_B_ID).unwrap().1;
+    for expected_body in &expected {
+        let actual = states
+            .iter()
+            .find(|(id, _, _)| *id == expected_body.phenomenon)
+            .expect("each reference body retains its stable identity");
+        assert_eq!(actual.1, expected_body.position);
+        assert_eq!(actual.2, expected_body.velocity);
+    }
     let unconnected = states
         .iter()
         .find(|(id, _, _)| *id == PhenomenonId::new(3))
