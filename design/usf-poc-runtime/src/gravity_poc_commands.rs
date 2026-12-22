@@ -8,7 +8,6 @@ use usf_runtime_api::{
 
 use super::GravityState;
 use crate::{
-    POINT_MASS_SCALE,
     gravity_definition_runtime::GravityTransitionState,
     gravity_poc_phenomenon_integration::point_mass_phenomenon,
     orbital_inspection::{
@@ -16,6 +15,7 @@ use crate::{
         LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
         SEMI_MAJOR_AXIS_PROPERTY_ID,
     },
+    POINT_MASS_SCALE,
 };
 use usf::field::FieldId;
 use usf_poc::{
@@ -23,8 +23,8 @@ use usf_poc::{
     gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
 
@@ -151,6 +151,7 @@ pub(super) fn apply(
                 ));
             }
             state.universe.replace_phenomena::<PointMassState>(
+                POINT_MASS_SCALE,
                 prepared
                     .masses
                     .into_iter()
@@ -164,13 +165,12 @@ pub(super) fn apply(
                 });
             if let Err(error) = state.synchronize_field_instances() {
                 state.universe.replace_phenomena::<PointMassState>(
+                    POINT_MASS_SCALE,
                     masses.into_iter().map(point_mass_phenomenon).collect(),
                 );
-                assert!(
-                    state
-                        .universe
-                        .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state)
-                );
+                assert!(state
+                    .universe
+                    .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
                 state
                     .universe
                     .with_resource_mut::<GravityTransitionState, _>(|runtime| {

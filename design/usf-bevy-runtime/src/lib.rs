@@ -18,8 +18,8 @@ use field::{FieldIdentity, HostedField};
 
 mod phenomena;
 use phenomena::{
-    PhenomenonDomain, PhenomenonIdentity, PhenomenonState, collect_phenomena, install_phenomena,
-    publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
+    collect_phenomena, install_phenomena, publish_existing_phenomena, replace_phenomena,
+    validate_existing_phenomena, PhenomenonDomains, PhenomenonIdentity, PhenomenonState,
 };
 
 mod semantic_state;
@@ -64,11 +64,22 @@ struct ScaleUpdate;
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
-    /// Install one typed content domain at its selected spatial scale.
+    fn assert_phenomenon_scale_installed<T: 'static>(&self, scale: SpatialScale) {
+        assert!(
+            self.0
+                .world()
+                .get_resource::<PhenomenonDomains<T>>()
+                .is_some_and(|domains| domains.scales.contains(&scale)),
+            "Phenomena are not installed at the requested scale"
+        );
+    }
+
+    /// Install a typed Phenomenon manifestation set at one spatial scale.
     ///
-    /// IDs must be unique within this content state type. The host keeps
-    /// Bevy entity handles private and exposes `PhenomenonId` as logical
-    /// identity.
+    /// The same state type may be installed at multiple scales. IDs are unique
+    /// within each typed collection and scale; repeated IDs in other typed
+    /// collections remain manifestations of the same logical Phenomenon.
+    /// Bevy handles stay private; `PhenomenonId` remains logical identity.
     pub fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<Phenomenon<T>>)
     where
         T: Clone + Send + Sync + 'static,
@@ -81,10 +92,6 @@ impl DefinitionContext<'_> {
         assert!(
             scales.0.contains(&scale),
             "Phenomenon scale {scale:?} is outside the configured spatial-scale traversal"
-        );
-        assert!(
-            !self.0.world().contains_resource::<PhenomenonDomain<T>>(),
-            "Phenomena already installed"
         );
         install_phenomena::<T>(self.0.world_mut(), scale, values);
     }
@@ -143,29 +150,27 @@ impl DefinitionContext<'_> {
     /// not ensure this for shared interior-mutability values.
     pub fn add_phenomenon_system<T>(
         &mut self,
+        scale: SpatialScale,
         mut run: impl FnMut(&mut [Phenomenon<T>]) + Send + Sync + 'static,
     ) where
         T: Clone + Send + Sync + 'static,
     {
-        assert!(
-            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
-            "Install Phenomena before registering evolution"
-        );
+        self.assert_phenomenon_scale_installed::<T>(scale);
         self.0.add_systems(
             ScaleUpdate,
             move |context: Res<ScaleContext>,
-                  domain: Res<PhenomenonDomain<T>>,
                   mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>| {
-                if context.scale != domain.scale {
+                if context.scale != scale {
                     return;
                 }
                 let mut values: Vec<_> = instances
                     .iter_mut()
+                    .filter(|(_, identity, _)| identity.scale == scale)
                     .map(|(_, identity, state)| Phenomenon::new(identity.id, state.value.clone()))
                     .collect();
                 values.sort_by_key(Phenomenon::id);
                 run(&mut values);
-                publish_existing_phenomena(&mut instances, values);
+                publish_existing_phenomena(&mut instances, scale, values);
             },
         );
     }
@@ -176,15 +181,13 @@ impl DefinitionContext<'_> {
     /// alone does not ensure this for shared interior-mutability values.
     pub fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
+        scale: SpatialScale,
         mut run: impl FnMut(&mut [Phenomenon<T>], &mut R) + Send + Sync + 'static,
     ) where
         T: Clone + Send + Sync + 'static,
         R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,
     {
-        assert!(
-            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
-            "Install Phenomena before registering evolution"
-        );
+        self.assert_phenomenon_scale_installed::<T>(scale);
         assert!(
             self.0.world().contains_resource::<R>(),
             "Install the integration resource before registering evolution"
@@ -192,12 +195,12 @@ impl DefinitionContext<'_> {
         self.0.add_systems(
             ScaleUpdate,
             move |context: Res<ScaleContext>,
-                  domain: Res<PhenomenonDomain<T>>,
                   mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
                   mut resource: ResMut<R>| {
-                if context.scale == domain.scale {
+                if context.scale == scale {
                     let mut values: Vec<_> = instances
                         .iter_mut()
+                        .filter(|(_, identity, _)| identity.scale == scale)
                         .map(|(_, identity, state)| {
                             Phenomenon::new(identity.id, state.value.clone())
                         })
@@ -205,8 +208,8 @@ impl DefinitionContext<'_> {
                     values.sort_by_key(Phenomenon::id);
                     let mut resource_candidate = (*resource).clone();
                     run(&mut values, &mut resource_candidate);
-                    validate_existing_phenomena(&instances, &values);
-                    publish_existing_phenomena(&mut instances, values);
+                    validate_existing_phenomena(&instances, scale, &values);
+                    publish_existing_phenomena(&mut instances, scale, values);
                     *resource = resource_candidate;
                 }
             },
@@ -378,19 +381,26 @@ impl Universe {
     where
         T: Clone + Send + Sync + 'static,
     {
-        let domain = self.app.world().get_resource::<PhenomenonDomain<T>>()?;
-        (scale == domain.scale).then(|| collect_phenomena::<T>(self.app.world()))
+        self.app
+            .world()
+            .get_resource::<PhenomenonDomains<T>>()?
+            .scales
+            .contains(&scale)
+            .then(|| collect_phenomena::<T>(self.app.world(), scale))
     }
 
-    pub fn replace_phenomena<T>(&mut self, values: Vec<Phenomenon<T>>)
+    pub fn replace_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<Phenomenon<T>>)
     where
         T: Clone + Send + Sync + 'static,
     {
         assert!(
-            self.app.world().contains_resource::<PhenomenonDomain<T>>(),
-            "Phenomena are not installed"
+            self.app
+                .world()
+                .get_resource::<PhenomenonDomains<T>>()
+                .is_some_and(|domains| domains.scales.contains(&scale)),
+            "Phenomena are not installed at this scale"
         );
-        replace_phenomena::<T>(self.app.world_mut(), values);
+        replace_phenomena::<T>(self.app.world_mut(), scale, values);
     }
 
     pub fn with_resource<R: Resource, Output>(&self, read: impl FnOnce(&R) -> Output) -> Output {

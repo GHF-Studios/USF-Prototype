@@ -14,7 +14,7 @@ use usf_poc::{
 };
 use usf_runtime_api::RuntimeError;
 
-use crate::{POINT_MASS_SCALE, gravity_poc_phenomenon_integration::point_mass_snapshot};
+use crate::{gravity_poc_phenomenon_integration::point_mass_snapshot, POINT_MASS_SCALE};
 
 /// Select positive-mass contributors for orbital classification and handoff.
 pub(crate) fn influencing_mass_sources(

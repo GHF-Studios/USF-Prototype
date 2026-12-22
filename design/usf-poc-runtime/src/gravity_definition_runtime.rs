@@ -4,15 +4,15 @@ use usf_poc::{
     gravity_field_integration::{
         mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
     },
-    orbital::{ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, initial_orbital_semantic_state},
+    orbital::{initial_orbital_semantic_state, OrbitalCoordinator, ORBITAL_STATE_INSTANCE_ID},
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
 use crate::{
-    POINT_MASS_SCALE,
     composition::Context,
     gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
+    POINT_MASS_SCALE,
 };
 
 #[derive(Clone, Resource)]
@@ -109,6 +109,7 @@ pub(crate) fn advance_point_masses(
             usf_poc::orbital::OrbitalSemanticState,
             usf_poc::orbital::OrbitalSemanticSubject,
         >(
+            POINT_MASS_SCALE,
             usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
             POINT_MASS_SCALE,
             move |masses, transition, semantic_state| {

@@ -4,9 +4,9 @@ use bevy_ecs::prelude::*;
 use usf::semantic_state::{SemanticState, SemanticStateId};
 
 use crate::{
-    DefinitionContext, PhenomenonDomain, PhenomenonIdentity, PhenomenonState, ScaleContext,
-    ScaleUpdate, SpatialScale, SpatialScaleTraversal, Universe,
     phenomena::{publish_existing_phenomena, validate_existing_phenomena},
+    DefinitionContext, PhenomenonDomains, PhenomenonIdentity, PhenomenonState, ScaleContext,
+    ScaleUpdate, SpatialScale, SpatialScaleTraversal, Universe,
 };
 
 #[derive(Component)]
@@ -60,15 +60,13 @@ impl DefinitionContext<'_> {
     /// separately supplied scale identifies the Semantic State participant.
     pub fn add_phenomenon_system_with_resource_and_semantic_state<T, R, S, Subject>(
         &mut self,
+        phenomenon_scale: SpatialScale,
         semantic_state_id: SemanticStateId,
         semantic_state_scale: SpatialScale,
-        mut run: impl FnMut(
-            &mut [usf::phenomenon::Phenomenon<T>],
-            &mut R,
-            &mut SemanticState<S, Subject>,
-        ) + Send
-        + Sync
-        + 'static,
+        mut run: impl FnMut(&mut [usf::phenomenon::Phenomenon<T>], &mut R, &mut SemanticState<S, Subject>)
+            + Send
+            + Sync
+            + 'static,
     ) where
         T: Clone + Send + Sync + 'static,
         R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,
@@ -76,8 +74,11 @@ impl DefinitionContext<'_> {
         Subject: Clone + Send + Sync + 'static,
     {
         assert!(
-            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
-            "Install Phenomena before registering evolution"
+            self.0
+                .world()
+                .get_resource::<PhenomenonDomains<T>>()
+                .is_some_and(|domains| domains.scales.contains(&phenomenon_scale)),
+            "Phenomena are not installed at the requested scale"
         );
         assert!(
             self.0.world().contains_resource::<R>(),
@@ -97,7 +98,6 @@ impl DefinitionContext<'_> {
         self.0.add_systems(
             ScaleUpdate,
             move |context: Res<ScaleContext>,
-                  domain: Res<PhenomenonDomain<T>>,
                   mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
                   mut semantic_states: Query<(
                 Entity,
@@ -105,7 +105,7 @@ impl DefinitionContext<'_> {
                 &mut HostedSemanticState<S, Subject>,
             )>,
                   mut resource: ResMut<R>| {
-                if context.scale != domain.scale {
+                if context.scale != phenomenon_scale {
                     return;
                 }
                 let Some((_, _, mut hosted_state)) =
@@ -117,6 +117,7 @@ impl DefinitionContext<'_> {
                 };
                 let mut values: Vec<_> = instances
                     .iter_mut()
+                    .filter(|(_, identity, _)| identity.scale == phenomenon_scale)
                     .map(|(_, identity, state)| {
                         usf::phenomenon::Phenomenon::new(identity.id, state.value.clone())
                     })
@@ -134,8 +135,8 @@ impl DefinitionContext<'_> {
                     &semantic_state_id,
                     "Semantic State identity cannot change during evolution"
                 );
-                validate_existing_phenomena(&instances, &values);
-                publish_existing_phenomena(&mut instances, values);
+                validate_existing_phenomena(&instances, phenomenon_scale, &values);
+                publish_existing_phenomena(&mut instances, phenomenon_scale, values);
                 *resource = resource_candidate;
                 hosted_state.value = semantic_candidate;
             },
