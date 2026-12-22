@@ -40,6 +40,7 @@ pub enum GravityError {
     InvalidBody(PhenomenonId),
     DuplicatePhenomenonId(PhenomenonId),
     InvalidMassSource,
+    InvalidMassSample,
     InvalidSamplePosition,
     InvalidGravitationalConstant,
     SingularUnsoftenedSample,

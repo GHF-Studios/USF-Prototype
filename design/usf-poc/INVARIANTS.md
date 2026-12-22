@@ -35,7 +35,8 @@ general policies imposed by the USF Core.
   dedicated POC integration module projects PointMass values into the mass
   Field and passes source positions to the Kernel. The gravity Field module
   does not construct itself from Phenomena. No canonical grid is allocated.
-  Missing input and failed input sampling remain distinct errors.
+  Missing input, an invalid sampled mass, and failed input sampling remain
+  distinct errors.
 - N-body velocity-Verlet advancement samples this computed `GravitationalField`
   at each body's current and candidate next position. Both acceleration stages
   therefore use the same MassField-to-Kernel path as direct field observation;
@@ -106,6 +107,9 @@ general policies imposed by the USF Core.
   source position.
 - `field_contracts::kernel_distinguishes_absent_mass_sample_from_failed_sample`
   protects the error distinction at the Kernel boundary.
+- `field_contracts::kernel_does_not_report_invalid_mass_values_as_arithmetic_overflow`
+  ensures negative and non-finite mass values from an otherwise successful
+  Field sample report invalid input rather than numerical overflow.
 - `field_contracts::runtime_properties_create_remove_and_reset_preserve_identity_and_atomicity`
   covers property projection/editing, rejected-command atomicity, protected
   actors, removal, reset, and non-reused identities.

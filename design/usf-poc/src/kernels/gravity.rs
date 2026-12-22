@@ -61,7 +61,7 @@ impl GravityKernel {
                 .sample(&position)?
                 .ok_or(GravityError::MissingMassSample)?;
             if !value.is_finite() || value < 0.0 {
-                return Err(GravityError::NumericalOverflow);
+                return Err(GravityError::InvalidMassSample);
             }
             sources.push((position, value));
         }

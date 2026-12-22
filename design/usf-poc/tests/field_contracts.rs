@@ -139,6 +139,28 @@ fn kernel_distinguishes_absent_mass_sample_from_failed_sample() {
         Err(GravityError::NumericalOverflow)
     ));
 }
+
+#[test]
+fn kernel_does_not_report_invalid_mass_values_as_arithmetic_overflow() {
+    struct Scalar(f64);
+    impl FieldRead for Scalar {
+        type Address = Vec3;
+        type Value = f64;
+        type Error = GravityError;
+        fn sample(&self, _: &Vec3) -> Result<Option<f64>, GravityError> {
+            Ok(Some(self.0))
+        }
+    }
+
+    for mass in [-1.0, f64::NAN, f64::INFINITY] {
+        let result = GravityKernel::evaluate(
+            &Scalar(mass),
+            vec![Vec3([0.0; 3])],
+            GravitySettings::default(),
+        );
+        assert_eq!(result.err(), Some(GravityError::InvalidMassSample));
+    }
+}
 fn props() -> Vec<PhenomenonPropertyValue> {
     vec![
         PhenomenonPropertyValue {
