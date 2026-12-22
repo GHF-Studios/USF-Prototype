@@ -177,6 +177,12 @@ general policies imposed by the USF Core.
   The reference reuses the POC coordinator and numerical algorithms, so this
   protects host integration/projection consistency, not independent backend
   equivalence or shared-Definition portability.
+- `tests/authored_phenomenon.rs::independent_scalar_model_matches_a_plain_reference_loop`
+  exercises the existing public typed Phenomenon/evolution host boundary with
+  a separately authored one-dimensional oscillator and compares twelve host
+  updates with the same pure model step in a plain Rust loop. This is a second
+  model through the current POC host API, not a second production backend or
+  evidence that one backend-neutral Definition runs on both.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
 - Existing numerical/orbital regression tests additionally cover two-body
