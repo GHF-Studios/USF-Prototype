@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::{composition::Context, orbital::OrbitalClassifier, phenomena::PointMass};
+use crate::{composition::Context, orbital::OrbitalCoordinator, phenomena::PointMass};
 /// A Rust value dependency keeps initialization before evolution registration.
 pub(crate) struct PointMassesInstalled;
 
@@ -32,19 +32,25 @@ pub(crate) fn advance_point_masses(
 ) {
     let settings = context.settings;
     let step_error = context.step_error.clone();
-    let orbital_classifier: Arc<Mutex<OrbitalClassifier>> = context.orbital_classifier.clone();
-    context.definition.add_point_mass_system(move |masses| {
-        let result = orbital_classifier
-            .lock()
-            .map_err(|_| "orbital semantic state lock poisoned".to_string())
-            .and_then(|mut semantics| semantics.step(masses, settings));
-        match result {
-            Ok(next) => *masses = next,
-            Err(error) => {
+    let orbital_classifier: Arc<Mutex<OrbitalCoordinator>> = context.orbital_classifier.clone();
+    context
+        .definition
+        .add_point_mass_system(move |masses| match orbital_classifier.lock() {
+            Ok(mut coordinator) => match coordinator.prepare_step(masses, settings) {
+                Ok(prepared) => {
+                    *masses = prepared.masses;
+                    *coordinator = prepared.coordinator;
+                }
+                Err(error) => {
+                    if let Ok(mut status) = step_error.lock() {
+                        *status = Some(error);
+                    }
+                }
+            },
+            Err(_) => {
                 if let Ok(mut status) = step_error.lock() {
-                    *status = Some(error);
+                    *status = Some("orbital semantic state lock poisoned".into());
                 }
             }
-        }
-    });
+        });
 }

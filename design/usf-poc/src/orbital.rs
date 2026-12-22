@@ -1,19 +1,21 @@
-//! POC-owned recognition and stepping for isolated elliptic two-body motion.
+//! POC orbital semantic state and model-transition integration.
 
 use crate::{
-    gravity::{step_masses, GravitySettings, PointMass, Vec3},
-    orbit::{self, OrbitPair, OrbitalElements},
+    gravity::{GravitySettings, PointMass, Vec3},
+    orbit::{OrbitPair, OrbitalElements},
+    orbital_evolution::{self, KeplerState},
 };
 use usf_runtime_api::InspectableValue;
 
-const ENTRY_TICKS: u8 = 3;
+pub use crate::orbital_classifier::{
+    ClassificationObservation, EllipticPairClassification, OrbitalClassifier,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveModel {
     SoftenedNBody,
     KeplerTwoBody,
 }
-
 /// Derived current-run POC classification and values used by the active model.
 /// This does not establish a general authority or persistence policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,18 +41,28 @@ pub struct OrbitalProvenance {
     pub segment_id: u64,
 }
 
-/// POC recognition/stepping behavior and its private entry hysteresis.
+/// POC integration coordinator joining classification, model selection, and
+/// candidate evolution at the state-transition boundary.
 #[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalClassifier {
+pub struct OrbitalCoordinator {
+    pub classifier: OrbitalClassifier,
     pub state: OrbitalSemanticState,
     pub diagnostics: OrbitalDiagnostics,
     pub provenance: OrbitalProvenance,
-    entry_evidence: u8,
 }
 
-impl OrbitalClassifier {
+/// A complete POC transition candidate. The caller publishes its physical and
+/// semantic state together only after preparation succeeds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedOrbitalStep {
+    pub masses: Vec<PointMass>,
+    pub coordinator: OrbitalCoordinator,
+}
+
+impl OrbitalCoordinator {
     pub fn new() -> Self {
         Self {
+            classifier: OrbitalClassifier::default(),
             state: OrbitalSemanticState {
                 active_model: ActiveModel::SoftenedNBody,
                 pair: None,
@@ -66,7 +78,6 @@ impl OrbitalClassifier {
                 simulation_time: 0.0,
                 segment_id: 0,
             },
-            entry_evidence: 0,
         }
     }
 
@@ -77,18 +88,30 @@ impl OrbitalClassifier {
         }
     }
 
-    /// Advance exactly one authoritative model and report whether its regime
-    /// changed. Candidate elements are always derived from the latest state at
-    /// the tick boundary immediately before a handoff.
-    pub fn step(
+    /// Prepare one physical and semantic transition without changing this
+    /// coordinator. The caller owns the publication decision.
+    pub fn prepare_step(
+        &self,
+        masses: &[PointMass],
+        settings: GravitySettings,
+    ) -> Result<PreparedOrbitalStep, String> {
+        let mut coordinator = self.clone();
+        let masses = coordinator.advance(masses, settings)?;
+        Ok(PreparedOrbitalStep {
+            masses,
+            coordinator,
+        })
+    }
+
+    /// Candidate elements are derived from the latest state immediately before
+    /// a handoff. This mutates only the private candidate in `prepare_step`.
+    fn advance(
         &mut self,
         masses: &[PointMass],
         settings: GravitySettings,
     ) -> Result<Vec<PointMass>, String> {
         let next = match self.state.active_model {
-            ActiveModel::SoftenedNBody => {
-                step_masses(masses, settings).map_err(|error| format!("{error:?}"))?
-            }
+            ActiveModel::SoftenedNBody => orbital_evolution::advance_n_body(masses, settings)?,
             ActiveModel::KeplerTwoBody => {
                 let pair = self
                     .state
@@ -98,8 +121,7 @@ impl OrbitalClassifier {
                     // The full N-body step is the ready replacement. Compute it
                     // before changing the active model so a failed candidate
                     // leaves the currently visible orbit untouched.
-                    let next =
-                        step_masses(masses, settings).map_err(|error| format!("{error:?}"))?;
+                    let next = orbital_evolution::advance_n_body(masses, settings)?;
                     let ratio = differential_perturbation_ratio(
                         pair,
                         masses,
@@ -116,106 +138,92 @@ impl OrbitalClassifier {
                     .state
                     .elements
                     .ok_or_else(|| "active orbit has no elements".to_string())?;
-                let propagated = orbit::pair_state_at(
-                    pair,
+                let (next, evolved) = orbital_evolution::advance_kepler(
+                    KeplerState {
+                        pair,
+                        elements,
+                        barycenter: self.state.barycenter,
+                        barycenter_velocity: self.state.barycenter_velocity,
+                    },
                     masses,
-                    elements,
-                    self.state.barycenter,
-                    self.state.barycenter_velocity,
-                    settings.gravitational_constant,
-                    settings.dt,
-                )
-                .map_err(|error| format!("{error:?}"))?;
-                self.state.barycenter = self
-                    .state
-                    .barycenter
-                    .add(self.state.barycenter_velocity.scale(settings.dt));
-                self.state.elements = Some(OrbitalElements {
-                    mean_anomaly: (elements.mean_anomaly
-                        + orbital_mean_motion(elements, masses, settings.gravitational_constant)
-                            * settings.dt)
-                        .rem_euclid(std::f64::consts::TAU),
-                    ..elements
-                });
-                propagated.to_vec()
+                    settings,
+                )?;
+                self.state.barycenter = evolved.barycenter;
+                self.state.elements = Some(evolved.elements);
+                next
             }
         };
 
         self.provenance.simulation_time += settings.dt;
         if self.state.active_model == ActiveModel::SoftenedNBody {
-            if masses.len() == 2 {
-                let pair = OrbitPair::new(next[0].phenomenon, next[1].phenomenon)
-                    .map_err(|error| format!("{error:?}"))?;
-                match orbit::elements_from_state(pair, &next, settings.gravitational_constant) {
-                    Ok((elements, center, center_velocity)) => {
-                        self.entry_evidence = self.entry_evidence.saturating_add(1);
-                        self.diagnostics.perturbation_ratio = 0.0;
-                        self.diagnostics.reason = "Elliptic two-body motion recognized".into();
-                        if self.entry_evidence >= ENTRY_TICKS {
-                            // Re-derived from `next` on this committing tick.
-                            self.state.active_model = ActiveModel::KeplerTwoBody;
-                            self.state.pair = Some(pair);
-                            self.state.elements = Some(elements);
-                            self.state.barycenter = center;
-                            self.state.barycenter_velocity = center_velocity;
-                            self.provenance.segment_id =
-                                self.provenance.segment_id.saturating_add(1);
-                        }
-                    }
-                    Err(error) => {
-                        self.entry_evidence = 0;
-                        self.diagnostics.reason = format!("Trajectory mode: {error:?}");
-                    }
+            let observation = self
+                .classifier
+                .observe(&next, settings.gravitational_constant);
+            self.diagnostics.perturbation_ratio = 0.0;
+            self.diagnostics.reason = observation.reason;
+            if observation.entry_ready {
+                if let Some(classification) = observation.candidate {
+                    self.enter_orbit(classification);
                 }
-            } else {
-                self.entry_evidence = 0;
-                self.diagnostics.reason =
-                    "Trajectory mode: orbital pairing is not defined for three or more Phenomena"
-                        .into();
             }
         }
         Ok(next)
     }
 
-    pub fn apply_elements(
-        &mut self,
+    pub fn prepare_element_edit(
+        &self,
         masses: &[PointMass],
         settings: GravitySettings,
         elements: OrbitalElements,
-    ) -> Result<Vec<PointMass>, String> {
+    ) -> Result<PreparedOrbitalStep, String> {
+        let mut coordinator = self.clone();
         if self.state.active_model != ActiveModel::KeplerTwoBody {
             return Err(
                 "orbital parameters are editable only while a valid orbit is active".into(),
             );
         }
-        if !elements.is_valid() {
-            return Err("orbital elements are outside the supported finite elliptic domain".into());
-        }
         let pair = self
             .state
             .pair
             .ok_or_else(|| "active orbit has no pair".to_string())?;
-        let next = orbit::pair_state_at(
-            pair,
+        let current_elements = self
+            .state
+            .elements
+            .ok_or_else(|| "active orbit has no elements".to_string())?;
+        let next = orbital_evolution::apply_elements(
+            KeplerState {
+                pair,
+                elements: current_elements,
+                barycenter: self.state.barycenter,
+                barycenter_velocity: self.state.barycenter_velocity,
+            },
             masses,
-            elements,
-            self.state.barycenter,
-            self.state.barycenter_velocity,
             settings.gravitational_constant,
-            0.0,
-        )
-        .map_err(|error| format!("{error:?}"))?;
-        self.state.elements = Some(elements);
+            elements,
+        )?;
+        coordinator.state.elements = Some(elements);
+        coordinator.provenance.segment_id = coordinator.provenance.segment_id.saturating_add(1);
+        coordinator.diagnostics.reason = "Orbital elements edited; current state updated".into();
+        Ok(PreparedOrbitalStep {
+            masses: next,
+            coordinator,
+        })
+    }
+
+    fn enter_orbit(&mut self, classification: EllipticPairClassification) {
+        self.state.active_model = ActiveModel::KeplerTwoBody;
+        self.state.pair = Some(classification.pair);
+        self.state.elements = Some(classification.elements);
+        self.state.barycenter = classification.barycenter;
+        self.state.barycenter_velocity = classification.barycenter_velocity;
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
-        self.diagnostics.reason = "Orbital elements edited; current state updated".into();
-        Ok(next.to_vec())
     }
 
     fn leave_orbit(&mut self, reason: &str) {
         self.state.active_model = ActiveModel::SoftenedNBody;
         self.state.pair = None;
         self.state.elements = None;
-        self.entry_evidence = 0;
+        self.classifier.reset();
         self.diagnostics.reason = reason.into();
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
     }
@@ -224,7 +232,7 @@ impl OrbitalClassifier {
         self.state.active_model = ActiveModel::SoftenedNBody;
         self.state.pair = None;
         self.state.elements = None;
-        self.entry_evidence = 0;
+        self.classifier.reset();
         self.diagnostics.perturbation_ratio = 0.0;
         self.diagnostics.reason = reason.into();
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
@@ -244,7 +252,6 @@ impl OrbitalClassifier {
         );
     }
 }
-
 fn differential_perturbation_ratio(
     pair: OrbitPair,
     masses: &[PointMass],
@@ -288,11 +295,15 @@ fn unsoftened_acceleration(source: &PointMass, at: Vec3, gravitational_constant:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{gravity::initial_masses, phenomena::PhenomenonId};
+    use crate::{
+        gravity::{initial_masses, step_masses},
+        orbital_classifier::ENTRY_TICKS,
+        phenomena::PhenomenonId,
+    };
 
     #[test]
     fn semantic_state_is_distinct_from_classifier_evidence_diagnostics_and_provenance() {
-        let mut classifier = OrbitalClassifier::new();
+        let mut classifier = OrbitalCoordinator::new();
         let mut masses = initial_masses();
         let settings = GravitySettings::default();
         let trajectory = OrbitalSemanticState {
@@ -304,12 +315,21 @@ mod tests {
         };
         assert_eq!(classifier.state, trajectory);
         for evidence in 1..ENTRY_TICKS {
-            masses = classifier.step(&masses, settings).unwrap();
+            let authoritative = classifier.clone();
+            let prepared = classifier.prepare_step(&masses, settings).unwrap();
+            assert_eq!(
+                classifier, authoritative,
+                "preparing a transition must not mutate authoritative semantic state"
+            );
+            masses = prepared.masses;
+            classifier = prepared.coordinator;
             assert_eq!(classifier.state, trajectory);
-            assert_eq!(classifier.entry_evidence, evidence);
+            assert_eq!(classifier.classifier.evidence_ticks(), evidence);
             assert!(classifier.diagnostics.reason.contains("recognized"));
         }
-        masses = classifier.step(&masses, settings).unwrap();
+        let prepared = classifier.prepare_step(&masses, settings).unwrap();
+        masses = prepared.masses;
+        classifier = prepared.coordinator;
         assert_eq!(classifier.state.active_model, ActiveModel::KeplerTwoBody);
         assert!(classifier.state.pair.is_some());
         assert!(classifier.state.elements.is_some());
@@ -323,13 +343,13 @@ mod tests {
             dt: f64::NAN,
             ..settings
         };
-        assert!(classifier.step(&masses, invalid).is_err());
+        assert!(classifier.prepare_step(&masses, invalid).is_err());
         assert_eq!(classifier, before_invalid_step);
         classifier.reset_for_discontinuity("edited");
         assert_eq!(classifier.state.active_model, ActiveModel::SoftenedNBody);
         assert!(classifier.state.pair.is_none());
         assert!(classifier.state.elements.is_none());
-        assert_eq!(classifier.entry_evidence, 0);
+        assert_eq!(classifier.classifier.evidence_ticks(), 0);
         assert_eq!(classifier.diagnostics.reason, "edited");
         assert_eq!(classifier.provenance.segment_id, 2);
     }
@@ -337,10 +357,12 @@ mod tests {
     #[test]
     fn third_body_handoff_uses_full_n_body_candidate_on_next_tick() {
         let settings = GravitySettings::default();
-        let mut semantics = OrbitalClassifier::new();
+        let mut semantics = OrbitalCoordinator::new();
         let mut masses = initial_masses();
         for _ in 0..4 {
-            masses = semantics.step(&masses, settings).unwrap();
+            let prepared = semantics.prepare_step(&masses, settings).unwrap();
+            masses = prepared.masses;
+            semantics = prepared.coordinator;
         }
         assert_eq!(semantics.state.active_model, ActiveModel::KeplerTwoBody);
         masses.push(PointMass {
@@ -353,12 +375,16 @@ mod tests {
         assert_eq!(semantics.state.active_model, ActiveModel::SoftenedNBody);
         assert!(semantics.diagnostics.reason.contains("external Phenomena"));
         let expected = step_masses(&masses, settings).unwrap();
-        let first = semantics.step(&masses, settings).unwrap();
+        let prepared = semantics.prepare_step(&masses, settings).unwrap();
+        let first = prepared.masses;
+        semantics = prepared.coordinator;
         assert_eq!(semantics.state.active_model, ActiveModel::SoftenedNBody);
         assert_eq!(first, expected);
         assert!(semantics.diagnostics.perturbation_ratio.is_finite());
         assert_eq!(semantics.provenance.segment_id, 2);
-        let following = semantics.step(&first, settings).unwrap();
+        let prepared = semantics.prepare_step(&first, settings).unwrap();
+        let following = prepared.masses;
+        semantics = prepared.coordinator;
         assert_eq!(semantics.state.active_model, ActiveModel::SoftenedNBody);
         assert_eq!(following.len(), 3);
     }
@@ -366,10 +392,12 @@ mod tests {
     #[test]
     fn radial_fall_remains_in_trajectory_mode_with_a_reason() {
         let settings = GravitySettings::default();
-        let mut semantics = OrbitalClassifier::new();
+        let mut semantics = OrbitalCoordinator::new();
         let mut masses = crate::gravity::radial_fall_masses();
         for _ in 0..8 {
-            masses = semantics.step(&masses, settings).unwrap();
+            let prepared = semantics.prepare_step(&masses, settings).unwrap();
+            masses = prepared.masses;
+            semantics = prepared.coordinator;
         }
         assert_eq!(semantics.state.active_model, ActiveModel::SoftenedNBody);
         assert!(
@@ -453,13 +481,4 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> Inspectable
             ),
         ],
     }
-}
-
-fn orbital_mean_motion(
-    elements: OrbitalElements,
-    masses: &[PointMass],
-    gravitational_constant: f64,
-) -> f64 {
-    let total_mass: f64 = masses.iter().map(|body| body.mass).sum();
-    (gravitational_constant * total_mass / elements.semi_major_axis.powi(3)).sqrt()
 }

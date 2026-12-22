@@ -286,7 +286,7 @@ fn host_update_moves_bodies_only_at_scale_zero() {
                 equal_masses(),
                 std::sync::Arc::new(std::sync::Mutex::new(None)),
                 std::sync::Arc::new(std::sync::Mutex::new(
-                    crate::orbital::OrbitalClassifier::new(),
+                    crate::orbital::OrbitalCoordinator::new(),
                 )),
             )
         },
@@ -327,7 +327,7 @@ fn independently_declared_fields_keep_distinct_state() {
                 equal_masses(),
                 std::sync::Arc::new(std::sync::Mutex::new(None)),
                 std::sync::Arc::new(std::sync::Mutex::new(
-                    crate::orbital::OrbitalClassifier::new(),
+                    crate::orbital::OrbitalCoordinator::new(),
                 )),
             );
             definition.add_field(Field::<OtherMass>::default());

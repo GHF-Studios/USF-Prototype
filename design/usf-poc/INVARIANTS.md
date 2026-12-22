@@ -25,6 +25,16 @@ general policies imposed by the USF Core.
 - Orbital classification is Semantic State derived from Phenomenon state. It
   is observed separately from Phenomena and Field samples; a fallback to raw
   gravitational motion does not overwrite the underlying actor identity.
+- The POC `OrbitalClassifier` owns only persistent recognition evidence and
+  returns a typed observation. It does not choose an evolution model or
+  advance Phenomena. `orbital_evolution` computes candidate N-body or Kepler
+  states; the POC `OrbitalCoordinator::prepare_step` returns the next masses
+  together with candidate Semantic State and model selection without changing
+  the current coordinator. The POC system publishes both values after
+  preparation succeeds. Trajectory history, prediction, and ideal orbit
+  geometry remain in `GravityState` observation code. This is a local
+  candidate/commit boundary, not a general classifier/evolution/authority
+  protocol.
 
 ## Runtime State Changes
 
@@ -76,3 +86,10 @@ general policies imposed by the USF Core.
 - Existing numerical/orbital regression tests additionally cover two-body
   evolution, orbital handoff, and fallback. These remain valuable behavioral
   checks after changing where physical state is owned.
+- `orbital::tests::semantic_state_is_distinct_from_classifier_evidence_diagnostics_and_provenance`
+  protects the independent recognition evidence, Semantic State, diagnostics,
+  and provenance values across the three-tick entry hysteresis; it also checks
+  that preparing a transition leaves the current coordinator unchanged.
+- `orbital::tests::third_body_handoff_uses_full_n_body_candidate_on_next_tick`
+  protects ready-candidate handoff to full N-body evolution without dropping
+  identities or publishing a Kepler step for a three-body state.

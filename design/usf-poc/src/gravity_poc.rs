@@ -10,7 +10,7 @@ use usf_runtime_api::{
     UniverseDefinition, UniverseSnapshot, UniverseState,
 };
 
-use crate::orbital::{orbital_semantic_state_value, OrbitalClassifier};
+use crate::orbital::{orbital_semantic_state_value, OrbitalCoordinator};
 use crate::{
     definition,
     gravity::{
@@ -51,7 +51,7 @@ struct GravityState {
     update_count: u64,
     next_phenomenon_id: u64,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_classifier: Arc<Mutex<OrbitalClassifier>>,
+    orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
     history: VecDeque<(f64, u64, String, Vec<PointMass>)>,
 }
 
@@ -66,7 +66,7 @@ impl GravityState {
             .unwrap_or(0)
             .saturating_add(1);
         let step_error = Arc::new(Mutex::new(None));
-        let orbital_classifier = Arc::new(Mutex::new(OrbitalClassifier::new()));
+        let orbital_classifier = Arc::new(Mutex::new(OrbitalCoordinator::new()));
         let universe = create_universe(
             seed,
             settings,
@@ -91,7 +91,7 @@ impl GravityState {
         if let Ok(mut error) = self.step_error.lock() {
             *error = None;
         }
-        self.orbital_classifier = Arc::new(Mutex::new(OrbitalClassifier::new()));
+        self.orbital_classifier = Arc::new(Mutex::new(OrbitalCoordinator::new()));
         self.universe = create_universe(
             self.seed,
             self.settings,
@@ -117,7 +117,7 @@ impl GravityState {
         self.universe.point_masses(scale)
     }
 
-    fn trajectory_snapshots(&self, semantic: &OrbitalClassifier) -> Vec<TrajectorySnapshot> {
+    fn trajectory_snapshots(&self, semantic: &OrbitalCoordinator) -> Vec<TrajectorySnapshot> {
         let mut output = Vec::new();
         let mut history: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for (time, segment, model, masses) in &self.history {
@@ -148,18 +148,19 @@ impl GravityState {
             let mut prediction_state = current.to_vec();
             let mut future: BTreeMap<_, Vec<_>> = BTreeMap::new();
             for step in 1..=64 {
-                let Ok(next) = simulation.step(&prediction_state, self.settings) else {
+                let Ok(prepared) = simulation.prepare_step(&prediction_state, self.settings) else {
                     break;
                 };
                 // A predicted path is valid only under the model that produced
                 // it. Stop at a handoff instead of labeling N-body points as
                 // Kepler (or vice versa).
-                if simulation.model_label() != prediction_model
-                    || simulation.provenance.segment_id != prediction_segment
+                if prepared.coordinator.model_label() != prediction_model
+                    || prepared.coordinator.provenance.segment_id != prediction_segment
                 {
                     break;
                 }
-                prediction_state = next;
+                prediction_state = prepared.masses;
+                simulation = prepared.coordinator;
                 let time = semantic.provenance.simulation_time + step as f64 * self.settings.dt;
                 for mass in &prediction_state {
                     future
@@ -238,7 +239,7 @@ impl UniverseState for GravityState {
             .orbital_classifier
             .lock()
             .map(|semantic| semantic.clone())
-            .unwrap_or_else(|_| OrbitalClassifier::new());
+            .unwrap_or_else(|_| OrbitalCoordinator::new());
         let fields = vec![];
         let semantic_states = vec![SemanticStateSnapshot {
             definition_id: definition::ORBITAL_STATE_ID.into(),
@@ -459,12 +460,11 @@ impl UniverseState for GravityState {
                     .orbital_classifier
                     .lock()
                     .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
-                let mut candidate = semantic.clone();
-                let next = candidate
-                    .apply_elements(&masses, self.settings, elements)
+                let prepared = semantic
+                    .prepare_element_edit(&masses, self.settings, elements)
                     .map_err(RuntimeError)?;
-                self.universe.replace_point_masses(next);
-                *semantic = candidate;
+                self.universe.replace_point_masses(prepared.masses);
+                *semantic = prepared.coordinator;
                 drop(semantic);
                 self.record_current_state();
                 Ok(RuntimeCommandOutcome::Applied)
@@ -685,7 +685,7 @@ fn create_universe(
     settings: GravitySettings,
     initial_masses: Vec<PointMass>,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_classifier: Arc<Mutex<OrbitalClassifier>>,
+    orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
 ) -> Universe {
     Universe::create(
         move |definition| {

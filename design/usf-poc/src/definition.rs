@@ -24,7 +24,7 @@ pub fn define(
     settings: crate::gravity::GravitySettings,
     initial_masses: Vec<crate::gravity::PointMass>,
     step_error: std::sync::Arc<std::sync::Mutex<Option<String>>>,
-    orbital_classifier: std::sync::Arc<std::sync::Mutex<crate::orbital::OrbitalClassifier>>,
+    orbital_classifier: std::sync::Arc<std::sync::Mutex<crate::orbital::OrbitalCoordinator>>,
 ) {
     definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(35));
     crate::composition::register(
