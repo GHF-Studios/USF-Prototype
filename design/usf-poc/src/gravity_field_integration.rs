@@ -4,7 +4,9 @@ use crate::{
     kernels::gravity::GravityKernel,
 };
 
-fn point_mass_mass_field(sources: &[PointMass]) -> Result<MassField, GravityError> {
+pub(crate) fn mass_field_from_point_masses(
+    sources: &[PointMass],
+) -> Result<MassField, GravityError> {
     let contributions = sources
         .iter()
         .map(|source| MassSource {
@@ -21,7 +23,7 @@ pub(crate) fn point_mass_gravity_field(
     settings: GravitySettings,
 ) -> Result<GravitationalField, GravityError> {
     GravityKernel::evaluate(
-        &point_mass_mass_field(sources)?,
+        &mass_field_from_point_masses(sources)?,
         sources.iter().map(|source| source.position),
         settings,
     )
@@ -33,7 +35,7 @@ pub(crate) fn sample_unsoftened_field(
     gravitational_constant: f64,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
-    let mass = point_mass_mass_field(sources)?;
+    let mass = mass_field_from_point_masses(sources)?;
     GravityKernel::evaluate_unsoftened(
         &mass,
         sources.iter().map(|source| source.position),
