@@ -2,8 +2,12 @@ use std::{collections::BTreeMap, convert::Infallible};
 
 /// Read a stored or computed Field without prescribing its representation.
 ///
-/// `Ok(None)` means no value exists at the address; `Err` means sampling failed.
-/// Address and value requirements belong to the concrete implementation.
+/// `Ok(Some(value))` means the address has a value, including when that value
+/// is numeric zero. `Ok(None)` means no value exists at the address. `Err`
+/// means the implementation could not provide a sample, such as because the
+/// request is invalid or the Field is unavailable. The error type belongs to
+/// the implementation and may distinguish those failure reasons. Address and
+/// value requirements also belong to the concrete implementation.
 pub trait FieldRead {
     type Address;
     type Value;

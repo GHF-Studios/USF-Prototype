@@ -1259,3 +1259,9 @@ This tightens the evidence for changeset item 8.2 at the POC host boundary. It d
 The removable ECS gravity example now computes the direct pure gravity step from its initial two-body state before running Bevy. After the ECS relationship selects the Field contributors and the Bevy system writes the resulting state back to entities, the example checks every included identity, position, and velocity against the direct result. The unconnected test Phenomenon remains outside the input relation and unchanged.
 
 This raises the quality of the local Bevy adapter evidence for checklist 1.3 and 3.3: one entity/relationship mapping preserves the pure gravity algorithm's output exactly. It does not compare two independent execution backends, test authority or identity transfer, or validate another model. B08 whole-system comparison remains **not done**, and the spike does not justify moving Bevy into Core.
+
+#### Twelfth consolidation evidence slice — state Field sampling outcomes precisely
+
+Core's existing `FieldRead` documentation now makes the present/absent/failure contract explicit: `Some(value)` includes numeric zero, `None` means no value at the address, and `Err` means a sample could not be provided. A concrete error type may distinguish invalid requests, unavailable data, or other failures; Core does not impose a universal failure taxonomy.
+
+This clarifies existing behavior without adding a type or changing the contract. Checklist 3.10 remains **Partial** because the runtime observation API serializes failed samples as strings and missing-scale policy is still local to the POC. The existing Core and POC sample regressions continue to cover the behavior; no new test was added for documentation alone.

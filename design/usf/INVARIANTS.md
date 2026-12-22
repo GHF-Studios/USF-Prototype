@@ -10,8 +10,11 @@ in `usf-composition-graph`.
 
 - `FieldRead` describes sampling, not storage. A computed Field can implement
   it without using Core's map-backed `Field<K>`.
-- `Ok(None)` means the address has no value; `Err` means evaluation failed.
-  Consumers must not collapse these outcomes.
+- `Ok(Some(value))` means a value is present, including numeric zero;
+  `Ok(None)` means the address has no value. `Err` means sampling could not
+  provide a value, for example because the request is invalid or the Field is
+  unavailable. The concrete error type decides whether those failure reasons
+  are distinct. Consumers must not collapse presence, absence, and failure.
 - Map-backed `Field<K>` needs to clone a value to return an owned sample. That
   adapter constraint must not leak into the general read contract.
 
