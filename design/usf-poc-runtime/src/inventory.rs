@@ -12,8 +12,8 @@ use usf_poc::{
     orbital::{ActiveModel, OrbitalSemanticState},
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
 use usf_runtime_api::definition::{
@@ -89,7 +89,13 @@ pub(crate) fn definition_inventory() -> DefinitionInventory {
                     property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Active motion classification and evolution model."),
                     property::<Option<OrbitPair>>(PAIR_PROPERTY_ID, "Recognized pair; absent in trajectory mode."),
                     property::<Option<usf::field::FieldId>>(SOURCE_FIELD_PROPERTY_ID, "Mass Field whose contributor relation produced the recognized pair; absent in trajectory mode."),
-                    property::<Option<OrbitalElements>>(ELEMENTS_PROPERTY_ID, "Active elliptic elements; absent without a valid orbit."),
+                    property::<Option<OrbitalElements>>(
+                        ELEMENTS_PROPERTY_ID,
+                        &format!(
+                            "Active elliptic elements; absent without a valid orbit. Editable scalar fields: {}.",
+                            OrbitalElements::PROPERTY_IDS.join(", ")
+                        ),
+                    ),
                     property::<Vec3>(BARYCENTER_PROPERTY_ID, "Active pair barycenter in world coordinates."),
                     property::<Vec3>(BARYCENTER_VELOCITY_PROPERTY_ID, "Active pair barycenter velocity."),
                 ],

@@ -7,23 +7,15 @@ use usf_runtime_api::{
 };
 
 use super::GravityState;
-use crate::{
-    gravity_definition_runtime::GravityTransitionState,
-    orbital_inspection::{
-        ARGUMENT_PERIAPSIS_PROPERTY_ID, ECCENTRICITY_PROPERTY_ID, INCLINATION_PROPERTY_ID,
-        LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
-        SEMI_MAJOR_AXIS_PROPERTY_ID,
-    },
-    POINT_MASS_SCALE,
-};
+use crate::{POINT_MASS_SCALE, gravity_definition_runtime::GravityTransitionState};
 use usf::field::FieldId;
 use usf_poc::{
     gravity::{PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
     phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
 
@@ -161,9 +153,11 @@ pub(super) fn apply(
                 state
                     .universe
                     .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
-                assert!(state
-                    .universe
-                    .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
+                assert!(
+                    state
+                        .universe
+                        .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state)
+                );
                 state
                     .universe
                     .with_resource_mut::<GravityTransitionState, _>(|runtime| {
@@ -372,7 +366,7 @@ pub(super) fn parse_orbital_elements(
             "Orbital semantic state edits require an OrbitalElements record".into(),
         ));
     };
-    if type_name != "OrbitalElements" {
+    if type_name != OrbitalElements::TYPE_NAME {
         return Err(RuntimeError(format!(
             "expected OrbitalElements, found `{type_name}`"
         )));
@@ -393,17 +387,18 @@ pub(super) fn parse_orbital_elements(
             .remove(name)
             .ok_or_else(|| RuntimeError(format!("missing orbital element `{name}`")))
     };
-    let elements = OrbitalElements {
-        semi_major_axis: take(SEMI_MAJOR_AXIS_PROPERTY_ID)?,
-        eccentricity: take(ECCENTRICITY_PROPERTY_ID)?,
-        inclination: take(INCLINATION_PROPERTY_ID)?,
-        longitude_ascending_node: take(LONGITUDE_ASCENDING_NODE_PROPERTY_ID)?,
-        argument_periapsis: take(ARGUMENT_PERIAPSIS_PROPERTY_ID)?,
-        mean_anomaly: take(MEAN_ANOMALY_PROPERTY_ID)?,
-    };
+    let property_values = OrbitalElements::PROPERTY_IDS
+        .map(|name| take(name))
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
     if !values.is_empty() {
         return Err(RuntimeError("unknown orbital element field".into()));
     }
+    let elements = OrbitalElements::from_property_values(
+        property_values
+            .try_into()
+            .expect("the POC declares exactly six orbital properties"),
+    );
     elements.is_valid().then_some(elements).ok_or_else(|| {
         RuntimeError("orbital elements must be finite and define an elliptic orbit".into())
     })

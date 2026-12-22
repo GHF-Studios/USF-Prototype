@@ -183,6 +183,12 @@ is rationale and an invariant inventory, not current verification.
   regimes; the prepared transition publishes them together. Core accepts the
   content-defined association but does not define its ontology, validity, or
   authority.
+- `OrbitalElements` owns the six editable scalar property IDs, their canonical
+  order, and conversion to/from those values. Runtime inspection, edit
+  decoding, and inventory descriptions consume this POC declaration rather
+  than maintaining separate field-name lists. This is a schema for one
+  authored semantic value, not general reflection or a universal property
+  registry.
 - Third-body differential influence during a Kepler-to-N-body handoff is
   evaluated from the external Phenomena through the same POC mass Field and
   gravity Kernel used by ordinary Field sampling. The coordinator owns the

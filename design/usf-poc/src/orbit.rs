@@ -38,6 +38,43 @@ pub struct OrbitalElements {
 }
 
 impl OrbitalElements {
+    /// Stable content-facing name for this authored orbital value.
+    pub const TYPE_NAME: &'static str = "OrbitalElements";
+
+    /// Property order and names for the POC's editable orbital value.
+    pub const PROPERTY_IDS: [&'static str; 6] = [
+        "semi_major_axis",
+        "eccentricity",
+        "inclination",
+        "longitude_ascending_node",
+        "argument_periapsis",
+        "mean_anomaly",
+    ];
+
+    /// Return the editable scalar properties in [`Self::PROPERTY_IDS`] order.
+    pub fn property_values(self) -> [(&'static str, f64); 6] {
+        [
+            (Self::PROPERTY_IDS[0], self.semi_major_axis),
+            (Self::PROPERTY_IDS[1], self.eccentricity),
+            (Self::PROPERTY_IDS[2], self.inclination),
+            (Self::PROPERTY_IDS[3], self.longitude_ascending_node),
+            (Self::PROPERTY_IDS[4], self.argument_periapsis),
+            (Self::PROPERTY_IDS[5], self.mean_anomaly),
+        ]
+    }
+
+    /// Build this value from scalar properties in [`Self::PROPERTY_IDS`] order.
+    pub fn from_property_values(values: [f64; 6]) -> Self {
+        Self {
+            semi_major_axis: values[0],
+            eccentricity: values[1],
+            inclination: values[2],
+            longitude_ascending_node: values[3],
+            argument_periapsis: values[4],
+            mean_anomaly: values[5],
+        }
+    }
+
     pub fn is_valid(self) -> bool {
         self.semi_major_axis.is_finite()
             && self.semi_major_axis > 0.0

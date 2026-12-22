@@ -1,6 +1,9 @@
 //! POC projection from orbital semantic state to the runtime inspection API.
 
-use usf_poc::orbital::{ActiveModel, OrbitalSemanticStateInstance};
+use usf_poc::{
+    orbit::OrbitalElements,
+    orbital::{ActiveModel, OrbitalSemanticStateInstance},
+};
 use usf_runtime_api::InspectableValue;
 
 pub(crate) const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
@@ -9,12 +12,6 @@ pub(crate) const SOURCE_FIELD_PROPERTY_ID: &str = "source_field";
 pub(crate) const ELEMENTS_PROPERTY_ID: &str = "elements";
 pub(crate) const BARYCENTER_PROPERTY_ID: &str = "barycenter";
 pub(crate) const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
-pub(crate) const SEMI_MAJOR_AXIS_PROPERTY_ID: &str = "semi_major_axis";
-pub(crate) const ECCENTRICITY_PROPERTY_ID: &str = "eccentricity";
-pub(crate) const INCLINATION_PROPERTY_ID: &str = "inclination";
-pub(crate) const LONGITUDE_ASCENDING_NODE_PROPERTY_ID: &str = "longitude_ascending_node";
-pub(crate) const ARGUMENT_PERIAPSIS_PROPERTY_ID: &str = "argument_periapsis";
-pub(crate) const MEAN_ANOMALY_PROPERTY_ID: &str = "mean_anomaly";
 pub(crate) use usf_poc::orbital::ORBITAL_STATE_DEFINITION_ID;
 
 /// Project the POC semantic value to the shared runtime inspection contract.
@@ -25,36 +22,15 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> Ins
     let elements = state
         .elements
         .map(|elements| InspectableValue::Record {
-            type_name: "OrbitalElements".into(),
-            fields: vec![
-                (
-                    SEMI_MAJOR_AXIS_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.semi_major_axis),
-                ),
-                (
-                    ECCENTRICITY_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.eccentricity),
-                ),
-                (
-                    INCLINATION_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.inclination),
-                ),
-                (
-                    LONGITUDE_ASCENDING_NODE_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.longitude_ascending_node),
-                ),
-                (
-                    ARGUMENT_PERIAPSIS_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.argument_periapsis),
-                ),
-                (
-                    MEAN_ANOMALY_PROPERTY_ID.into(),
-                    InspectableValue::Scalar(elements.mean_anomaly),
-                ),
-            ],
+            type_name: OrbitalElements::TYPE_NAME.into(),
+            fields: elements
+                .property_values()
+                .into_iter()
+                .map(|(id, value)| (id.into(), InspectableValue::Scalar(value)))
+                .collect(),
         })
         .unwrap_or_else(|| InspectableValue::Record {
-            type_name: "OrbitalElements".into(),
+            type_name: OrbitalElements::TYPE_NAME.into(),
             fields: Vec::new(),
         });
     InspectableValue::Record {
