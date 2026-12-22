@@ -14,11 +14,13 @@ mod observation;
 mod trajectory;
 
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
+use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
 use crate::orbital::orbital_semantic_state_value;
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
     gravity::{GravitySettings, PointMass},
+    phenomena::{PointMassPhenomenon, PointMassState},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
 use commands::{parse_orbital_elements, parse_point_mass_properties};
@@ -65,7 +67,7 @@ impl GravityState {
         let initial_masses = definition.initial_masses.clone();
         let next_phenomenon_id = initial_masses
             .iter()
-            .map(|body| body.phenomenon.get())
+            .map(|body| body.id().get())
             .max()
             .unwrap_or(0)
             .saturating_add(1);
@@ -100,7 +102,9 @@ impl GravityState {
     }
 
     fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
-        self.universe.phenomena::<PointMass>(scale)
+        self.universe
+            .phenomena::<PointMassState>(scale)
+            .map(|phenomena| phenomena.iter().map(point_mass_snapshot).collect())
     }
 }
 
@@ -354,8 +358,13 @@ impl UniverseState for GravityState {
                 let prepared = semantic
                     .prepare_element_edit(&masses, self.settings, elements)
                     .map_err(|error| RuntimeError(error.to_string()))?;
-                self.universe
-                    .replace_phenomena::<PointMass>(prepared.masses);
+                self.universe.replace_phenomena::<PointMassState>(
+                    prepared
+                        .masses
+                        .into_iter()
+                        .map(point_mass_phenomenon)
+                        .collect(),
+                );
                 self.universe
                     .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                         runtime.coordinator = prepared.coordinator;
@@ -430,7 +439,9 @@ impl GravityState {
         } else {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }
-        self.universe.replace_phenomena::<PointMass>(candidate);
+        self.universe.replace_phenomena::<PointMassState>(
+            candidate.into_iter().map(point_mass_phenomenon).collect(),
+        );
         self.universe
             .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                 runtime.coordinator = next_semantic;
@@ -443,7 +454,7 @@ impl GravityState {
 fn create_universe(
     seed: u64,
     settings: GravitySettings,
-    initial_masses: Vec<PointMass>,
+    initial_masses: Vec<PointMassPhenomenon>,
 ) -> Universe {
     Universe::create(
         move |definition| definition::define(definition, settings, initial_masses),

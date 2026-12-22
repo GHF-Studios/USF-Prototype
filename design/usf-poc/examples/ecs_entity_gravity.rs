@@ -15,9 +15,9 @@ use bevy_ecs::{
 use usf::phenomenon::PhenomenonId;
 use usf_poc::{
     fields::mass::{MassField as MassSamples, MassSource},
-    gravity::{initial_masses, step_masses, GravityError, GravitySettings, Vec3},
+    gravity::{initial_masses, step_masses, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::GravityKernel,
-    phenomena::{PointMass, MASS_A_ID, MASS_B_ID},
+    phenomena::{MASS_A_ID, MASS_B_ID},
 };
 
 #[derive(Component, Clone, Copy, Debug)]

@@ -53,12 +53,12 @@ pub struct DefinitionContext<'a>(&'a mut App);
 impl DefinitionContext<'_> {
     /// Install one typed content domain at its selected spatial scale.
     ///
-    /// IDs must be unique within this Rust Phenomenon type. The host keeps
+    /// IDs must be unique within this content state type. The host keeps
     /// Bevy entity handles private and exposes `PhenomenonId` as logical
     /// identity.
-    pub fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<T>)
+    pub fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<Phenomenon<T>>)
     where
-        T: Phenomenon + Clone + Send + Sync + 'static,
+        T: Clone + Send + Sync + 'static,
     {
         let scales = &self
             .0
@@ -92,9 +92,9 @@ impl DefinitionContext<'_> {
     /// not ensure this for shared interior-mutability values.
     pub fn add_phenomenon_system<T>(
         &mut self,
-        mut run: impl FnMut(&mut [T]) + Send + Sync + 'static,
+        mut run: impl FnMut(&mut [Phenomenon<T>]) + Send + Sync + 'static,
     ) where
-        T: Phenomenon + Clone + Send + Sync + 'static,
+        T: Clone + Send + Sync + 'static,
     {
         assert!(
             self.0.world().contains_resource::<PhenomenonDomain<T>>(),
@@ -125,9 +125,9 @@ impl DefinitionContext<'_> {
     /// alone does not ensure this for shared interior-mutability values.
     pub(crate) fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
-        mut run: impl FnMut(&mut [T], &mut R) + Send + Sync + 'static,
+        mut run: impl FnMut(&mut [Phenomenon<T>], &mut R) + Send + Sync + 'static,
     ) where
-        T: Phenomenon + Clone + Send + Sync + 'static,
+        T: Clone + Send + Sync + 'static,
         R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,
     {
         assert!(
@@ -235,17 +235,17 @@ impl Universe {
         self.app.update();
     }
 
-    pub fn phenomena<T>(&self, scale: SpatialScale) -> Option<Vec<T>>
+    pub fn phenomena<T>(&self, scale: SpatialScale) -> Option<Vec<Phenomenon<T>>>
     where
-        T: Phenomenon + Clone + Send + Sync + 'static,
+        T: Clone + Send + Sync + 'static,
     {
         let domain = self.app.world().get_resource::<PhenomenonDomain<T>>()?;
         (scale == domain.scale).then(|| collect_phenomena::<T>(self.app.world()))
     }
 
-    pub(crate) fn replace_phenomena<T>(&mut self, values: Vec<T>)
+    pub(crate) fn replace_phenomena<T>(&mut self, values: Vec<Phenomenon<T>>)
     where
-        T: Phenomenon + Clone + Send + Sync + 'static,
+        T: Clone + Send + Sync + 'static,
     {
         assert!(
             self.app.world().contains_resource::<PhenomenonDomain<T>>(),
@@ -313,23 +313,17 @@ fn update_scales(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::{SpatialScale, Universe, UniverseSeed};
-    use crate::{
-        gravity::Vec3,
-        phenomena::{PhenomenonId, PointMass},
-    };
+    use crate::{gravity::Vec3, phenomena::PointMassState};
     use usf::field::{Field, FieldKey};
-    use usf::phenomenon::Phenomenon;
+    use usf::phenomenon::{Phenomenon, PhenomenonId};
 
     #[derive(Clone, Debug, PartialEq)]
-    struct MarkerPhenomenon {
-        id: PhenomenonId,
+    struct MarkerState {
         updates: u32,
     }
 
-    impl Phenomenon for MarkerPhenomenon {
-        fn id(&self) -> PhenomenonId {
-            self.id
-        }
+    fn marker(id: u64) -> Phenomenon<MarkerState> {
+        Phenomenon::new(PhenomenonId::new(id), MarkerState { updates: 0 })
     }
 
     struct Visits;
@@ -432,48 +426,60 @@ mod tests {
         let mut universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(3));
-                definition.install_phenomena(
-                    other_scale,
-                    vec![MarkerPhenomenon {
-                        id: PhenomenonId::new(8),
-                        updates: 0,
-                    }],
-                );
-                definition.add_phenomenon_system::<MarkerPhenomenon>(|values| {
-                    values[0].updates += 1;
+                definition.install_phenomena(other_scale, vec![marker(7)]);
+                definition.add_phenomenon_system::<MarkerState>(|values| {
+                    values[0].state_mut().updates += 1;
                 });
                 definition.install_phenomena(
                     selected,
-                    vec![PointMass {
-                        phenomenon: PhenomenonId::new(7),
-                        mass: 1.0,
-                        position: Vec3([0.0; 3]),
-                        velocity: Vec3([0.0; 3]),
-                    }],
+                    vec![Phenomenon::new(
+                        PhenomenonId::new(7),
+                        PointMassState {
+                            mass: 1.0,
+                            position: Vec3([0.0; 3]),
+                            velocity: Vec3([0.0; 3]),
+                        },
+                    )],
                 );
-                definition.add_phenomenon_system::<PointMass>(|masses| {
-                    masses[0].velocity.0[1] += 1.0;
+                definition.add_phenomenon_system::<PointMassState>(|masses| {
+                    masses[0].state_mut().velocity.0[1] += 1.0;
                 });
             },
             UniverseSeed(0),
         );
 
-        assert_eq!(universe.phenomena::<PointMass>(SpatialScale::new(1)), None);
         assert_eq!(
-            universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
+            universe.phenomena::<MarkerState>(other_scale).unwrap()[0].id(),
+            universe.phenomena::<PointMassState>(selected).unwrap()[0].id(),
+            "one logical identity may participate in separate typed domains"
+        );
+        assert_eq!(
+            universe.phenomena::<PointMassState>(SpatialScale::new(1)),
+            None
+        );
+        assert_eq!(
+            universe.phenomena::<MarkerState>(other_scale).unwrap()[0]
+                .state()
+                .updates,
             0
         );
         assert_eq!(
-            universe.phenomena::<PointMass>(selected).unwrap()[0].velocity,
+            universe.phenomena::<PointMassState>(selected).unwrap()[0]
+                .state()
+                .velocity,
             Vec3([0.0; 3])
         );
         universe.update();
         assert_eq!(
-            universe.phenomena::<PointMass>(selected).unwrap()[0].velocity,
+            universe.phenomena::<PointMassState>(selected).unwrap()[0]
+                .state()
+                .velocity,
             Vec3([0.0, 1.0, 0.0])
         );
         assert_eq!(
-            universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
+            universe.phenomena::<MarkerState>(other_scale).unwrap()[0]
+                .state()
+                .updates,
             1
         );
     }
@@ -490,21 +496,14 @@ mod tests {
         let mut universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(scale..=scale);
-                definition.install_phenomena(
-                    scale,
-                    vec![MarkerPhenomenon {
-                        id: PhenomenonId::new(7),
-                        updates: 0,
-                    }],
-                );
+                definition.install_phenomena(scale, vec![marker(7)]);
                 definition.insert_resource(TransitionCount(0));
-                definition
-                    .add_phenomenon_system_with_resource::<MarkerPhenomenon, TransitionCount>(
-                        |phenomena, transitions| {
-                            phenomena[0].updates += 1;
-                            transitions.0 += 1;
-                        },
-                    );
+                definition.add_phenomenon_system_with_resource::<MarkerState, TransitionCount>(
+                    |phenomena, transitions| {
+                        phenomena[0].state_mut().updates += 1;
+                        transitions.0 += 1;
+                    },
+                );
             },
             UniverseSeed(1),
         );
@@ -512,11 +511,11 @@ mod tests {
         universe.update();
 
         assert_eq!(
-            universe.phenomena::<MarkerPhenomenon>(scale),
-            Some(vec![MarkerPhenomenon {
-                id: PhenomenonId::new(7),
-                updates: 1,
-            }])
+            universe.phenomena::<MarkerState>(scale),
+            Some(vec![Phenomenon::new(
+                PhenomenonId::new(7),
+                MarkerState { updates: 1 },
+            )])
         );
         assert_eq!(
             universe.with_resource::<TransitionCount, _>(|count| count.0),
@@ -530,21 +529,15 @@ mod tests {
         let mut universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(scale..=scale);
-                definition.install_phenomena(
-                    scale,
-                    vec![MarkerPhenomenon {
-                        id: PhenomenonId::new(7),
-                        updates: 0,
-                    }],
-                );
+                definition.install_phenomena(scale, vec![marker(7)]);
                 definition.insert_resource(TransitionCount(0));
-                definition
-                    .add_phenomenon_system_with_resource::<MarkerPhenomenon, TransitionCount>(
-                        |phenomena, transitions| {
-                            phenomena[0].id = PhenomenonId::new(8);
-                            transitions.0 += 1;
-                        },
-                    );
+                definition.add_phenomenon_system_with_resource::<MarkerState, TransitionCount>(
+                    |phenomena, transitions| {
+                        phenomena[0] =
+                            Phenomenon::new(PhenomenonId::new(8), MarkerState { updates: 0 });
+                        transitions.0 += 1;
+                    },
+                );
             },
             UniverseSeed(1),
         );
@@ -553,11 +546,8 @@ mod tests {
 
         assert!(result.is_err());
         assert_eq!(
-            universe.phenomena::<MarkerPhenomenon>(scale),
-            Some(vec![MarkerPhenomenon {
-                id: PhenomenonId::new(7),
-                updates: 0,
-            }])
+            universe.phenomena::<MarkerState>(scale),
+            Some(vec![marker(7)])
         );
         assert_eq!(
             universe.with_resource::<TransitionCount, _>(|count| count.0),
@@ -573,19 +563,7 @@ mod tests {
         let mut universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(scale..=scale);
-                definition.install_phenomena(
-                    scale,
-                    vec![
-                        MarkerPhenomenon {
-                            id: PhenomenonId::new(7),
-                            updates: 0,
-                        },
-                        MarkerPhenomenon {
-                            id: PhenomenonId::new(8),
-                            updates: 0,
-                        },
-                    ],
-                );
+                definition.install_phenomena(scale, vec![marker(7), marker(8)]);
             },
             UniverseSeed(1),
         );
@@ -594,10 +572,8 @@ mod tests {
             universe: &mut Universe,
         ) -> std::collections::BTreeMap<PhenomenonId, bevy_ecs::entity::Entity> {
             let world = universe.app.world_mut();
-            let mut query = world.query::<(
-                bevy_ecs::entity::Entity,
-                &PhenomenonInstance<MarkerPhenomenon>,
-            )>();
+            let mut query =
+                world.query::<(bevy_ecs::entity::Entity, &PhenomenonInstance<MarkerState>)>();
             query
                 .iter(world)
                 .map(|(entity, instance)| (instance.value.id(), entity))
@@ -611,14 +587,8 @@ mod tests {
             .entity_mut(before[&PhenomenonId::new(7)])
             .insert(AttachedMarker("content-authored relationship data"));
         universe.replace_phenomena(vec![
-            MarkerPhenomenon {
-                id: PhenomenonId::new(7),
-                updates: 3,
-            },
-            MarkerPhenomenon {
-                id: PhenomenonId::new(9),
-                updates: 0,
-            },
+            Phenomenon::new(PhenomenonId::new(7), MarkerState { updates: 3 }),
+            marker(9),
         ]);
         let after = entities(&mut universe);
 
@@ -636,16 +606,10 @@ mod tests {
         assert!(!before.contains_key(&PhenomenonId::new(9)));
         assert_ne!(after[&PhenomenonId::new(9)], before[&PhenomenonId::new(7)]);
         assert_eq!(
-            universe.phenomena::<MarkerPhenomenon>(scale).unwrap(),
+            universe.phenomena::<MarkerState>(scale).unwrap(),
             vec![
-                MarkerPhenomenon {
-                    id: PhenomenonId::new(7),
-                    updates: 3,
-                },
-                MarkerPhenomenon {
-                    id: PhenomenonId::new(9),
-                    updates: 0,
-                },
+                Phenomenon::new(PhenomenonId::new(7), MarkerState { updates: 3 }),
+                marker(9),
             ]
         );
     }
@@ -656,13 +620,7 @@ mod tests {
         let _universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(1));
-                definition.install_phenomena(
-                    SpatialScale::new(2),
-                    vec![MarkerPhenomenon {
-                        id: PhenomenonId::new(1),
-                        updates: 0,
-                    }],
-                );
+                definition.install_phenomena(SpatialScale::new(2), vec![marker(1)]);
             },
             UniverseSeed(0),
         );

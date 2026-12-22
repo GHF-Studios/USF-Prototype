@@ -101,6 +101,13 @@ general policies imposed by the USF Core.
   this gravity content currently selects Scale 0. Installation rejects scales
   outside the one-time configured traversal so a collection cannot become
   silently inert. Unrelated map-backed Fields keep their own state.
+- Core `Phenomenon<T>` carries a stable `PhenomenonId` separately from typed
+  content state `T`. POC PointMass ECS state uses `PointMassState`, which has no
+  embedded ID; the solver's `PointMass` values are temporary projections. A
+  state replacement preserves the logical ID, while the host rejects scheduled
+  candidates that change the installed ID set. IDs remain unique per installed
+  typed domain only; one logical ID can appear in more than one typed domain,
+  but there is no cross-domain registry or relationship contract.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
   monotonically increasing identities. Reset restores the authored scene but
   does not rewind the identity high-water mark.
@@ -124,6 +131,12 @@ general policies imposed by the USF Core.
   representation can have distinct logical `FieldId`s, sampling delegates to
   the representation, and replacing that representation retains the ID. The
   non-Bevy consumer target also uses the public wrapper and ID.
+- `phenomenon::tests::replacing_typed_state_preserves_logical_phenomenon_identity`
+  protects the Core identity/state contract across typed state replacement.
+  The POC host tests additionally preserve the identity set and existing ECS
+  entities when publishing changed state, and permit one ID to participate in
+  two typed domains. The independent non-Bevy consumer also constructs and
+  reads a Core Phenomenon value.
 - `field_contracts::typed_kernel_reads_unique_positions_from_a_non_map_field`
   checks the storage-independent input contract and one sample per unique
   source position.

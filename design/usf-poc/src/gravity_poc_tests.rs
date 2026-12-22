@@ -2,6 +2,7 @@ use super::{gravity_poc, GravityPoc, GravityState};
 use crate::definition;
 use crate::gravity::{initial_masses, GravityError, GravitySettings, PointMass, Vec3};
 use crate::gravity_field_integration::{point_mass_gravity_field, sample_unsoftened_field};
+use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
 use crate::orbital::{orbital_semantic_state_value, ActiveModel, OrbitalCoordinator};
 use crate::phenomena::{
     POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
@@ -73,7 +74,10 @@ fn failed_host_step_preserves_phenomena_semantics_time_and_history() {
 #[test]
 fn radial_fallback_reason_reaches_the_snapshot_status_consumer() {
     let definition = definition::GravityDefinition {
-        initial_masses: crate::gravity::radial_fall_masses(),
+        initial_masses: crate::gravity::radial_fall_masses()
+            .into_iter()
+            .map(point_mass_phenomenon)
+            .collect(),
         ..definition::GravityDefinition::default()
     };
     let mut state = GravityState::new(73, definition);
@@ -641,7 +645,11 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
 fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples() {
     let authored = definition::GravityDefinition::default();
     let settings = authored.settings;
-    let mut reference_masses = authored.initial_masses.clone();
+    let mut reference_masses = authored
+        .initial_masses
+        .iter()
+        .map(point_mass_snapshot)
+        .collect::<Vec<_>>();
     let mut reference_coordinator = OrbitalCoordinator::new();
     let mut bevy_state = GravityState::new(73, authored);
     let probe = Vec3([0.7, -0.4, 0.3]);

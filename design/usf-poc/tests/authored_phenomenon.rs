@@ -3,14 +3,11 @@ use usf_poc::runtime::{SpatialScale, Universe, UniverseSeed};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Charge {
-    id: PhenomenonId,
     value: i64,
 }
 
-impl Phenomenon for Charge {
-    fn id(&self) -> PhenomenonId {
-        self.id
-    }
+fn charge(id: PhenomenonId, value: i64) -> Phenomenon<Charge> {
+    Phenomenon::new(id, Charge { value })
 }
 
 #[test]
@@ -19,15 +16,9 @@ fn external_content_can_define_and_evolve_its_own_phenomenon_type() {
     let mut universe = Universe::create(
         |definition| {
             definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(4));
-            definition.install_phenomena(
-                scale,
-                vec![Charge {
-                    id: PhenomenonId::new(91),
-                    value: 12,
-                }],
-            );
+            definition.install_phenomena(scale, vec![charge(PhenomenonId::new(91), 12)]);
             definition.add_phenomenon_system::<Charge>(|charges| {
-                charges[0].value += 5;
+                charges[0].state_mut().value += 5;
             });
         },
         UniverseSeed(12),
@@ -37,16 +28,12 @@ fn external_content_can_define_and_evolve_its_own_phenomenon_type() {
 
     assert_eq!(
         universe.phenomena::<Charge>(scale),
-        Some(vec![Charge {
-            id: PhenomenonId::new(91),
-            value: 17,
-        }])
+        Some(vec![charge(PhenomenonId::new(91), 17)])
     );
 }
 
 #[derive(Clone, Debug, PartialEq)]
 struct Oscillator {
-    id: PhenomenonId,
     position: f64,
     velocity: f64,
 }
@@ -60,24 +47,21 @@ struct OscillatorDefinition {
 }
 
 impl OscillatorDefinition {
-    fn initial_state(self) -> Oscillator {
-        Oscillator {
-            id: self.id,
-            position: self.initial_position,
-            velocity: self.initial_velocity,
-        }
+    fn initial_state(self) -> Phenomenon<Oscillator> {
+        Phenomenon::new(
+            self.id,
+            Oscillator {
+                position: self.initial_position,
+                velocity: self.initial_velocity,
+            },
+        )
     }
 
-    fn advance(self, oscillator: &mut Oscillator) {
+    fn advance(self, phenomenon: &mut Phenomenon<Oscillator>) {
+        let oscillator = phenomenon.state_mut();
         let acceleration = -oscillator.position;
         oscillator.velocity += acceleration * self.dt;
         oscillator.position += oscillator.velocity * self.dt;
-    }
-}
-
-impl Phenomenon for Oscillator {
-    fn id(&self) -> PhenomenonId {
-        self.id
     }
 }
 
@@ -109,7 +93,7 @@ fn one_authored_definition_drives_bevy_and_plain_reference_paths() {
         universe.update();
         authored.advance(&mut reference);
         let actual = universe.phenomena::<Oscillator>(scale).unwrap();
-        assert_eq!(actual[0].id(), reference.id);
+        assert_eq!(actual[0].id(), reference.id());
         assert_eq!(actual, vec![reference.clone()]);
     }
 }

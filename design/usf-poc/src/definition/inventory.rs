@@ -12,7 +12,7 @@ use crate::{
     },
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        PointMass, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
@@ -44,7 +44,7 @@ impl GravityDefinition {
             phenomenon_types: vec![PhenomenonTypeDefinition {
                 id: POINT_MASS_TYPE_ID.into(),
                 name: "Point mass".into(),
-                rust_type: rust_type::<PointMass>(),
+                rust_type: rust_type::<PointMassState>(),
                 description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
                 properties: vec![
                     property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite positive mass."),

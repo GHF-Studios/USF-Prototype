@@ -2,9 +2,9 @@
 use usf::field::FieldRead;
 use usf_poc::{
     fields::mass::{MassField, MassSource},
-    gravity::{GravityError, GravitySettings, Vec3},
+    gravity::{GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::GravityKernel,
-    phenomena::{PhenomenonId, PointMass},
+    phenomena::PhenomenonId,
 };
 use usf_runtime_api::{
     InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,

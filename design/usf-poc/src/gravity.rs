@@ -33,7 +33,16 @@ impl Vec3 {
 }
 
 pub use crate::fields::gravity::GravitationalField;
-pub use crate::phenomena::PointMass;
+
+/// Solver snapshot joining a Phenomenon identity to the physical values needed
+/// by the gravity and orbit algorithms.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointMass {
+    pub phenomenon: PhenomenonId,
+    pub mass: f64,
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GravityError {

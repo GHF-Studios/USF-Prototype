@@ -1,8 +1,12 @@
 use bevy_ecs::prelude::Resource;
 
 use crate::{
-    composition::Context, definition::POINT_MASS_SCALE, orbital::OrbitalCoordinator,
-    phenomena::PointMass, transition_error::OrbitalTransitionError,
+    composition::Context,
+    definition::POINT_MASS_SCALE,
+    gravity_poc_phenomenon_integration::point_mass_snapshot,
+    orbital::OrbitalCoordinator,
+    phenomena::{PointMassPhenomenon, PointMassState},
+    transition_error::OrbitalTransitionError,
 };
 
 #[derive(Clone, Resource)]
@@ -25,7 +29,7 @@ pub(crate) struct PointMassesInstalled;
 
 pub(crate) fn initialize_point_masses(
     context: &mut Context<'_, '_>,
-    initial_masses: Vec<PointMass>,
+    initial_masses: Vec<PointMassPhenomenon>,
 ) -> PointMassesInstalled {
     context
         .definition
@@ -36,7 +40,7 @@ pub(crate) fn initialize_point_masses(
     PointMassesInstalled
 }
 
-pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMass> {
+pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMassPhenomenon> {
     std::mem::take(&mut context.initial_masses)
 }
 
@@ -44,8 +48,8 @@ pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMas
 #[allow(dead_code)]
 pub(crate) fn use_provided_masses(
     _context: &mut Context<'_, '_>,
-    masses: Vec<PointMass>,
-) -> (Vec<PointMass>, usize) {
+    masses: Vec<PointMassPhenomenon>,
+) -> (Vec<PointMassPhenomenon>, usize) {
     let count = masses.len();
     (masses, count)
 }
@@ -57,14 +61,31 @@ pub(crate) fn advance_point_masses(
     let settings = context.settings;
     context
         .definition
-        .add_phenomenon_system_with_resource::<PointMass, GravityTransitionState>(
-            move |masses, transition| match transition.coordinator.prepare_step(masses, settings) {
-                Ok(prepared) => {
-                    masses.copy_from_slice(&prepared.masses);
-                    transition.coordinator = prepared.coordinator;
-                }
-                Err(error) => {
-                    transition.step_error = Some(error);
+        .add_phenomenon_system_with_resource::<PointMassState, GravityTransitionState>(
+            move |masses, transition| {
+                let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
+                match transition.coordinator.prepare_step(&snapshots, settings) {
+                    Ok(prepared) => {
+                        let mut next = prepared
+                            .masses
+                            .into_iter()
+                            .map(|body| (body.phenomenon, body))
+                            .collect::<std::collections::BTreeMap<_, _>>();
+                        for phenomenon in masses {
+                            let body = next
+                                .remove(&phenomenon.id())
+                                .expect("the gravity step preserves Phenomenon identity");
+                            *phenomenon.state_mut() = PointMassState {
+                                mass: body.mass,
+                                position: body.position,
+                                velocity: body.velocity,
+                            };
+                        }
+                        transition.coordinator = prepared.coordinator;
+                    }
+                    Err(error) => {
+                        transition.step_error = Some(error);
+                    }
                 }
             },
         );

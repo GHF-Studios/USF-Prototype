@@ -16,7 +16,7 @@ use super::SpatialScale;
 /// A POC-local Bevy manifestation of one logical Phenomenon.
 #[derive(Component)]
 pub(super) struct PhenomenonInstance<T> {
-    pub(super) value: T,
+    pub(super) value: Phenomenon<T>,
 }
 
 /// Declares the scale at which this authored Phenomenon type participates.
@@ -26,9 +26,12 @@ pub(super) struct PhenomenonDomain<T: 'static> {
     marker: PhantomData<fn() -> T>,
 }
 
-pub(super) fn install_phenomena<T>(world: &mut World, scale: SpatialScale, values: Vec<T>)
-where
-    T: Phenomenon + Clone + Send + Sync + 'static,
+pub(super) fn install_phenomena<T>(
+    world: &mut World,
+    scale: SpatialScale,
+    values: Vec<Phenomenon<T>>,
+) where
+    T: Clone + Send + Sync + 'static,
 {
     assert_unique_ids(&values);
     world.insert_resource(PhenomenonDomain::<T> {
@@ -42,9 +45,9 @@ where
 
 /// Clone a typed domain into stable logical-identity order for deterministic
 /// content algorithms that prepare a complete candidate before publication.
-pub(super) fn collect_phenomena<T>(world: &World) -> Vec<T>
+pub(super) fn collect_phenomena<T>(world: &World) -> Vec<Phenomenon<T>>
 where
-    T: Phenomenon + Clone + Send + Sync + 'static,
+    T: Clone + Send + Sync + 'static,
 {
     let mut values: Vec<_> = world
         .iter_entities()
@@ -58,9 +61,9 @@ where
 /// Publish a complete domain candidate while retaining existing ECS entities
 /// for identities that remain present. Other components attached to those
 /// entities therefore survive a content-state replacement.
-pub(super) fn replace_phenomena<T>(world: &mut World, values: Vec<T>)
+pub(super) fn replace_phenomena<T>(world: &mut World, values: Vec<Phenomenon<T>>)
 where
-    T: Phenomenon + Clone + Send + Sync + 'static,
+    T: Clone + Send + Sync + 'static,
 {
     assert_unique_ids(&values);
     assert!(
@@ -99,9 +102,9 @@ where
 /// changes use the runtime command path and `replace_phenomena` above.
 pub(super) fn publish_existing_phenomena<T>(
     instances: &mut Query<'_, '_, (Entity, &mut PhenomenonInstance<T>)>,
-    values: Vec<T>,
+    values: Vec<Phenomenon<T>>,
 ) where
-    T: Phenomenon + Clone + Send + Sync + 'static,
+    T: Clone + Send + Sync + 'static,
 {
     validate_existing_phenomena(instances, &values);
     let mut next_values: BTreeMap<_, _> = values
@@ -120,9 +123,9 @@ pub(super) fn publish_existing_phenomena<T>(
 /// committed. Publication repeats this check at its own boundary.
 pub(super) fn validate_existing_phenomena<T>(
     instances: &Query<'_, '_, (Entity, &mut PhenomenonInstance<T>)>,
-    values: &[T],
+    values: &[Phenomenon<T>],
 ) where
-    T: Phenomenon + Clone + Send + Sync + 'static,
+    T: Clone + Send + Sync + 'static,
 {
     assert_unique_ids(values);
     let existing_ids: BTreeSet<_> = instances
@@ -136,7 +139,7 @@ pub(super) fn validate_existing_phenomena<T>(
     );
 }
 
-fn assert_unique_ids<T: Phenomenon>(values: &[T]) {
+fn assert_unique_ids<T>(values: &[Phenomenon<T>]) {
     let mut ids = BTreeSet::new();
     assert!(
         values.iter().all(|value| ids.insert(value.id())),

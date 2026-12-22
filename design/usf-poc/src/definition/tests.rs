@@ -1,13 +1,21 @@
 use super::define;
 use crate::{
     gravity::{initial_masses, step_masses, GravitySettings, PointMass, Vec3},
-    phenomena::{MASS_A_ID, MASS_B_ID},
+    gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot},
+    phenomena::{PointMassState, MASS_A_ID, MASS_B_ID},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
 use usf::field::{Field, FieldKey};
 
 fn equal_masses() -> Vec<PointMass> {
     initial_masses()
+}
+
+fn equal_mass_phenomena() -> Vec<crate::phenomena::PointMassPhenomenon> {
+    equal_masses()
+        .into_iter()
+        .map(point_mass_phenomenon)
+        .collect()
 }
 
 #[test]
@@ -37,7 +45,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     assert_eq!(inventory.kernels[0].id, "gravity-interaction");
     assert_eq!(
         inventory.phenomenon_types[0].rust_type,
-        std::any::type_name::<PointMass>()
+        std::any::type_name::<PointMassState>()
     );
     assert_eq!(
         inventory.phenomenon_types[0]
@@ -188,7 +196,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     let ids: std::collections::BTreeSet<_> = authored
         .initial_masses
         .iter()
-        .map(|mass| mass.phenomenon)
+        .map(|mass| mass.id())
         .collect();
     assert_eq!(ids.len(), authored.initial_masses.len());
 }
@@ -299,28 +307,47 @@ fn gravity_pulls_along_all_three_axes() {
 #[test]
 fn host_update_moves_bodies_only_at_scale_zero() {
     let mut universe = Universe::create(
-        |definition| define(definition, GravitySettings::default(), equal_masses()),
+        |definition| {
+            define(
+                definition,
+                GravitySettings::default(),
+                equal_mass_phenomena(),
+            )
+        },
         UniverseSeed(42),
     );
     let scale_zero = SpatialScale::new(0);
     let scale_one = SpatialScale::new(1);
     let scale_thirty_five = SpatialScale::new(35);
     let initial = universe
-        .phenomena::<PointMass>(scale_zero)
+        .phenomena::<PointMassState>(scale_zero)
         .unwrap()
-        .to_vec();
+        .iter()
+        .map(point_mass_snapshot)
+        .collect::<Vec<_>>();
 
     assert_eq!(initial, equal_masses());
-    assert_eq!(universe.phenomena::<PointMass>(scale_one), None);
-    assert_eq!(universe.phenomena::<PointMass>(scale_thirty_five), None);
+    assert_eq!(universe.phenomena::<PointMassState>(scale_one), None);
+    assert_eq!(
+        universe.phenomena::<PointMassState>(scale_thirty_five),
+        None
+    );
 
     let expected = step_masses(&initial, GravitySettings::default()).unwrap();
     universe.update();
 
-    let after = universe.phenomena::<PointMass>(scale_zero).unwrap();
+    let after = universe
+        .phenomena::<PointMassState>(scale_zero)
+        .unwrap()
+        .iter()
+        .map(point_mass_snapshot)
+        .collect::<Vec<_>>();
     assert_eq!(after, expected);
-    assert_eq!(universe.phenomena::<PointMass>(scale_one), None);
-    assert_eq!(universe.phenomena::<PointMass>(scale_thirty_five), None);
+    assert_eq!(universe.phenomena::<PointMassState>(scale_one), None);
+    assert_eq!(
+        universe.phenomena::<PointMassState>(scale_thirty_five),
+        None
+    );
 }
 
 #[test]
@@ -334,7 +361,11 @@ fn independently_declared_fields_keep_distinct_state() {
     let scale = SpatialScale::new(0);
     let mut universe = Universe::create(
         |definition| {
-            define(definition, GravitySettings::default(), equal_masses());
+            define(
+                definition,
+                GravitySettings::default(),
+                equal_mass_phenomena(),
+            );
             definition.add_field(Field::<OtherMass>::default());
             definition.add_scale_system::<OtherMass>(scale..=scale, |context, mass| {
                 mass.write(context.scale, 2.0);
@@ -345,7 +376,12 @@ fn independently_declared_fields_keep_distinct_state() {
 
     universe.update();
     assert_eq!(universe.field::<OtherMass>().read(&scale), Some(&2.0));
-    let point_masses = universe.phenomena::<PointMass>(scale).unwrap();
+    let point_masses = universe
+        .phenomena::<PointMassState>(scale)
+        .unwrap()
+        .iter()
+        .map(point_mass_snapshot)
+        .collect::<Vec<_>>();
     assert_eq!(point_masses.len(), 2);
     assert_ne!(point_masses, equal_masses());
 }
