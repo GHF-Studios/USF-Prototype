@@ -3,6 +3,7 @@ use bevy_ecs::prelude::Resource;
 use crate::{
     composition::Context,
     definition::POINT_MASS_SCALE,
+    fields::relations::FieldPhenomenonRelations,
     gravity_poc_phenomenon_integration::point_mass_snapshot,
     orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState},
@@ -13,13 +14,15 @@ use crate::{
 pub(crate) struct GravityTransitionState {
     pub(crate) coordinator: OrbitalCoordinator,
     pub(crate) step_error: Option<OrbitalTransitionError>,
+    pub(crate) field_relations: FieldPhenomenonRelations,
 }
 
-impl Default for GravityTransitionState {
-    fn default() -> Self {
+impl GravityTransitionState {
+    fn new(field_relations: FieldPhenomenonRelations) -> Self {
         Self {
             coordinator: OrbitalCoordinator::new(),
             step_error: None,
+            field_relations,
         }
     }
 }
@@ -31,17 +34,22 @@ pub(crate) fn initialize_point_masses(
     context: &mut Context<'_, '_>,
     initial_masses: Vec<PointMassPhenomenon>,
 ) -> PointMassesInstalled {
+    let field_relations = take_field_relations(context);
     context
         .definition
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
     context
         .definition
-        .insert_resource(GravityTransitionState::default());
+        .insert_resource(GravityTransitionState::new(field_relations));
     PointMassesInstalled
 }
 
 pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMassPhenomenon> {
     std::mem::take(&mut context.initial_masses)
+}
+
+pub(crate) fn take_field_relations(context: &mut Context<'_, '_>) -> FieldPhenomenonRelations {
+    std::mem::take(&mut context.field_relations)
 }
 
 // The checked-in POC graph selects `scene`; this adapter is an alternate authored graph variant.
@@ -64,7 +72,18 @@ pub(crate) fn advance_point_masses(
         .add_phenomenon_system_with_resource::<PointMassState, GravityTransitionState>(
             move |masses, transition| {
                 let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
-                match transition.coordinator.prepare_step(&snapshots, settings) {
+                let contributors = transition
+                    .field_relations
+                    .contributors(&usf::field::FieldId::new(crate::definition::MASS_ID));
+                let sources = snapshots
+                    .iter()
+                    .filter(|body| contributors.is_some_and(|ids| ids.contains(&body.phenomenon)))
+                    .copied()
+                    .collect::<Vec<_>>();
+                match transition
+                    .coordinator
+                    .prepare_step(&snapshots, &sources, settings)
+                {
                     Ok(prepared) => {
                         let mut next = prepared
                             .masses

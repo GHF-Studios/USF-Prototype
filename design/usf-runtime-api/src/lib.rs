@@ -78,6 +78,13 @@ pub enum RuntimeCommand {
         address: String,
         value: InspectableValue,
     },
+    /// Request a content-validated change to one logical Field/Phenomenon
+    /// contribution relation in the instantiated Universe State.
+    SetFieldContributor {
+        field_id: String,
+        phenomenon_id: PhenomenonId,
+        contributes: bool,
+    },
     /// Request a content-validated change to one observed semantic-state
     /// instance. This ID targets an instance, not its definition. Subject
     /// identities come from the corresponding snapshot and are validated by

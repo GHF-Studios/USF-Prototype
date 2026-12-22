@@ -123,9 +123,21 @@ pub fn step_masses(
     masses: &[PointMass],
     settings: GravitySettings,
 ) -> Result<Vec<PointMass>, GravityError> {
+    step_masses_from_sources(masses, masses, settings)
+}
+
+/// Advance every target Phenomenon under the mass Field assembled from the
+/// selected source Phenomena. A body can be evolved without contributing to
+/// this Field, and source membership is independent of target ownership.
+pub fn step_masses_from_sources(
+    masses: &[PointMass],
+    sources: &[PointMass],
+    settings: GravitySettings,
+) -> Result<Vec<PointMass>, GravityError> {
     validate_settings(settings)?;
     validate_bodies(masses)?;
-    let initial_field = point_mass_gravity_field(masses, settings)?;
+    validate_bodies(sources)?;
+    let initial_field = point_mass_gravity_field(sources, settings)?;
     let initial_acceleration = masses
         .iter()
         .map(|body| {
@@ -151,7 +163,21 @@ pub fn step_masses(
     if moved.iter().any(|body| !body.position.is_finite()) {
         return Err(GravityError::NumericalOverflow);
     }
-    let next_field = point_mass_gravity_field(&moved, settings)?;
+    let moved_by_id = moved
+        .iter()
+        .map(|body| (body.phenomenon, body))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let moved_sources = sources
+        .iter()
+        .map(|source| {
+            moved_by_id
+                .get(&source.phenomenon)
+                .copied()
+                .ok_or(GravityError::InvalidBody(source.phenomenon))
+        })
+        .map(|source| source.copied())
+        .collect::<Result<Vec<_>, _>>()?;
+    let next_field = point_mass_gravity_field(&moved_sources, settings)?;
     let next_acceleration = moved
         .iter()
         .map(|body| {

@@ -1,7 +1,7 @@
 //! Candidate physical-state advancement for the gravity POC's two models.
 
 use crate::{
-    gravity::{step_masses, GravitySettings, PointMass, Vec3},
+    gravity::{step_masses_from_sources, GravitySettings, PointMass, Vec3},
     orbit::{self, OrbitPair, OrbitalElements},
     transition_error::OrbitalTransitionError,
 };
@@ -16,9 +16,10 @@ pub(crate) struct KeplerState {
 
 pub(crate) fn advance_n_body(
     masses: &[PointMass],
+    sources: &[PointMass],
     settings: GravitySettings,
 ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
-    step_masses(masses, settings).map_err(Into::into)
+    step_masses_from_sources(masses, sources, settings).map_err(Into::into)
 }
 
 pub(crate) fn advance_kepler(

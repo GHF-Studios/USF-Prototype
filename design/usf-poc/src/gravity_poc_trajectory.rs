@@ -10,6 +10,8 @@ use usf::phenomenon::PhenomenonId;
 use usf_runtime_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
+    definition::MASS_ID,
+    fields::relations::FieldPhenomenonRelations,
     gravity::{GravitySettings, PointMass},
     orbital::OrbitalCoordinator,
 };
@@ -31,9 +33,15 @@ pub(super) fn snapshots(
     current: &[PointMass],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
+    field_relations: &FieldPhenomenonRelations,
 ) -> Vec<TrajectorySnapshot> {
     let mut output = history_snapshots(history);
-    output.extend(prediction_snapshots(current, settings, semantic));
+    output.extend(prediction_snapshots(
+        current,
+        settings,
+        semantic,
+        field_relations,
+    ));
     output.extend(ideal_orbit_snapshots(current, settings, semantic));
     output
 }
@@ -70,6 +78,7 @@ fn prediction_snapshots(
     current: &[PointMass],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
+    field_relations: &FieldPhenomenonRelations,
 ) -> Vec<TrajectorySnapshot> {
     let mut simulation = semantic.clone();
     let prediction_model = simulation.model_label();
@@ -78,7 +87,8 @@ fn prediction_snapshots(
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
 
     for step in 1..=PREDICTION_STEPS {
-        let Ok(prepared) = simulation.prepare_step(&prediction_state, settings) else {
+        let sources = mass_field_sources(&prediction_state, field_relations);
+        let Ok(prepared) = simulation.prepare_step(&prediction_state, &sources, settings) else {
             break;
         };
         // A predicted path is valid only under the model that produced it.
@@ -112,6 +122,21 @@ fn prediction_snapshots(
             kind: TrajectoryKind::Prediction,
             points,
         })
+        .collect()
+}
+
+fn mass_field_sources(
+    masses: &[PointMass],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<PointMass> {
+    let field_id = usf::field::FieldId::new(MASS_ID);
+    let Some(contributors) = relations.contributors(&field_id) else {
+        return Vec::new();
+    };
+    masses
+        .iter()
+        .filter(|mass| contributors.contains(&mass.phenomenon))
+        .copied()
         .collect()
 }
 

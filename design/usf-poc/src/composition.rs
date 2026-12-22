@@ -1,6 +1,9 @@
 use crate::runtime::DefinitionContext;
 
-use crate::{gravity::GravitySettings, phenomena::PointMassPhenomenon};
+use crate::{
+    fields::relations::FieldPhenomenonRelations, gravity::GravitySettings,
+    phenomena::PointMassPhenomenon,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CompiledNode {
@@ -35,17 +38,20 @@ pub(super) struct Context<'borrow, 'world> {
     pub(super) definition: &'borrow mut DefinitionContext<'world>,
     pub(super) settings: GravitySettings,
     pub(super) initial_masses: Vec<PointMassPhenomenon>,
+    pub(super) field_relations: FieldPhenomenonRelations,
 }
 
 pub(super) fn register(
     definition: &mut DefinitionContext<'_>,
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
+    field_relations: FieldPhenomenonRelations,
 ) {
     let mut context = Context {
         definition,
         settings,
         initial_masses,
+        field_relations,
     };
     apply_graph(&mut context);
 }

@@ -41,8 +41,24 @@ is rationale and an invariant inventory, not current verification.
   Gravity evaluation discovers its source positions from the same mass Field
   instance it samples, so Field data and Kernel source locations cannot diverge
   in the production adapter. This is a POC-specific discovery rule; it does
-  not define Field-to-Phenomenon membership, dynamic relation changes, or a
-  general contributor-enumeration contract in Core.
+  not define a general contributor-enumeration contract in Core.
+- The POC authors Field-to-Phenomenon contribution membership separately from
+  Phenomenon state. Relations use `FieldId` and stable `PhenomenonId`; Bevy
+  entity handles are not the link. The initial `mass` Field membership comes
+  from the `GravityDefinition`, and a runtime command can change membership in
+  the instantiated state. Field sampling, Kernel discovery, N-body evolution,
+  exact-orbit eligibility, and trajectory prediction all use that same
+  membership set. Every live PointMass remains an evolution target even when
+  it does not contribute to the mass Field.
+- `GravityDefinition` exposes mass-Field contributor authoring and read-only
+  membership inspection. Its internal relation collection is keyed by Field
+  ID, but the gravity POC currently consumes only the `mass` Field; it cannot
+  silently author operational-looking links for other Fields.
+- Changing the `mass` Field contributor set invalidates the current orbital
+  classification before the next evolution step. N-body motion then uses the
+  newly authored source set; isolated Kepler evolution is eligible only when
+  exactly the two evolved Phenomena are also the two mass Field contributors.
+  This transition is a POC policy, not a Core authority contract.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
   Kernel from scalar mass samples and source locations exposed by the mass
   Field. The POC `MassSourceField` contract pairs sampling with source-domain
@@ -76,6 +92,11 @@ is rationale and an invariant inventory, not current verification.
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does
   not claim that the classifier directly produces that state.
+- Orbital semantic data, its runtime inspection projection, and the POC
+  coordinator are separate modules. `OrbitalClassifier` produces evidence;
+  `OrbitalCoordinator` integrates that evidence with model selection and
+  candidate evolution. The inspection projection adapts the semantic value to
+  the runtime API and does not participate in simulation.
 - The Bevy POC adapter stores `OrbitalCoordinator` and the most recent step
   failure as `OrbitalTransitionError`, preserving whether preparation failed in
   gravity evolution, orbital mechanics, or because coordinator state was
@@ -110,6 +131,11 @@ is rationale and an invariant inventory, not current verification.
   The POC rejects semantic edits whose subject identities no longer match the
   active orbital pair. An orbital semantic value is never routed through a
   Field ID.
+- `SetFieldContributor` mutates one Field-to-Phenomenon relation in live
+  Universe State. The POC validates the Field and Phenomenon identities and
+  resets orbital semantics when the mass Field relation changes. The authored
+  `GravityDefinition` remains unchanged, so reset restores its original
+  membership. The runtime snapshot does not yet expose relation membership.
 - The orbital POC pairs its `OrbitalSemanticState` value with Core
   `SemanticStateId`, which is distinct from the authored semantic-state
   definition ID. The same instance identity persists as the active model

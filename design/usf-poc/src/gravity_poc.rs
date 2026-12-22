@@ -13,6 +13,7 @@ mod observation;
 #[path = "gravity_poc_trajectory.rs"]
 mod trajectory;
 
+use crate::fields::relations::FieldPhenomenonRelations;
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
 use crate::orbital::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID};
@@ -28,6 +29,7 @@ use observation::{
     computed_field_sample, phenomenon_snapshots, point_mass_properties, probe_position,
     scale_address,
 };
+use usf::field::FieldId;
 
 /// The gravity UniverseDefinition shipped by this POC.
 #[derive(Clone, Debug)]
@@ -86,7 +88,12 @@ impl GravityState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
-        let universe = create_universe(seed, settings, initial_masses.clone());
+        let universe = create_universe(
+            seed,
+            settings,
+            initial_masses.clone(),
+            definition.field_relations.clone(),
+        );
         Self {
             seed,
             settings,
@@ -103,6 +110,7 @@ impl GravityState {
             self.seed,
             self.settings,
             self.definition.initial_masses.clone(),
+            self.definition.field_relations.clone(),
         );
         self.update_count = 0;
         self.history.clear();
@@ -128,9 +136,11 @@ impl UniverseState for GravityState {
         let scale_range = self.universe.spatial_scale_indices();
         let scales: Vec<_> = scale_range.clone().map(|scale| scale.to_string()).collect();
         let selected_scale = Self::selected_scale(context);
-        let semantic = self
-            .universe
-            .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
+        let (semantic, field_relations) =
+            self.universe
+                .with_resource::<GravityTransitionState, _>(|runtime| {
+                    (runtime.coordinator.clone(), runtime.field_relations.clone())
+                });
         let fields = vec![];
         let semantic_states = vec![SemanticStateSnapshot {
             id: semantic.state.id().clone(),
@@ -149,9 +159,12 @@ impl UniverseState for GravityState {
         let phenomena = phenomenon_snapshots(&current_masses);
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
+        let field_sources = selected_masses
+            .as_deref()
+            .map(|masses| mass_field_sources(masses, &field_relations));
         let exact_pair = selected_scale == Some(definition::POINT_MASS_SCALE)
             && semantic.state.state().active_model == crate::orbital::ActiveModel::KeplerTwoBody;
-        let field = selected_masses
+        let field = field_sources
             .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
@@ -162,7 +175,7 @@ impl UniverseState for GravityState {
         let mut computed_field_samples = Vec::with_capacity(context.field_probes.len() + 1);
         computed_field_samples.push(computed_field_sample(
             &field,
-            selected_masses.as_deref(),
+            field_sources.as_deref(),
             exact_pair,
             self.settings.gravitational_constant,
             &address,
@@ -173,7 +186,7 @@ impl UniverseState for GravityState {
         computed_field_samples.extend(context.field_probes.iter().map(|probe| {
             computed_field_sample(
                 &field,
-                selected_masses.as_deref(),
+                field_sources.as_deref(),
                 exact_pair,
                 self.settings.gravitational_constant,
                 &address,
@@ -182,7 +195,7 @@ impl UniverseState for GravityState {
                 Some(probe.id),
             )
         }));
-        let mass_field = selected_masses
+        let mass_field = field_sources
             .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
@@ -236,8 +249,13 @@ impl UniverseState for GravityState {
                 )
             });
 
-        let trajectories =
-            trajectory::snapshots(&self.history, &current_masses, self.settings, &semantic);
+        let trajectories = trajectory::snapshots(
+            &self.history,
+            &current_masses,
+            self.settings,
+            &semantic,
+            &field_relations,
+        );
         UniverseSnapshot {
             seed: self.seed,
             update_count: self.update_count,
@@ -322,6 +340,12 @@ impl UniverseState for GravityState {
                     .to_vec();
                 candidate.push(body);
                 self.validate_and_replace(candidate)?;
+                self.universe
+                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                        runtime
+                            .field_relations
+                            .set(FieldId::new(definition::MASS_ID), id, true);
+                    });
                 self.next_phenomenon_id = next_id;
                 Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
             }
@@ -340,6 +364,10 @@ impl UniverseState for GravityState {
                     .filter(|body| body.phenomenon != phenomenon_id)
                     .collect();
                 self.validate_and_replace(candidate)?;
+                self.universe
+                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                        runtime.field_relations.remove_phenomenon(phenomenon_id);
+                    });
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::SetSemanticStateValue {
@@ -350,8 +378,9 @@ impl UniverseState for GravityState {
                 let semantic =
                     self.universe
                         .with_resource::<GravityTransitionState, _>(|runtime| {
-                            runtime.coordinator.clone()
+                            (runtime.coordinator.clone(), runtime.field_relations.clone())
                         });
+                let (semantic, field_relations) = semantic;
                 if semantic_state_id != *semantic.state.id() {
                     return Err(RuntimeError(format!(
                         "semantic state instance `{}` is not editable",
@@ -374,8 +403,9 @@ impl UniverseState for GravityState {
                         "orbital semantic state edit subjects do not match the active pair".into(),
                     ));
                 }
+                let sources = mass_field_sources(&masses, &field_relations);
                 let prepared = semantic
-                    .prepare_element_edit(&masses, self.settings, elements)
+                    .prepare_element_edit(&masses, &sources, self.settings, elements)
                     .map_err(|error| RuntimeError(error.to_string()))?;
                 self.universe.replace_phenomena::<PointMassState>(
                     prepared
@@ -394,6 +424,37 @@ impl UniverseState for GravityState {
             RuntimeCommand::SetFieldValue { field_id, .. } => Err(RuntimeError(format!(
                 "field `{field_id}` is not editable in this POC"
             ))),
+            RuntimeCommand::SetFieldContributor {
+                field_id,
+                phenomenon_id,
+                contributes,
+            } => {
+                self.require_point_mass(phenomenon_id)?;
+                if field_id != definition::MASS_ID {
+                    return Err(RuntimeError(format!(
+                        "Field `{field_id}` does not accept PointMass contributors in this POC"
+                    )));
+                }
+                let changed = self
+                    .universe
+                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                        let changed = runtime.field_relations.set(
+                            FieldId::new(field_id),
+                            phenomenon_id,
+                            contributes,
+                        );
+                        if changed {
+                            runtime
+                                .coordinator
+                                .reset_for_discontinuity("Mass Field contributors changed");
+                        }
+                        changed
+                    });
+                if changed {
+                    self.record_current_state();
+                }
+                Ok(RuntimeCommandOutcome::Applied)
+            }
             RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
                 "PointMass duplication requires CreatePhenomenon with copied properties".into(),
             )),
@@ -470,13 +531,29 @@ impl GravityState {
     }
 }
 
+fn mass_field_sources(
+    masses: &[PointMass],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<PointMass> {
+    let field_id = FieldId::new(definition::MASS_ID);
+    let Some(contributors) = relations.contributors(&field_id) else {
+        return Vec::new();
+    };
+    masses
+        .iter()
+        .filter(|mass| contributors.contains(&mass.phenomenon))
+        .copied()
+        .collect()
+}
+
 fn create_universe(
     seed: u64,
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
+    field_relations: crate::fields::relations::FieldPhenomenonRelations,
 ) -> Universe {
     Universe::create(
-        move |definition| definition::define(definition, settings, initial_masses),
+        move |definition| definition::define(definition, settings, initial_masses, field_relations),
         UniverseSeed(seed),
     )
 }
