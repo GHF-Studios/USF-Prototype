@@ -176,7 +176,7 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `de
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 9.1 | Runtime independent of particular Phenomenon types | Missing | Runtime owns `PointMassState` and dedicated access/system methods. |
+| 9.1 | Runtime independent of particular Phenomenon types | **Met (POC host boundary)** | Bevy storage, access, replacement, and evolution registration are generic over any `Phenomenon` type; the runtime module no longer names PointMass. Each Rust type has one typed resource and remains subject to Bevy's `Send + Sync + 'static` resource bounds. POC gravity content remains PointMass-specific as intended. |
 | 9.2 | Compose behavior, not only initialization | Partial | Graph-generated Rust registers setup and evolution, but production behavior remains one hardcoded adapter. |
 | 9.3 | Separate data, execution, and state-access dependencies | Partial | Typed graph values and Field-use declarations exist; general effects/state authority are not represented. |
 | 9.4 | Explicit correctness-relevant ordering | Partial | Graph establishes installation before evolution registration; no general multi-system ordering contract. |

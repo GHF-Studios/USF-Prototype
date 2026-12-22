@@ -87,9 +87,9 @@ general policies imposed by the USF Core.
   `composition::tests::generated_composition_installs_phenomena_before_registering_evolution`
   protect scale-local evolution and ensure generated setup installs initial
   Phenomena before registering their evolution.
-- `runtime::tests::point_mass_state_and_evolution_use_the_content_selected_scale`
-  ensures the host stores and updates PointMass state at the scale selected by
-  content, including a nonzero scale.
+- `runtime::tests::typed_phenomenon_state_and_evolution_use_the_content_selected_scale`
+  ensures the host stores separately authored Phenomenon types and updates
+  each at its content-selected scale, including a nonzero scale.
 - `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
   protects failed-step atomicity; diagnostics may still report the failure.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`

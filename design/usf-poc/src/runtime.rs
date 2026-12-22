@@ -1,7 +1,10 @@
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::ops::RangeInclusive;
-use usf::field::{Field, FieldKey};
+use usf::{
+    field::{Field, FieldKey},
+    phenomenon::Phenomenon,
+};
 
 /// A POC field address and traversal index; scale policy belongs to this runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,39 +44,40 @@ struct ScaleUpdate;
 
 /// Live POC Phenomenon state; this collection is not a Field.
 #[derive(Resource)]
-struct PointMassState {
+struct PhenomenonState<T> {
     scale: SpatialScale,
-    masses: Vec<crate::phenomena::PointMass>,
+    values: Vec<T>,
 }
 
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
-    pub(crate) fn install_point_masses(
-        &mut self,
-        scale: SpatialScale,
-        masses: Vec<crate::phenomena::PointMass>,
-    ) {
+    pub(crate) fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<T>)
+    where
+        T: Phenomenon + Send + Sync + 'static,
+    {
         assert!(
-            !self.0.world().contains_resource::<PointMassState>(),
+            !self.0.world().contains_resource::<PhenomenonState<T>>(),
             "Phenomena already installed"
         );
-        self.0.insert_resource(PointMassState { scale, masses });
+        self.0.insert_resource(PhenomenonState { scale, values });
     }
 
-    pub(crate) fn add_point_mass_system(
+    pub(crate) fn add_phenomenon_system<T>(
         &mut self,
-        mut run: impl FnMut(&mut Vec<crate::phenomena::PointMass>) + Send + Sync + 'static,
-    ) {
+        mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
+    ) where
+        T: Phenomenon + Send + Sync + 'static,
+    {
         assert!(
-            self.0.world().contains_resource::<PointMassState>(),
+            self.0.world().contains_resource::<PhenomenonState<T>>(),
             "Install Phenomena before registering evolution"
         );
         self.0.add_systems(
             ScaleUpdate,
-            move |context: Res<ScaleContext>, mut state: ResMut<PointMassState>| {
+            move |context: Res<ScaleContext>, mut state: ResMut<PhenomenonState<T>>| {
                 if context.scale == state.scale {
-                    run(&mut state.masses);
+                    run(&mut state.values);
                 }
             },
         );
@@ -150,13 +154,22 @@ impl Universe {
         self.app.update();
     }
 
-    pub fn point_masses(&self, scale: SpatialScale) -> Option<&[crate::phenomena::PointMass]> {
-        let state = self.app.world().resource::<PointMassState>();
-        (scale == state.scale).then_some(state.masses.as_slice())
+    pub fn phenomena<T>(&self, scale: SpatialScale) -> Option<&[T]>
+    where
+        T: Phenomenon + Send + Sync + 'static,
+    {
+        let state = self.app.world().get_resource::<PhenomenonState<T>>()?;
+        (scale == state.scale).then_some(state.values.as_slice())
     }
 
-    pub(crate) fn replace_point_masses(&mut self, masses: Vec<crate::phenomena::PointMass>) {
-        self.app.world_mut().resource_mut::<PointMassState>().masses = masses;
+    pub(crate) fn replace_phenomena<T>(&mut self, values: Vec<T>)
+    where
+        T: Phenomenon + Send + Sync + 'static,
+    {
+        self.app
+            .world_mut()
+            .resource_mut::<PhenomenonState<T>>()
+            .values = values;
     }
 
     pub fn field<K>(&self) -> &Field<K>
@@ -205,6 +218,19 @@ mod tests {
         phenomena::{PhenomenonId, PointMass},
     };
     use usf::field::{Field, FieldKey};
+    use usf::phenomenon::Phenomenon;
+
+    #[derive(Debug, PartialEq)]
+    struct MarkerPhenomenon {
+        id: PhenomenonId,
+        updates: u32,
+    }
+
+    impl Phenomenon for MarkerPhenomenon {
+        fn id(&self) -> PhenomenonId {
+            self.id
+        }
+    }
 
     struct Visits;
 
@@ -300,12 +326,23 @@ mod tests {
     }
 
     #[test]
-    fn point_mass_state_and_evolution_use_the_content_selected_scale() {
+    fn typed_phenomenon_state_and_evolution_use_the_content_selected_scale() {
         let selected = SpatialScale::new(2);
+        let other_scale = SpatialScale::new(1);
         let mut universe = Universe::create(
             |definition| {
                 definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(3));
-                definition.install_point_masses(
+                definition.install_phenomena(
+                    other_scale,
+                    vec![MarkerPhenomenon {
+                        id: PhenomenonId::new(8),
+                        updates: 0,
+                    }],
+                );
+                definition.add_phenomenon_system::<MarkerPhenomenon>(|values| {
+                    values[0].updates += 1;
+                });
+                definition.install_phenomena(
                     selected,
                     vec![PointMass {
                         phenomenon: PhenomenonId::new(7),
@@ -314,22 +351,30 @@ mod tests {
                         velocity: Vec3([0.0; 3]),
                     }],
                 );
-                definition.add_point_mass_system(|masses| {
+                definition.add_phenomenon_system::<PointMass>(|masses| {
                     masses[0].velocity.0[1] += 1.0;
                 });
             },
             UniverseSeed(0),
         );
 
-        assert_eq!(universe.point_masses(SpatialScale::new(1)), None);
+        assert_eq!(universe.phenomena::<PointMass>(SpatialScale::new(1)), None);
         assert_eq!(
-            universe.point_masses(selected).unwrap()[0].velocity,
+            universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
+            0
+        );
+        assert_eq!(
+            universe.phenomena::<PointMass>(selected).unwrap()[0].velocity,
             Vec3([0.0; 3])
         );
         universe.update();
         assert_eq!(
-            universe.point_masses(selected).unwrap()[0].velocity,
+            universe.phenomena::<PointMass>(selected).unwrap()[0].velocity,
             Vec3([0.0, 1.0, 0.0])
+        );
+        assert_eq!(
+            universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
+            1
         );
     }
 }

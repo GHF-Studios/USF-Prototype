@@ -13,7 +13,7 @@ pub(crate) fn initialize_point_masses(
 ) -> PointMassesInstalled {
     context
         .definition
-        .install_point_masses(POINT_MASS_SCALE, initial_masses);
+        .install_phenomena(POINT_MASS_SCALE, initial_masses);
     PointMassesInstalled
 }
 
@@ -40,7 +40,7 @@ pub(crate) fn advance_point_masses(
     let orbital_coordinator: Arc<Mutex<OrbitalCoordinator>> = context.orbital_coordinator.clone();
     context
         .definition
-        .add_point_mass_system(move |masses| match orbital_coordinator.lock() {
+        .add_phenomenon_system::<PointMass>(move |masses| match orbital_coordinator.lock() {
             Ok(mut coordinator) => match coordinator.prepare_step(masses, settings) {
                 Ok(prepared) => {
                     *masses = prepared.masses;

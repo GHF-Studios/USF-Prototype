@@ -315,19 +315,22 @@ fn host_update_moves_bodies_only_at_scale_zero() {
     let scale_zero = SpatialScale::new(0);
     let scale_one = SpatialScale::new(1);
     let scale_thirty_five = SpatialScale::new(35);
-    let initial = universe.point_masses(scale_zero).unwrap().to_vec();
+    let initial = universe
+        .phenomena::<PointMass>(scale_zero)
+        .unwrap()
+        .to_vec();
 
     assert_eq!(initial, equal_masses());
-    assert_eq!(universe.point_masses(scale_one), None);
-    assert_eq!(universe.point_masses(scale_thirty_five), None);
+    assert_eq!(universe.phenomena::<PointMass>(scale_one), None);
+    assert_eq!(universe.phenomena::<PointMass>(scale_thirty_five), None);
 
     let expected = step_masses(&initial, GravitySettings::default()).unwrap();
     universe.update();
 
-    let after = universe.point_masses(scale_zero).unwrap();
+    let after = universe.phenomena::<PointMass>(scale_zero).unwrap();
     assert_eq!(after, &expected);
-    assert_eq!(universe.point_masses(scale_one), None);
-    assert_eq!(universe.point_masses(scale_thirty_five), None);
+    assert_eq!(universe.phenomena::<PointMass>(scale_one), None);
+    assert_eq!(universe.phenomena::<PointMass>(scale_thirty_five), None);
 }
 
 #[test]
@@ -360,7 +363,7 @@ fn independently_declared_fields_keep_distinct_state() {
 
     universe.update();
     assert_eq!(universe.field::<OtherMass>().read(&scale), Some(&2.0));
-    let point_masses = universe.point_masses(scale).unwrap();
+    let point_masses = universe.phenomena::<PointMass>(scale).unwrap();
     assert_eq!(point_masses.len(), 2);
     assert_ne!(point_masses, &equal_masses());
 }

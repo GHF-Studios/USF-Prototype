@@ -112,7 +112,7 @@ impl GravityState {
     }
 
     fn point_masses(&self, scale: SpatialScale) -> Option<&[PointMass]> {
-        self.universe.point_masses(scale)
+        self.universe.phenomena::<PointMass>(scale)
     }
 
     fn trajectory_snapshots(&self, semantic: &OrbitalCoordinator) -> Vec<TrajectorySnapshot> {
@@ -477,7 +477,8 @@ impl UniverseState for GravityState {
                 let prepared = semantic
                     .prepare_element_edit(&masses, self.settings, elements)
                     .map_err(RuntimeError)?;
-                self.universe.replace_point_masses(prepared.masses);
+                self.universe
+                    .replace_phenomena::<PointMass>(prepared.masses);
                 *semantic = prepared.coordinator;
                 drop(semantic);
                 self.record_current_state();
@@ -553,7 +554,7 @@ impl GravityState {
         } else {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }
-        self.universe.replace_point_masses(candidate);
+        self.universe.replace_phenomena::<PointMass>(candidate);
         *semantic = next_semantic;
         drop(semantic);
         self.record_current_state();
