@@ -6,7 +6,7 @@ use usf_runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::{GravityState, mass_field_sources};
+use super::GravityState;
 use crate::{
     POINT_MASS_SCALE,
     gravity_definition_runtime::GravityTransitionState,
@@ -20,6 +20,7 @@ use crate::{
 use usf::field::FieldId;
 use usf_poc::{
     gravity::{PointMass, Vec3},
+    gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
     phenomena::{
         POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,

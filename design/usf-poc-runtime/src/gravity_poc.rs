@@ -12,6 +12,8 @@ use usf_runtime_api::{
 
 #[path = "gravity_poc_commands.rs"]
 mod commands;
+#[path = "gravity_poc_field_integration.rs"]
+mod field_integration;
 #[path = "gravity_poc_observation.rs"]
 mod observation;
 #[path = "gravity_poc_trajectory.rs"]
@@ -19,10 +21,6 @@ mod trajectory;
 
 use usf::field::FieldId;
 use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
-use usf_poc::gravity_field_integration::{
-    mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
-    unsoftened_point_mass_gravity_field,
-};
 use usf_poc::orbital::{ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalSemanticStateInstance};
 use usf_poc::{
     definition::GravityDefinition,
@@ -379,48 +377,12 @@ impl GravityState {
         let semantic_state = self
             .semantic_state()
             .expect("the Gravity POC installs its orbital Semantic State");
-        let active_model = semantic_state.state().active_model.clone();
-        let scales = self.universe.spatial_scales().to_vec();
-        let mut next_fields = Vec::with_capacity(scales.len());
-        for scale in scales {
-            let masses = self.point_masses(scale).unwrap_or_default();
-            let sources = mass_field_sources(&masses, &relations);
-            let mass_field = mass_field_from_point_masses(&sources)
-                .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
-            let gravity_field = if scale == POINT_MASS_SCALE
-                && active_model == ActiveModel::KeplerTwoBody
-            {
-                unsoftened_point_mass_gravity_field(&sources, self.settings.gravitational_constant)
-            } else {
-                point_mass_gravity_field(&sources, self.settings)
-            }
-            .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
-            next_fields.push((scale, mass_field, gravity_field));
-        }
-
-        for (scale, _, _) in &next_fields {
-            if !self.universe.can_upsert_field_instance::<MassField>(
-                &FieldId::new(MassField::DEFINITION_ID),
-                *scale,
-            ) || !self
-                .universe
-                .can_upsert_field_instance::<GravitationalField>(
-                    &FieldId::new(GravitationalField::DEFINITION_ID),
-                    *scale,
-                )
-            {
-                return Err(RuntimeError(format!(
-                    "Field representation type changed at scale {}",
-                    scale.label()
-                )));
-            }
-        }
-
-        for (scale, mass_field, gravity_field) in next_fields {
-            assert!(self.universe.upsert_field_instance(scale, mass_field));
-            assert!(self.universe.upsert_field_instance(scale, gravity_field));
-        }
-        Ok(())
+        field_integration::synchronize_fields(
+            &mut self.universe,
+            &relations,
+            self.settings,
+            semantic_state.state().active_model.clone(),
+        )
     }
 
     fn validate_and_replace(
@@ -443,8 +405,10 @@ impl GravityState {
         let current_masses = self
             .point_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-        let current_sources = influencing_mass_sources(&current_masses, &current_field_relations);
-        let next_sources = influencing_mass_sources(&candidate, &next_field_relations);
+        let current_sources =
+            field_integration::influencing_mass_sources(&current_masses, &current_field_relations);
+        let next_sources =
+            field_integration::influencing_mass_sources(&candidate, &next_field_relations);
         if current_sources == next_sources {
             // Edits to non-sources cannot alter gravity or the classifier's
             // evidence in either evolution regime.
@@ -504,16 +468,6 @@ impl GravityState {
         self.record_current_state();
         Ok(())
     }
-}
-
-fn influencing_mass_sources(
-    masses: &[PointMass],
-    relations: &FieldPhenomenonRelations,
-) -> Vec<PointMass> {
-    mass_field_sources(masses, relations)
-        .into_iter()
-        .filter(|mass| mass.mass > 0.0)
-        .collect()
 }
 
 fn create_universe(
