@@ -85,13 +85,14 @@ impl DefinitionContext<'_> {
         self.0.insert_resource(resource);
     }
 
-    /// Register evolution over a cloned, ID-ordered candidate. `T::clone`
-    /// must provide independent candidate state if the content relies on
-    /// failure-atomic publication; Rust's `Clone` trait alone does not ensure
-    /// this for shared interior-mutability values.
+    /// Register evolution over a mutable slice of a cloned, ID-ordered candidate.
+    /// Slice access permits state changes but not adding or removing Phenomena.
+    /// `T::clone` must provide independent candidate state if the content
+    /// relies on failure-atomic publication; Rust's `Clone` trait alone does
+    /// not ensure this for shared interior-mutability values.
     pub fn add_phenomenon_system<T>(
         &mut self,
-        mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
+        mut run: impl FnMut(&mut [T]) + Send + Sync + 'static,
     ) where
         T: Phenomenon + Clone + Send + Sync + 'static,
     {
@@ -124,7 +125,7 @@ impl DefinitionContext<'_> {
     /// alone does not ensure this for shared interior-mutability values.
     pub(crate) fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
-        mut run: impl FnMut(&mut Vec<T>, &mut R) + Send + Sync + 'static,
+        mut run: impl FnMut(&mut [T], &mut R) + Send + Sync + 'static,
     ) where
         T: Phenomenon + Clone + Send + Sync + 'static,
         R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,

@@ -83,6 +83,13 @@ general policies imposed by the USF Core.
 
 - Runtime commands validate a candidate change before publishing it. A
   rejected edit, create, or removal leaves the observable state unchanged.
+- Content evolution callbacks receive a mutable slice of the ID-ordered,
+  cloned Phenomenon candidate. This lets content change Phenomenon state but
+  prevents adding or removing values through the callback; those lifecycle
+  changes stay on the runtime command path. The host still checks candidate
+  identity uniqueness and equality with the installed identity set before
+  publication, since a callback can replace an element's ID. This is a POC
+  host boundary, not a Core evolution contract.
 - Runtime Field edits use `SetFieldValue`; edits to semantic values use the
   separate `SetSemanticStateValue` command and identify the observed subjects.
   The POC rejects semantic edits whose subject identities no longer match the

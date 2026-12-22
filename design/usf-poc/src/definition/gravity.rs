@@ -60,7 +60,7 @@ pub(crate) fn advance_point_masses(
         .add_phenomenon_system_with_resource::<PointMass, GravityTransitionState>(
             move |masses, transition| match transition.coordinator.prepare_step(masses, settings) {
                 Ok(prepared) => {
-                    *masses = prepared.masses;
+                    masses.copy_from_slice(&prepared.masses);
                     transition.coordinator = prepared.coordinator;
                 }
                 Err(error) => {
