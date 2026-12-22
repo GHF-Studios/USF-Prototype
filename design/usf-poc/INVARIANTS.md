@@ -95,6 +95,12 @@ general policies imposed by the USF Core.
   The POC rejects semantic edits whose subject identities no longer match the
   active orbital pair. An orbital semantic value is never routed through a
   Field ID.
+- The orbital POC pairs its `OrbitalSemanticState` value with Core
+  `SemanticStateId`, which is distinct from the authored semantic-state
+  definition ID. The same instance identity persists as the active model
+  changes between N-body and Kepler regimes; the content value changes with
+  that regime. Its pair is POC-owned subject information, not a Core
+  subject-association or authority contract.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
   declared scale for access and updates instead of assuming Scale 0 internally;
@@ -137,6 +143,12 @@ general policies imposed by the USF Core.
   entities when publishing changed state, and permit one ID to participate in
   two typed domains. The independent non-Bevy consumer also constructs and
   reads a Core Phenomenon value.
+- `semantic_state::tests::replacing_typed_state_preserves_semantic_state_identity`
+  protects the Core Semantic State identity/value contract through typed
+  replacement. The non-Bevy consumer exercises that contract without Bevy
+  bounds. `orbital::tests::semantic_state_is_distinct_from_classifier_evidence_diagnostics_and_provenance`
+  checks the POC semantic-state identity alongside classification and regime
+  changes; it does not establish a general subject or authority policy.
 - `field_contracts::typed_kernel_reads_unique_positions_from_a_non_map_field`
   checks the storage-independent input contract and one sample per unique
   source position.

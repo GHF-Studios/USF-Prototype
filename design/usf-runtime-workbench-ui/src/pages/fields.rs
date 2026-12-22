@@ -849,6 +849,7 @@ mod tests {
         sample
             .semantic_states
             .push(usf_runtime_api::SemanticStateSnapshot {
+                id: usf::SemanticStateId::new("orbital-state/test"),
                 definition_id: "orbital-semantics".into(),
                 subject_ids: vec![],
                 value: InspectableValue::Opaque {

@@ -274,7 +274,7 @@ fn element_edit_command(snapshot: &UniverseSnapshot, values: [f64; 6]) -> Option
         }
     }
     Some(RuntimeCommand::SetSemanticStateValue {
-        semantic_state_id: semantic.definition_id.clone(),
+        semantic_state_id: semantic.id.clone(),
         subject_ids: semantic.subject_ids.clone(),
         value,
     })
@@ -367,12 +367,14 @@ mod tests {
         )
         .expect("active orbit should be editable through its semantic observation");
         let RuntimeCommand::SetSemanticStateValue {
+            semantic_state_id,
             value: InspectableValue::Record { type_name, .. },
             ..
         } = &command
         else {
             panic!("orbital element command expected");
         };
+        assert_eq!(semantic_state_id, &before.semantic_states[0].id);
         assert_eq!(type_name, "OrbitalElements");
         session.apply(command).unwrap();
         let after = session.observe();

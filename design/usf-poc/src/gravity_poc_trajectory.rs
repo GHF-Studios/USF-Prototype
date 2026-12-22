@@ -120,7 +120,9 @@ fn ideal_orbit_snapshots(
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
 ) -> Vec<TrajectorySnapshot> {
-    let (Some(pair), Some(elements)) = (semantic.state.pair, semantic.state.elements) else {
+    let (Some(pair), Some(elements)) =
+        (semantic.state.state().pair, semantic.state.state().elements)
+    else {
         return Vec::new();
     };
     let mu = settings.gravitational_constant * current.iter().map(|body| body.mass).sum::<f64>();
@@ -136,8 +138,8 @@ fn ideal_orbit_snapshots(
             pair,
             current,
             elements,
-            semantic.state.barycenter,
-            semantic.state.barycenter_velocity,
+            semantic.state.state().barycenter,
+            semantic.state.state().barycenter_velocity,
             settings.gravitational_constant,
             time,
         ) else {

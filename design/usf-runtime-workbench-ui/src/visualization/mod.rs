@@ -3,7 +3,7 @@
 pub mod providers;
 pub mod representations;
 
-use usf::phenomenon::PhenomenonId;
+use usf::{phenomenon::PhenomenonId, SemanticStateId};
 use usf_runtime_api::{InspectableValue, PhenomenonSnapshot, TrajectoryKind, TrajectorySnapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +41,7 @@ pub enum SourceIdentity {
         kind: TrajectoryKind,
     },
     OrbitalSemantics {
+        semantic_state_id: SemanticStateId,
         definition_id: String,
         subject_ids: Vec<PhenomenonId>,
     },
@@ -336,6 +337,7 @@ mod adapter_tests {
         assert_eq!(
             semantic.source,
             SourceIdentity::OrbitalSemantics {
+                semantic_state_id: usf::SemanticStateId::new("orbital-state/primary"),
                 definition_id: "orbital-semantics".into(),
                 subject_ids: vec![]
             }

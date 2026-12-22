@@ -21,6 +21,19 @@ in `usf-composition-graph`.
 These are worth testing because conflating absence with failure or making the
 map adapter's bounds universal would silently rule out useful computed Fields.
 
+## Semantic State identity and typed value
+
+- `SemanticState<T>` pairs a content-assigned `SemanticStateId` with a
+  content-defined typed value. Replacing the value with another Rust type
+  preserves the logical semantic-state identity.
+- Core does not define the state’s subjects, derive/invalidation rules,
+  authority, history, storage, or interaction with Fields and Phenomena. Those
+  meanings remain with authored content and its runtime integration.
+
+The identity-preservation test protects the one guarantee made by this wrapper.
+The non-Bevy consumer exercises the public contract without imposing Bevy
+component, thread-safety, or storage requirements.
+
 Runtime snapshot/command invariants are documented at
 `design/usf-runtime-api/INVARIANTS.md`; they are integration contracts rather
 than Core language contracts. Descriptive content inventory is also owned by

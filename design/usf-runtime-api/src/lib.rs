@@ -2,7 +2,7 @@
 //! runtime tools. Kept outside USF Core because its snapshots and commands are
 //! an integration protocol, not the USF semantic vocabulary.
 
-use usf::phenomenon::PhenomenonId;
+use usf::{phenomenon::PhenomenonId, SemanticStateId};
 
 pub mod definition;
 pub use definition::DefinitionInventory;
@@ -276,10 +276,11 @@ pub enum RuntimeCommand {
         value: InspectableValue,
     },
     /// Request a content-validated change to one observed semantic-state
-    /// value. Subject identities come from the corresponding snapshot and are
-    /// validated by content; they do not imply ownership or transition power.
+    /// instance. This ID targets an instance, not its definition. Subject
+    /// identities come from the corresponding snapshot and are validated by
+    /// content; they do not imply ownership or transition power.
     SetSemanticStateValue {
-        semantic_state_id: String,
+        semantic_state_id: SemanticStateId,
         subject_ids: Vec<PhenomenonId>,
         value: InspectableValue,
     },
@@ -340,9 +341,13 @@ pub struct UniverseSnapshot {
 }
 
 /// A content-defined semantic value concerning zero or more Phenomena.
-/// Subject association is observational and implies no ownership or authority.
+/// `id` identifies this instance; `definition_id` identifies its authored
+/// value schema. Subject association is observational and implies no ownership
+/// or authority.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SemanticStateSnapshot {
+    /// Stable identity of this semantic-state instance.
+    pub id: SemanticStateId,
     /// ID of the authored semantic-state definition describing this value.
     pub definition_id: String,
     pub subject_ids: Vec<PhenomenonId>,

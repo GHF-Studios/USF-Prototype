@@ -9,7 +9,7 @@ use crate::phenomena::{
     POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
 };
 use crate::transition_error::OrbitalTransitionError;
-use usf::{field::FieldRead, phenomenon::PhenomenonId};
+use usf::{field::FieldRead, phenomenon::PhenomenonId, SemanticStateId};
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
     TrajectoryKind, UniverseDefinition, UniverseState,
@@ -154,7 +154,11 @@ fn observation_separates_semantic_state_from_stored_and_computed_fields() {
     assert!(snapshot.computed_field_samples[0].result.is_ok());
     assert_eq!(snapshot.semantic_states.len(), 1);
     let semantic = &snapshot.semantic_states[0];
-    assert_eq!(semantic.definition_id, definition::ORBITAL_STATE_ID);
+    assert_eq!(
+        semantic.definition_id,
+        crate::orbital::ORBITAL_STATE_DEFINITION_ID
+    );
+    assert_ne!(semantic.id.as_str(), semantic.definition_id);
     assert!(semantic.subject_ids.is_empty());
     let InspectableValue::Record { type_name, fields } = &semantic.value else {
         panic!("semantic record expected");
@@ -456,7 +460,7 @@ fn stable_binary_enters_orbit_mode_and_exposes_distinct_world_space_paths() {
     let semantics = snapshot
         .semantic_states
         .iter()
-        .find(|state| state.definition_id == definition::ORBITAL_STATE_ID)
+        .find(|state| state.definition_id == crate::orbital::ORBITAL_STATE_DEFINITION_ID)
         .unwrap();
     let InspectableValue::Record { fields, .. } = &semantics.value else {
         panic!("semantic record expected");
@@ -549,7 +553,7 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
     let semantic_state = before
         .semantic_states
         .iter()
-        .find(|state| state.definition_id == definition::ORBITAL_STATE_ID)
+        .find(|state| state.definition_id == crate::orbital::ORBITAL_STATE_DEFINITION_ID)
         .unwrap();
     let InspectableValue::Record {
         fields: semantic_fields,
@@ -582,7 +586,7 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
     };
     state
         .apply(RuntimeCommand::SetSemanticStateValue {
-            semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+            semantic_state_id: before.semantic_states[0].id.clone(),
             subject_ids: before.semantic_states[0].subject_ids.clone(),
             value: value.clone(),
         })
@@ -603,14 +607,21 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
     let stable = after.clone();
     assert!(state
         .apply(RuntimeCommand::SetSemanticStateValue {
-            semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+            semantic_state_id: SemanticStateId::new(crate::orbital::ORBITAL_STATE_DEFINITION_ID),
+            subject_ids: stable.semantic_states[0].subject_ids.clone(),
+            value: value.clone(),
+        })
+        .is_err());
+    assert!(state
+        .apply(RuntimeCommand::SetSemanticStateValue {
+            semantic_state_id: before.semantic_states[0].id.clone(),
             subject_ids: vec![crate::phenomena::MASS_A_ID],
             value: value.clone(),
         })
         .is_err());
     assert!(state
         .apply(RuntimeCommand::SetFieldValue {
-            field_id: definition::ORBITAL_STATE_ID.into(),
+            field_id: crate::orbital::ORBITAL_STATE_DEFINITION_ID.into(),
             address: "0".into(),
             value: value.clone(),
         })
@@ -633,7 +644,7 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
     };
     assert!(state
         .apply(RuntimeCommand::SetSemanticStateValue {
-            semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+            semantic_state_id: stable.semantic_states[0].id.clone(),
             subject_ids: stable.semantic_states[0].subject_ids.clone(),
             value: invalid,
         })
@@ -686,9 +697,11 @@ fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples
         assert_eq!(
             snapshot.semantic_states,
             vec![usf_runtime_api::SemanticStateSnapshot {
-                definition_id: definition::ORBITAL_STATE_ID.into(),
+                id: reference_coordinator.state.id().clone(),
+                definition_id: crate::orbital::ORBITAL_STATE_DEFINITION_ID.into(),
                 subject_ids: reference_coordinator
                     .state
+                    .state()
                     .pair
                     .map(|pair| vec![pair.first, pair.second])
                     .unwrap_or_default(),
@@ -723,7 +736,7 @@ fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples
         }
 
         let reference_acceleration =
-            if reference_coordinator.state.active_model == ActiveModel::KeplerTwoBody {
+            if reference_coordinator.state.state().active_model == ActiveModel::KeplerTwoBody {
                 sample_unsoftened_field(&reference_masses, settings.gravitational_constant, probe)
                     .expect("the probe should be valid in the Kepler regime")
             } else {
@@ -746,7 +759,7 @@ fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples
     }
 
     assert_eq!(
-        reference_coordinator.state.active_model,
+        reference_coordinator.state.state().active_model,
         ActiveModel::KeplerTwoBody
     );
 }

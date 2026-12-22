@@ -1,6 +1,7 @@
 //! Explicit content declarations; Rust implementations remain authoritative.
 
 use super::GravityDefinition;
+use crate::orbital::ORBITAL_STATE_DEFINITION_ID;
 use crate::{
     fields::{gravity::GravitationalField, mass::MassField},
     gravity::Vec3,
@@ -24,7 +25,6 @@ use usf_runtime_api::definition::{
 pub(crate) const MASS_ID: &str = "mass";
 pub(crate) const GRAVITY_ACCELERATION_ID: &str = "gravity-acceleration";
 pub(crate) const ORBITAL_CLASSIFIER_ID: &str = "orbital-classifier";
-pub(crate) const ORBITAL_STATE_ID: &str = "orbital-semantics";
 
 fn rust_type<T: 'static>() -> String {
     std::any::type_name::<T>().into()
@@ -87,7 +87,7 @@ impl GravityDefinition {
                 result_rust_type: rust_type::<ClassificationObservation>(),
             }],
             semantic_states: vec![SemanticStateDefinition {
-                id: ORBITAL_STATE_ID.into(), name: "Orbital semantic state".into(),
+                id: ORBITAL_STATE_DEFINITION_ID.into(), name: "Orbital semantic state".into(),
                 rust_type: rust_type::<OrbitalSemanticState>(),
                 description: "Derived current-run POC classification and values driving evolution. Entry evidence, diagnostics, and trajectory provenance are separate; no general authority or persistence policy is implied.".into(),
                 properties: vec![

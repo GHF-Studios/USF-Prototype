@@ -1,6 +1,6 @@
 pub(crate) mod gravity;
 mod inventory;
-pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, MASS_ID, ORBITAL_STATE_ID};
+pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, MASS_ID};
 
 use crate::gravity_poc_phenomenon_integration::point_mass_phenomenon;
 use crate::phenomena::PointMassPhenomenon;

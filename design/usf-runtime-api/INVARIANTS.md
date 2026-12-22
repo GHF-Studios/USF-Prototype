@@ -14,6 +14,10 @@ define POC simulation policy or UI rendering behavior.
 - A Phenomenon snapshot owns projected property values. Those properties stay
   Phenomenon state and do not become stored Field entries as a side effect of
   observation.
+- A Semantic State snapshot carries an instance identity separately from the
+  authored definition ID that describes its value. Edit commands target the
+  instance identity; the subject list remains content-validated observational
+  context and does not imply ownership or authority.
 - Field probes carry caller IDs. Each sample retains its own success or local
   evaluation error, regardless of response order.
 - Reset, stepping, and command validation remain content responsibilities;
@@ -26,3 +30,5 @@ define POC simulation policy or UI rendering behavior.
 The focused tests protect those host/content boundary behaviors and one
 non-Bevy downstream consumer path. DTO variants, trajectory record
 construction, or enum round-trips are not tested merely because a type exists.
+The POC semantic edit path checks that a definition ID cannot be substituted
+for an instance ID, and the workbench targets the observed instance.

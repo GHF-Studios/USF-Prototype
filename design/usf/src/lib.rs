@@ -1,5 +1,7 @@
 pub mod field;
 pub mod phenomenon;
+pub mod semantic_state;
 
 pub use field::{FieldId, FieldInstance, FieldRead};
 pub use phenomenon::{Phenomenon, PhenomenonId};
+pub use semantic_state::{SemanticState, SemanticStateId};

@@ -15,7 +15,7 @@ mod trajectory;
 
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
-use crate::orbital::orbital_semantic_state_value;
+use crate::orbital::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -118,9 +118,11 @@ impl UniverseState for GravityState {
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
         let fields = vec![];
         let semantic_states = vec![SemanticStateSnapshot {
-            definition_id: definition::ORBITAL_STATE_ID.into(),
+            id: semantic.state.id().clone(),
+            definition_id: ORBITAL_STATE_DEFINITION_ID.into(),
             subject_ids: semantic
                 .state
+                .state()
                 .pair
                 .map(|pair| vec![pair.first, pair.second])
                 .unwrap_or_default(),
@@ -133,7 +135,7 @@ impl UniverseState for GravityState {
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
         let exact_pair = selected_scale == Some(definition::POINT_MASS_SCALE)
-            && semantic.state.active_model == crate::orbital::ActiveModel::KeplerTwoBody;
+            && semantic.state.state().active_model == crate::orbital::ActiveModel::KeplerTwoBody;
         let field = selected_masses
             .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
@@ -330,9 +332,15 @@ impl UniverseState for GravityState {
                 subject_ids,
                 value,
             } => {
-                if semantic_state_id != definition::ORBITAL_STATE_ID {
+                let semantic =
+                    self.universe
+                        .with_resource::<GravityTransitionState, _>(|runtime| {
+                            runtime.coordinator.clone()
+                        });
+                if semantic_state_id != *semantic.state.id() {
                     return Err(RuntimeError(format!(
-                        "semantic state `{semantic_state_id}` is not editable"
+                        "semantic state instance `{}` is not editable",
+                        semantic_state_id.as_str()
                     )));
                 }
                 let elements = parse_orbital_elements(value)?;
@@ -340,13 +348,9 @@ impl UniverseState for GravityState {
                     .point_masses(definition::POINT_MASS_SCALE)
                     .unwrap()
                     .to_vec();
-                let semantic =
-                    self.universe
-                        .with_resource::<GravityTransitionState, _>(|runtime| {
-                            runtime.coordinator.clone()
-                        });
                 let expected_subjects = semantic
                     .state
+                    .state()
                     .pair
                     .map(|pair| vec![pair.first, pair.second])
                     .unwrap_or_default();
@@ -426,10 +430,10 @@ impl GravityState {
             .universe
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
         let mut next_semantic = semantic;
-        let retained_orbit = next_semantic.state.active_model
+        let retained_orbit = next_semantic.state.state().active_model
             == crate::orbital::ActiveModel::KeplerTwoBody
             && candidate.len() > 2
-            && next_semantic.state.pair.is_some_and(|pair| {
+            && next_semantic.state.state().pair.is_some_and(|pair| {
                 candidate.iter().any(|body| body.phenomenon == pair.first)
                     && candidate.iter().any(|body| body.phenomenon == pair.second)
             });

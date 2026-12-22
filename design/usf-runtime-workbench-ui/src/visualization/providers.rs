@@ -277,6 +277,7 @@ fn orbital(snapshot: &UniverseSnapshot) -> Result<super::OrbitalSemantics, Strin
         .collect::<Result<Vec<_>, _>>()?;
     Ok(super::OrbitalSemantics {
         source: SourceIdentity::OrbitalSemantics {
+            semantic_state_id: state.id.clone(),
             definition_id: state.definition_id.clone(),
             subject_ids: state.subject_ids.clone(),
         },
@@ -510,6 +511,7 @@ mod tests {
         snapshot
             .semantic_states
             .push(usf_runtime_api::SemanticStateSnapshot {
+                id: usf::SemanticStateId::new("orbital-state/test"),
                 definition_id: "orbital-semantics".into(),
                 subject_ids: vec![],
                 value: InspectableValue::Record {
