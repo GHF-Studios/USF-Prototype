@@ -77,8 +77,8 @@ struct GravityState {
 
 impl GravityState {
     fn new(seed: u64, definition: definition::GravityDefinition) -> Self {
-        let settings = definition.settings;
-        let initial_masses = definition.initial_masses.clone();
+        let settings = definition.settings();
+        let initial_masses = definition.initial_masses().to_vec();
         let next_phenomenon_id = initial_masses
             .iter()
             .map(|body| body.id().get())
@@ -106,7 +106,7 @@ impl GravityState {
         self.universe = create_universe(
             self.seed,
             self.settings,
-            self.definition.initial_masses.clone(),
+            self.definition.initial_masses().to_vec(),
             self.definition.field_relations.clone(),
         );
         self.update_count = 0;

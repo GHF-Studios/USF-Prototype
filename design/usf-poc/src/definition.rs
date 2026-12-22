@@ -6,6 +6,8 @@ use crate::fields::relations::FieldPhenomenonRelations;
 use crate::gravity_poc_phenomenon_integration::point_mass_phenomenon;
 use crate::phenomena::PointMassPhenomenon;
 use crate::runtime::{DefinitionContext, SpatialScale};
+use std::collections::BTreeSet;
+
 use usf::{field::FieldId, phenomenon::PhenomenonId};
 
 /// The authored scale carrying the PointMass Phenomena in this gravity POC.
@@ -14,25 +16,69 @@ pub(crate) const POINT_MASS_SCALE: SpatialScale = SpatialScale::new(0);
 /// Authored gravity content shared by inventory, instantiation, and reset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GravityDefinition {
-    pub settings: crate::gravity::GravitySettings,
-    pub initial_masses: Vec<PointMassPhenomenon>,
+    settings: crate::gravity::GravitySettings,
+    initial_masses: Vec<PointMassPhenomenon>,
     pub(crate) field_relations: FieldPhenomenonRelations,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GravityDefinitionError {
+    DuplicatePhenomenon(PhenomenonId),
+    UnknownContributor(PhenomenonId),
+}
+
+impl std::fmt::Display for GravityDefinitionError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicatePhenomenon(id) => {
+                write!(formatter, "duplicate PointMass Phenomenon ID {}", id.get())
+            }
+            Self::UnknownContributor(id) => {
+                write!(
+                    formatter,
+                    "unknown mass Field contributor Phenomenon ID {}",
+                    id.get()
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for GravityDefinitionError {}
 
 impl GravityDefinition {
     pub fn new(
         settings: crate::gravity::GravitySettings,
         initial_masses: Vec<PointMassPhenomenon>,
-    ) -> Self {
+    ) -> Result<Self, GravityDefinitionError> {
+        let mut ids = BTreeSet::new();
+        for phenomenon in &initial_masses {
+            if !ids.insert(phenomenon.id()) {
+                return Err(GravityDefinitionError::DuplicatePhenomenon(phenomenon.id()));
+            }
+        }
         let field_relations = FieldPhenomenonRelations::from_contributors(
             FieldId::new(MASS_ID),
             initial_masses.iter().map(PointMassPhenomenon::id),
         );
-        Self {
+        Ok(Self {
             settings,
             initial_masses,
             field_relations,
-        }
+        })
+    }
+
+    pub fn settings(&self) -> crate::gravity::GravitySettings {
+        self.settings
+    }
+
+    pub fn initial_masses(&self) -> &[PointMassPhenomenon] {
+        &self.initial_masses
+    }
+
+    pub fn with_settings(mut self, settings: crate::gravity::GravitySettings) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// Replace the authored contributors to the POC's mass Field.
@@ -43,16 +89,37 @@ impl GravityDefinition {
     pub fn with_mass_contributors(
         mut self,
         contributors: impl IntoIterator<Item = PhenomenonId>,
-    ) -> Self {
+    ) -> Result<Self, GravityDefinitionError> {
+        let contributors = contributors.into_iter().collect::<BTreeSet<_>>();
+        if let Some(unknown) = contributors.iter().find(|id| {
+            !self
+                .initial_masses
+                .iter()
+                .any(|phenomenon| phenomenon.id() == **id)
+        }) {
+            return Err(GravityDefinitionError::UnknownContributor(*unknown));
+        }
         self.field_relations =
             FieldPhenomenonRelations::from_contributors(FieldId::new(MASS_ID), contributors);
-        self
+        Ok(self)
     }
 
     /// Set whether one Phenomenon contributes to the POC's mass Field.
-    pub fn set_mass_contributor(&mut self, phenomenon: PhenomenonId, contributes: bool) -> bool {
-        self.field_relations
-            .set(FieldId::new(MASS_ID), phenomenon, contributes)
+    pub fn set_mass_contributor(
+        &mut self,
+        phenomenon: PhenomenonId,
+        contributes: bool,
+    ) -> Result<bool, GravityDefinitionError> {
+        if !self
+            .initial_masses
+            .iter()
+            .any(|candidate| candidate.id() == phenomenon)
+        {
+            return Err(GravityDefinitionError::UnknownContributor(phenomenon));
+        }
+        Ok(self
+            .field_relations
+            .set(FieldId::new(MASS_ID), phenomenon, contributes))
     }
 
     /// Read authored contributors for a Field ID. Only the mass Field is
@@ -74,6 +141,7 @@ impl Default for GravityDefinition {
                 .map(point_mass_phenomenon)
                 .collect(),
         )
+        .expect("the default gravity POC has unique Phenomenon identities")
     }
 }
 

@@ -1576,3 +1576,9 @@ This advances changeset 8.1 and clarifies 8.3 while keeping scheduling policy ou
 This sharpens checklist 1.1 and 1.5 and makes the runtime integration boundary easier to audit. It does not add a generic command bus or authority framework; POC-specific validation and publication remain with this content. The code review and workspace compilation are the verification for this structural slice.
 
 Follow-up within this slice: typed PointMass property edits now update the validated POC candidate directly instead of projecting it through runtime observation properties and decoding it again. The command adapter owns its compact property parsing helpers, so simulation changes no longer depend on the inspection projection's representation.
+
+#### Fiftieth consolidation slice — make authored gravity relations refer to defined Phenomena
+
+`GravityDefinition` now owns its initial settings and Phenomenon collection behind read accessors. Construction rejects duplicate PointMass Phenomenon IDs, and both the builder and direct definition mutation reject mass-Field contributor IDs that do not name an initial Phenomenon. Runtime-created Phenomena still establish their relation through the live command path, which already validates against current instances. This removes a silent case where a definition could contain a contributor link that every consumer ignored because the target did not exist.
+
+This tightens changeset 2.1, 1.7, and 1.F5 for the existing gravity content without moving relation policy into Core or defining a universal relationship model. `GravityDefinitionError` makes authoring-time failures explicit; the typed definition keeps its identity/relation invariant after construction. The relation remains one Field-to-Phenomenon kind, and runtime API construction remains specific to PointMass. Workspace compilation, scoped formatting, and whitespace review are the verification for this slice.
