@@ -334,7 +334,7 @@ fn malformed_center_dimensions_are_reported_consistently_with_probes() {
 }
 
 #[test]
-fn gravity_definition_exposes_runtime_content_only_through_core_snapshot() {
+fn gravity_definition_exposes_runtime_content_only_through_runtime_snapshot() {
     let definition: GravityPoc = gravity_poc();
     let mut state = definition.instantiate(73);
     let context = ObservationContext {

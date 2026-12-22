@@ -40,6 +40,14 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         std::any::type_name::<PointMass>()
     );
     assert_eq!(
+        inventory.phenomenon_types[0]
+            .properties
+            .iter()
+            .map(|property| property.name.as_str())
+            .collect::<Vec<_>>(),
+        ["mass", "position", "velocity"]
+    );
+    assert_eq!(
         inventory.kernels[0].rust_type,
         std::any::type_name::<crate::kernels::gravity::GravityKernel>()
     );
@@ -60,7 +68,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         std::any::type_name::<crate::orbital::OrbitalSemanticState>()
     );
     assert_eq!(
-        inventory.phenomenon_types[0].properties[2].rust_type,
+        inventory.phenomenon_types[0].properties[1].rust_type,
         std::any::type_name::<crate::gravity::Vec3>()
     );
     assert_eq!(inventory.kernels[0].input_field_ids, ["mass"]);

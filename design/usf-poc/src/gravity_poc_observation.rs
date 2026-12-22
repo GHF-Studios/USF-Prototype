@@ -8,7 +8,10 @@ use usf_runtime_api::{
 use crate::{
     definition,
     gravity::{sample_unsoftened_field, GravitationalField, GravityError, PointMass, Vec3},
-    phenomena::{MASS_A_ID, MASS_B_ID, POINT_MASS_TYPE_ID, UNIVERSE_ID},
+    phenomena::{
+        MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
+    },
 };
 
 pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapshot> {
@@ -42,15 +45,15 @@ pub(super) fn point_mass_name(id: crate::phenomena::PhenomenonId) -> String {
 pub(super) fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertySnapshot> {
     vec![
         PhenomenonPropertySnapshot {
-            id: "mass".into(),
+            id: POINT_MASS_MASS_PROPERTY_ID.into(),
             value: InspectableValue::Scalar(body.mass),
         },
         PhenomenonPropertySnapshot {
-            id: "position".into(),
+            id: POINT_MASS_POSITION_PROPERTY_ID.into(),
             value: InspectableValue::Vector(body.position.0.to_vec()),
         },
         PhenomenonPropertySnapshot {
-            id: "velocity".into(),
+            id: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
             value: InspectableValue::Vector(body.velocity.0.to_vec()),
         },
     ]

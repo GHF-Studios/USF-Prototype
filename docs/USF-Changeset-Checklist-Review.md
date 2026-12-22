@@ -64,10 +64,10 @@ Evidence: `design/usf/src/phenomenon.rs`; `design/usf-poc/src/phenomena.rs`; `de
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 2.1 | One logical identity independent of other aspects | Partial | Stable `PhenomenonId` remains the identity carried by PointMass state and is preserved through model switching; there is no alternate representation/scale transition, and identity remains embedded in the POC PointMass record. |
+| 2.1 | One logical identity independent of other aspects | Partial | Stable `PhenomenonId` is exposed separately from PointMass properties and is preserved through model switching. The Rust PointMass record still co-locates it with physical state, and there is no alternate representation/scale transition. |
 | 2.2 | No synchronized quantitative/descriptive collections | **Met (gravity POC)** | The authored definition now stores only initial PointMass state; live runtime snapshots derive hierarchy/type/name/properties from current IDs. No parallel mutable Phenomenon-instance list exists. This closes the concrete gravity POC duplication, not arbitrary authored Phenomenon types (2.3) or general hierarchy membership. |
 | 2.3 | Arbitrary authored types without editing Universe implementation | Missing | Creation/parsing paths accept only the POC `PointMass` type and fields. |
-| 2.4 | Separate identity, state, relationships, representation | Partial | The display hierarchy is now derived, not stored beside PointMass state. The POC still carries identity inside its PointMass data record and has no independent representation relationship. |
+| 2.4 | Separate identity, state, relationships, representation | Partial | Snapshots expose identity through the Phenomenon ID and only mass/position/velocity as PointMass properties; the POC record co-locates identity with state, and has no independent representation relationship. The hierarchy is derived rather than stored beside PointMass state. |
 | 2.5 | Phenomena may encapsulate state and authored functionality | Missing | `PointMass` stores data; evolution is in POC functions/systems. |
 | 2.6 | Multiple independent interactions at once | Partial | Masses affect mass/gravity Fields and orbital classification, but only through fixed POC wiring. |
 | 2.7 | Authored dependencies, interactions, and responses | Missing | Kernel and classifier receive concrete slices; no production authored Phenomenon relation system exists. |
@@ -184,7 +184,7 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `de
 | 9.6 | Dynamic authored runtime interactions | Partial | Experimental relationship exists in one example; production runtime composition is statically authored. |
 | 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App/schedule/resources and experimental entities/relationships are used; communication/lifecycle facilities lack a direct comparison. |
 | 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App/systems; custom scale traversal/host adapters remain and need justification. |
-| 9.9 | Reduce Rust/metadata duplication | Partial | Inventory Rust type names now come from the concrete Rust types, so those labels cannot silently drift during type refactors. Property names, descriptions, dependency IDs, and runtime property parsing/projection remain separately authored; there is no general metadata binding/validation contract. |
+| 9.9 | Reduce Rust/metadata duplication | Partial | Inventory Rust type names come from concrete Rust types, and the PointMass mass/position/velocity property IDs are shared by inventory, snapshot projection, and command parsing. Descriptions, semantic-state property IDs, dependency IDs, and typed property conversions remain content-authored separately; there is no general metadata binding/validation contract. |
 | 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; POC runtime and content registration depend on Bevy-specific context. |
 
 ## 10. Progressive validation scenarios

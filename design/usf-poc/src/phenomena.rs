@@ -4,6 +4,9 @@ pub const UNIVERSE_ID: PhenomenonId = PhenomenonId::new(0);
 pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
 pub const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
 pub const POINT_MASS_TYPE_ID: &str = "point-mass";
+pub(crate) const POINT_MASS_MASS_PROPERTY_ID: &str = "mass";
+pub(crate) const POINT_MASS_POSITION_PROPERTY_ID: &str = "position";
+pub(crate) const POINT_MASS_VELOCITY_PROPERTY_ID: &str = "velocity";
 
 pub fn is_permanent(id: PhenomenonId) -> bool {
     matches!(id, MASS_A_ID | MASS_B_ID)

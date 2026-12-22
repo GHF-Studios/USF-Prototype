@@ -8,7 +8,10 @@ use crate::{
     orbit::{OrbitPair, OrbitalElements},
     orbital::{ActiveModel, OrbitalSemanticState},
     orbital_classifier::OrbitalClassifier,
-    phenomena::{PointMass, POINT_MASS_TYPE_ID},
+    phenomena::{
+        PointMass, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+    },
 };
 use usf_runtime_api::definition::{
     ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
@@ -41,10 +44,9 @@ impl GravityDefinition {
                 rust_type: rust_type::<PointMass>(),
                 description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
                 properties: vec![
-                    property::<usf::phenomenon::PhenomenonId>("phenomenon", "Stable Phenomenon identity associated with this manifestation."),
-                    property::<f64>("mass", "Finite positive mass."),
-                    property::<Vec3>("position", "Position in world coordinates."),
-                    property::<Vec3>("velocity", "Velocity in world coordinates."),
+                    property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite positive mass."),
+                    property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
+                    property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
                 ],
                 manifested_by_fields: vec![MASS_ID.into()],
             }],

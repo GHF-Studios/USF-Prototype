@@ -16,6 +16,10 @@ general policies imposed by the USF Core.
   edits, creation, removal, evolution, or reset. This is a POC projection rule,
   not a claim that all USF Phenomena have PointMass-shaped state or a universal
   parent hierarchy.
+- Phenomenon identity is exposed through `PhenomenonSnapshot.id`, not as an
+  editable PointMass property. The inventory, observation projection, and
+  command parser share the same authored IDs for mass, position, and velocity;
+  a create command cannot choose or replace its identity.
 - The `mass` Field is an exact point-source measure: it sums masses at the
   requested world position and returns zero elsewhere. It is not a continuous
   density and does not imply a storage layout.
@@ -82,7 +86,8 @@ general policies imposed by the USF Core.
   verifies that the observed actor hierarchy follows the live PointMass state
   through creation and removal without a parallel mutable identity list.
 - `field_contracts::malformed_actor_commands_leave_state_and_next_identity_unchanged`
-  covers malformed property payloads and the allocator's failure atomicity.
+  covers malformed property payloads, rejection of caller-supplied identity,
+  and the allocator's failure atomicity.
 - `gravity_poc::tests::exhausted_identity_space_rejects_creation_without_mutation`
   covers the allocator boundary that ordinary malformed payloads cannot reach.
 - `field_contracts::every_probe_has_distinct_scalar_and_vector_results_with_local_errors`
@@ -91,7 +96,7 @@ general policies imposed by the USF Core.
   covers overflow when individually valid coincident masses are summed.
 - `definition::tests::inventory_declares_exact_content_categories_and_resolves_all_references`
   checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
-  relationships in one place.
+  relationships in one place, and fixes the inspected PointMass property set.
 - `definition::tests::host_update_moves_bodies_only_at_scale_zero` and
   `composition::tests::generated_composition_installs_phenomena_before_registering_evolution`
   protect scale-local evolution and ensure generated setup installs initial
