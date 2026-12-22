@@ -21,7 +21,7 @@ mod trajectory;
 
 use usf::field::FieldId;
 use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
-use usf_poc::orbital::{ActiveModel, OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID};
+use usf_poc::orbital::{ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalSemanticStateInstance};
 use usf_poc::{
     definition::GravityDefinition,
     fields::gravity::GravitationalField,
@@ -30,9 +30,9 @@ use usf_poc::{
 };
 
 use crate::{
-    inventory::definition_inventory,
-    orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
     POINT_MASS_SCALE,
+    inventory::definition_inventory,
+    orbital_inspection::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value},
 };
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -97,6 +97,7 @@ impl GravityState {
             settings,
             initial_masses.clone(),
             definition.field_relations().clone(),
+            definition.orbital_classifier(),
         );
         Self {
             seed,
@@ -115,6 +116,7 @@ impl GravityState {
             self.settings,
             self.definition.initial_masses().to_vec(),
             self.definition.field_relations().clone(),
+            self.definition.orbital_classifier(),
         );
         self.update_count = 0;
         self.history.clear();
@@ -326,9 +328,10 @@ impl UniverseState for GravityState {
         if let Err(error) = self.synchronize_field_instances() {
             self.universe
                 .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, previous_masses);
-            assert!(self
-                .universe
-                .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
+            assert!(
+                self.universe
+                    .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state)
+            );
             self.universe
                 .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                     *runtime = previous_transition;
@@ -480,9 +483,10 @@ impl GravityState {
         if let Err(error) = self.synchronize_field_instances() {
             self.universe
                 .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, current_masses);
-            assert!(self
-                .universe
-                .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
+            assert!(
+                self.universe
+                    .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state)
+            );
             self.universe
                 .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                     runtime.coordinator = previous_coordinator;
@@ -500,11 +504,18 @@ fn create_universe(
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
     field_relations: FieldPhenomenonRelations,
+    orbital_classifier: usf_poc::orbital::OrbitalClassifierDefinition,
 ) -> Universe {
     Universe::create(
         move |definition| {
             definition.set_spatial_scale_traversal((0..=35).rev().map(SpatialScale::new));
-            crate::composition::register(definition, settings, initial_masses, field_relations);
+            crate::composition::register(
+                definition,
+                settings,
+                initial_masses,
+                field_relations,
+                orbital_classifier,
+            );
         },
         UniverseSeed(seed),
     )

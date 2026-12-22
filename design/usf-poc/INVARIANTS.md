@@ -101,6 +101,15 @@ is rationale and an invariant inventory, not current verification.
   State scales. Trajectory history, prediction, and ideal orbit geometry
   remain in `GravityState` observation code. This is a local candidate/commit
   boundary, not a general classifier/evolution/authority protocol.
+- The classifier's required number of consecutive observations is authored
+  by `GravityDefinition` as an `OrbitalClassifierDefinition`. Runtime and
+  direct reference execution construct the classifier from that same value;
+  neither host supplies a private threshold. A valid candidate must persist
+  for the configured number of calls for one unchanged Field/pair before the
+  classifier reports it ready. Invalid candidates clear the evidence, and a
+  changed Field or pair starts a new evidence run. This setting configures
+  recognition only; it does not select an evolution model or authorize a
+  transition.
 - The definition inventory reports the classifier's actual result type,
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does

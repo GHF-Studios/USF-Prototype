@@ -37,7 +37,7 @@ impl ReferenceRun {
     fn from_definition(definition: &GravityDefinition) -> Self {
         Self {
             masses: definition.initial_masses().to_vec(),
-            coordinator: OrbitalCoordinator::new(),
+            coordinator: OrbitalCoordinator::new(definition.orbital_classifier()),
             semantic_state: initial_orbital_semantic_state(),
             settings: definition.settings(),
             relations: FieldPhenomenonRelations::from_contributors(

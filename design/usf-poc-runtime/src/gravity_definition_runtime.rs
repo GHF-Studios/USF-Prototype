@@ -4,14 +4,17 @@ use usf_poc::{
     gravity_field_integration::{
         mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
     },
-    orbital::{initial_orbital_semantic_state, OrbitalCoordinator, ORBITAL_STATE_INSTANCE_ID},
+    orbital::{
+        ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
+        initial_orbital_semantic_state,
+    },
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
 use crate::{
-    composition::Context, gravity_poc_phenomenon_integration::point_mass_candidate_states,
-    POINT_MASS_SCALE,
+    POINT_MASS_SCALE, composition::Context,
+    gravity_poc_phenomenon_integration::point_mass_candidate_states,
 };
 
 #[derive(Clone, Resource)]
@@ -22,9 +25,12 @@ pub(crate) struct GravityTransitionState {
 }
 
 impl GravityTransitionState {
-    fn new(field_relations: FieldPhenomenonRelations) -> Self {
+    fn new(
+        field_relations: FieldPhenomenonRelations,
+        classifier_definition: OrbitalClassifierDefinition,
+    ) -> Self {
         Self {
-            coordinator: OrbitalCoordinator::new(),
+            coordinator: OrbitalCoordinator::new(classifier_definition),
             step_error: None,
             field_relations,
         }
@@ -39,6 +45,7 @@ pub(crate) fn initialize_point_masses(
     initial_masses: Vec<PointMassPhenomenon>,
 ) -> PointMassesInstalled {
     let field_relations = take_field_relations(context);
+    let classifier_definition = context.orbital_classifier;
     install_fields(context, &initial_masses, &field_relations);
     context
         .definition
@@ -48,7 +55,10 @@ pub(crate) fn initialize_point_masses(
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
     context
         .definition
-        .insert_resource(GravityTransitionState::new(field_relations));
+        .insert_resource(GravityTransitionState::new(
+            field_relations,
+            classifier_definition,
+        ));
     PointMassesInstalled
 }
 

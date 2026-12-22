@@ -1,15 +1,18 @@
 use crate::fields::relations::FieldPhenomenonRelations;
+use crate::orbital_classifier::OrbitalClassifierDefinition;
 use crate::phenomena::PointMassPhenomenon;
 use std::collections::BTreeSet;
 
 use usf::{field::FieldId, phenomenon::PhenomenonId};
 
-/// Authored gravity settings, initial Phenomenon state, and Field membership.
+/// Authored gravity settings, initial Phenomenon state, Field membership, and
+/// orbital recognition configuration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GravityDefinition {
     settings: crate::gravity::GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
     field_relations: FieldPhenomenonRelations,
+    orbital_classifier: OrbitalClassifierDefinition,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,11 +59,17 @@ impl GravityDefinition {
             settings,
             initial_masses,
             field_relations,
+            orbital_classifier: OrbitalClassifierDefinition::default(),
         })
     }
 
     pub fn settings(&self) -> crate::gravity::GravitySettings {
         self.settings
+    }
+
+    /// Definition of the POC's orbital classification evidence threshold.
+    pub fn orbital_classifier(&self) -> OrbitalClassifierDefinition {
+        self.orbital_classifier
     }
 
     pub fn initial_masses(&self) -> &[PointMassPhenomenon] {
@@ -69,6 +78,12 @@ impl GravityDefinition {
 
     pub fn with_settings(mut self, settings: crate::gravity::GravitySettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    /// Replace the classifier configuration authored by this gravity POC.
+    pub fn with_orbital_classifier(mut self, classifier: OrbitalClassifierDefinition) -> Self {
+        self.orbital_classifier = classifier;
         self
     }
 

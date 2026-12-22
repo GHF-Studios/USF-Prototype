@@ -7,7 +7,7 @@ mod semantics;
 
 pub use crate::orbital_classifier::{
     ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier,
+    OrbitalClassifier, OrbitalClassifierDefinition,
 };
 pub use coordinator::{OrbitalCoordinator, PreparedOrbitalStep};
 pub use semantics::{

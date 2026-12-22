@@ -11,9 +11,9 @@ use usf::classifier::Classifier;
 use usf::field::FieldId;
 
 use super::{
-    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
     ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier,
+    OrbitalClassifier, OrbitalClassifierDefinition,
+    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -35,9 +35,9 @@ pub struct PreparedOrbitalStep {
 }
 
 impl OrbitalCoordinator {
-    pub fn new() -> Self {
+    pub fn new(classifier_definition: OrbitalClassifierDefinition) -> Self {
         Self {
-            classifier: OrbitalClassifier::default(),
+            classifier: OrbitalClassifier::new(classifier_definition),
             diagnostics: OrbitalDiagnostics {
                 perturbation_ratio: 0.0,
                 reason: "Waiting for stable two-body elliptic motion".into(),

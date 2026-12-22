@@ -4,9 +4,34 @@ use crate::{
     gravity::PointMass,
     orbit::{self, OrbitPair, OrbitalElements},
 };
+use std::num::NonZeroU8;
 use usf::{classifier::Classifier, field::FieldId};
 
-pub(crate) const ENTRY_TICKS: u8 = 3;
+/// POC-authored persistence requirement for accepting an elliptic-pair
+/// classification. A nonzero value is required because a candidate must be
+/// observed before the classification can be accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrbitalClassifierDefinition {
+    required_consecutive_observations: NonZeroU8,
+}
+
+impl OrbitalClassifierDefinition {
+    pub const fn new(required_consecutive_observations: NonZeroU8) -> Self {
+        Self {
+            required_consecutive_observations,
+        }
+    }
+
+    pub const fn required_consecutive_observations(self) -> NonZeroU8 {
+        self.required_consecutive_observations
+    }
+}
+
+impl Default for OrbitalClassifierDefinition {
+    fn default() -> Self {
+        Self::new(NonZeroU8::new(3).expect("three is nonzero"))
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EllipticPairClassification {
@@ -36,6 +61,7 @@ pub struct OrbitalClassificationInputs<'a> {
 /// choose which evolution model is authoritative.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OrbitalClassifier {
+    definition: OrbitalClassifierDefinition,
     entry_evidence: u8,
     entry_pair: Option<OrbitPair>,
     entry_field: Option<FieldId>,
@@ -51,8 +77,11 @@ impl OrbitalClassifier {
     pub const INPUT_PHENOMENON_TYPE_IDS: &'static [&'static str] =
         &[crate::phenomena::POINT_MASS_TYPE_ID];
 
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(definition: OrbitalClassifierDefinition) -> Self {
+        Self {
+            definition,
+            ..Self::default()
+        }
     }
 
     pub fn reset(&mut self) {
@@ -113,7 +142,8 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
                         barycenter,
                         barycenter_velocity,
                     }),
-                    entry_ready: self.entry_evidence >= ENTRY_TICKS,
+                    entry_ready: self.entry_evidence
+                        >= self.definition.required_consecutive_observations().get(),
                     evidence_ticks: self.entry_evidence,
                     reason: "Elliptic two-body motion recognized".into(),
                 }
