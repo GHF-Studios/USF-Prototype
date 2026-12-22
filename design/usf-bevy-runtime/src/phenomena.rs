@@ -9,14 +9,24 @@ use std::{
 };
 
 use bevy_ecs::prelude::{Component, Entity, Query, Resource, World};
-use usf::phenomenon::Phenomenon;
+use usf::phenomenon::{Phenomenon, PhenomenonId};
 
 use super::SpatialScale;
 
-/// A POC-local Bevy manifestation of one logical Phenomenon.
+/// Logical identity copied onto each typed, scale-specific manifestation.
+///
+/// The stable Core ID is the content-facing identity; Bevy entities remain
+/// private storage handles. Separate typed representations of one logical
+/// Phenomenon may therefore carry the same ID in different domains/scales.
 #[derive(Component)]
-pub(super) struct PhenomenonInstance<T> {
-    pub(super) value: Phenomenon<T>,
+pub(super) struct PhenomenonIdentity {
+    pub(super) id: PhenomenonId,
+}
+
+/// Content-authored state stored separately from its logical identity.
+#[derive(Component)]
+pub(super) struct PhenomenonState<T> {
+    pub(super) value: T,
 }
 
 /// Declares the scale at which this authored Phenomenon type participates.
@@ -39,7 +49,8 @@ pub(super) fn install_phenomena<T>(
         marker: PhantomData,
     });
     for value in values {
-        world.spawn(PhenomenonInstance { value });
+        let (id, value) = value.into_parts();
+        world.spawn((PhenomenonIdentity { id }, PhenomenonState { value }));
     }
 }
 
@@ -51,8 +62,12 @@ where
 {
     let mut values: Vec<_> = world
         .iter_entities()
-        .filter_map(|entity| entity.get::<PhenomenonInstance<T>>())
-        .map(|instance| instance.value.clone())
+        .filter_map(|entity| {
+            Some(Phenomenon::new(
+                entity.get::<PhenomenonIdentity>()?.id,
+                entity.get::<PhenomenonState<T>>()?.value.clone(),
+            ))
+        })
         .collect();
     values.sort_by_key(Phenomenon::id);
     values
@@ -73,20 +88,20 @@ where
     let existing: BTreeMap<_, _> = world
         .iter_entities()
         .filter_map(|entity| {
-            entity
-                .get::<PhenomenonInstance<T>>()
-                .map(|instance| (instance.value.id(), entity.id()))
+            entity.get::<PhenomenonState<T>>()?;
+            Some((entity.get::<PhenomenonIdentity>()?.id, entity.id()))
         })
         .collect();
     let next_ids: BTreeSet<_> = values.iter().map(Phenomenon::id).collect();
 
     for value in values {
-        if let Some(entity) = existing.get(&value.id()) {
+        let (id, state) = value.into_parts();
+        if let Some(entity) = existing.get(&id) {
             world
                 .entity_mut(*entity)
-                .insert(PhenomenonInstance { value });
+                .insert(PhenomenonState { value: state });
         } else {
-            world.spawn(PhenomenonInstance { value });
+            world.spawn((PhenomenonIdentity { id }, PhenomenonState { value: state }));
         }
     }
 
@@ -101,20 +116,16 @@ where
 /// Scheduled evolution cannot create or remove Phenomena; those lifecycle
 /// changes use the runtime command path and `replace_phenomena` above.
 pub(super) fn publish_existing_phenomena<T>(
-    instances: &mut Query<'_, '_, (Entity, &mut PhenomenonInstance<T>)>,
+    instances: &mut Query<'_, '_, (Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
     values: Vec<Phenomenon<T>>,
 ) where
     T: Clone + Send + Sync + 'static,
 {
     validate_existing_phenomena(instances, &values);
-    let mut next_values: BTreeMap<_, _> = values
-        .into_iter()
-        .map(|value| (value.id(), value))
-        .collect();
-    for (_, mut instance) in instances.iter_mut() {
-        let id = instance.value.id();
-        instance.value = next_values
-            .remove(&id)
+    let mut next_values: BTreeMap<_, _> = values.into_iter().map(Phenomenon::into_parts).collect();
+    for (_, identity, mut state) in instances.iter_mut() {
+        state.value = next_values
+            .remove(&identity.id)
             .expect("the candidate identity set was validated");
     }
 }
@@ -122,7 +133,7 @@ pub(super) fn publish_existing_phenomena<T>(
 /// Verify candidate lifecycle constraints before any associated resource is
 /// committed. Publication repeats this check at its own boundary.
 pub(super) fn validate_existing_phenomena<T>(
-    instances: &Query<'_, '_, (Entity, &mut PhenomenonInstance<T>)>,
+    instances: &Query<'_, '_, (Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
     values: &[Phenomenon<T>],
 ) where
     T: Clone + Send + Sync + 'static,
@@ -130,7 +141,7 @@ pub(super) fn validate_existing_phenomena<T>(
     assert_unique_ids(values);
     let existing_ids: BTreeSet<_> = instances
         .iter()
-        .map(|(_, instance)| instance.value.id())
+        .map(|(_, identity, _)| identity.id)
         .collect();
     let next_ids: BTreeSet<_> = values.iter().map(Phenomenon::id).collect();
     assert_eq!(

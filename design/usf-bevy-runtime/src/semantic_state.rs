@@ -4,8 +4,8 @@ use bevy_ecs::prelude::*;
 use usf::semantic_state::{SemanticState, SemanticStateId};
 
 use crate::{
-    DefinitionContext, PhenomenonDomain, ScaleContext, ScaleUpdate, SpatialScale,
-    SpatialScaleTraversal, Universe,
+    DefinitionContext, PhenomenonDomain, PhenomenonIdentity, PhenomenonState, ScaleContext,
+    ScaleUpdate, SpatialScale, SpatialScaleTraversal, Universe,
     phenomena::{publish_existing_phenomena, validate_existing_phenomena},
 };
 
@@ -98,7 +98,7 @@ impl DefinitionContext<'_> {
             ScaleUpdate,
             move |context: Res<ScaleContext>,
                   domain: Res<PhenomenonDomain<T>>,
-                  mut instances: Query<(Entity, &mut crate::phenomena::PhenomenonInstance<T>)>,
+                  mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
                   mut semantic_states: Query<(
                 Entity,
                 &SemanticStateIdentity,
@@ -117,7 +117,9 @@ impl DefinitionContext<'_> {
                 };
                 let mut values: Vec<_> = instances
                     .iter_mut()
-                    .map(|(_, instance)| instance.value.clone())
+                    .map(|(_, identity, state)| {
+                        usf::phenomenon::Phenomenon::new(identity.id, state.value.clone())
+                    })
                     .collect();
                 values.sort_by_key(usf::phenomenon::Phenomenon::id);
                 let mut resource_candidate = (*resource).clone();

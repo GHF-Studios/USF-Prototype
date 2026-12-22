@@ -18,7 +18,7 @@ use field::{FieldIdentity, HostedField};
 
 mod phenomena;
 use phenomena::{
-    PhenomenonDomain, PhenomenonInstance, collect_phenomena, install_phenomena,
+    PhenomenonDomain, PhenomenonIdentity, PhenomenonState, collect_phenomena, install_phenomena,
     publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
 };
 
@@ -155,13 +155,13 @@ impl DefinitionContext<'_> {
             ScaleUpdate,
             move |context: Res<ScaleContext>,
                   domain: Res<PhenomenonDomain<T>>,
-                  mut instances: Query<(Entity, &mut PhenomenonInstance<T>)>| {
+                  mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>| {
                 if context.scale != domain.scale {
                     return;
                 }
                 let mut values: Vec<_> = instances
                     .iter_mut()
-                    .map(|(_, instance)| instance.value.clone())
+                    .map(|(_, identity, state)| Phenomenon::new(identity.id, state.value.clone()))
                     .collect();
                 values.sort_by_key(Phenomenon::id);
                 run(&mut values);
@@ -193,12 +193,14 @@ impl DefinitionContext<'_> {
             ScaleUpdate,
             move |context: Res<ScaleContext>,
                   domain: Res<PhenomenonDomain<T>>,
-                  mut instances: Query<(Entity, &mut PhenomenonInstance<T>)>,
+                  mut instances: Query<(Entity, &PhenomenonIdentity, &mut PhenomenonState<T>)>,
                   mut resource: ResMut<R>| {
                 if context.scale == domain.scale {
                     let mut values: Vec<_> = instances
                         .iter_mut()
-                        .map(|(_, instance)| instance.value.clone())
+                        .map(|(_, identity, state)| {
+                            Phenomenon::new(identity.id, state.value.clone())
+                        })
                         .collect();
                     values.sort_by_key(Phenomenon::id);
                     let mut resource_candidate = (*resource).clone();

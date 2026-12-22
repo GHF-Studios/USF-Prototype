@@ -217,6 +217,11 @@ is rationale and an invariant inventory, not current verification.
   candidates that change the installed ID set. IDs remain unique per installed
   typed domain only; one logical ID can appear in more than one typed domain,
   but there is no cross-domain registry or relationship contract.
+- The Bevy host stores each typed manifestation's `PhenomenonId` and
+  `PhenomenonState<T>` in separate components. State publication retains the
+  identity component. Different typed manifestations can use the same logical
+  ID; no explicit cross-representation relationship or consistency protocol
+  currently accompanies that identity reuse.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
   monotonically increasing identities. Reset restores the authored scene but
   does not rewind the identity high-water mark.
