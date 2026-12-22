@@ -22,6 +22,8 @@ use phenomena::{
     publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
 };
 
+mod semantic_state;
+
 /// A host-local spatial scale label; traversal order is authored separately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SpatialScale(i32);
@@ -312,6 +314,20 @@ impl Universe {
                 .then(|| entity.get::<HostedField<R>>().map(|field| &field.instance))
                 .flatten()
         })
+    }
+
+    /// Check whether an upsert can retain the host's one-representation rule.
+    pub fn can_upsert_field_instance<R>(&self, id: &FieldId, scale: SpatialScale) -> bool
+    where
+        R: FieldRead + Send + Sync + 'static,
+    {
+        let existing = self.app.world().iter_entities().find_map(|entity| {
+            entity
+                .get::<FieldIdentity>()
+                .is_some_and(|identity| identity.id == *id && identity.scale == scale)
+                .then_some(entity.contains::<HostedField<R>>())
+        });
+        existing.unwrap_or_else(|| self.spatial_scales().contains(&scale))
     }
 
     /// Replace a hosted representation or install it when the Field has no

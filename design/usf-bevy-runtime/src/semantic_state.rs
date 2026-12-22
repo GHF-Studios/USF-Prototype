@@ -1,0 +1,197 @@
+//! Scale-associated Semantic State storage and staged host integration.
+
+use bevy_ecs::prelude::*;
+use usf::semantic_state::{SemanticState, SemanticStateId};
+
+use crate::{
+    DefinitionContext, PhenomenonDomain, ScaleContext, ScaleUpdate, SpatialScale,
+    SpatialScaleTraversal, Universe,
+    phenomena::{publish_existing_phenomena, validate_existing_phenomena},
+};
+
+#[derive(Component)]
+pub(crate) struct SemanticStateIdentity {
+    id: SemanticStateId,
+    scale: SpatialScale,
+}
+
+#[derive(Component)]
+pub(crate) struct HostedSemanticState<T, Subject> {
+    value: SemanticState<T, Subject>,
+}
+
+impl DefinitionContext<'_> {
+    /// Install one logical Semantic State instance at its authored scale.
+    pub fn install_semantic_state<T, Subject>(
+        &mut self,
+        scale: SpatialScale,
+        value: SemanticState<T, Subject>,
+    ) where
+        T: Send + Sync + 'static,
+        Subject: Send + Sync + 'static,
+    {
+        let scales = &self
+            .0
+            .world()
+            .get_resource::<SpatialScaleTraversal>()
+            .expect("Set spatial-scale traversal before installing Semantic State");
+        assert!(
+            scales.0.contains(&scale),
+            "Semantic State scale {scale:?} is outside the configured spatial-scale traversal"
+        );
+        let id = value.id().clone();
+        assert!(
+            !self.0.world().iter_entities().any(|entity| {
+                entity
+                    .get::<SemanticStateIdentity>()
+                    .is_some_and(|identity| identity.id == id && identity.scale == scale)
+            }),
+            "Semantic State identity is already installed at this scale"
+        );
+        self.0.world_mut().spawn((
+            SemanticStateIdentity { id, scale },
+            HostedSemanticState { value },
+        ));
+    }
+
+    /// Stage related Phenomenon, resource, and Semantic State changes and
+    /// publish them together after the Phenomenon identity check succeeds.
+    /// The simulation system runs at the Phenomenon domain's scale; the
+    /// separately supplied scale identifies the Semantic State participant.
+    pub fn add_phenomenon_system_with_resource_and_semantic_state<T, R, S, Subject>(
+        &mut self,
+        semantic_state_id: SemanticStateId,
+        semantic_state_scale: SpatialScale,
+        mut run: impl FnMut(
+            &mut [usf::phenomenon::Phenomenon<T>],
+            &mut R,
+            &mut SemanticState<S, Subject>,
+        ) + Send
+        + Sync
+        + 'static,
+    ) where
+        T: Clone + Send + Sync + 'static,
+        R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,
+        S: Clone + Send + Sync + 'static,
+        Subject: Clone + Send + Sync + 'static,
+    {
+        assert!(
+            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
+            "Install Phenomena before registering evolution"
+        );
+        assert!(
+            self.0.world().contains_resource::<R>(),
+            "Install the integration resource before registering evolution"
+        );
+        assert!(
+            self.0.world().iter_entities().any(|entity| {
+                entity
+                    .get::<SemanticStateIdentity>()
+                    .is_some_and(|identity| {
+                        identity.id == semantic_state_id && identity.scale == semantic_state_scale
+                    })
+                    && entity.contains::<HostedSemanticState<S, Subject>>()
+            }),
+            "Install the target Semantic State before registering evolution"
+        );
+        self.0.add_systems(
+            ScaleUpdate,
+            move |context: Res<ScaleContext>,
+                  domain: Res<PhenomenonDomain<T>>,
+                  mut instances: Query<(Entity, &mut crate::phenomena::PhenomenonInstance<T>)>,
+                  mut semantic_states: Query<(
+                Entity,
+                &SemanticStateIdentity,
+                &mut HostedSemanticState<S, Subject>,
+            )>,
+                  mut resource: ResMut<R>| {
+                if context.scale != domain.scale {
+                    return;
+                }
+                let Some((_, _, mut hosted_state)) =
+                    semantic_states.iter_mut().find(|(_, identity, _)| {
+                        identity.id == semantic_state_id && identity.scale == semantic_state_scale
+                    })
+                else {
+                    return;
+                };
+                let mut values: Vec<_> = instances
+                    .iter_mut()
+                    .map(|(_, instance)| instance.value.clone())
+                    .collect();
+                values.sort_by_key(usf::phenomenon::Phenomenon::id);
+                let mut resource_candidate = (*resource).clone();
+                let mut semantic_candidate = hosted_state.value.clone();
+                run(
+                    &mut values,
+                    &mut resource_candidate,
+                    &mut semantic_candidate,
+                );
+                assert_eq!(
+                    semantic_candidate.id(),
+                    &semantic_state_id,
+                    "Semantic State identity cannot change during evolution"
+                );
+                validate_existing_phenomena(&instances, &values);
+                publish_existing_phenomena(&mut instances, values);
+                *resource = resource_candidate;
+                hosted_state.value = semantic_candidate;
+            },
+        );
+    }
+}
+
+impl Universe {
+    pub fn semantic_state<T, Subject>(
+        &self,
+        id: &SemanticStateId,
+        scale: SpatialScale,
+    ) -> Option<&SemanticState<T, Subject>>
+    where
+        T: Send + Sync + 'static,
+        Subject: Send + Sync + 'static,
+    {
+        self.app.world().iter_entities().find_map(|entity| {
+            let identity = entity.get::<SemanticStateIdentity>()?;
+            (identity.id == *id && identity.scale == scale)
+                .then(|| {
+                    entity
+                        .get::<HostedSemanticState<T, Subject>>()
+                        .map(|state| &state.value)
+                })
+                .flatten()
+        })
+    }
+
+    pub fn replace_semantic_state<T, Subject>(
+        &mut self,
+        scale: SpatialScale,
+        value: SemanticState<T, Subject>,
+    ) -> bool
+    where
+        T: Send + Sync + 'static,
+        Subject: Send + Sync + 'static,
+    {
+        let id = value.id().clone();
+        let existing = self.app.world().iter_entities().find_map(|entity| {
+            entity
+                .get::<SemanticStateIdentity>()
+                .is_some_and(|identity| identity.id == id && identity.scale == scale)
+                .then_some((
+                    entity.id(),
+                    entity.contains::<HostedSemanticState<T, Subject>>(),
+                ))
+        });
+        let Some((entity, matching_type)) = existing else {
+            return false;
+        };
+        if !matching_type {
+            return false;
+        }
+        self.app
+            .world_mut()
+            .entity_mut(entity)
+            .insert(HostedSemanticState { value });
+        true
+    }
+}

@@ -4,7 +4,7 @@ use usf_poc::{
     gravity_field_integration::{
         mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
     },
-    orbital::OrbitalCoordinator,
+    orbital::{ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, initial_orbital_semantic_state},
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
@@ -41,6 +41,9 @@ pub(crate) fn initialize_point_masses(
 ) -> PointMassesInstalled {
     let field_relations = take_field_relations(context);
     install_fields(context, &initial_masses, &field_relations);
+    context
+        .definition
+        .install_semantic_state(POINT_MASS_SCALE, initial_orbital_semantic_state());
     context
         .definition
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
@@ -100,13 +103,21 @@ pub(crate) fn advance_point_masses(
     let settings = context.settings;
     context
         .definition
-        .add_phenomenon_system_with_resource::<PointMassState, GravityTransitionState>(
-            move |masses, transition| {
+        .add_phenomenon_system_with_resource_and_semantic_state::<
+            PointMassState,
+            GravityTransitionState,
+            usf_poc::orbital::OrbitalSemanticState,
+            usf_poc::orbital::OrbitalSemanticSubject,
+        >(
+            usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
+            POINT_MASS_SCALE,
+            move |masses, transition, semantic_state| {
                 let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
                 let sources = mass_field_sources(&snapshots, &transition.field_relations);
                 let source_field =
                     usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
                 match transition.coordinator.prepare_step(
+                    semantic_state,
                     &snapshots,
                     &source_field,
                     &sources,
@@ -124,6 +135,7 @@ pub(crate) fn advance_point_masses(
                             *phenomenon.state_mut() = state;
                         }
                         transition.coordinator = prepared.coordinator;
+                        *semantic_state = prepared.semantic_state;
                     }
                     Err(error) => {
                         transition.step_error = Some(error);

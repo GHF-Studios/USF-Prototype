@@ -7,7 +7,7 @@ use usf::{
 };
 
 pub const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
-pub(crate) const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
+pub const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 
 /// POC model used to advance the current quantitative Phenomenon state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ pub struct OrbitalProvenance {
     pub segment_id: u64,
 }
 
-pub(crate) fn initial_orbital_semantic_state() -> OrbitalSemanticStateInstance {
+pub fn initial_orbital_semantic_state() -> OrbitalSemanticStateInstance {
     SemanticState::new(
         SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
         OrbitalSemanticSubject::Universe,

@@ -83,20 +83,24 @@ is rationale and an invariant inventory, not current verification.
   Phenomenon state. Passive targets in the exact isolated two-body regime reuse
   this Field-sampling integration path while the pair uses its separately
   authored Kepler evolution.
-- Orbital Semantic State is derived from Phenomenon state through POC logic
-  that consumes classification evidence. It is observed separately from
+- Orbital Semantic State is a separate, scale-associated participant in the
+  Bevy host, with its own Core `SemanticStateId` and content-defined value and
+  subject types. It is derived from Phenomenon state through POC logic that
+  consumes classification evidence. It is observed separately from
   Phenomena, Field samples, and the classifier's transient recognition result;
   a fallback to raw gravitational motion does not overwrite actor identity.
 - The POC `OrbitalClassifier` owns only persistent recognition evidence and
   returns a typed observation. It does not choose an evolution model or
   advance Phenomena. `orbital_evolution` computes candidate N-body or Kepler
-  states; the POC `OrbitalCoordinator::prepare_step` returns the next masses
-  together with candidate Semantic State and model selection without changing
-  the current coordinator. The POC system publishes both values after
-  preparation succeeds. Trajectory history, prediction, and ideal orbit
-  geometry remain in `GravityState` observation code. This is a local
-  candidate/commit boundary, not a general classifier/evolution/authority
-  protocol.
+  states; the POC `OrbitalCoordinator::prepare_step` returns candidate
+  Phenomena and Semantic State values together with model selection without
+  changing the current coordinator. The POC integration system publishes
+  those candidates only after preparation and identity validation succeed.
+  The host stores Semantic State independently from the coordinator and
+  installs the system against the explicitly selected Phenomenon and Semantic
+  State scales. Trajectory history, prediction, and ideal orbit geometry
+  remain in `GravityState` observation code. This is a local candidate/commit
+  boundary, not a general classifier/evolution/authority protocol.
 - The definition inventory reports the classifier's actual result type,
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does
@@ -111,8 +115,9 @@ is rationale and an invariant inventory, not current verification.
 - Orbital semantic data, its runtime inspection projection, and the POC
   coordinator are separate modules. `OrbitalClassifier` produces evidence;
   `OrbitalCoordinator` integrates that evidence with model selection and
-  candidate evolution. The inspection projection adapts the semantic value to
-  the runtime API and does not participate in simulation.
+  candidate evolution, but does not own the Semantic State instance. The
+  inspection projection adapts the hosted semantic value to the runtime API
+  and does not participate in simulation.
 - The Bevy POC adapter stores `OrbitalCoordinator` and the most recent step
   failure as `OrbitalTransitionError`, preserving whether preparation failed in
   gravity evolution, orbital mechanics, or because coordinator state was

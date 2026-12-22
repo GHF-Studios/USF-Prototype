@@ -16,3 +16,4 @@ pub use semantics::{
 };
 
 pub use semantics::ORBITAL_STATE_DEFINITION_ID;
+pub use semantics::{ORBITAL_STATE_INSTANCE_ID, initial_orbital_semantic_state};

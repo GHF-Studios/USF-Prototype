@@ -13,7 +13,7 @@ use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::mass_field_sources,
-    orbital::OrbitalCoordinator,
+    orbital::{OrbitalCoordinator, OrbitalSemanticStateInstance},
 };
 
 pub(super) const MAX_HISTORY_FRAMES: usize = 512;
@@ -33,6 +33,7 @@ pub(super) fn snapshots(
     current: &[PointMass],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
+    semantic_state: &OrbitalSemanticStateInstance,
     field_relations: &FieldPhenomenonRelations,
 ) -> Vec<TrajectorySnapshot> {
     let mut output = history_snapshots(history);
@@ -40,9 +41,15 @@ pub(super) fn snapshots(
         current,
         settings,
         semantic,
+        semantic_state,
         field_relations,
     ));
-    output.extend(ideal_orbit_snapshots(current, settings, semantic));
+    output.extend(ideal_orbit_snapshots(
+        current,
+        settings,
+        semantic,
+        semantic_state,
+    ));
     output
 }
 
@@ -78,10 +85,12 @@ fn prediction_snapshots(
     current: &[PointMass],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
+    semantic_state: &OrbitalSemanticStateInstance,
     field_relations: &FieldPhenomenonRelations,
 ) -> Vec<TrajectorySnapshot> {
     let mut simulation = semantic.clone();
-    let prediction_model = simulation.model_label();
+    let mut prediction_semantic_state = semantic_state.clone();
+    let prediction_model = simulation.model_label(&prediction_semantic_state);
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
@@ -89,21 +98,26 @@ fn prediction_snapshots(
 
     for step in 1..=PREDICTION_STEPS {
         let sources = mass_field_sources(&prediction_state, field_relations);
-        let Ok(prepared) =
-            simulation.prepare_step(&prediction_state, &source_field, &sources, settings)
-        else {
+        let Ok(prepared) = simulation.prepare_step(
+            &prediction_semantic_state,
+            &prediction_state,
+            &source_field,
+            &sources,
+            settings,
+        ) else {
             break;
         };
         // A predicted path is valid only under the model that produced it.
         // Stop at a handoff instead of labeling N-body points as Kepler (or
         // vice versa).
-        if prepared.coordinator.model_label() != prediction_model
+        if prepared.coordinator.model_label(&prepared.semantic_state) != prediction_model
             || prepared.coordinator.provenance.segment_id != prediction_segment
         {
             break;
         }
         prediction_state = prepared.masses;
         simulation = prepared.coordinator;
+        prediction_semantic_state = prepared.semantic_state;
         let time = semantic.provenance.simulation_time + step as f64 * settings.dt;
         for mass in &prediction_state {
             future
@@ -132,10 +146,11 @@ fn ideal_orbit_snapshots(
     current: &[PointMass],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
+    semantic_state: &OrbitalSemanticStateInstance,
 ) -> Vec<TrajectorySnapshot> {
     let (Some(pair), Some(elements)) = (
-        semantic.state.subject().pair(),
-        semantic.state.state().elements,
+        semantic_state.subject().pair(),
+        semantic_state.state().elements,
     ) else {
         return Vec::new();
     };
@@ -152,8 +167,8 @@ fn ideal_orbit_snapshots(
             pair,
             current,
             elements,
-            semantic.state.state().barycenter,
-            semantic.state.state().barycenter_velocity,
+            semantic_state.state().barycenter,
+            semantic_state.state().barycenter_velocity,
             settings.gravitational_constant,
             time,
         ) else {
