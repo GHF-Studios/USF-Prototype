@@ -9,7 +9,10 @@ use usf::{
 pub const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
 pub const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 
-/// POC model used to advance the current quantitative Phenomenon state.
+/// Selected POC evolution regime recorded in the authoritative orbital
+/// Semantic State. This is not the classifier's candidate classification;
+/// the POC model selector proposes changes, and evolution consumes the
+/// accepted regime from Semantic State.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActiveModel {
     SoftenedNBody,
@@ -44,10 +47,14 @@ impl OrbitalSemanticSubject {
     }
 }
 
-/// Derived current-run classification and values used by the active model.
+/// Accepted current-run orbital mode and values used to evolve Phenomena.
 ///
-/// This semantic value belongs to the gravity POC. It does not define a
-/// general USF classification, authority, or persistence policy.
+/// `active_model` is the single published choice of evolution regime for this
+/// POC state. Candidate observations and selection policy live in the
+/// classifier and model-selection integration; diagnostics and provenance are
+/// stored separately by the coordinator. This content-defined semantic value
+/// does not define a general USF classification, authority, or persistence
+/// policy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrbitalSemanticState {
     pub active_model: ActiveModel,

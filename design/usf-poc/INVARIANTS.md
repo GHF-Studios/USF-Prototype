@@ -116,6 +116,15 @@ below explain design invariants; they do not claim independent verification.
   `orbital_evolution`, computes the complete candidate, and remains the POC
   publication boundary. Selection criteria are still specific to this
   gravity POC and are not an extensible registry or Core contract.
+- The accepted active model is stored exactly once in `OrbitalSemanticState`.
+  The classifier supplies a candidate observation; the selector decides a
+  transition; the coordinator prepares it; and evolution consumes the
+  accepted model from Semantic State. Classifier evidence, coordinator
+  diagnostics, and trajectory provenance remain separate. Keeping the current
+  regime in Semantic State lets it influence quantitative evolution without
+  a competing regime value in the coordinator. This is the Gravity POC's
+  current-state design, not a universal rule that all model choices are
+  Semantic State.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those

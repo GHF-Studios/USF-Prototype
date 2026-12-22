@@ -1,4 +1,7 @@
-//! POC integration of classification with competing evolution models.
+//! POC integration that turns classification into candidate evolution and
+//! Semantic-State transitions. The coordinator owns transient recognition,
+//! diagnostics, and provenance; the accepted active model remains in the
+//! Semantic State and is not duplicated here.
 
 use crate::{
     gravity::{GravitySettings, PointMass},

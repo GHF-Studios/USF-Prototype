@@ -96,9 +96,9 @@ pub(crate) fn definition_inventory() -> DefinitionInventory {
             semantic_states: vec![SemanticStateDefinition {
                 id: ORBITAL_STATE_DEFINITION_ID.into(), name: "Orbital semantic state".into(),
                 rust_type: rust_type::<OrbitalSemanticState>(),
-                description: "Derived current-run POC classification and values driving evolution. Entry evidence, diagnostics, and trajectory provenance are separate; no general authority or persistence policy is implied.".into(),
+                description: "The accepted current-run orbital mode and values used to evolve Phenomena. Its active model is the single published evolution-regime choice; classifier evidence, transition diagnostics, and trajectory provenance are separate.".into(),
                 properties: vec![
-                    property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Active motion classification and evolution model."),
+                    property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Selected evolution regime recorded by the current orbital Semantic State; classifier candidates are separate."),
                     property::<Option<OrbitPair>>(PAIR_PROPERTY_ID, "Recognized pair; absent in trajectory mode."),
                     property::<Option<usf::field::FieldId>>(SOURCE_FIELD_PROPERTY_ID, "Mass Field whose contributor relation produced the recognized pair; absent in trajectory mode."),
                     property::<Option<OrbitalElements>>(
