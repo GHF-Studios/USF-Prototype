@@ -11,7 +11,8 @@ mod inspection;
 mod semantics;
 
 pub use crate::orbital_classifier::{
-    ClassificationObservation, EllipticPairClassification, OrbitalClassifier,
+    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
+    OrbitalClassifier,
 };
 pub use coordinator::{OrbitalCoordinator, PreparedOrbitalStep};
 pub use inspection::orbital_semantic_state_value;

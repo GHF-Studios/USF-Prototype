@@ -4,6 +4,7 @@ use crate::{
     gravity::PointMass,
     orbit::{self, OrbitPair, OrbitalElements},
 };
+use usf::classifier::Classifier;
 
 pub(crate) const ENTRY_TICKS: u8 = 3;
 
@@ -21,6 +22,12 @@ pub struct ClassificationObservation {
     pub entry_ready: bool,
     pub evidence_ticks: u8,
     pub reason: String,
+}
+
+/// The subset and model parameter consumed by orbital recognition.
+pub struct OrbitalClassificationInputs<'a> {
+    pub masses: &'a [PointMass],
+    pub gravitational_constant: f64,
 }
 
 /// Stateful recognition evidence. This type does not advance Phenomena or
@@ -41,11 +48,17 @@ impl OrbitalClassifier {
         Self::default()
     }
 
-    pub fn observe(
-        &mut self,
-        masses: &[PointMass],
-        gravitational_constant: f64,
-    ) -> ClassificationObservation {
+    pub fn reset(&mut self) {
+        self.entry_evidence = 0;
+    }
+}
+
+impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
+    type Output = ClassificationObservation;
+
+    fn classify(&mut self, inputs: &OrbitalClassificationInputs<'_>) -> Self::Output {
+        let masses = inputs.masses;
+        let gravitational_constant = inputs.gravitational_constant;
         if masses.len() != 2 {
             self.entry_evidence = 0;
             return ClassificationObservation {
@@ -96,9 +109,5 @@ impl OrbitalClassifier {
                 }
             }
         }
-    }
-
-    pub fn reset(&mut self) {
-        self.entry_evidence = 0;
     }
 }

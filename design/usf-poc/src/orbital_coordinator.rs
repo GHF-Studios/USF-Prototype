@@ -7,13 +7,15 @@ use crate::{
     orbital_evolution::{self, KeplerState},
     transition_error::{OrbitalTransitionError, TransitionStateError},
 };
+use usf::classifier::Classifier;
 
 use super::{
-    EllipticPairClassification, OrbitalClassifier,
     semantics::{
-        ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance,
-        initial_orbital_semantic_state,
+        initial_orbital_semantic_state, ActiveModel, OrbitalDiagnostics, OrbitalProvenance,
+        OrbitalSemanticStateInstance,
     },
+    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
+    OrbitalClassifier,
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -141,11 +143,13 @@ impl OrbitalCoordinator {
                             .copied()
                     })
                     .collect::<Vec<_>>();
-                self.classifier
-                    .observe(&classified, settings.gravitational_constant)
+                self.classifier.classify(&OrbitalClassificationInputs {
+                    masses: &classified,
+                    gravitational_constant: settings.gravitational_constant,
+                })
             } else {
                 self.classifier.reset();
-                crate::orbital_classifier::ClassificationObservation {
+                ClassificationObservation {
                     candidate: None,
                     entry_ready: false,
                     evidence_ticks: 0,
