@@ -135,15 +135,18 @@ general policies imposed by the USF Core.
 - `runtime::tests::invalid_phenomenon_identity_candidate_does_not_commit_its_resource`
   protects the host adapter's candidate boundary: when evolution violates its
   fixed identity set, neither Phenomenon values nor the cloned integration
-  resource are published.
+  resource are published. This guarantee assumes both `T::clone` and the
+  resource's `Clone` produce independent candidate state; shared interior
+  mutability can bypass candidate isolation.
 - `runtime::tests::replacing_phenomena_preserves_ecs_entities_for_stable_ids`
   protects the POC's private logical-ID-to-Bevy-entity mapping: each live
   Phenomenon is an entity, retained IDs keep their entity and unrelated
   components across a complete candidate replacement, removed IDs disappear,
   and newly added IDs get their own entity. Bevy `Entity` is not the USF
   identity. This host adapter clones the typed domain into ID order before
-  evolution to preserve candidate publication semantics; it does not establish
-  cross-domain relationships or a performance target.
+  evolution; candidate isolation depends on content types cloning independent
+  state. It does not establish cross-domain relationships or a performance
+  target.
 - `gravity_poc::tests::bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples`
   compares the Bevy-hosted POC against a plain Rust transition loop for eight
   ticks, including the N-body to Kepler handoff. Each tick checks Phenomenon

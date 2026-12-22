@@ -81,6 +81,10 @@ impl DefinitionContext<'_> {
     }
 
     #[cfg(test)]
+    /// Register evolution over a cloned, ID-ordered candidate. `T::clone`
+    /// must provide independent candidate state if the content relies on
+    /// failure-atomic publication; Rust's `Clone` trait alone does not ensure
+    /// this for shared interior-mutability values.
     pub(crate) fn add_phenomenon_system<T>(
         &mut self,
         mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
@@ -111,8 +115,9 @@ impl DefinitionContext<'_> {
     }
 
     /// Register evolution over staged Phenomenon and integration-resource
-    /// candidates. `R::clone` must provide independent candidate state for the
-    /// content to receive failure-atomic publication semantics.
+    /// candidates. Both `T::clone` and `R::clone` must provide independent
+    /// candidate state for failure-atomic publication; Rust's `Clone` trait
+    /// alone does not ensure this for shared interior-mutability values.
     pub(crate) fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
         mut run: impl FnMut(&mut Vec<T>, &mut R) + Send + Sync + 'static,
