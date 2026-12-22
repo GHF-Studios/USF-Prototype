@@ -7,7 +7,7 @@ use crate::orbital_inspection::{
 use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField},
     gravity::Vec3,
-    kernels::gravity::GravityKernel,
+    kernels::gravity::{GravityKernel, UnsoftenedGravityKernel},
     orbit::{OrbitPair, OrbitalElements},
     orbital::{ActiveModel, OrbitalSemanticState},
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
@@ -66,14 +66,26 @@ pub(crate) fn definition_inventory() -> DefinitionInventory {
                     source_field_ids: GravitationalField::SOURCE_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
                 },
             ],
-            kernels: vec![KernelDefinition {
-                id: GravityKernel::DEFINITION_ID.into(), name: "Gravity interaction".into(),
-                rust_type: rust_type::<GravityKernel>(),
-                description: "Samples the scalar mass Field at each source address it exposes, then evaluates vector acceleration.".into(),
-                input_field_ids: GravityKernel::INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
-                input_phenomenon_type_ids: vec![],
-                output_field_ids: GravityKernel::OUTPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
-            }],
+            kernels: vec![
+                KernelDefinition {
+                    id: GravityKernel::DEFINITION_ID.into(),
+                    name: "Gravity interaction (softened)".into(),
+                    rust_type: rust_type::<GravityKernel>(),
+                    description: "Samples the scalar mass Field at each source address it exposes, then evaluates the softened vector acceleration Field.".into(),
+                    input_field_ids: GravityKernel::INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+                    input_phenomenon_type_ids: vec![],
+                    output_field_ids: GravityKernel::OUTPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+                },
+                KernelDefinition {
+                    id: UnsoftenedGravityKernel::DEFINITION_ID.into(),
+                    name: "Gravity interaction (unsoftened)".into(),
+                    rust_type: rust_type::<UnsoftenedGravityKernel>(),
+                    description: "Samples the scalar mass Field at each source address it exposes, then evaluates the unsoftened inverse-square acceleration Field.".into(),
+                    input_field_ids: UnsoftenedGravityKernel::INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+                    input_phenomenon_type_ids: vec![],
+                    output_field_ids: UnsoftenedGravityKernel::OUTPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+                },
+            ],
             classifiers: vec![ClassifierDefinition {
                 id: OrbitalClassifier::DEFINITION_ID.into(), name: "Orbital classifier".into(),
                 rust_type: rust_type::<OrbitalClassifier>(),

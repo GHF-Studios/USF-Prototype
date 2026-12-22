@@ -11,11 +11,13 @@ use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
-    kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
-    orbital::{initial_orbital_semantic_state, OrbitalCoordinator, OrbitalSemanticStateInstance},
-    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
+    kernels::gravity::{
+        GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs, UnsoftenedGravityKernel,
+    },
+    orbital::{OrbitalCoordinator, OrbitalSemanticStateInstance, initial_orbital_semantic_state},
+    phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
 };
-use usf_poc_runtime::{orbital_semantic_state_value, GravityPoc};
+use usf_poc_runtime::{GravityPoc, orbital_semantic_state_value};
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, RuntimeError, UniverseDefinition,
 };
@@ -86,7 +88,7 @@ impl ReferenceRun {
         .map_err(|error| format!("mass Field: {error:?}"))?;
         let mass = FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), mass_field);
         let gravity = if self.coordinator.model_label(&self.semantic_state) == "kepler-two-body" {
-            GravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+            UnsoftenedGravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
                 mass: &mass,
                 gravitational_constant: self.settings.gravitational_constant,
             })

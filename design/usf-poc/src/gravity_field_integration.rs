@@ -2,7 +2,9 @@ use crate::{
     fields::mass::{MassField, MassSource},
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
-    kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
+    kernels::gravity::{
+        GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs, UnsoftenedGravityKernel,
+    },
 };
 use usf::{
     field::{FieldId, FieldInstance, FieldRead},
@@ -79,7 +81,7 @@ pub(crate) fn unsoftened_gravity_field_from_point_masses(
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    GravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+    UnsoftenedGravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
         mass: &mass,
         gravitational_constant,
     })

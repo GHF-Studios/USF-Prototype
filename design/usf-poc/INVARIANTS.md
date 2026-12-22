@@ -200,10 +200,13 @@ is rationale and an invariant inventory, not current verification.
   logical ID is the authored mass Field ID. Successful evaluation returns a
   `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
   callers cannot accidentally label this Kernel's result as another Field.
-  The input/output ID declarations in the inventory are projected from the
-  same concrete POC types. The Core `Kernel<Inputs>` contract makes typed
-  evaluation and its output/error explicit, but the ID check remains runtime
-  validation and does not grant authority to publish the output into Universe
+  `UnsoftenedGravityKernel` is a separate implementation and definition for
+  the unsoftened inverse-square law; both consume the mass Field and can
+  produce the same logical gravity Field. They share only the source sampling
+  helper. Inventory dependencies are projected from each concrete POC type.
+  The Core `Kernel<Inputs>` contract makes typed evaluation and its
+  output/error explicit, but ID validation remains runtime validation and
+  evaluation does not grant authority to publish the output into Universe
   state.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution through `usf-bevy-runtime`.

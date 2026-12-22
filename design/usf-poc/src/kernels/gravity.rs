@@ -1,7 +1,7 @@
 use crate::{
     fields::gravity::GravitationalField,
     fields::mass::{MassField, MassSourceField},
-    gravity::{validate_settings, GravityError, GravitySettings, Vec3},
+    gravity::{GravityError, GravitySettings, Vec3, validate_settings},
 };
 use usf::{
     field::{FieldId, FieldInstance},
@@ -18,6 +18,18 @@ impl GravityKernel {
     pub const INPUT_FIELD_IDS: &'static [&'static str] =
         &[crate::fields::mass::MassField::DEFINITION_ID];
     /// Fields computed by this Kernel.
+    pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
+}
+
+/// Independently selectable inverse-square gravity Kernel with no softening.
+/// The POC uses it for the isolated two-body model; it still evaluates a
+/// regular point-source Field and reports the singular source location when
+/// sampled there.
+pub struct UnsoftenedGravityKernel;
+impl UnsoftenedGravityKernel {
+    pub const DEFINITION_ID: &'static str = "gravity-unsoftened";
+    pub const INPUT_FIELD_IDS: &'static [&'static str] =
+        &[crate::fields::mass::MassField::DEFINITION_ID];
     pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
 }
 
@@ -48,7 +60,7 @@ where
             return Err(GravityError::UnexpectedMassFieldId);
         }
         validate_settings(inputs.settings)?;
-        Self::evaluate_sources(
+        evaluate_sources(
             inputs.mass.representation(),
             inputs.mass.representation().source_positions(),
             inputs.settings.gravitational_constant,
@@ -57,7 +69,7 @@ where
     }
 }
 
-impl<'a, F> Kernel<UnsoftenedGravityFieldInputs<'a, F>> for GravityKernel
+impl<'a, F> Kernel<UnsoftenedGravityFieldInputs<'a, F>> for UnsoftenedGravityKernel
 where
     F: MassSourceField,
 {
@@ -74,7 +86,7 @@ where
         if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
             return Err(GravityError::InvalidGravitationalConstant);
         }
-        Self::evaluate_sources(
+        evaluate_sources(
             inputs.mass.representation(),
             inputs.mass.representation().source_positions(),
             inputs.gravitational_constant,
@@ -83,40 +95,38 @@ where
     }
 }
 
-impl GravityKernel {
-    fn evaluate_sources<F, I>(
-        mass: &F,
-        source_positions: I,
-        gravitational_constant: f64,
-        softening: Option<f64>,
-    ) -> Result<FieldInstance<GravitationalField>, GravityError>
-    where
-        F: MassSourceField,
-        I: IntoIterator<Item = Vec3>,
-    {
-        let mut sources = Vec::new();
-        for position in source_positions {
-            if !position.is_finite() {
-                return Err(GravityError::InvalidSamplePosition);
-            }
-            if sources.iter().any(|(source, _)| *source == position) {
-                continue;
-            }
-            let value = mass
-                .sample(&position)?
-                .ok_or(GravityError::MissingMassSample)?;
-            if !value.is_finite() || value < 0.0 {
-                return Err(GravityError::InvalidMassSample);
-            }
-            sources.push((position, value));
+fn evaluate_sources<F, I>(
+    mass: &F,
+    source_positions: I,
+    gravitational_constant: f64,
+    softening: Option<f64>,
+) -> Result<FieldInstance<GravitationalField>, GravityError>
+where
+    F: MassSourceField,
+    I: IntoIterator<Item = Vec3>,
+{
+    let mut sources = Vec::new();
+    for position in source_positions {
+        if !position.is_finite() {
+            return Err(GravityError::InvalidSamplePosition);
         }
-        Ok(FieldInstance::new(
-            FieldId::new(GravitationalField::DEFINITION_ID),
-            GravitationalField {
-                sources,
-                gravitational_constant,
-                softening,
-            },
-        ))
+        if sources.iter().any(|(source, _)| *source == position) {
+            continue;
+        }
+        let value = mass
+            .sample(&position)?
+            .ok_or(GravityError::MissingMassSample)?;
+        if !value.is_finite() || value < 0.0 {
+            return Err(GravityError::InvalidMassSample);
+        }
+        sources.push((position, value));
     }
+    Ok(FieldInstance::new(
+        FieldId::new(GravitationalField::DEFINITION_ID),
+        GravitationalField {
+            sources,
+            gravitational_constant,
+            softening,
+        },
+    ))
 }
