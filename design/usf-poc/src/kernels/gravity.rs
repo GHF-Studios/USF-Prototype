@@ -1,8 +1,9 @@
 use crate::{
     fields::gravity::GravitationalField,
-    fields::mass::MassSourceField,
+    fields::mass::{MassField, MassSourceField},
     gravity::{validate_settings, GravityError, GravitySettings, Vec3},
 };
+use usf::field::{FieldId, FieldInstance};
 
 /// Ordinary typed Rust Kernel over the mass Field's sampling and source-domain
 /// contract. It does not depend on PointMass or a storage representation.
@@ -17,38 +18,49 @@ impl GravityKernel {
     pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
 
     pub fn evaluate<F>(
-        mass: &F,
+        mass: &FieldInstance<F>,
         settings: GravitySettings,
-    ) -> Result<GravitationalField, GravityError>
+    ) -> Result<FieldInstance<GravitationalField>, GravityError>
     where
         F: MassSourceField,
     {
+        if mass.id().as_str() != MassField::DEFINITION_ID {
+            return Err(GravityError::UnexpectedMassFieldId);
+        }
         validate_settings(settings)?;
         Self::evaluate_sources(
-            mass,
-            mass.source_positions(),
+            mass.representation(),
+            mass.representation().source_positions(),
             settings.gravitational_constant,
             Some(settings.softening),
         )
     }
     pub fn evaluate_unsoftened<F>(
-        mass: &F,
+        mass: &FieldInstance<F>,
         gravitational_constant: f64,
-    ) -> Result<GravitationalField, GravityError>
+    ) -> Result<FieldInstance<GravitationalField>, GravityError>
     where
         F: MassSourceField,
     {
+        if mass.id().as_str() != MassField::DEFINITION_ID {
+            return Err(GravityError::UnexpectedMassFieldId);
+        }
         if !gravitational_constant.is_finite() || gravitational_constant < 0.0 {
             return Err(GravityError::InvalidGravitationalConstant);
         }
-        Self::evaluate_sources(mass, mass.source_positions(), gravitational_constant, None)
+        Self::evaluate_sources(
+            mass.representation(),
+            mass.representation().source_positions(),
+            gravitational_constant,
+            None,
+        )
     }
     fn evaluate_sources<F, I>(
         mass: &F,
         source_positions: I,
         gravitational_constant: f64,
         softening: Option<f64>,
-    ) -> Result<GravitationalField, GravityError>
+    ) -> Result<FieldInstance<GravitationalField>, GravityError>
     where
         F: MassSourceField,
         I: IntoIterator<Item = Vec3>,
@@ -69,10 +81,13 @@ impl GravityKernel {
             }
             sources.push((position, value));
         }
-        Ok(GravitationalField {
-            sources,
-            gravitational_constant,
-            softening,
-        })
+        Ok(FieldInstance::new(
+            FieldId::new(GravitationalField::DEFINITION_ID),
+            GravitationalField {
+                sources,
+                gravitational_constant,
+                softening,
+            },
+        ))
     }
 }

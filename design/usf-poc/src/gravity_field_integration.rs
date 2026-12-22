@@ -25,12 +25,7 @@ pub(crate) fn point_mass_gravity_field(
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass_field = mass_field_from_point_masses(sources)?;
-    GravityKernel::evaluate(mass_field.representation(), settings).map(|field| {
-        FieldInstance::new(
-            FieldId::new(crate::definition::GRAVITY_ACCELERATION_ID),
-            field,
-        )
-    })
+    GravityKernel::evaluate(&mass_field, settings)
 }
 
 /// Sample the exact pair model through the same typed Field/Kernel path.
@@ -40,11 +35,8 @@ pub(crate) fn sample_unsoftened_field(
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    let field = GravityKernel::evaluate_unsoftened(mass.representation(), gravitational_constant)?;
-    FieldInstance::new(
-        FieldId::new(crate::definition::GRAVITY_ACCELERATION_ID),
-        field,
-    )
-    .sample(&position)
-    .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
+    let field = GravityKernel::evaluate_unsoftened(&mass, gravitational_constant)?;
+    field
+        .sample(&position)
+        .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
 }

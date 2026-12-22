@@ -149,6 +149,13 @@ is rationale and an invariant inventory, not current verification.
   second Newtonian point-source formula. If either Field sample is invalid,
   the diagnostic ratio is infinite and the handoff still selects the already
   prepared N-body candidate.
+- `GravityKernel` accepts a typed Field instance and rejects it unless its
+  logical ID is the authored mass Field ID. Successful evaluation returns a
+  `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
+  callers cannot accidentally label this Kernel's result as another Field.
+  The input/output ID declarations in the inventory are projected from the
+  same concrete POC types. This does not make string IDs a compile-time type
+  system or establish a general Kernel contract.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
   declared scale for access and updates instead of assuming Scale 0 internally;
