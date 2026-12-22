@@ -44,11 +44,12 @@ is rationale and an invariant inventory, not current verification.
   not define Field-to-Phenomenon membership, dynamic relation changes, or a
   general contributor-enumeration contract in Core.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
-  Kernel from scalar mass samples and a sequence of source locations. The
-  Kernel does not depend on PointMass or a Field storage representation; the
-  dedicated POC integration module projects PointMass values into the mass
-  Field and passes source positions to the Kernel. The gravity Field module
-  does not construct itself from Phenomena. No canonical grid is allocated.
+  Kernel from scalar mass samples and source locations exposed by the mass
+  Field. The POC `MassSourceField` contract pairs sampling with source-domain
+  discovery, so the Kernel does not depend on PointMass or a Field storage
+  representation. The dedicated POC integration module projects PointMass
+  values into the mass Field; the gravity Field module does not construct
+  itself from Phenomena. No canonical grid is allocated.
   Missing input, an invalid sampled mass, and failed input sampling remain
   distinct errors.
 - N-body velocity-Verlet advancement samples this computed `GravitationalField`

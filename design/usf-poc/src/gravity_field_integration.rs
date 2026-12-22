@@ -25,12 +25,7 @@ pub(crate) fn point_mass_gravity_field(
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass_field = mass_field_from_point_masses(sources)?;
-    GravityKernel::evaluate(
-        &mass_field,
-        mass_field.representation().source_positions(),
-        settings,
-    )
-    .map(|field| {
+    GravityKernel::evaluate(mass_field.representation(), settings).map(|field| {
         FieldInstance::new(
             FieldId::new(crate::definition::GRAVITY_ACCELERATION_ID),
             field,
@@ -45,11 +40,7 @@ pub(crate) fn sample_unsoftened_field(
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    let field = GravityKernel::evaluate_unsoftened(
-        &mass,
-        mass.representation().source_positions(),
-        gravitational_constant,
-    )?;
+    let field = GravityKernel::evaluate_unsoftened(mass.representation(), gravitational_constant)?;
     FieldInstance::new(
         FieldId::new(crate::definition::GRAVITY_ACCELERATION_ID),
         field,

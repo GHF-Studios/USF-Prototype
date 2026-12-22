@@ -1,6 +1,13 @@
 use crate::gravity::{GravityError, Vec3};
 use usf::field::FieldRead;
 
+/// A mass Field that can identify the source locations relevant to its
+/// samples. The gravity Kernel consumes this contract, not PointMass state or
+/// the Field's storage representation.
+pub trait MassSourceField: FieldRead<Address = Vec3, Value = f64, Error = GravityError> {
+    fn source_positions(&self) -> Vec<Vec3>;
+}
+
 /// A POC mass contribution projected from whatever content supplies the Field.
 /// Identity, velocity, and other Phenomenon state do not belong to this input.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,10 +30,12 @@ impl MassField {
         }
         Ok(Self { sources })
     }
+}
 
-    /// Return the distinct addresses with authored contributions, preserving
-    /// the first occurrence order. Coincident contributions share one sample.
-    pub fn source_positions(&self) -> Vec<Vec3> {
+impl MassSourceField for MassField {
+    fn source_positions(&self) -> Vec<Vec3> {
+        // Return each contributed address once, preserving first occurrence.
+        // Coincident contributions share one sample.
         let mut positions = Vec::new();
         for source in &self.sources {
             if !positions.contains(&source.position) {
@@ -36,6 +45,7 @@ impl MassField {
         positions
     }
 }
+
 impl FieldRead for MassField {
     type Address = Vec3;
     type Value = f64;

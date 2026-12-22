@@ -8,13 +8,14 @@ use crate::{
     kernels::gravity::GravityKernel,
     orbit::{OrbitPair, OrbitalElements},
     orbital::{
-        ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
-        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
+        ACTIVE_MODEL_PROPERTY_ID, ActiveModel, BARYCENTER_PROPERTY_ID,
+        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, OrbitalSemanticState,
+        PAIR_PROPERTY_ID,
     },
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
 use usf_runtime_api::definition::{
@@ -74,9 +75,9 @@ impl GravityDefinition {
             kernels: vec![KernelDefinition {
                 id: "gravity-interaction".into(), name: "Gravity interaction".into(),
                 rust_type: rust_type::<GravityKernel>(),
-                description: "Samples scalar mass once per unique Phenomenon source position to evaluate vector acceleration.".into(),
+                description: "Samples the scalar mass Field at each source address it exposes, then evaluates vector acceleration.".into(),
                 input_field_ids: vec![MASS_ID.into()],
-                input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
+                input_phenomenon_type_ids: vec![],
                 output_field_ids: vec![GRAVITY_ACCELERATION_ID.into()],
             }],
             classifiers: vec![ClassifierDefinition {

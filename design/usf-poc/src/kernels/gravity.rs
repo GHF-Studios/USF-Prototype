@@ -1,43 +1,39 @@
 use crate::{
     fields::gravity::GravitationalField,
-    gravity::{validate_settings, GravityError, GravitySettings, Vec3},
+    fields::mass::MassSourceField,
+    gravity::{GravityError, GravitySettings, Vec3, validate_settings},
 };
-use usf::field::FieldRead;
 
-/// Ordinary typed Rust Kernel: the Field supplies mass, Phenomena source locations.
-/// Unique source locations are sampled once, including coincident Phenomena.
+/// Ordinary typed Rust Kernel over the mass Field's sampling and source-domain
+/// contract. It does not depend on PointMass or a storage representation.
 pub struct GravityKernel;
 impl GravityKernel {
-    pub fn evaluate<F, I>(
+    pub fn evaluate<F>(
         mass: &F,
-        source_positions: I,
         settings: GravitySettings,
     ) -> Result<GravitationalField, GravityError>
     where
-        F: FieldRead<Address = Vec3, Value = f64, Error = GravityError>,
-        I: IntoIterator<Item = Vec3>,
+        F: MassSourceField,
     {
         validate_settings(settings)?;
         Self::evaluate_sources(
             mass,
-            source_positions,
+            mass.source_positions(),
             settings.gravitational_constant,
             Some(settings.softening),
         )
     }
-    pub fn evaluate_unsoftened<F, I>(
+    pub fn evaluate_unsoftened<F>(
         mass: &F,
-        source_positions: I,
         gravitational_constant: f64,
     ) -> Result<GravitationalField, GravityError>
     where
-        F: FieldRead<Address = Vec3, Value = f64, Error = GravityError>,
-        I: IntoIterator<Item = Vec3>,
+        F: MassSourceField,
     {
         if !gravitational_constant.is_finite() || gravitational_constant < 0.0 {
             return Err(GravityError::InvalidGravitationalConstant);
         }
-        Self::evaluate_sources(mass, source_positions, gravitational_constant, None)
+        Self::evaluate_sources(mass, mass.source_positions(), gravitational_constant, None)
     }
     fn evaluate_sources<F, I>(
         mass: &F,
@@ -46,7 +42,7 @@ impl GravityKernel {
         softening: Option<f64>,
     ) -> Result<GravitationalField, GravityError>
     where
-        F: FieldRead<Address = Vec3, Value = f64, Error = GravityError>,
+        F: MassSourceField,
         I: IntoIterator<Item = Vec3>,
     {
         let mut sources = Vec::new();
