@@ -77,7 +77,7 @@ impl GravityDefinition {
             classifiers: vec![ClassifierDefinition {
                 id: ORBITAL_CLASSIFIER_ID.into(), name: "Orbital classifier".into(),
                 rust_type: rust_type::<OrbitalClassifier>(),
-                description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and switches to full N-body trajectories when external bodies occur.".into(),
+                description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
                 input_field_ids: vec![], input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()], output_semantic_state_id: ORBITAL_STATE_ID.into(),
             }],
             semantic_states: vec![SemanticStateDefinition {

@@ -1226,7 +1226,7 @@ This changes checklist 8.2 from Missing to **Met (POC host boundary)** and impro
 
 #### Sixth production consolidation slice — exercise the narrow non-Bevy consumer path
 
-`usf-runtime-api/non_bevy_consumer.rs` compiles as an independent integration-test target over the public `usf` and `usf-runtime-api` surfaces. It implements a computed `FieldRead` with a `Vec<f64>` address (no `Ord`) and an `Rc<Cell<f64>>` value (no `Send`, `Sync`, or `'static` requirement), then implements and uses `UniverseDefinition`/`UniverseState` through inventory, instantiate, step, observe, and reset. `cargo tree -p usf-runtime-api` confirms that the package depends only on `usf` and serde, with no Bevy dependency.
+`usf-runtime-api/non_bevy_consumer.rs` compiles as an independent integration-test target over the public `usf` and `usf-runtime-api` surfaces. It implements a computed `FieldRead` with a `Vec<f64>` address (no `Ord`) and an `Rc<Cell<f64>>` value (no `Send`, `Sync`, or `'static` requirement), then implements and uses `UniverseDefinition`/`UniverseState` through inventory, instantiate, step, observe, and reset. `cargo tree -p usf-runtime-api` confirms that the package depends only on `usf`; the Core and runtime API have no third-party dependency, with no Bevy dependency.
 
 This is positive evidence for the narrow Core/runtime-integration portability portion of B08 and for keeping Bevy bounds in the POC adapter. It does not complete the entire portability claim: the consumer target is within the repository workspace, and it does not exercise every storage form or prove a replaceable production execution backend. The whole-system/reference-versus-Bevy B08 experiment remains **not done**, including the second authored toy model; B08 must continue to report these gates separately.
 
@@ -1247,3 +1247,9 @@ This changes checklist 3.9 from Partial to **Met (gravity POC Kernel)**. It does
 The `usf` package had a direct Serde dependency but no Serde use anywhere in its source. That dependency is removed from `design/usf/Cargo.toml` and `Cargo.lock`. The Core still exposes descriptive definition inventory data, so changeset item 1.1 remains Partial; serialization and adapters are cleaner to keep outside the semantic contract package.
 
 This is a dependency-boundary cleanup only. It adds no serialization format or behavior and does not change public types. Workspace packages that require Serde retain their own dependencies.
+
+#### Tenth production consolidation slice — validate content-selected Phenomenon scales
+
+The POC Bevy host now requires its spatial-scale traversal to be declared once before Phenomenon installation, and rejects any installed collection whose selected scale is outside that traversal. Previously, such a collection remained readable but its scale update system could never run, silently freezing the state. A focused regression covers this invalid definition.
+
+This tightens the evidence for changeset item 8.2 at the POC host boundary. It does not establish a general scale-domain contract for mechanisms, nor make traversal and physical scale the same concept in Core. The one-time declaration is a local setup invariant for this host.

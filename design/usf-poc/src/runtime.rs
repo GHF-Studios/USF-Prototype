@@ -56,6 +56,16 @@ impl DefinitionContext<'_> {
     where
         T: Phenomenon + Send + Sync + 'static,
     {
+        let scales = &self
+            .0
+            .world()
+            .get_resource::<SpatialScaleRange>()
+            .expect("Set spatial-scale traversal before installing Phenomena")
+            .0;
+        assert!(
+            scales.contains(&scale),
+            "Phenomenon scale {scale:?} is outside the configured spatial-scale traversal"
+        );
         assert!(
             !self.0.world().contains_resource::<PhenomenonState<T>>(),
             "Phenomena already installed"
@@ -84,6 +94,10 @@ impl DefinitionContext<'_> {
     }
 
     pub fn set_spatial_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
+        assert!(
+            !self.0.world().contains_resource::<SpatialScaleRange>(),
+            "Spatial-scale traversal already declared"
+        );
         self.0.insert_resource(SpatialScaleRange(scales));
     }
 
@@ -375,6 +389,24 @@ mod tests {
         assert_eq!(
             universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
             1
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "outside the configured spatial-scale traversal")]
+    fn phenomenon_installation_rejects_scales_the_host_never_visits() {
+        let _universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(1));
+                definition.install_phenomena(
+                    SpatialScale::new(2),
+                    vec![MarkerPhenomenon {
+                        id: PhenomenonId::new(1),
+                        updates: 0,
+                    }],
+                );
+            },
+            UniverseSeed(0),
         );
     }
 }

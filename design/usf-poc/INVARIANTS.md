@@ -50,8 +50,9 @@ general policies imposed by the USF Core.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
   declared scale for access and updates instead of assuming Scale 0 internally;
-  this gravity content currently selects Scale 0. Unrelated map-backed Fields
-  keep their own state.
+  this gravity content currently selects Scale 0. Installation rejects scales
+  outside the one-time configured traversal so a collection cannot become
+  silently inert. Unrelated map-backed Fields keep their own state.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
   monotonically increasing identities. Reset restores the authored scene but
   does not rewind the identity high-water mark.
@@ -92,6 +93,9 @@ general policies imposed by the USF Core.
 - `runtime::tests::typed_phenomenon_state_and_evolution_use_the_content_selected_scale`
   ensures the host stores separately authored Phenomenon types and updates
   each at its content-selected scale, including a nonzero scale.
+- `runtime::tests::phenomenon_installation_rejects_scales_the_host_never_visits`
+  ensures content cannot install an inert Phenomenon collection outside the
+  configured traversal.
 - `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
   protects failed-step atomicity; diagnostics may still report the failure.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
