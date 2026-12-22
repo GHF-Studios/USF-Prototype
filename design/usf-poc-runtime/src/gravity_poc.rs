@@ -455,19 +455,6 @@ impl GravityState {
                 "PointMass and AnchoredMass Phenomena must have distinct identities".into(),
             ));
         }
-        let current_anchored = self
-            .anchored_masses(POINT_MASS_SCALE)
-            .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
-        if current_anchored
-            .iter()
-            .map(|mass| mass.id())
-            .collect::<std::collections::BTreeSet<_>>()
-            != anchored_masses.iter().map(|mass| mass.id()).collect()
-        {
-            return Err(RuntimeError(
-                "runtime transitions must preserve the AnchoredMass identity set".into(),
-            ));
-        }
         let semantic_id = semantic_state.id().clone();
         if self
             .semantic_state()
@@ -522,6 +509,7 @@ impl GravityState {
         candidate: Vec<PointMass>,
         candidate_anchored: Vec<usf_poc::gravity::AnchoredMass>,
         next_field_relations: FieldPhenomenonRelations,
+        discontinuity_reason: Option<&str>,
     ) -> Result<(), RuntimeError> {
         let (mut coordinator, current_field_relations) = self
             .universe
@@ -547,7 +535,9 @@ impl GravityState {
             &candidate_anchored,
             &next_field_relations,
         );
-        if current_sources == next_sources {
+        if let Some(reason) = discontinuity_reason {
+            coordinator.reset_for_discontinuity(&mut semantic_state, reason);
+        } else if current_sources == next_sources {
             // Edits to non-sources cannot alter gravity or the classifier's
             // evidence in either evolution regime.
         } else if semantic_state.state().active_model == ActiveModel::KeplerTwoBody

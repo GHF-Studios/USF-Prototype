@@ -3,7 +3,7 @@
 use usf::field::{FieldInstance, FieldRead};
 use usf_runtime_api::{
     ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
-    PhenomenonPropertySnapshot, PhenomenonSnapshot,
+    PhenomenonPropertySnapshot, PhenomenonRepresentationTarget, PhenomenonSnapshot,
 };
 
 use usf_poc::{
@@ -59,6 +59,7 @@ pub(super) fn phenomenon_snapshots(
         name: "Universe".into(),
         kind: "POC grouping root".into(),
         parent_id: None,
+        representation_targets: Vec::new(),
     })
     .chain(bodies.iter().map(|body| PhenomenonSnapshot {
         id: body.id(),
@@ -67,6 +68,10 @@ pub(super) fn phenomenon_snapshots(
         name: point_mass_name(body.id()),
         kind: "Point mass".into(),
         parent_id: Some(UNIVERSE_ID),
+        representation_targets: vec![PhenomenonRepresentationTarget {
+            type_id: ANCHORED_MASS_TYPE_ID.into(),
+            name: "Anchored mass".into(),
+        }],
     }))
     .chain(anchored.iter().map(|mass| PhenomenonSnapshot {
         id: mass.id(),
@@ -84,6 +89,10 @@ pub(super) fn phenomenon_snapshots(
         name: format!("Anchored mass {}", mass.id().get()),
         kind: "Anchored mass".into(),
         parent_id: Some(UNIVERSE_ID),
+        representation_targets: vec![PhenomenonRepresentationTarget {
+            type_id: POINT_MASS_TYPE_ID.into(),
+            name: "Moving point mass".into(),
+        }],
     }))
     .collect()
 }

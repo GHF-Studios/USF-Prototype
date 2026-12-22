@@ -70,9 +70,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
         }
+        if tick == 180 {
+            println!(
+                "runtime representation change: keep Phenomenon 10's identity, make it movable"
+            );
+            universe
+                .apply(RuntimeCommand::ReplacePhenomenonRepresentation {
+                    phenomenon_id: PhenomenonId::new(10),
+                    type_id: "point-mass".into(),
+                })
+                .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        }
         if tick == 1 || tick % 24 == 0 {
             let snapshot = universe.observe(&observation);
-            if tick == 1 || tick == 120 {
+            if tick == 1 || tick == 120 || tick == 192 {
                 let mass_field = snapshot
                     .fields
                     .iter()
@@ -88,6 +99,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .iter()
                 .find(|phenomenon| phenomenon.id == PhenomenonId::new(20))
                 .ok_or("target Phenomenon missing from observation")?;
+            if tick == 192 {
+                let converted = snapshot
+                    .phenomena
+                    .iter()
+                    .find(|phenomenon| phenomenon.id == PhenomenonId::new(10))
+                    .ok_or("converted Phenomenon missing from observation")?;
+                println!(
+                    "Phenomenon 10 remains #10 and is now type `{}`",
+                    converted.type_id.as_deref().unwrap_or("unknown")
+                );
+            }
             let position = target
                 .properties
                 .iter()

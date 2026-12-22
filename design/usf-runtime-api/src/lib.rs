@@ -66,6 +66,12 @@ pub enum RuntimeCommand {
         property_id: String,
         value: InspectableValue,
     },
+    /// Ask content to replace one Phenomenon's typed manifestation while
+    /// retaining its logical identity. Property/state transfer is content-defined.
+    ReplacePhenomenonRepresentation {
+        phenomenon_id: PhenomenonId,
+        type_id: String,
+    },
     CreatePhenomenon {
         type_id: String,
         properties: Vec<PhenomenonPropertyValue>,
@@ -106,6 +112,7 @@ pub enum RuntimeCommand {
 pub enum RuntimeCommandOutcome {
     Applied,
     PhenomenonCreated(PhenomenonId),
+    PhenomenonRepresentationChanged(PhenomenonId),
 }
 
 /// An owned property value supplied to content when creating a Phenomenon.
@@ -254,6 +261,15 @@ pub struct PhenomenonSnapshot {
     pub name: String,
     pub kind: String,
     pub parent_id: Option<PhenomenonId>,
+    /// Content-supported representations this instance can transition to
+    /// while retaining its logical identity.
+    pub representation_targets: Vec<PhenomenonRepresentationTarget>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhenomenonRepresentationTarget {
+    pub type_id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -291,9 +291,12 @@ below explain design invariants; they do not claim independent verification.
   relationship contract.
 - The Bevy host stores each typed manifestation's `PhenomenonId` and
   `PhenomenonState<T>` in separate components. State publication retains the
-  identity component. Different typed manifestations can use the same logical
-  ID; no explicit cross-representation relationship or consistency protocol
-  currently accompanies that identity reuse.
+  identity component. The Gravity POC's explicit PointMass↔AnchoredMass
+  representation command uses `Phenomenon::replace_state`, preserves the ID
+  and Field membership, and rebuilds dependent Fields before publication.
+  This two-type transition does not establish a general cross-representation
+  relationship or consistency protocol, nor does the POC permit two such
+  manifestations to coexist under one ID.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
   monotonically increasing identities. Reset restores the authored scene but
   does not rewind the identity high-water mark.

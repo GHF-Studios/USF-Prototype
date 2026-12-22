@@ -5,9 +5,9 @@ use crate::{
     selection::SelectionState,
     viewport::{ViewMode, ViewState},
     visualization::{
-        providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, controls, MethodId, ViewInstance},
         Dataset,
+        providers::{self, ProviderId, ProviderRequest},
+        representations::{MethodId, ViewInstance, canvas, controls},
     },
     workspace_layout::WorkspaceLayoutState,
 };
@@ -514,6 +514,19 @@ fn draw_details(
             });
             ui.separator();
             pending.extend(draw_property_controls(ui, item));
+            if !item.representation_targets.is_empty() {
+                ui.separator();
+                ui.strong("Representation");
+                ui.label("The logical Phenomenon identity stays the same.");
+                for target in &item.representation_targets {
+                    if ui.button(format!("Make {}", target.name)).clicked() {
+                        pending.push(RuntimeCommand::ReplacePhenomenonRepresentation {
+                            phenomenon_id: item.id,
+                            type_id: target.type_id.clone(),
+                        });
+                    }
+                }
+            }
             ui.separator();
             ui.strong("Stored entries that reference this identity");
             let mut found = false;
