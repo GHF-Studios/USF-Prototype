@@ -9,6 +9,9 @@ pub struct GravitationalField {
     pub(crate) softening: Option<f64>,
 }
 impl GravitationalField {
+    /// Stable content identity shared with the authored definition inventory.
+    pub const DEFINITION_ID: &'static str = "gravity-acceleration";
+
     pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {
             return Err(GravityError::InvalidSamplePosition);

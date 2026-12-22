@@ -31,6 +31,9 @@ pub struct OrbitalClassifier {
 }
 
 impl OrbitalClassifier {
+    /// Stable content identity shared with the authored definition inventory.
+    pub const DEFINITION_ID: &'static str = "orbital-classifier";
+
     pub fn new() -> Self {
         Self::default()
     }

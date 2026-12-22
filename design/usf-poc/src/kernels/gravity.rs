@@ -1,13 +1,16 @@
 use crate::{
     fields::gravity::GravitationalField,
     fields::mass::MassSourceField,
-    gravity::{GravityError, GravitySettings, Vec3, validate_settings},
+    gravity::{validate_settings, GravityError, GravitySettings, Vec3},
 };
 
 /// Ordinary typed Rust Kernel over the mass Field's sampling and source-domain
 /// contract. It does not depend on PointMass or a storage representation.
 pub struct GravityKernel;
 impl GravityKernel {
+    /// Stable content identity shared with the authored definition inventory.
+    pub const DEFINITION_ID: &'static str = "gravity-interaction";
+
     pub fn evaluate<F>(
         mass: &F,
         settings: GravitySettings,

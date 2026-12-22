@@ -22,6 +22,9 @@ pub struct MassField {
     sources: Vec<MassSource>,
 }
 impl MassField {
+    /// Stable content identity shared with the authored definition inventory.
+    pub const DEFINITION_ID: &'static str = "mass";
+
     pub fn new(sources: Vec<MassSource>) -> Result<Self, GravityError> {
         if sources.iter().any(|source| {
             !source.position.is_finite() || !source.mass.is_finite() || source.mass < 0.0

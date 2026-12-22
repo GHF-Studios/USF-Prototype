@@ -8,14 +8,13 @@ use crate::{
     kernels::gravity::GravityKernel,
     orbit::{OrbitPair, OrbitalElements},
     orbital::{
-        ACTIVE_MODEL_PROPERTY_ID, ActiveModel, BARYCENTER_PROPERTY_ID,
-        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, OrbitalSemanticState,
-        PAIR_PROPERTY_ID,
+        ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
+        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
     },
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
 use usf_runtime_api::definition::{
@@ -23,9 +22,8 @@ use usf_runtime_api::definition::{
     FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
 };
 
-pub(crate) const MASS_ID: &str = "mass";
-pub(crate) const GRAVITY_ACCELERATION_ID: &str = "gravity-acceleration";
-pub(crate) const ORBITAL_CLASSIFIER_ID: &str = "orbital-classifier";
+pub(crate) const MASS_ID: &str = MassField::DEFINITION_ID;
+pub(crate) const GRAVITY_ACCELERATION_ID: &str = GravitationalField::DEFINITION_ID;
 
 fn rust_type<T: 'static>() -> String {
     std::any::type_name::<T>().into()
@@ -52,11 +50,11 @@ impl GravityDefinition {
                     property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
                     property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
                 ],
-                manifested_by_fields: vec![MASS_ID.into()],
+                manifested_by_fields: vec![MassField::DEFINITION_ID.into()],
             }],
             fields: vec![
                 FieldDefinition {
-                    id: MASS_ID.into(), name: "Mass".into(),
+                    id: MassField::DEFINITION_ID.into(), name: "Mass".into(),
                     rust_type: rust_type::<MassField>(),
                     address_type: rust_type::<Vec3>(),
                     value_type: rust_type::<f64>(),
@@ -64,24 +62,24 @@ impl GravityDefinition {
                     kind: FieldDefinitionKind::Computed, source_field_ids: vec![],
                 },
                 FieldDefinition {
-                    id: GRAVITY_ACCELERATION_ID.into(), name: "Gravitational acceleration".into(),
+                    id: GravitationalField::DEFINITION_ID.into(), name: "Gravitational acceleration".into(),
                     rust_type: rust_type::<GravitationalField>(),
                     address_type: rust_type::<Vec3>(),
                     value_type: rust_type::<Vec3>(),
                     description: "Continuous computed acceleration sampled at a world position from masses at the selected scale; softened N-body or exact isolated two-body law according to the active model. No stored grid is allocated.".into(),
-                    kind: FieldDefinitionKind::Computed, source_field_ids: vec![MASS_ID.into()],
+                    kind: FieldDefinitionKind::Computed, source_field_ids: vec![MassField::DEFINITION_ID.into()],
                 },
             ],
             kernels: vec![KernelDefinition {
-                id: "gravity-interaction".into(), name: "Gravity interaction".into(),
+                id: GravityKernel::DEFINITION_ID.into(), name: "Gravity interaction".into(),
                 rust_type: rust_type::<GravityKernel>(),
                 description: "Samples the scalar mass Field at each source address it exposes, then evaluates vector acceleration.".into(),
-                input_field_ids: vec![MASS_ID.into()],
+                input_field_ids: vec![MassField::DEFINITION_ID.into()],
                 input_phenomenon_type_ids: vec![],
-                output_field_ids: vec![GRAVITY_ACCELERATION_ID.into()],
+                output_field_ids: vec![GravitationalField::DEFINITION_ID.into()],
             }],
             classifiers: vec![ClassifierDefinition {
-                id: ORBITAL_CLASSIFIER_ID.into(), name: "Orbital classifier".into(),
+                id: OrbitalClassifier::DEFINITION_ID.into(), name: "Orbital classifier".into(),
                 rust_type: rust_type::<OrbitalClassifier>(),
                 description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
                 input_field_ids: vec![], input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
