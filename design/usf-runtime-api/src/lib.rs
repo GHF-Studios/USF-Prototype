@@ -142,6 +142,7 @@ pub struct UniverseSnapshot {
     pub status: String,
     pub scales: Vec<String>,
     pub fields: Vec<FieldSnapshot>,
+    pub field_phenomenon_memberships: Vec<FieldPhenomenonMembershipSnapshot>,
     pub semantic_states: Vec<SemanticStateSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
     pub computed_field_samples: Vec<ComputedFieldSample>,
@@ -204,6 +205,17 @@ pub struct FieldSnapshot {
     pub value_type: String,
     /// Enumerable address/value pairs, when this representation exposes them.
     pub entries: Vec<FieldEntrySnapshot>,
+}
+
+/// One content-authored relation between a logical Field and Phenomena.
+/// Membership and edit eligibility are integration data; they do not imply
+/// that each member has a manifestation at every Field representation scale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldPhenomenonMembershipSnapshot {
+    pub field_id: String,
+    pub phenomenon_ids: Vec<PhenomenonId>,
+    /// Phenomenon type IDs accepted by this relation's content-owned edit path.
+    pub editable_phenomenon_type_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -5,9 +5,9 @@ use commands::apply as apply_command;
 use observation::{computed_field_sample, phenomenon_snapshots, probe_position, scale_address};
 use usf_bevy_runtime::{SpatialScale, Universe, UniverseSeed};
 use usf_runtime_api::{
-    ComputedFieldSample, InspectableValue, ObservationContext, RuntimeCommand,
-    RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, UniverseDefinition,
-    UniverseSnapshot, UniverseState,
+    ComputedFieldSample, FieldPhenomenonMembershipSnapshot, InspectableValue,
+    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
+    SemanticStateSnapshot, UniverseDefinition, UniverseSnapshot, UniverseState,
 };
 
 #[path = "gravity_poc_commands.rs"]
@@ -186,6 +186,16 @@ impl UniverseState for GravityState {
                 [mass, gravity].into_iter().flatten()
             })
             .collect();
+        let field_phenomenon_memberships = vec![FieldPhenomenonMembershipSnapshot {
+            field_id: mass_field_id.as_str().into(),
+            phenomenon_ids: field_relations
+                .contributors(&mass_field_id)
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect(),
+            editable_phenomenon_type_ids: vec![usf_poc::phenomena::POINT_MASS_TYPE_ID.into()],
+        }];
         let semantic_states = vec![SemanticStateSnapshot {
             id: semantic_state.id().clone(),
             definition_id: ORBITAL_STATE_DEFINITION_ID.into(),
@@ -293,6 +303,7 @@ impl UniverseState for GravityState {
             status,
             scales,
             fields,
+            field_phenomenon_memberships,
             semantic_states,
             phenomena,
             computed_field_samples,

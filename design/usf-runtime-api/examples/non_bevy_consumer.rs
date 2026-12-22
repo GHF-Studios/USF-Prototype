@@ -54,6 +54,7 @@ impl UniverseState for State {
             status: "ready".into(),
             scales: vec![],
             fields: vec![],
+            field_phenomenon_memberships: vec![],
             semantic_states: vec![],
             phenomena: vec![],
             computed_field_samples: vec![],

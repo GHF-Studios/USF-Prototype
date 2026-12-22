@@ -121,7 +121,7 @@ impl FieldsPage {
         layout.interact(ui, &panes);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                self.draw_navigator(ui, snapshot);
+                self.draw_navigator(ui, snapshot, observation, &mut pending);
             });
         }
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
@@ -155,7 +155,7 @@ impl FieldsPage {
                 egui::ScrollArea::vertical()
                     .id_salt("fields_inspector")
                     .show(ui, |ui| {
-                        pending = self.draw_inspector(ui, snapshot, observation);
+                        pending.extend(self.draw_inspector(ui, snapshot, observation));
                     });
             });
         }
@@ -225,7 +225,13 @@ impl FieldsPage {
         self.view = Some(view);
     }
 
-    fn draw_navigator(&mut self, ui: &mut egui::Ui, snapshot: &UniverseSnapshot) {
+    fn draw_navigator(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UniverseSnapshot,
+        observation: &ObservationContext,
+        pending: &mut Vec<RuntimeCommand>,
+    ) {
         ui.heading("Sources");
         egui::ScrollArea::vertical()
             .id_salt("fields_source_list")
@@ -256,6 +262,74 @@ impl FieldsPage {
                             {
                                 self.select(choice);
                             }
+                        }
+                    });
+                }
+                ui.separator();
+                ui.strong("Logical Field membership");
+                if snapshot.field_phenomenon_memberships.is_empty() {
+                    ui.weak("This runtime has not exposed a Field–Phenomenon membership relation.");
+                }
+                for membership in &snapshot.field_phenomenon_memberships {
+                    let field_name = snapshot
+                        .fields
+                        .iter()
+                        .find(|field| field.id == membership.field_id)
+                        .map_or_else(|| membership.field_id.clone(), |field| field.name.clone());
+                    ui.collapsing(format!("{field_name} · {}", membership.field_id), |ui| {
+                        if membership.phenomenon_ids.is_empty() {
+                            ui.weak("No Phenomena currently contribute.");
+                        }
+                        for id in &membership.phenomenon_ids {
+                            let name = snapshot
+                                .phenomena
+                                .iter()
+                                .find(|phenomenon| phenomenon.id == *id)
+                                .map_or_else(|| format!("Phenomenon #{}", id.get()), |item| {
+                                    format!("{} · #{}", item.name, id.get())
+                                });
+                            ui.horizontal(|ui| {
+                                ui.label(name);
+                                if membership.editable_phenomenon_type_ids.is_empty() {
+                                    ui.weak("Fixed");
+                                } else if ui.small_button("Remove").clicked() {
+                                    pending.push(RuntimeCommand::SetFieldContributor {
+                                        field_id: membership.field_id.clone(),
+                                        phenomenon_id: *id,
+                                        contributes: false,
+                                    });
+                                }
+                            });
+                        }
+                        if membership.editable_phenomenon_type_ids.is_empty() {
+                            return;
+                        }
+                        if let Some(id) = observation.selected_phenomenon {
+                            let selected = snapshot
+                                .phenomena
+                                .iter()
+                                .find(|phenomenon| phenomenon.id == id);
+                            let compatible = selected
+                                .and_then(|phenomenon| phenomenon.type_id.as_ref())
+                                .is_some_and(|type_id| {
+                                    membership.editable_phenomenon_type_ids.contains(type_id)
+                                });
+                            if compatible {
+                                let contributes = membership.phenomenon_ids.contains(&id);
+                                if contributes {
+                                    ui.weak("The selected Phenomenon is already a member.");
+                                } else if ui.button("Add selected Phenomenon").clicked() {
+                                    pending.push(RuntimeCommand::SetFieldContributor {
+                                        field_id: membership.field_id.clone(),
+                                        phenomenon_id: id,
+                                        contributes: true,
+                                    });
+                                }
+                            } else {
+                                ui.weak("Select a compatible Phenomenon to edit membership.");
+                            }
+                        } else {
+                            ui.weak("Select a Phenomenon to add or remove it as a contributor.");
                         }
                     });
                 }
