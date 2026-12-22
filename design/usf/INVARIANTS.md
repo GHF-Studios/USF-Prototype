@@ -18,7 +18,7 @@ and code generation now live in `usf-composition-graph`.
 - Map-backed `Field<K>` needs to clone a value to return an owned sample. That
   adapter constraint must not leak into the general read contract.
 
-## Semantic State identity and typed value
+## Semantic State identity, subject, and typed value
 
 - `SemanticState<T, Subject>` pairs a content-assigned `SemanticStateId` with
   a content-defined subject and typed value. Replacing either while retaining
