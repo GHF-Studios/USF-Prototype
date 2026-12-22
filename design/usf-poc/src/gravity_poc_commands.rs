@@ -39,29 +39,12 @@ pub(super) fn apply(
             let mut candidate = state
                 .point_masses(definition::POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-            let field_relations = state.field_relations();
             let body = candidate
                 .iter_mut()
                 .find(|body| body.phenomenon == phenomenon_id)
                 .expect("the PointMass was checked above");
-            let mut properties = super::observation::point_mass_properties(body);
-            let property = properties
-                .iter_mut()
-                .find(|property| property.id == property_id)
-                .ok_or_else(|| {
-                    RuntimeError(format!("unknown PointMass property `{property_id}`"))
-                })?;
-            property.value = value;
-            *body = parse_point_mass_properties(
-                phenomenon_id,
-                properties
-                    .into_iter()
-                    .map(|property| PhenomenonPropertyValue {
-                        id: property.id,
-                        value: property.value,
-                    })
-                    .collect(),
-            )?;
+            set_point_mass_property(body, &property_id, value)?;
+            let field_relations = state.field_relations();
             state.validate_and_replace(candidate, field_relations)?;
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -244,33 +227,75 @@ pub(super) fn parse_point_mass_properties(
             }
         }
     }
-    let vector = |name: &str, values: Option<Vec<f64>>| -> Result<Vec3, RuntimeError> {
-        let values =
-            values.ok_or_else(|| RuntimeError(format!("missing PointMass field `{name}`")))?;
-        let axes: [f64; 3] = values.try_into().map_err(|_| {
-            RuntimeError(format!(
-                "PointMass `{name}` must have exactly three coordinates"
-            ))
-        })?;
-        if !axes.iter().all(|axis| axis.is_finite()) {
-            return Err(RuntimeError(format!(
-                "PointMass `{name}` coordinates must be finite"
-            )));
-        }
-        Ok(Vec3(axes))
-    };
-    let mass = mass.ok_or_else(|| RuntimeError("missing PointMass field `mass`".into()))?;
-    if !mass.is_finite() || mass < 0.0 {
-        return Err(RuntimeError(
-            "PointMass mass must be finite and nonnegative".into(),
-        ));
-    }
+    let mass =
+        parse_mass(mass.ok_or_else(|| RuntimeError("missing PointMass field `mass`".into()))?)?;
     Ok(PointMass {
         phenomenon,
         mass,
-        position: vector("position", position)?,
-        velocity: vector("velocity", velocity)?,
+        position: parse_vector(
+            "position",
+            position.ok_or_else(|| RuntimeError("missing PointMass field `position`".into()))?,
+        )?,
+        velocity: parse_vector(
+            "velocity",
+            velocity.ok_or_else(|| RuntimeError("missing PointMass field `velocity`".into()))?,
+        )?,
     })
+}
+
+fn set_point_mass_property(
+    body: &mut PointMass,
+    property_id: &str,
+    value: InspectableValue,
+) -> Result<(), RuntimeError> {
+    match (property_id, value) {
+        (POINT_MASS_MASS_PROPERTY_ID, InspectableValue::Scalar(mass)) => {
+            body.mass = parse_mass(mass)?;
+        }
+        (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(position)) => {
+            body.position = parse_vector("position", position)?;
+        }
+        (POINT_MASS_VELOCITY_PROPERTY_ID, InspectableValue::Vector(velocity)) => {
+            body.velocity = parse_vector("velocity", velocity)?;
+        }
+        (POINT_MASS_MASS_PROPERTY_ID, _)
+        | (POINT_MASS_POSITION_PROPERTY_ID, _)
+        | (POINT_MASS_VELOCITY_PROPERTY_ID, _) => {
+            return Err(RuntimeError(format!(
+                "invalid PointMass field `{property_id}`"
+            )));
+        }
+        _ => {
+            return Err(RuntimeError(format!(
+                "unknown PointMass property `{property_id}`"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn parse_vector(name: &str, values: Vec<f64>) -> Result<Vec3, RuntimeError> {
+    let axes: [f64; 3] = values.try_into().map_err(|_| {
+        RuntimeError(format!(
+            "PointMass `{name}` must have exactly three coordinates"
+        ))
+    })?;
+    if !axes.iter().all(|axis| axis.is_finite()) {
+        return Err(RuntimeError(format!(
+            "PointMass `{name}` coordinates must be finite"
+        )));
+    }
+    Ok(Vec3(axes))
+}
+
+fn parse_mass(mass: f64) -> Result<f64, RuntimeError> {
+    if mass.is_finite() && mass >= 0.0 {
+        Ok(mass)
+    } else {
+        Err(RuntimeError(
+            "PointMass mass must be finite and nonnegative".into(),
+        ))
+    }
 }
 
 pub(super) fn parse_orbital_elements(
