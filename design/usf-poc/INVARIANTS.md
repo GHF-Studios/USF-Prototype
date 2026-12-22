@@ -191,13 +191,13 @@ general policies imposed by the USF Core.
   The reference reuses the POC coordinator and numerical algorithms, so this
   protects host integration/projection consistency, not independent backend
   equivalence or shared-Definition portability.
-- `tests/authored_phenomenon.rs::one_authored_definition_drives_bevy_and_plain_scalar_hosts`
+- `tests/authored_phenomenon.rs::one_authored_definition_drives_bevy_and_plain_reference_paths`
   creates one experiment-local oscillator Definition value containing stable
-  identity, initial state, and timestep. Both the Bevy POC host and a plain
-  Rust reference host derive initial state and perform twelve transitions from
-  that same value; identity and state are compared after every tick. The
-  Definition is test-local and its step function is intentionally shared, so
-  this checks host application of common model data, not independent numerical
+  identity, initial state, and timestep. The Bevy POC host and a plain Rust
+  reference path derive initial state and perform twelve transitions from that
+  same value; identity and state are compared after every tick. The Definition
+  is test-local and its step function is intentionally shared, so this checks
+  host application of common model data, not independent numerical
   implementations or a backend-neutral `UniverseDefinition` contract. The
   adapter glue is still duplicated: the test separately installs and schedules
   the model in Bevy and manually advances the reference state.

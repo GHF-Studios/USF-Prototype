@@ -82,7 +82,7 @@ impl Phenomenon for Oscillator {
 }
 
 #[test]
-fn one_authored_definition_drives_bevy_and_plain_scalar_hosts() {
+fn one_authored_definition_drives_bevy_and_plain_reference_paths() {
     let scale = SpatialScale::new(2);
     let authored = OscillatorDefinition {
         id: PhenomenonId::new(104),
