@@ -93,7 +93,7 @@ Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity
 
 ## 4. Kernels — Critical
 
-Evidence: `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.rs`; `design/usf-poc/src/orbital.rs`.
+Evidence: `design/usf/src/kernel.rs`; `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.rs`; `design/usf-poc/src/orbital.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -109,14 +109,14 @@ Evidence: `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.r
 
 ## 5. Classifiers — High
 
-Evidence: `design/usf-poc/src/orbital.rs`; trajectory projection in `design/usf-poc/src/gravity_poc.rs`.
+Evidence: `design/usf/src/classifier.rs`; `design/usf-poc/src/orbital_classifier.rs`; `design/usf-poc/src/orbital_coordinator.rs`; trajectory projection in `design/usf-poc/src/gravity_poc_trajectory.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
 | 5.1 | Separate classification, evolution, selection, trajectory management | **Partial** | `OrbitalClassifier` implements Core `Classifier<OrbitalClassificationInputs>` and returns `ClassificationObservation`; `orbital_evolution` computes N-body/Kepler candidates; `orbital_coordinator` interprets evidence and proposes model/Semantic-State transitions without mutating current state. `orbital_semantics` owns the typed semantic value, while `orbital_inspection` projects it to the runtime API and does not participate in simulation. The `gravity_poc_trajectory` integration module projects recorded history, short predictions, and ideal Kepler geometry as separate runtime trajectory kinds. History ownership and model selection remain in `GravityState`/the POC coordinator, so these roles are clearer but not independently composable. The inventory describes the classifier's actual result type rather than claiming that it directly produces Semantic State. |
 | 5.2 | Classify arbitrary relevant subsets | Partial | The coordinator supplies exactly two positive-mass contributors of the authored mass Field as the classifier's relevant subset, even when other live Phenomena or zero-valued contributions exist. Recognition remains limited to exactly two bodies and there is no general authored subset-selection contract. |
 | 5.3 | Consume/interact with arbitrary authored participants | Missing | Input is only point masses/settings. |
-| 5.4 | Persistent evidence and hysteresis | Partial | `Classifier::classify` takes mutable classifier state, and the orbital implementation retains three-tick entry evidence within runtime; no broader persistence policy exists. |
+| 5.4 | Persistent evidence and hysteresis | Partial | `Classifier::classify` takes mutable classifier state, and the orbital implementation retains three-tick entry evidence keyed to one candidate pair within runtime; no broader persistence policy exists. |
 | 5.5 | Coexisting classifications | Missing | One active pair/model state is represented. |
 | 5.6 | Make results available to other mechanisms | Partial | The Core classifier contract returns a content-defined output, and `ClassificationObservation` is consumed by the POC coordinator, which prepares Semantic State and model transitions; this remains one fixed integration path, not a general mechanism interface. |
 | 5.7 | Independently establish/invalidate/revise results | Partial | The trait separates classification output from model selection, and the POC can explicitly reset evidence when source applicability changes. Invalidation/revision lifecycle is still a POC method, not a standardized classifier contract. |

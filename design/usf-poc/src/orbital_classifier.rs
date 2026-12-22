@@ -35,6 +35,7 @@ pub struct OrbitalClassificationInputs<'a> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OrbitalClassifier {
     entry_evidence: u8,
+    entry_pair: Option<OrbitPair>,
 }
 
 impl OrbitalClassifier {
@@ -50,6 +51,7 @@ impl OrbitalClassifier {
 
     pub fn reset(&mut self) {
         self.entry_evidence = 0;
+        self.entry_pair = None;
     }
 }
 
@@ -83,6 +85,13 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
                 };
             }
         };
+
+        // Evidence only accumulates for one stable candidate. A changing
+        // source pair must establish its own three consecutive observations.
+        if self.entry_pair != Some(pair) {
+            self.entry_pair = Some(pair);
+            self.entry_evidence = 0;
+        }
 
         match orbit::elements_from_state(pair, masses, gravitational_constant) {
             Ok((elements, barycenter, barycenter_velocity)) => {
