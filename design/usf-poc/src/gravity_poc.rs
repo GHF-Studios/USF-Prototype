@@ -15,7 +15,7 @@ mod trajectory;
 
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
-use crate::orbital::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID};
+use crate::orbital::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -29,25 +29,40 @@ use observation::{
     scale_address,
 };
 
-/// The two-body gravity UniverseDefinition shipped by this POC.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct GravityPoc;
+/// The gravity UniverseDefinition shipped by this POC.
+#[derive(Clone, Debug)]
+pub struct GravityPoc {
+    definition: definition::GravityDefinition,
+}
+
+impl GravityPoc {
+    pub fn new(definition: definition::GravityDefinition) -> Self {
+        Self { definition }
+    }
+
+    pub fn definition(&self) -> &definition::GravityDefinition {
+        &self.definition
+    }
+}
+
+impl Default for GravityPoc {
+    fn default() -> Self {
+        Self::new(definition::GravityDefinition::default())
+    }
+}
 
 /// Selects the statically linked gravity POC content through the Core contract.
-pub const fn gravity_poc() -> GravityPoc {
-    GravityPoc
+pub fn gravity_poc() -> GravityPoc {
+    GravityPoc::default()
 }
 
 impl UniverseDefinition for GravityPoc {
     fn inventory(&self) -> usf_runtime_api::definition::DefinitionInventory {
-        definition::GravityDefinition::default().inventory()
+        self.definition.inventory()
     }
 
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState> {
-        Box::new(GravityState::new(
-            seed,
-            definition::GravityDefinition::default(),
-        ))
+        Box::new(GravityState::new(seed, self.definition.clone()))
     }
 }
 

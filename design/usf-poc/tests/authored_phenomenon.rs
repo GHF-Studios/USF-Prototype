@@ -1,5 +1,70 @@
 use usf::phenomenon::{Phenomenon, PhenomenonId};
-use usf_poc::runtime::{SpatialScale, Universe, UniverseSeed};
+use usf_poc::{
+    definition::GravityDefinition,
+    gravity::{GravitySettings, Vec3},
+    gravity_poc::GravityPoc,
+    phenomena::{PointMassPhenomenon, PointMassState},
+    runtime::{SpatialScale, Universe, UniverseSeed},
+};
+use usf_runtime_api::{InspectableValue, ObservationContext, UniverseDefinition};
+
+fn point_mass(id: u64, mass: f64, position: Vec3) -> PointMassPhenomenon {
+    Phenomenon::new(
+        PhenomenonId::new(id),
+        PointMassState {
+            mass,
+            position,
+            velocity: Vec3([0.0; 3]),
+        },
+    )
+}
+
+#[test]
+fn one_authored_gravity_definition_drives_inventory_and_runtime_initial_state() {
+    let authored = GravityDefinition::new(
+        GravitySettings {
+            dt: 0.025,
+            gravitational_constant: 0.0,
+            softening: 0.2,
+        },
+        vec![
+            point_mass(81, 3.0, Vec3([-1.0, 0.0, 0.0])),
+            point_mass(82, 5.0, Vec3([1.0, 0.0, 0.0])),
+        ],
+    );
+    let definition = GravityPoc::new(authored.clone());
+
+    assert_eq!(definition.definition(), &authored);
+    assert_eq!(
+        definition
+            .inventory()
+            .phenomenon_types
+            .iter()
+            .map(|phenomenon_type| phenomenon_type.id.as_str())
+            .collect::<Vec<_>>(),
+        ["point-mass"]
+    );
+
+    let context = ObservationContext {
+        location: vec![0.0; 3],
+        ..ObservationContext::default()
+    };
+    let snapshot = definition.instantiate(9).observe(&context);
+    let mut ids = snapshot
+        .phenomena
+        .iter()
+        .filter(|phenomenon| phenomenon.type_id.as_deref() == Some("point-mass"))
+        .map(|phenomenon| phenomenon.id.get())
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    assert_eq!(ids, [81, 82]);
+    let gravity = snapshot
+        .computed_field_samples
+        .iter()
+        .find(|sample| sample.field_id == "gravity-acceleration")
+        .unwrap();
+    assert_eq!(gravity.result, Ok(InspectableValue::Vector(vec![0.0; 3])));
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Charge {

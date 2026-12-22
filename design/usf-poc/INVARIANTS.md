@@ -6,6 +6,13 @@ general policies imposed by the USF Core.
 
 ## Phenomena, Fields, and Semantic State
 
+- The gravity POC's authored `GravityDefinition` is held by `GravityPoc` and
+  supplies both its read-only inventory projection and runtime instantiation.
+  The inventory describes the authored content categories and Rust
+  implementations; it does not enumerate initial Phenomenon values or claim
+  to bind or validate the implementation relationships. Runtime edits apply
+  to an instantiated state and do not rewrite the authored definition.
+
 - A live `PointMass` is a Phenomenon. Its identity, mass, position, and
   velocity belong to Phenomenon state; the POC does not store a collection of
   point masses in a Field.
@@ -182,6 +189,11 @@ general policies imposed by the USF Core.
   checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
   inputs/result type in one place, and fixes the inspected PointMass property
   set.
+- `tests/authored_phenomenon.rs::one_authored_gravity_definition_drives_inventory_and_runtime_initial_state`
+  checks that one non-default public POC definition supplies the inspected
+  content inventory, instantiated PointMass Phenomena, and sampled gravity
+  settings. It does not imply that the inventory validates implementation
+  wiring or describes runtime instance values.
 - `gravity_poc::tests::observation_separates_semantic_state_from_stored_and_computed_fields`
   checks that the top-level Semantic State inventory matches the fields actually
   emitted by the POC observation projection.

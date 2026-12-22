@@ -10,9 +10,22 @@ use crate::runtime::{DefinitionContext, SpatialScale};
 pub(crate) const POINT_MASS_SCALE: SpatialScale = SpatialScale::new(0);
 
 /// Authored gravity content shared by inventory, instantiation, and reset.
-pub(crate) struct GravityDefinition {
+#[derive(Clone, Debug, PartialEq)]
+pub struct GravityDefinition {
     pub settings: crate::gravity::GravitySettings,
     pub initial_masses: Vec<PointMassPhenomenon>,
+}
+
+impl GravityDefinition {
+    pub fn new(
+        settings: crate::gravity::GravitySettings,
+        initial_masses: Vec<PointMassPhenomenon>,
+    ) -> Self {
+        Self {
+            settings,
+            initial_masses,
+        }
+    }
 }
 
 impl Default for GravityDefinition {
