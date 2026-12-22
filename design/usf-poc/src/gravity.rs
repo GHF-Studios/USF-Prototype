@@ -1,5 +1,5 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
+use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf::field::FieldRead;
 
@@ -141,11 +141,9 @@ pub fn step_masses_from_sources(
         .map(|source| {
             moved_by_id
                 .get(&source.id())
-                .cloned()
-                .ok_or(GravityError::InvalidBody(source.id()))
+                .map_or_else(|| source.clone(), |moved| (*moved).clone())
         })
-        .map(|source| source.cloned())
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     let next_field = point_mass_gravity_field(&moved_sources, settings)?;
     kick_targets(drifted, &next_field, settings.dt)
 }

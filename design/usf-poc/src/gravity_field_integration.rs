@@ -29,6 +29,37 @@ pub fn mass_field_sources(
         .collect()
 }
 
+/// Project the authored membership relation from independently typed moving
+/// and anchored Phenomena into the shared mass Field input. The output is a
+/// representation-neutral Field contribution; it carries no Phenomenon state.
+pub fn mass_field_contributions(
+    moving: &[PointMass],
+    anchored: &[AnchoredMassPhenomenon],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<MassSource> {
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    let Some(contributors) = relations.contributors(&field_id) else {
+        return Vec::new();
+    };
+    moving
+        .iter()
+        .filter(|mass| contributors.contains(&mass.id()))
+        .map(|mass| MassSource {
+            position: mass.state().position,
+            mass: mass.state().mass,
+        })
+        .chain(
+            anchored
+                .iter()
+                .filter(|mass| contributors.contains(&mass.id()))
+                .map(|mass| MassSource {
+                    position: mass.state().position,
+                    mass: mass.state().mass,
+                }),
+        )
+        .collect()
+}
+
 /// Build the authored mass Field from the selected PointMass contributions.
 pub fn mass_field_from_point_masses(
     sources: &[PointMass],
@@ -37,26 +68,6 @@ pub fn mass_field_from_point_masses(
         position: source.state().position,
         mass: source.state().mass,
     }))
-}
-
-/// Project independently authored anchored Phenomena into this POC's mass
-/// Field using the same stable Field-to-Phenomenon relation as point masses.
-pub fn anchored_mass_field_sources(
-    masses: &[AnchoredMassPhenomenon],
-    relations: &FieldPhenomenonRelations,
-) -> Vec<MassSource> {
-    let field_id = FieldId::new(MassField::DEFINITION_ID);
-    let Some(contributors) = relations.contributors(&field_id) else {
-        return Vec::new();
-    };
-    masses
-        .iter()
-        .filter(|mass| contributors.contains(&mass.id()))
-        .map(|mass| MassSource {
-            position: mass.state().position,
-            mass: mass.state().mass,
-        })
-        .collect()
 }
 
 /// Build one mass Field from projected values supplied by any POC Phenomenon

@@ -1,18 +1,16 @@
-//! A second POC Phenomenon state type contributes to the same scalar mass
-//! Field and gravity Kernel while a PointMass target evolves through it.
+//! Run the production GravityDefinition with moving and anchored Phenomena
+//! contributing to one Mass Field, then observe their shared Gravity Field.
 
-use usf::{field::FieldId, phenomenon::PhenomenonId};
+use usf::phenomenon::PhenomenonId;
 use usf_poc::{
-    fields::mass::{MassField, MassSource},
-    fields::relations::FieldPhenomenonRelations,
-    gravity::{step_targets_from_field, GravitySettings, PointMass, Vec3},
-    gravity_field_integration::{
-        anchored_mass_field_sources, gravity_field_from_sources, mass_field_sources,
-    },
+    definition::GravityDefinition,
+    gravity::{GravitySettings, Vec3},
     phenomena::{AnchoredMassPhenomenon, AnchoredMassState, PointMassPhenomenon, PointMassState},
 };
+use usf_poc_runtime::GravityPoc;
+use usf_runtime_api::{InspectableValue, ObservationContext, RuntimeError, UniverseDefinition};
 
-fn main() -> Result<(), String> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let anchors = vec![
         AnchoredMassPhenomenon::new(
             PhenomenonId::new(10),
@@ -29,52 +27,72 @@ fn main() -> Result<(), String> {
             },
         ),
     ];
-    let moving_source = PointMassPhenomenon::new(
-        PhenomenonId::new(12),
-        PointMassState {
-            mass: 2.0,
-            position: Vec3([0.0, -2.0, 0.0]),
-            velocity: Vec3([0.0; 3]),
-        },
-    );
-    let relations = FieldPhenomenonRelations::from_contributors(
-        FieldId::new(MassField::DEFINITION_ID),
-        anchors
-            .iter()
-            .map(AnchoredMassPhenomenon::id)
-            .chain([moving_source.id()]),
-    );
-    let mut contributions = anchored_mass_field_sources(&anchors, &relations);
-    contributions.extend(
-        mass_field_sources(&[moving_source], &relations)
-            .iter()
-            .map(|source| MassSource {
-                position: source.state().position,
-                mass: source.state().mass,
-            }),
-    );
-    let settings = GravitySettings::default();
-    let gravity = gravity_field_from_sources(&contributions, settings)
-        .map_err(|error| format!("gravity Field: {error:?}"))?;
-    let mut targets = vec![PointMass::new(
-        PhenomenonId::new(20),
-        PointMassState {
-            mass: 1.0,
-            position: Vec3([0.0, 1.5, 0.0]),
-            velocity: Vec3([0.45, 0.0, 0.0]),
-        },
-    )];
+    let moving = vec![
+        PointMassPhenomenon::new(
+            PhenomenonId::new(12),
+            PointMassState {
+                mass: 2.0,
+                position: Vec3([0.0, -2.0, 0.0]),
+                velocity: Vec3([0.0; 3]),
+            },
+        ),
+        PointMassPhenomenon::new(
+            PhenomenonId::new(20),
+            PointMassState {
+                mass: 1.0,
+                position: Vec3([0.0, 1.5, 0.0]),
+                velocity: Vec3([0.45, 0.0, 0.0]),
+            },
+        ),
+    ];
+    let definition =
+        GravityDefinition::with_anchored_masses(GravitySettings::default(), moving, anchors)?;
+    let mut universe = GravityPoc::new(definition).instantiate(0);
+    let observation = ObservationContext {
+        location: vec![0.0, 0.0, 0.0],
+        ..ObservationContext::default()
+    };
 
-    println!("tick | target position | target velocity");
+    println!("tick | point mass 20 position | velocity | gravity at origin");
     for tick in 1..=240 {
-        targets = step_targets_from_field(&targets, &gravity, settings.dt)
-            .map_err(|error| format!("target evolution: {error:?}"))?;
+        universe
+            .step()
+            .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
         if tick == 1 || tick % 24 == 0 {
-            let state = targets[0].state();
-            println!(
-                "{tick:>4} | {:?} | {:?}",
-                state.position.0, state.velocity.0
-            );
+            let snapshot = universe.observe(&observation);
+            let target = snapshot
+                .phenomena
+                .iter()
+                .find(|phenomenon| phenomenon.id == PhenomenonId::new(20))
+                .ok_or("target Phenomenon missing from observation")?;
+            let position = target
+                .properties
+                .iter()
+                .find(|property| property.id == "position")
+                .and_then(|property| match &property.value {
+                    InspectableValue::Vector(value) => Some(value),
+                    _ => None,
+                })
+                .ok_or("target position missing from observation")?;
+            let velocity = target
+                .properties
+                .iter()
+                .find(|property| property.id == "velocity")
+                .and_then(|property| match &property.value {
+                    InspectableValue::Vector(value) => Some(value),
+                    _ => None,
+                })
+                .ok_or("target velocity missing from observation")?;
+            let gravity = snapshot
+                .computed_field_samples
+                .first()
+                .and_then(|sample| sample.result.as_ref().ok())
+                .and_then(|value| match value {
+                    InspectableValue::Vector(value) => Some(value),
+                    _ => None,
+                })
+                .ok_or("gravity Field sample unavailable")?;
+            println!("{tick:>4} | {position:?} | {velocity:?} | {gravity:?}");
         }
     }
     Ok(())

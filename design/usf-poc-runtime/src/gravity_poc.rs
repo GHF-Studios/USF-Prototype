@@ -22,7 +22,7 @@ mod trajectory;
 use usf::field::FieldId;
 use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
 use usf_poc::orbital::{
-    ActiveModel, OrbitalCoordinator, OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID,
+    ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, OrbitalSemanticStateInstance,
 };
 use usf_poc::{
     definition::GravityDefinition,
@@ -32,9 +32,9 @@ use usf_poc::{
 };
 
 use crate::{
-    inventory::definition_inventory,
-    orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
     POINT_MASS_SCALE,
+    inventory::definition_inventory,
+    orbital_inspection::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value},
 };
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -88,9 +88,11 @@ impl GravityState {
     fn new(seed: u64, definition: GravityDefinition) -> Self {
         let settings = definition.settings();
         let initial_masses = definition.initial_masses().to_vec();
+        let initial_anchored_masses = definition.initial_anchored_masses().to_vec();
         let next_phenomenon_id = initial_masses
             .iter()
             .map(|body| body.id().get())
+            .chain(initial_anchored_masses.iter().map(|body| body.id().get()))
             .max()
             .unwrap_or(0)
             .saturating_add(1);
@@ -98,6 +100,7 @@ impl GravityState {
             seed,
             settings,
             initial_masses.clone(),
+            initial_anchored_masses.clone(),
             definition.field_relations().clone(),
             definition.orbital_classifier(),
         );
@@ -117,6 +120,7 @@ impl GravityState {
             self.seed,
             self.settings,
             self.definition.initial_masses().to_vec(),
+            self.definition.initial_anchored_masses().to_vec(),
             self.definition.field_relations().clone(),
             self.definition.orbital_classifier(),
         );
@@ -197,7 +201,10 @@ impl UniverseState for GravityState {
                 .flatten()
                 .copied()
                 .collect(),
-            editable_phenomenon_type_ids: vec![usf_poc::phenomena::POINT_MASS_TYPE_ID.into()],
+            editable_phenomenon_type_ids: vec![
+                usf_poc::phenomena::POINT_MASS_TYPE_ID.into(),
+                usf_poc::phenomena::ANCHORED_MASS_TYPE_ID.into(),
+            ],
         }];
         let semantic_states = vec![SemanticStateSnapshot {
             id: semantic_state.id().clone(),
@@ -212,7 +219,11 @@ impl UniverseState for GravityState {
         let current_masses = self
             .point_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-        let phenomena = phenomenon_snapshots(&current_masses);
+        let current_anchored = self
+            .universe
+            .phenomena::<usf_poc::phenomena::AnchoredMassState>(POINT_MASS_SCALE)
+            .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
+        let phenomena = phenomenon_snapshots(&current_masses, &current_anchored);
         let address = scale_address(context);
         let mass_field = selected_scale
             .and_then(|scale| {
@@ -388,6 +399,27 @@ impl GravityState {
         }
     }
 
+    fn require_mass_field_contributor(
+        &self,
+        id: usf::phenomenon::PhenomenonId,
+    ) -> Result<(), RuntimeError> {
+        let is_point_mass = self
+            .point_masses(POINT_MASS_SCALE)
+            .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id));
+        let is_anchored = self
+            .universe
+            .phenomena::<usf_poc::phenomena::AnchoredMassState>(POINT_MASS_SCALE)
+            .is_some_and(|masses| masses.iter().any(|mass| mass.id() == id));
+        if is_point_mass || is_anchored {
+            Ok(())
+        } else {
+            Err(RuntimeError(format!(
+                "unknown mass Field contributor Phenomenon {}",
+                id.get()
+            )))
+        }
+    }
+
     fn field_relations(&self) -> FieldPhenomenonRelations {
         self.universe
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.field_relations.clone())
@@ -442,9 +474,10 @@ impl GravityState {
 
         // No operation below can fail after the semantic target and Field
         // representations have been checked against this unchanged Universe.
-        assert!(self
-            .universe
-            .replace_semantic_state(POINT_MASS_SCALE, semantic_state));
+        assert!(
+            self.universe
+                .replace_semantic_state(POINT_MASS_SCALE, semantic_state)
+        );
         self.universe
             .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
         self.universe
@@ -504,6 +537,7 @@ fn create_universe(
     seed: u64,
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
+    initial_anchored_masses: Vec<usf_poc::phenomena::AnchoredMassPhenomenon>,
     field_relations: FieldPhenomenonRelations,
     orbital_classifier: usf_poc::orbital::OrbitalClassifierDefinition,
 ) -> Universe {
@@ -514,6 +548,7 @@ fn create_universe(
                 definition,
                 settings,
                 initial_masses,
+                initial_anchored_masses,
                 field_relations,
                 orbital_classifier,
             );

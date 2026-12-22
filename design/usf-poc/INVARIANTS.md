@@ -144,12 +144,15 @@ below explain design invariants; they do not claim independent verification.
   current orbital POC's validity rule, not a general Semantic-State lifecycle
   contract.
 - The POC gravity Kernel consumes a sampled mass Field, not a Phenomenon
-  state type. A fixed `AnchoredMassState` Phenomenon and a moving
-  `PointMassState` Phenomenon can therefore contribute to the same Mass Field
-  through separate content projections; a target can evolve through the
-  resulting gravity Field without becoming one of its sources. This is
-  demonstrated by the heterogeneous Field example and is not yet a production
-  `GravityDefinition` composition path.
+  state type. `GravityDefinition` can author distinct fixed
+  `AnchoredMassState` and moving `PointMassState` Phenomena into one logical
+  Field-to-Phenomenon membership relation. The runtime keeps both typed
+  collections as authoritative hosted Phenomena, projects selected mass and
+  position values into the Mass Field, and advances only PointMass targets.
+  Anchored sources participate in softened N-body gravity and disqualify the
+  isolated two-body Kepler representation. The same relation controls live
+  contributor edits and candidate Field rebuilds. The runtime's multi-type
+  typed input is a Bevy integration adapter, not a USF Core contract.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those

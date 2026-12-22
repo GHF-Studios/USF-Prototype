@@ -6,11 +6,11 @@ use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::{
-        mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
-        unsoftened_point_mass_gravity_field,
+        gravity_field_from_sources, mass_field_contributions, mass_field_from_sources,
+        mass_field_sources, unsoftened_point_mass_gravity_field,
     },
     orbital::ActiveModel,
-    phenomena::PointMassState,
+    phenomena::{AnchoredMassState, PointMassState},
 };
 use usf_runtime_api::RuntimeError;
 
@@ -63,15 +63,28 @@ pub(crate) fn prepare_field_instances(
                 .collect::<Vec<_>>(),
         };
         let sources = mass_field_sources(&masses, relations);
-        let mass_field = mass_field_from_point_masses(&sources)
+        let anchored = universe
+            .phenomena::<AnchoredMassState>(scale)
+            .unwrap_or_default();
+        let contributions = mass_field_contributions(&masses, &anchored, relations);
+        let anchored_is_a_source = relations
+            .contributors(&FieldId::new(MassField::DEFINITION_ID))
+            .is_some_and(|ids| {
+                anchored
+                    .iter()
+                    .any(|mass| mass.state().mass > 0.0 && ids.contains(&mass.id()))
+            });
+        let mass_field = mass_field_from_sources(contributions.iter().copied())
             .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
-        let gravity_field =
-            if scale == POINT_MASS_SCALE && active_model == ActiveModel::KeplerTwoBody {
-                unsoftened_point_mass_gravity_field(&sources, settings.gravitational_constant)
-            } else {
-                point_mass_gravity_field(&sources, settings)
-            }
-            .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
+        let gravity_field = if scale == POINT_MASS_SCALE
+            && active_model == ActiveModel::KeplerTwoBody
+            && !anchored_is_a_source
+        {
+            unsoftened_point_mass_gravity_field(&sources, settings.gravitational_constant)
+        } else {
+            gravity_field_from_sources(&contributions, settings)
+        }
+        .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
         next_fields.push((scale, mass_field, gravity_field));
     }
 

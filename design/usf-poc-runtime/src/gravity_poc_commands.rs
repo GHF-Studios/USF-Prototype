@@ -148,10 +148,10 @@ pub(super) fn apply(
             phenomenon_id,
             contributes,
         } => {
-            state.require_point_mass(phenomenon_id)?;
+            state.require_mass_field_contributor(phenomenon_id)?;
             if field_id != usf_poc::fields::mass::MassField::DEFINITION_ID {
                 return Err(RuntimeError(format!(
-                    "Field `{field_id}` does not accept PointMass contributors in this POC"
+                    "Field `{field_id}` does not accept mass contributors in this POC"
                 )));
             }
             let (previous_relations, mut next_coordinator) = state

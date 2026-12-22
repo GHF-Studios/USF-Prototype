@@ -2,13 +2,13 @@ use bevy_ecs::prelude::Resource;
 use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
     gravity_field_integration::{
-        mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
+        mass_field_contributions, mass_field_from_sources, mass_field_sources,
     },
     orbital::{
         ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
         PreparedOrbitalStep, initial_orbital_semantic_state,
     },
-    phenomena::{PointMassPhenomenon, PointMassState},
+    phenomena::{AnchoredMassPhenomenon, AnchoredMassState, PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
@@ -48,13 +48,17 @@ pub(crate) fn initialize_point_masses(
 ) -> PointMassesInstalled {
     let field_relations = take_field_relations(context);
     let classifier_definition = context.orbital_classifier;
-    install_fields(context, &initial_masses, &field_relations);
+    let anchored_masses = take_initial_anchored_masses(context);
+    install_fields(context, &initial_masses, &anchored_masses, &field_relations);
     context
         .definition
         .install_semantic_state(POINT_MASS_SCALE, initial_orbital_semantic_state());
     context
         .definition
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
+    context
+        .definition
+        .install_phenomena(POINT_MASS_SCALE, anchored_masses);
     context
         .definition
         .insert_resource(GravityTransitionState::new(
@@ -67,6 +71,7 @@ pub(crate) fn initialize_point_masses(
 fn install_fields(
     context: &mut Context<'_, '_>,
     initial_masses: &[PointMassPhenomenon],
+    initial_anchored_masses: &[AnchoredMassPhenomenon],
     relations: &FieldPhenomenonRelations,
 ) {
     let masses = initial_masses.iter().cloned().collect::<Vec<_>>();
@@ -76,14 +81,26 @@ fn install_fields(
         } else {
             &[]
         };
-        let sources = mass_field_sources(at_scale, relations);
-        let mass_field = mass_field_from_point_masses(&sources)
+        let anchored = if scale == POINT_MASS_SCALE {
+            initial_anchored_masses
+        } else {
+            &[]
+        };
+        let contributions = mass_field_contributions(at_scale, anchored, relations);
+        let mass_field = mass_field_from_sources(contributions.iter().copied())
             .expect("GravityDefinition validates its initial Mass Field before installation");
-        let gravity_field = point_mass_gravity_field(&sources, context.settings)
-            .expect("GravityDefinition validates its initial Gravity Field before installation");
+        let gravity_field = usf_poc::gravity_field_integration::gravity_field_from_sources(
+            &contributions,
+            context.settings,
+        )
+        .expect("GravityDefinition validates its initial Gravity Field before installation");
         context.definition.install_field(scale, mass_field);
         context.definition.install_field(scale, gravity_field);
     }
+}
+
+fn take_initial_anchored_masses(context: &mut Context<'_, '_>) -> Vec<AnchoredMassPhenomenon> {
+    std::mem::take(&mut context.initial_anchored_masses)
 }
 
 pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMassPhenomenon> {
@@ -111,8 +128,9 @@ pub(crate) fn advance_point_masses(
     let settings = context.settings;
     context
         .definition
-        .add_phenomenon_system_with_resource_and_semantic_state::<
+        .add_phenomenon_system_with_readonly_phenomena_and_resource_and_semantic_state::<
             PointMassState,
+            AnchoredMassState,
             GravityTransitionState,
             usf_poc::orbital::OrbitalSemanticState,
             usf_poc::orbital::OrbitalSemanticSubject,
@@ -120,9 +138,28 @@ pub(crate) fn advance_point_masses(
             POINT_MASS_SCALE,
             usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
             POINT_MASS_SCALE,
-            move |masses, transition, semantic_state| {
+            move |masses, anchored_masses, transition, semantic_state| {
                 let snapshots = masses.to_vec();
-                let sources = mass_field_sources(&snapshots, &transition.field_relations);
+                let anchored_sources = anchored_masses
+                    .iter()
+                    .map(|mass| {
+                        PointMassPhenomenon::new(
+                            mass.id(),
+                            PointMassState {
+                                mass: mass.state().mass,
+                                position: mass.state().position,
+                                velocity: usf_poc::gravity::Vec3([0.0; 3]),
+                            },
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let sources = mass_field_sources(&snapshots, &transition.field_relations)
+                    .into_iter()
+                    .chain(mass_field_sources(
+                        &anchored_sources,
+                        &transition.field_relations,
+                    ))
+                    .collect::<Vec<_>>();
                 let source_field =
                     usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
                 match transition.coordinator.prepare_step(

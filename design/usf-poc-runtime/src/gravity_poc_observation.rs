@@ -10,12 +10,17 @@ use usf_poc::{
     fields::gravity::GravitationalField,
     gravity::{GravityError, PointMass, Vec3},
     phenomena::{
-        MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
+        ANCHORED_MASS_MASS_PROPERTY_ID, ANCHORED_MASS_POSITION_PROPERTY_ID, ANCHORED_MASS_TYPE_ID,
+        AnchoredMassPhenomenon, MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID,
+        POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        UNIVERSE_ID,
     },
 };
 
-pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapshot> {
+pub(super) fn phenomenon_snapshots(
+    bodies: &[PointMass],
+    anchored: &[AnchoredMassPhenomenon],
+) -> Vec<PhenomenonSnapshot> {
     std::iter::once(PhenomenonSnapshot {
         id: UNIVERSE_ID,
         type_id: None,
@@ -30,6 +35,23 @@ pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapsh
         properties: point_mass_properties(body),
         name: point_mass_name(body.id()),
         kind: "Point mass".into(),
+        parent_id: Some(UNIVERSE_ID),
+    }))
+    .chain(anchored.iter().map(|mass| PhenomenonSnapshot {
+        id: mass.id(),
+        type_id: Some(ANCHORED_MASS_TYPE_ID.into()),
+        properties: vec![
+            PhenomenonPropertySnapshot {
+                id: ANCHORED_MASS_MASS_PROPERTY_ID.into(),
+                value: InspectableValue::Scalar(mass.state().mass),
+            },
+            PhenomenonPropertySnapshot {
+                id: ANCHORED_MASS_POSITION_PROPERTY_ID.into(),
+                value: InspectableValue::Vector(mass.state().position.0.to_vec()),
+            },
+        ],
+        name: format!("Anchored mass {}", mass.id().get()),
+        kind: "Anchored mass".into(),
         parent_id: Some(UNIVERSE_ID),
     }))
     .collect()
@@ -105,7 +127,7 @@ pub(super) fn computed_field_sample(
             .into(),
         source_field_id: Some(usf_poc::fields::mass::MassField::DEFINITION_ID.into()),
         field_name: "Gravitational acceleration".into(),
-        description: "Sampled from the computed 3D gravitational interaction field using the scalar mass Field derived from PointMass Phenomena at this scale.".into(),
+        description: "Sampled from the computed 3D gravitational interaction Field using the scalar mass Field derived from its authored mass-bearing Phenomenon contributors at this scale.".into(),
         address: address.into(),
         location,
         probe_id,
