@@ -110,6 +110,13 @@ is rationale and an invariant inventory, not current verification.
   changed Field or pair starts a new evidence run. This setting configures
   recognition only; it does not select an evolution model or authorize a
   transition.
+- `orbital_model_selection` consumes classification observations and the
+  current Field/Phenomenon source relation to return typed N-body or Kepler
+  decisions. It does not evaluate physics, mutate Semantic State, or publish
+  a transition. `OrbitalCoordinator` integrates those decisions with
+  `orbital_evolution`, computes the complete candidate, and remains the POC
+  publication boundary. Selection criteria are still specific to this
+  gravity POC and are not an extensible registry or Core contract.
 - The definition inventory reports the classifier's actual result type,
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does

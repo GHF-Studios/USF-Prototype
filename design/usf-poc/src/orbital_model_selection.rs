@@ -1,0 +1,74 @@
+//! POC policy for selecting between the existing orbital evolution regimes.
+
+use crate::{
+    gravity::PointMass,
+    orbit::OrbitPair,
+    orbital_classifier::{ClassificationObservation, EllipticPairClassification},
+};
+use usf::field::FieldId;
+
+/// A selection result is a decision about the next regime, not an evolution
+/// result or permission to publish state.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum NBodySelection {
+    Continue,
+    EnterKepler(EllipticPairClassification),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KeplerSelection {
+    Continue(OrbitPair),
+    ReturnToNBody(OrbitPair),
+}
+
+pub(crate) fn after_n_body(observation: &ClassificationObservation) -> NBodySelection {
+    if observation.entry_ready {
+        if let Some(classification) = &observation.candidate {
+            return NBodySelection::EnterKepler(classification.clone());
+        }
+    }
+    NBodySelection::Continue
+}
+
+pub(crate) fn has_isolated_two_body_sources(masses: &[PointMass], sources: &[PointMass]) -> bool {
+    let influencing = sources
+        .iter()
+        .filter(|source| source.state().mass > 0.0)
+        .collect::<Vec<_>>();
+    influencing.len() == 2
+        && influencing
+            .iter()
+            .all(|source| masses.iter().any(|body| body.id() == source.id()))
+}
+
+pub(crate) fn during_kepler(
+    pair: OrbitPair,
+    semantic_source_field: Option<FieldId>,
+    source_field: &FieldId,
+    masses: &[PointMass],
+    sources: &[PointMass],
+) -> KeplerSelection {
+    let subject_is_current = semantic_source_field.as_ref() == Some(source_field);
+    let pair_is_present = contains_pair(pair, masses);
+    let pair_is_complete_source_set = is_pair_sources(pair, sources);
+    if subject_is_current && pair_is_present && pair_is_complete_source_set {
+        KeplerSelection::Continue(pair)
+    } else {
+        KeplerSelection::ReturnToNBody(pair)
+    }
+}
+
+pub(crate) fn is_pair_sources(pair: OrbitPair, sources: &[PointMass]) -> bool {
+    let pair_sources = sources
+        .iter()
+        .filter(|source| source.state().mass > 0.0)
+        .collect::<Vec<_>>();
+    pair_sources.len() == 2
+        && pair_sources.iter().any(|source| source.id() == pair.first)
+        && pair_sources.iter().any(|source| source.id() == pair.second)
+}
+
+pub(crate) fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {
+    bodies.iter().any(|body| body.id() == pair.first)
+        && bodies.iter().any(|body| body.id() == pair.second)
+}

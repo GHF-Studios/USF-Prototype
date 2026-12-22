@@ -2,6 +2,8 @@
 
 #[path = "orbital_coordinator.rs"]
 mod coordinator;
+#[path = "orbital_model_selection.rs"]
+mod model_selection;
 #[path = "orbital_semantics.rs"]
 mod semantics;
 
