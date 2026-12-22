@@ -2,7 +2,7 @@
 //! runtime tools. Kept outside USF Core because its snapshots and commands are
 //! an integration protocol, not the USF semantic vocabulary.
 
-use usf::{phenomenon::PhenomenonId, SemanticStateId};
+use usf::{SemanticStateId, phenomenon::PhenomenonId};
 
 pub mod definition;
 pub use definition::DefinitionInventory;
@@ -203,7 +203,9 @@ pub struct FieldSnapshot {
     pub representation: String,
     pub address_type: String,
     pub value_type: String,
-    /// Enumerable address/value pairs, when this representation exposes them.
+    /// Sampled address/value pairs this representation can enumerate. These
+    /// are inspection hints, not necessarily stored data or the whole Field
+    /// domain.
     pub entries: Vec<FieldEntrySnapshot>,
 }
 

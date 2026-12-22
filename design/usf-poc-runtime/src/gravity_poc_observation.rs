@@ -2,12 +2,15 @@
 
 use usf::field::{FieldInstance, FieldRead};
 use usf_runtime_api::{
-    ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
-    PhenomenonSnapshot,
+    ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
+    PhenomenonPropertySnapshot, PhenomenonSnapshot,
 };
 
 use usf_poc::{
-    fields::gravity::GravitationalField,
+    fields::{
+        gravity::GravitationalField,
+        mass::{MassField, MassSourceField},
+    },
     gravity::{GravityError, PointMass, Vec3},
     phenomena::{
         ANCHORED_MASS_MASS_PROPERTY_ID, ANCHORED_MASS_POSITION_PROPERTY_ID, ANCHORED_MASS_TYPE_ID,
@@ -16,6 +19,34 @@ use usf_poc::{
         UNIVERSE_ID,
     },
 };
+
+pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {
+    let entries = field
+        .representation()
+        .source_positions()
+        .into_iter()
+        .map(|position| {
+            let value = field
+                .sample(&position)
+                .expect("installed Mass Field source locations are valid")
+                .expect("Mass Field defines a value at every source location");
+            FieldEntrySnapshot {
+                address: format!("{:?}", position.0),
+                value: InspectableValue::Scalar(value),
+            }
+        })
+        .collect();
+    FieldSnapshot {
+        id: field.id().as_str().into(),
+        scale: scale.into(),
+        name: "Mass".into(),
+        representation: "Analytical point-source field; source-address samples are enumerable"
+            .into(),
+        address_type: std::any::type_name::<Vec3>().into(),
+        value_type: "f64".into(),
+        entries,
+    }
+}
 
 pub(super) fn phenomenon_snapshots(
     bodies: &[PointMass],

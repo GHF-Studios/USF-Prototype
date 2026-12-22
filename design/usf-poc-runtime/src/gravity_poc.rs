@@ -169,15 +169,7 @@ impl UniverseState for GravityState {
                 let mass = self
                     .universe
                     .field_instance::<MassField>(&mass_field_id, scale)
-                    .map(|field| usf_runtime_api::FieldSnapshot {
-                        id: field.id().as_str().into(),
-                        scale: scale_label.clone(),
-                        name: "Mass".into(),
-                        representation: "Analytical point-source field".into(),
-                        address_type: std::any::type_name::<usf_poc::gravity::Vec3>().into(),
-                        value_type: "f64".into(),
-                        entries: Vec::new(),
-                    });
+                    .map(|field| observation::mass_field_snapshot(field, &scale_label));
                 let gravity = self
                     .universe
                     .field_instance::<GravitationalField>(&gravity_field_id, scale)

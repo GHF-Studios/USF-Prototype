@@ -60,6 +60,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
         if tick == 1 || tick % 24 == 0 {
             let snapshot = universe.observe(&observation);
+            if tick == 1 {
+                let mass_field = snapshot
+                    .fields
+                    .iter()
+                    .find(|field| field.id == "mass")
+                    .ok_or("mass Field missing from observation")?;
+                println!("mass Field source-address samples:");
+                for entry in &mass_field.entries {
+                    println!("  {} -> {:?}", entry.address, entry.value);
+                }
+            }
             let target = snapshot
                 .phenomena
                 .iter()
