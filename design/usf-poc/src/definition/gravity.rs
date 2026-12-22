@@ -1,6 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use crate::{composition::Context, orbital::OrbitalCoordinator, phenomena::PointMass};
+use crate::{
+    composition::Context, definition::POINT_MASS_SCALE, orbital::OrbitalCoordinator,
+    phenomena::PointMass,
+};
 /// A Rust value dependency keeps initialization before evolution registration.
 pub(crate) struct PointMassesInstalled;
 
@@ -8,7 +11,9 @@ pub(crate) fn initialize_point_masses(
     context: &mut Context<'_, '_>,
     initial_masses: Vec<PointMass>,
 ) -> PointMassesInstalled {
-    context.definition.install_point_masses(initial_masses);
+    context
+        .definition
+        .install_point_masses(POINT_MASS_SCALE, initial_masses);
     PointMassesInstalled
 }
 

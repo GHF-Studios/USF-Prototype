@@ -161,8 +161,8 @@ Evidence: `design/usf-poc/src/runtime.rs`; `design/usf-poc/src/definition.rs`.
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
 | 8.1 | Separate Scale from iteration/scheduling | Missing | Integer `SpatialScale` is traversed as schedule order. |
-| 8.2 | Remove generic Scale 0 assumptions | Missing | Point-mass update and access are pinned to zero; POC declares 0–35. |
-| 8.3 | Mechanisms declare applicable scale domains | Partial | Generic Field systems accept ranges; point-mass evolution is fixed at zero. |
+| 8.2 | Remove generic Scale 0 assumptions | **Met (POC host boundary)** | PointMass installation now records its content-selected scale; the host's read and evolution paths match that value rather than checking index zero. Gravity content still explicitly selects Scale 0, and the POC's exact-pair policy is tied to that authored scale. This does not define general multi-scale Phenomenon behavior. |
+| 8.3 | Mechanisms declare applicable scale domains | Partial | Generic Field systems accept ranges and PointMass content declares its state scale; there is no general mechanism applicability contract. |
 | 8.4 | Multi-scale Phenomenon and Field representations | Missing | No such representations exist. |
 | 8.5 | Three respective descending hierarchies | Missing | Only a grouping tree exists for Phenomena; no three domain hierarchies. |
 | 8.6 | Authored within/across-hierarchy relations | Missing | Neither hierarchy structure nor cross-hierarchy relations exist. |

@@ -104,13 +104,11 @@ impl GravityState {
     }
 
     fn selected_scale(context: &ObservationContext) -> Option<SpatialScale> {
-        context
-            .scale
-            .as_deref()
-            .unwrap_or("0")
-            .parse::<i32>()
-            .ok()
-            .map(SpatialScale::new)
+        let index = match context.scale.as_deref() {
+            Some(value) => value.parse::<i32>().ok()?,
+            None => definition::POINT_MASS_SCALE.index(),
+        };
+        Some(SpatialScale::new(index))
     }
 
     fn point_masses(&self, scale: SpatialScale) -> Option<&[PointMass]> {
@@ -141,7 +139,7 @@ impl GravityState {
             });
         }
 
-        if let Some(current) = self.point_masses(SpatialScale::new(0)) {
+        if let Some(current) = self.point_masses(definition::POINT_MASS_SCALE) {
             let mut simulation = semantic.clone();
             let prediction_model = simulation.model_label();
             let prediction_segment = simulation.provenance.segment_id;
@@ -251,12 +249,12 @@ impl UniverseState for GravityState {
             value: orbital_semantic_state_value(&semantic.state),
         }];
         let phenomena = phenomenon_snapshots(
-            self.point_masses(SpatialScale::new(0))
+            self.point_masses(definition::POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0"),
         );
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
-        let exact_pair = selected_scale.is_some_and(|scale| scale.index() == 0)
+        let exact_pair = selected_scale == Some(definition::POINT_MASS_SCALE)
             && semantic.state.active_model == crate::orbital::ActiveModel::KeplerTwoBody;
         let field = selected_masses
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
@@ -379,7 +377,10 @@ impl UniverseState for GravityState {
                 value,
             } => {
                 self.require_point_mass(phenomenon_id)?;
-                let mut candidate = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                let mut candidate = self
+                    .point_masses(definition::POINT_MASS_SCALE)
+                    .unwrap()
+                    .to_vec();
                 let body = candidate
                     .iter_mut()
                     .find(|body| body.phenomenon == phenomenon_id)
@@ -418,7 +419,10 @@ impl UniverseState for GravityState {
                     .checked_add(1)
                     .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
                 let body = parse_point_mass_properties(id, properties)?;
-                let mut candidate = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                let mut candidate = self
+                    .point_masses(definition::POINT_MASS_SCALE)
+                    .unwrap()
+                    .to_vec();
                 candidate.push(body);
                 self.validate_and_replace(candidate)?;
                 self.next_phenomenon_id = next_id;
@@ -432,7 +436,7 @@ impl UniverseState for GravityState {
                     ));
                 }
                 let candidate = self
-                    .point_masses(SpatialScale::new(0))
+                    .point_masses(definition::POINT_MASS_SCALE)
                     .unwrap()
                     .iter()
                     .copied()
@@ -452,7 +456,10 @@ impl UniverseState for GravityState {
                     )));
                 }
                 let elements = parse_orbital_elements(value)?;
-                let masses = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+                let masses = self
+                    .point_masses(definition::POINT_MASS_SCALE)
+                    .unwrap()
+                    .to_vec();
                 let mut semantic = self
                     .orbital_coordinator
                     .lock()
@@ -493,7 +500,7 @@ impl UniverseState for GravityState {
 impl GravityState {
     fn record_current_state(&mut self) {
         let Some(masses) = self
-            .point_masses(SpatialScale::new(0))
+            .point_masses(definition::POINT_MASS_SCALE)
             .map(<[PointMass]>::to_vec)
         else {
             return;
@@ -513,7 +520,7 @@ impl GravityState {
 
     fn require_point_mass(&self, id: crate::phenomena::PhenomenonId) -> Result<(), RuntimeError> {
         if self
-            .point_masses(SpatialScale::new(0))
+            .point_masses(definition::POINT_MASS_SCALE)
             .is_some_and(|bodies| bodies.iter().any(|body| body.phenomenon == id))
         {
             Ok(())
@@ -818,10 +825,7 @@ mod tests {
     use super::{gravity_poc, GravityPoc, GravityState};
     use crate::definition;
     use crate::gravity::{initial_masses, GravitationalField, GravitySettings, PointMass, Vec3};
-    use crate::{
-        phenomena::{POINT_MASS_TYPE_ID, UNIVERSE_ID},
-        runtime::SpatialScale,
-    };
+    use crate::phenomena::{POINT_MASS_TYPE_ID, UNIVERSE_ID};
     use usf::phenomenon::PhenomenonId;
     use usf_runtime_api::{
         FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
@@ -1194,7 +1198,7 @@ mod tests {
     fn phenomenon_hierarchy_is_projected_from_authoritative_point_mass_state() {
         let mut state = GravityState::new(1, definition::GravityDefinition::default());
         let initial_ids: Vec<_> = state
-            .point_masses(SpatialScale::new(0))
+            .point_masses(definition::POINT_MASS_SCALE)
             .unwrap()
             .iter()
             .map(|body| body.phenomenon)
@@ -1209,7 +1213,10 @@ mod tests {
                 && item.type_id.as_deref() == Some(POINT_MASS_TYPE_ID)
                 && item.parent_id == Some(UNIVERSE_ID)));
 
-        let mut candidate = state.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+        let mut candidate = state
+            .point_masses(definition::POINT_MASS_SCALE)
+            .unwrap()
+            .to_vec();
         candidate.push(PointMass {
             phenomenon: crate::phenomena::PhenomenonId::new(3),
             mass: 1.0,
@@ -1222,7 +1229,7 @@ mod tests {
         assert_eq!(after.phenomena.last().unwrap().id.get(), 3);
 
         let candidate: Vec<_> = state
-            .point_masses(SpatialScale::new(0))
+            .point_masses(definition::POINT_MASS_SCALE)
             .unwrap()
             .iter()
             .copied()

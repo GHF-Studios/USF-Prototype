@@ -45,8 +45,11 @@ general policies imposed by the USF Core.
   The POC rejects semantic edits whose subject identities no longer match the
   active orbital pair. An orbital semantic value is never routed through a
   Field ID.
-- The POC installs Phenomenon state before registering evolution and evolves
-  it only at scale zero; unrelated map-backed Fields keep their own state.
+- The POC installs PointMass Phenomenon state at its authored
+  `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
+  declared scale for access and updates instead of assuming Scale 0 internally;
+  this gravity content currently selects Scale 0. Unrelated map-backed Fields
+  keep their own state.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
   monotonically increasing identities. Reset restores the authored scene but
   does not rewind the identity high-water mark.
@@ -84,6 +87,9 @@ general policies imposed by the USF Core.
   `composition::tests::generated_composition_installs_phenomena_before_registering_evolution`
   protect scale-local evolution and ensure generated setup installs initial
   Phenomena before registering their evolution.
+- `runtime::tests::point_mass_state_and_evolution_use_the_content_selected_scale`
+  ensures the host stores and updates PointMass state at the scale selected by
+  content, including a nonzero scale.
 - `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
   protects failed-step atomicity; diagnostics may still report the failure.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`

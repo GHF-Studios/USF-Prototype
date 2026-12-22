@@ -8,11 +8,11 @@ use usf::field::{Field, FieldKey};
 pub struct SpatialScale(i32);
 
 impl SpatialScale {
-    pub fn new(index: i32) -> Self {
+    pub const fn new(index: i32) -> Self {
         Self(index)
     }
 
-    pub fn index(&self) -> i32 {
+    pub const fn index(&self) -> i32 {
         self.0
     }
 }
@@ -41,17 +41,24 @@ struct ScaleUpdate;
 
 /// Live POC Phenomenon state; this collection is not a Field.
 #[derive(Resource)]
-struct PointMassState(Vec<crate::phenomena::PointMass>);
+struct PointMassState {
+    scale: SpatialScale,
+    masses: Vec<crate::phenomena::PointMass>,
+}
 
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
-    pub(crate) fn install_point_masses(&mut self, masses: Vec<crate::phenomena::PointMass>) {
+    pub(crate) fn install_point_masses(
+        &mut self,
+        scale: SpatialScale,
+        masses: Vec<crate::phenomena::PointMass>,
+    ) {
         assert!(
             !self.0.world().contains_resource::<PointMassState>(),
             "Phenomena already installed"
         );
-        self.0.insert_resource(PointMassState(masses));
+        self.0.insert_resource(PointMassState { scale, masses });
     }
 
     pub(crate) fn add_point_mass_system(
@@ -65,8 +72,8 @@ impl DefinitionContext<'_> {
         self.0.add_systems(
             ScaleUpdate,
             move |context: Res<ScaleContext>, mut state: ResMut<PointMassState>| {
-                if context.scale.index() == 0 {
-                    run(&mut state.0);
+                if context.scale == state.scale {
+                    run(&mut state.masses);
                 }
             },
         );
@@ -144,11 +151,12 @@ impl Universe {
     }
 
     pub fn point_masses(&self, scale: SpatialScale) -> Option<&[crate::phenomena::PointMass]> {
-        (scale.index() == 0).then(|| self.app.world().resource::<PointMassState>().0.as_slice())
+        let state = self.app.world().resource::<PointMassState>();
+        (scale == state.scale).then_some(state.masses.as_slice())
     }
 
     pub(crate) fn replace_point_masses(&mut self, masses: Vec<crate::phenomena::PointMass>) {
-        self.app.world_mut().resource_mut::<PointMassState>().0 = masses;
+        self.app.world_mut().resource_mut::<PointMassState>().masses = masses;
     }
 
     pub fn field<K>(&self) -> &Field<K>
@@ -192,6 +200,10 @@ fn update_scales(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::{SpatialScale, Universe, UniverseSeed};
+    use crate::{
+        gravity::Vec3,
+        phenomena::{PhenomenonId, PointMass},
+    };
     use usf::field::{Field, FieldKey};
 
     struct Visits;
@@ -285,5 +297,39 @@ mod tests {
             Some(&2.0)
         );
         assert_eq!(universe.spatial_scale_indices(), 0..=35);
+    }
+
+    #[test]
+    fn point_mass_state_and_evolution_use_the_content_selected_scale() {
+        let selected = SpatialScale::new(2);
+        let mut universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(SpatialScale::new(0)..=SpatialScale::new(3));
+                definition.install_point_masses(
+                    selected,
+                    vec![PointMass {
+                        phenomenon: PhenomenonId::new(7),
+                        mass: 1.0,
+                        position: Vec3([0.0; 3]),
+                        velocity: Vec3([0.0; 3]),
+                    }],
+                );
+                definition.add_point_mass_system(|masses| {
+                    masses[0].velocity.0[1] += 1.0;
+                });
+            },
+            UniverseSeed(0),
+        );
+
+        assert_eq!(universe.point_masses(SpatialScale::new(1)), None);
+        assert_eq!(
+            universe.point_masses(selected).unwrap()[0].velocity,
+            Vec3([0.0; 3])
+        );
+        universe.update();
+        assert_eq!(
+            universe.point_masses(selected).unwrap()[0].velocity,
+            Vec3([0.0, 1.0, 0.0])
+        );
     }
 }

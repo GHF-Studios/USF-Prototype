@@ -1217,3 +1217,9 @@ The POC definition inventory no longer spells its implementation, property, Fiel
 This remains descriptive inspection metadata: `type_name` is not a stable persistent identifier, does not prove that the declared dependency graph is what runtime code executes, and does not bind property names/descriptions or runtime projection to struct members. Item 9.9 therefore advances from **Missing** to **Partial**, not Met. The inventory still does not establish typed content composition or registration. No Core contract was added.
 
 The inventory integrity regression now checks the reported PointMass, MassField, GravitationalField, GravityKernel, OrbitalClassifier, OrbitalSemanticState, and Vec3 property names against their concrete Rust types. This is a focused consistency check for the invariant being changed, not a general reflection system.
+
+#### Fifth production consolidation slice — make the PointMass scale content-selected
+
+The POC now declares `POINT_MASS_SCALE` as part of its gravity content and passes that scale when installing PointMass state. The Bevy host stores the selected scale with the live PointMass collection; reads and the evolution system use that recorded value instead of embedding an index-zero check in generic host code. The current gravity content still chooses Scale 0, and the exact two-body orbital law is selected only at that declared scale. A focused host regression installs PointMass state at Scale 2 and verifies that it is visible and evolves there.
+
+This changes checklist 8.2 from Missing to **Met (POC host boundary)** and improves 8.3 to Partial. It does not define alternate or cross-scale Phenomenon representations, separate physical scale from execution order, or create a general mechanism applicability contract. Scale remains the POC's integer `SpatialScale`, and Scale 0 remains the authored gravity-scene choice. The change removes an infrastructure assumption without promoting a new Core abstraction.
