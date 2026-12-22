@@ -15,6 +15,7 @@ use crate::orbital::{orbital_semantic_state_value, OrbitalCoordinator};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
+    fields::mass::{MassField, MassSource},
     gravity::{GravitationalField, GravitySettings, PointMass},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
@@ -273,7 +274,14 @@ impl UniverseState for GravityState {
             .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
-                crate::fields::mass::MassField::new(masses).map_err(|error| format!("{error:?}"))
+                let sources: Vec<_> = masses
+                    .iter()
+                    .map(|mass| MassSource {
+                        position: mass.position,
+                        mass: mass.mass,
+                    })
+                    .collect();
+                MassField::new(sources).map_err(|error| format!("{error:?}"))
             });
         for (probe_id, location) in std::iter::once((None, &context.location)).chain(
             context

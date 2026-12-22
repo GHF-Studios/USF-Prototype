@@ -1,5 +1,5 @@
 use crate::{
-    fields::mass::MassField,
+    fields::mass::{MassField, MassSource},
     gravity::{GravityError, GravitySettings, Vec3},
     kernels::gravity::GravityKernel,
     phenomena::PointMass,
@@ -15,8 +15,15 @@ pub struct GravitationalField {
 }
 impl GravitationalField {
     pub fn new(sources: &[PointMass], settings: GravitySettings) -> Result<Self, GravityError> {
+        let mass_sources: Vec<_> = sources
+            .iter()
+            .map(|source| MassSource {
+                position: source.position,
+                mass: source.mass,
+            })
+            .collect();
         GravityKernel::evaluate(
-            &MassField::new(sources)?,
+            &MassField::new(mass_sources)?,
             sources.iter().map(|source| source.position),
             settings,
         )

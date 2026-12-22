@@ -24,9 +24,11 @@ general policies imposed by the USF Core.
   declaration and snapshot projection. The nested `OrbitalElements` record's
   IDs are shared by projection and edit decoding; that nested schema is not
   separately represented in `DefinitionInventory`.
-- The `mass` Field is an exact point-source measure: it sums masses at the
-  requested world position and returns zero elsewhere. It is not a continuous
-  density and does not imply a storage layout.
+- The `mass` Field is an exact point-source measure over finite positions and
+  finite nonnegative contributions: it sums masses at the requested world
+  position and returns zero elsewhere. A zero contribution is valid here;
+  positive mass and identity uniqueness remain Phenomenon/physics validation.
+  It is not a continuous density and does not imply a storage layout.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
   Kernel from scalar mass samples and a sequence of source locations. The
   Kernel does not depend on PointMass or a Field storage representation; POC
@@ -88,8 +90,15 @@ general policies imposed by the USF Core.
 
 ## Regression Coverage
 
-- `field_contracts::exact_mass_measure_sums_coincident_phenomena_and_is_zero_elsewhere`
+- `field_contracts::exact_mass_measure_sums_coincident_sources_and_is_zero_elsewhere`
   fixes the POC's point-source meaning.
+- `field_contracts::mass_field_source_contract_contains_only_mass_and_position`
+  protects the POC Field/Phenomenon seam: `MassField` accepts projected
+  `MassSource` data and does not depend on Phenomenon identity or velocity.
+  `mass_field_rejects_invalid_contribution_values` rejects non-finite or
+  negative mass and non-finite positions, while preserving zero as a valid
+  contribution. Positive body mass and identity uniqueness remain outside the
+  Field input contract.
 - `field_contracts::typed_kernel_reads_unique_positions_from_a_non_map_field`
   checks the storage-independent input contract and one sample per unique
   source position.

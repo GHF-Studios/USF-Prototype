@@ -56,7 +56,7 @@ impl GravityDefinition {
             fields: vec![
                 FieldDefinition {
                     id: MASS_ID.into(), name: "Mass".into(),
-                    rust_type: rust_type::<MassField<'_>>(),
+                    rust_type: rust_type::<MassField>(),
                     address_type: rust_type::<Vec3>(),
                     value_type: rust_type::<f64>(),
                     description: "Exact point-source scalar mass: coincident Phenomena sum; other world positions are zero. This is not a continuous density.".into(),

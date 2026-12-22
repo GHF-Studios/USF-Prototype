@@ -38,6 +38,7 @@ pub enum GravityError {
     InvalidSettings,
     InvalidBody(PhenomenonId),
     DuplicatePhenomenonId(PhenomenonId),
+    InvalidMassSource,
     InvalidSamplePosition,
     InvalidGravitationalConstant,
     SingularUnsoftenedSample,
@@ -86,7 +87,14 @@ pub fn sample_unsoftened_field(
     gravitational_constant: f64,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
-    let mass = crate::fields::mass::MassField::new(sources)?;
+    let mass_sources: Vec<_> = sources
+        .iter()
+        .map(|source| crate::fields::mass::MassSource {
+            position: source.position,
+            mass: source.mass,
+        })
+        .collect();
+    let mass = crate::fields::mass::MassField::new(mass_sources)?;
     crate::kernels::gravity::GravityKernel::evaluate_unsoftened(
         &mass,
         sources.iter().map(|source| source.position),

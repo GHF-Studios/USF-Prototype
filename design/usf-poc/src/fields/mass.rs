@@ -1,21 +1,30 @@
-use crate::{
-    gravity::{validate_bodies, GravityError, Vec3},
-    phenomena::PointMass,
-};
+use crate::gravity::{GravityError, Vec3};
 use usf::field::FieldRead;
 
-/// Exact point-source mass measure, not a continuous density or stored grid.
-/// Coincident Phenomena contribute their summed mass; other positions read zero.
-pub struct MassField<'a> {
-    sources: &'a [PointMass],
+/// A POC mass contribution projected from whatever content supplies the Field.
+/// Identity, velocity, and other Phenomenon state do not belong to this input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MassSource {
+    pub position: Vec3,
+    pub mass: f64,
 }
-impl<'a> MassField<'a> {
-    pub fn new(sources: &'a [PointMass]) -> Result<Self, GravityError> {
-        validate_bodies(sources)?;
+
+/// Exact point-source mass measure, not a continuous density or stored grid.
+/// Coincident sources contribute their summed mass; other positions read zero.
+pub struct MassField {
+    sources: Vec<MassSource>,
+}
+impl MassField {
+    pub fn new(sources: Vec<MassSource>) -> Result<Self, GravityError> {
+        if sources.iter().any(|source| {
+            !source.position.is_finite() || !source.mass.is_finite() || source.mass < 0.0
+        }) {
+            return Err(GravityError::InvalidMassSource);
+        }
         Ok(Self { sources })
     }
 }
-impl FieldRead for MassField<'_> {
+impl FieldRead for MassField {
     type Address = Vec3;
     type Value = f64;
     type Error = GravityError;
@@ -26,8 +35,8 @@ impl FieldRead for MassField<'_> {
         let mass: f64 = self
             .sources
             .iter()
-            .filter(|body| body.position == *position)
-            .map(|body| body.mass)
+            .filter(|source| source.position == *position)
+            .map(|source| source.mass)
             .sum();
         if mass.is_finite() {
             Ok(Some(mass))

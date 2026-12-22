@@ -53,7 +53,7 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     );
     assert_eq!(
         inventory.fields[0].rust_type,
-        std::any::type_name::<crate::fields::mass::MassField<'_>>()
+        std::any::type_name::<crate::fields::mass::MassField>()
     );
     assert_eq!(
         inventory.fields[1].rust_type,

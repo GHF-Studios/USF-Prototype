@@ -1,7 +1,7 @@
 #![cfg(feature = "runtime")]
 use usf::field::FieldRead;
 use usf_poc::{
-    fields::mass::MassField,
+    fields::mass::{MassField, MassSource},
     gravity::{GravityError, GravitySettings, Vec3},
     kernels::gravity::GravityKernel,
     phenomena::{PhenomenonId, PointMass},
@@ -11,32 +11,72 @@ use usf_runtime_api::{
     RuntimeCommandOutcome, UniverseDefinition,
 };
 
-fn bodies() -> Vec<PointMass> {
-    vec![
-        PointMass {
-            phenomenon: PhenomenonId::new(1),
+#[test]
+fn exact_mass_measure_sums_coincident_sources_and_is_zero_elsewhere() {
+    let sources = [
+        MassSource {
             mass: 2.0,
             position: Vec3([0.0; 3]),
-            velocity: Vec3([0.0; 3]),
         },
-        PointMass {
-            phenomenon: PhenomenonId::new(2),
+        MassSource {
             mass: 3.0,
             position: Vec3([0.0; 3]),
-            velocity: Vec3([0.0; 3]),
         },
-    ]
-}
-#[test]
-fn exact_mass_measure_sums_coincident_phenomena_and_is_zero_elsewhere() {
-    let bodies = bodies();
-    let field = MassField::new(&bodies).unwrap();
+    ];
+    let field = MassField::new(sources.to_vec()).unwrap();
     assert_eq!(field.sample(&Vec3([0.0; 3])), Ok(Some(5.0)));
     assert_eq!(field.sample(&Vec3([1.0; 3])), Ok(Some(0.0)));
     assert_eq!(
         field.sample(&Vec3([f64::NAN, 0.0, 0.0])),
         Err(GravityError::InvalidSamplePosition)
     );
+}
+
+#[test]
+fn mass_field_source_contract_contains_only_mass_and_position() {
+    let body = PointMass {
+        phenomenon: PhenomenonId::new(1),
+        mass: 4.0,
+        position: Vec3([2.0, 0.0, 0.0]),
+        velocity: Vec3([f64::NAN; 3]),
+    };
+    let source = MassSource {
+        mass: body.mass,
+        position: body.position,
+    };
+    let field = MassField::new(vec![source]).unwrap();
+
+    assert_eq!(field.sample(&body.position), Ok(Some(4.0)));
+}
+
+#[test]
+fn mass_field_rejects_invalid_contribution_values() {
+    for mass in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert!(matches!(
+            MassField::new(vec![MassSource {
+                mass,
+                position: Vec3([0.0; 3]),
+            }]),
+            Err(GravityError::InvalidMassSource)
+        ));
+    }
+
+    for position in [Vec3([f64::NAN, 0.0, 0.0]), Vec3([0.0, f64::INFINITY, 0.0])] {
+        assert!(matches!(
+            MassField::new(vec![MassSource {
+                mass: 1.0,
+                position,
+            }]),
+            Err(GravityError::InvalidMassSource)
+        ));
+    }
+
+    let zero_mass = MassField::new(vec![MassSource {
+        mass: 0.0,
+        position: Vec3([0.0; 3]),
+    }])
+    .unwrap();
+    assert_eq!(zero_mass.sample(&Vec3([0.0; 3])), Ok(Some(0.0)));
 }
 #[test]
 fn typed_kernel_reads_unique_positions_from_a_non_map_field() {
@@ -337,11 +377,17 @@ fn every_probe_has_distinct_scalar_and_vector_results_with_local_errors() {
 }
 #[test]
 fn mass_field_reports_overflow_and_kernel_propagates_it() {
-    let mut bodies = bodies();
-    for body in &mut bodies {
-        body.mass = f64::MAX;
-    }
-    let field = MassField::new(&bodies).unwrap();
+    let sources = [
+        MassSource {
+            mass: f64::MAX,
+            position: Vec3([0.0; 3]),
+        },
+        MassSource {
+            mass: f64::MAX,
+            position: Vec3([0.0; 3]),
+        },
+    ];
+    let field = MassField::new(sources.to_vec()).unwrap();
     assert_eq!(
         field.sample(&Vec3([0.0; 3])),
         Err(GravityError::NumericalOverflow)
@@ -349,7 +395,7 @@ fn mass_field_reports_overflow_and_kernel_propagates_it() {
     assert!(matches!(
         GravityKernel::evaluate(
             &field,
-            bodies.iter().map(|body| body.position),
+            sources.iter().map(|source| source.position),
             GravitySettings::default()
         ),
         Err(GravityError::NumericalOverflow)
