@@ -31,7 +31,7 @@
 
 ### Task 1: Extract Rust composition graph tooling
 
-**Files:** move `crates/usf-core/src/composition_graph/*` to `crates/comptime/usf-rust-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
+**Files:** move `crates/usf-core/src/composition_graph/*` to `crates/composition/usf-rust-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
 
 - [x] Add `usf-rust-composition-graph` as a workspace crate with serde only.
 - [x] Move graph/catalog/codegen source without semantic changes; keep POC projection types in POC.

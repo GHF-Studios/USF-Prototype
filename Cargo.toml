@@ -2,7 +2,7 @@
 members = [
     "crates/usf-core",
     "crates/content/usf-poc",
-    "crates/comptime/usf-rust-composition-graph",
+    "crates/composition/usf-rust-composition-graph",
     "crates/integrations/usf-bevy-host",
     "crates/integrations/usf-runtime-workbench-api",
     "crates/integrations/usf-gravity-runtime-adapter",
