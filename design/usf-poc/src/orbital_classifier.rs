@@ -44,6 +44,9 @@ pub struct OrbitalClassifier {
 impl OrbitalClassifier {
     /// Stable content identity shared with the authored definition inventory.
     pub const DEFINITION_ID: &'static str = "orbital-classifier";
+    /// Logical Field domain used to select its classified Phenomena.
+    pub const INPUT_FIELD_IDS: &'static [&'static str] =
+        &[crate::fields::mass::MassField::DEFINITION_ID];
     /// Phenomenon types this classifier can currently inspect.
     pub const INPUT_PHENOMENON_TYPE_IDS: &'static [&'static str] =
         &[crate::phenomena::POINT_MASS_TYPE_ID];

@@ -84,7 +84,7 @@ impl GravityDefinition {
                 id: OrbitalClassifier::DEFINITION_ID.into(), name: "Orbital classifier".into(),
                 rust_type: rust_type::<OrbitalClassifier>(),
                 description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
-                input_field_ids: vec![], input_phenomenon_type_ids: OrbitalClassifier::INPUT_PHENOMENON_TYPE_IDS.iter().map(|id| (*id).into()).collect(),
+                input_field_ids: OrbitalClassifier::INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(), input_phenomenon_type_ids: OrbitalClassifier::INPUT_PHENOMENON_TYPE_IDS.iter().map(|id| (*id).into()).collect(),
                 result_rust_type: rust_type::<ClassificationObservation>(),
             }],
             semantic_states: vec![SemanticStateDefinition {
