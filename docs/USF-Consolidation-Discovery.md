@@ -4,7 +4,7 @@
 
 **Source requirements:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md).
 
-**Repository checkpoint:** `main` at `66d4c4f` plus uncommitted checklist/review artifacts on 22 December 2026. No production Core or POC source has changed for this workstream; the removable ECS comparison example is experimental evidence only.
+**Repository checkpoint:** `main` at `0b0803e` on 22 December 2026. Production Core and POC source have changed substantially during consolidation. This checkpoint reflects the current implementation; the bounded ECS example below remains a separate historical experiment and is not the only evidence for the current host structure.
 
 **Requirement tracking:** [`USF-Changeset-Checklist-Review.md`](USF-Changeset-Checklist-Review.md) tracks all 82 checkboxes from the proposed changeset, the uncheckboxed domain/integration principles, the staged scenarios, and repeated cross-checks against this living research map. Revisit that checklist whenever source evidence changes; it is not a one-off summary or an instruction to create one abstraction per row.
 
@@ -25,21 +25,21 @@ The intended combination is flexible internal implementation with coherent and e
 
 ### Core
 
-- `usf` depends on Serde and contains `FieldRead`, map-backed `Field<K>`, `PhenomenonId`, an ID-only `Phenomenon` trait, and descriptive definition inventory records.
-- `FieldRead` keeps storage independent and distinguishes `Ok(None)` from an evaluation error. The map-backed Field has a stricter address bound and clones values when returning owned samples; neither is universal to computed Fields.
-- Definition inventory relates concepts using string IDs and Rust type-name strings. It describes authored content but does not bind those descriptions to executable implementations or enforce their declared relationships.
-- Runtime transport and graph tooling were moved outside Core in commit `db12baa`. The draft explicitly reopens the foundational ECS question, so these current package boundaries are implementation evidence rather than a settled ontology.
+- `usf` is a small, backend-neutral crate. It defines `FieldRead`, logical `FieldId`/`FieldInstance<R>`, `PhenomenonId`/`Phenomenon<T>`, and `SemanticStateId`/`SemanticState<T>`.
+- `FieldRead` distinguishes an absent address (`Ok(None)`) from a failed sample (`Err`) and accepts both stored and computed representations. The map-backed `Field<K>` is only one implementation and has narrower address/value requirements.
+- Core identity wrappers keep logical identity outside content state or representation. They do not define uniqueness scope, subject links, hierarchies, lifecycle, persistence, validity, or state authority.
+- Definition inventory and runtime inspection contracts remain in `usf-runtime-api`, outside Core. POC inventory describes executable content but does not bind every declared dependency/effect to a Rust signature.
 
 ### POC
 
-- Bevy currently hosts one `Resource<Vec<PointMass>>` plus one resource per typed map Field. The runtime has no USF entities/components, domain relationships, Bevy Messages, or Observers. Scale updates are manually traversed integer indices.
-- **Resolved in the current production slice:** live PointMass Phenomenon state is now the sole source for workbench Phenomenon snapshots; the display hierarchy is derived from it rather than stored and synchronized as a second mutable collection. This is POC-specific and does not provide general authored hierarchy or arbitrary types.
-- `GravityState` combines runtime command application, validation/parsing, observations, field probing, semantic-state projection, and trajectory history/prediction.
-- `OrbitalClassifier::step` recognizes regimes, stores hysteresis/diagnostics, chooses and advances the active model, and performs handoff. The classifier is therefore also a model controller/evolution owner.
-- `RuntimeCommand::SetFieldValue` handles edits to orbital Semantic State. This is an observable vocabulary leak between Fields and Semantic State.
-- Scale 0 is hardcoded in generic-seeming POC runtime paths. The current integer range and reverse traversal demonstrate schedule policy, not three domain hierarchies or a multiscale reality model.
+- The POC stores each `Phenomenon<PointMassState>` as a private Bevy entity with stable `PhenomenonId`; entity handles do not escape the POC. The workbench hierarchy is projected from this live state, not synchronized with a second mutable actor collection.
+- The authored mass-Field contributor relation is stored separately from Phenomenon state and uses stable `FieldId`/`PhenomenonId`. Field sampling and source discovery consume a shared typed Field representation; this is one POC relation kind, not a Core relationship system.
+- Orbital recognition, candidate evolution, model coordination, semantic value, inspection projection, and trajectory projection now have separate POC modules. They remain integrated for one gravity scenario and do not yet define independently composable Kernel/Classifier contracts.
+- Orbital Semantic State is a typed Core `SemanticState<OrbitalSemanticState>` value held within POC coordinator state. It is not currently a separate Bevy entity or an independently scheduled domain participant.
+- `GravityState` remains the runtime host for commands, snapshots, Field probes, and trajectory history. Some responsibilities have dedicated integration modules, but the boundary merits a direct complexity review rather than assuming module separation is sufficient.
+- Scale 0 and the 0–35 traversal remain POC schedule/content choices, not three domain hierarchies or a multiscale reality model.
 
-These observations identify real coupling; they do not prove which of it belongs in Core, POC, or Bevy. In particular, unifying duplicated records must preserve the distinction between identity, state, relationships, and representation; it must not merely place every fact into one larger Phenomenon struct.
+These observations identify what the current architecture demonstrates and what remains open. They do not prove Bevy belongs in Core. In particular, the three constituent domains currently share identity-wrapper patterns but do not yet share an ECS lifecycle or integration contract. Any further unification must preserve the distinction between identity, state, relationships, and representation; it must not merely place every fact into one larger participant struct.
 
 ## Bevy ECS evidence
 
