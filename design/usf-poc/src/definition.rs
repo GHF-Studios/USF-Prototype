@@ -26,17 +26,9 @@ pub fn define(
     definition: &mut DefinitionContext<'_>,
     settings: crate::gravity::GravitySettings,
     initial_masses: Vec<crate::gravity::PointMass>,
-    step_error: std::sync::Arc<std::sync::Mutex<Option<String>>>,
-    orbital_coordinator: std::sync::Arc<std::sync::Mutex<crate::orbital::OrbitalCoordinator>>,
 ) {
     definition.set_spatial_scales(POINT_MASS_SCALE..=SpatialScale::new(35));
-    crate::composition::register(
-        definition,
-        settings,
-        initial_masses,
-        step_error,
-        orbital_coordinator,
-    );
+    crate::composition::register(definition, settings, initial_masses);
 }
 
 #[cfg(test)]

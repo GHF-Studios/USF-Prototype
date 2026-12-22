@@ -1,9 +1,25 @@
-use std::sync::{Arc, Mutex};
+use bevy_ecs::prelude::Resource;
 
 use crate::{
     composition::Context, definition::POINT_MASS_SCALE, orbital::OrbitalCoordinator,
     phenomena::PointMass,
 };
+
+#[derive(Resource)]
+pub(crate) struct GravityTransitionState {
+    pub(crate) coordinator: OrbitalCoordinator,
+    pub(crate) step_error: Option<String>,
+}
+
+impl Default for GravityTransitionState {
+    fn default() -> Self {
+        Self {
+            coordinator: OrbitalCoordinator::new(),
+            step_error: None,
+        }
+    }
+}
+
 /// A Rust value dependency keeps initialization before evolution registration.
 pub(crate) struct PointMassesInstalled;
 
@@ -14,6 +30,9 @@ pub(crate) fn initialize_point_masses(
     context
         .definition
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
+    context
+        .definition
+        .insert_resource(GravityTransitionState::default());
     PointMassesInstalled
 }
 
@@ -36,26 +55,17 @@ pub(crate) fn advance_point_masses(
     _installed: PointMassesInstalled,
 ) {
     let settings = context.settings;
-    let step_error = context.step_error.clone();
-    let orbital_coordinator: Arc<Mutex<OrbitalCoordinator>> = context.orbital_coordinator.clone();
     context
         .definition
-        .add_phenomenon_system::<PointMass>(move |masses| match orbital_coordinator.lock() {
-            Ok(mut coordinator) => match coordinator.prepare_step(masses, settings) {
+        .add_phenomenon_system_with_resource::<PointMass, GravityTransitionState>(
+            move |masses, transition| match transition.coordinator.prepare_step(masses, settings) {
                 Ok(prepared) => {
                     *masses = prepared.masses;
-                    *coordinator = prepared.coordinator;
+                    transition.coordinator = prepared.coordinator;
                 }
                 Err(error) => {
-                    if let Ok(mut status) = step_error.lock() {
-                        *status = Some(error);
-                    }
+                    transition.step_error = Some(error);
                 }
             },
-            Err(_) => {
-                if let Ok(mut status) = step_error.lock() {
-                    *status = Some("orbital semantic state lock poisoned".into());
-                }
-            }
-        });
+        );
 }

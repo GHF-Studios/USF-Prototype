@@ -299,17 +299,7 @@ fn gravity_pulls_along_all_three_axes() {
 #[test]
 fn host_update_moves_bodies_only_at_scale_zero() {
     let mut universe = Universe::create(
-        |definition| {
-            define(
-                definition,
-                GravitySettings::default(),
-                equal_masses(),
-                std::sync::Arc::new(std::sync::Mutex::new(None)),
-                std::sync::Arc::new(std::sync::Mutex::new(
-                    crate::orbital::OrbitalCoordinator::new(),
-                )),
-            )
-        },
+        |definition| define(definition, GravitySettings::default(), equal_masses()),
         UniverseSeed(42),
     );
     let scale_zero = SpatialScale::new(0);
@@ -344,15 +334,7 @@ fn independently_declared_fields_keep_distinct_state() {
     let scale = SpatialScale::new(0);
     let mut universe = Universe::create(
         |definition| {
-            define(
-                definition,
-                GravitySettings::default(),
-                equal_masses(),
-                std::sync::Arc::new(std::sync::Mutex::new(None)),
-                std::sync::Arc::new(std::sync::Mutex::new(
-                    crate::orbital::OrbitalCoordinator::new(),
-                )),
-            );
+            define(definition, GravitySettings::default(), equal_masses());
             definition.add_field(Field::<OtherMass>::default());
             definition.add_scale_system::<OtherMass>(scale..=scale, |context, mass| {
                 mass.write(context.scale, 2.0);

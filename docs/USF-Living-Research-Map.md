@@ -1,6 +1,6 @@
 # Spacetime Engine / USF — Living Research Map
 
-Checkpoint 10 research inventory · implementation addendum 21 December 2026
+Checkpoint 10 research inventory · implementation addendum 22 December 2026
 
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
@@ -1296,10 +1296,19 @@ This advances checklist item 9.9 without adding a Core contract or registry. It 
 
 The focused validation is the existing inventory integrity check plus the Semantic State observation regression, whose invariant documentation now records the inventory/projection parity it protects.
 
-#### Seventeenth production consolidation slice — report classifier evidence separately from Semantic State
+#### Seventeenth production consolidation slice — report classifier evidence separately from Semantic State (historical before slice 18)
 
 The runtime-API `ClassifierDefinition` previously named an `output_semantic_state_id`, and the POC inventory linked the `OrbitalClassifier` directly to `OrbitalSemanticState`. That did not match executable behavior: `OrbitalClassifier::observe` returns `ClassificationObservation`, while the POC `OrbitalCoordinator` interprets that evidence and prepares model transitions and Semantic State. The descriptor now reports the classifier's actual Rust result type. Semantic State remains independently declared, and the POC inventory no longer asserts a direct classifier-to-state production edge.
 
 This corrects a concrete ontology and metadata mismatch for changeset items 5.1, 5.6, 6.1 and 9.9. It makes the current boundary clearer without adding a Core contract, a generic Classification type, or a new integration framework. The classification evidence still reaches only this POC coordinator; no general consumer relation or state-authority protocol is established. This follows the research map's P13/R09 distinction between classification evidence and persistent/authoritative Semantic State. The invariant documents now record both the actual classifier result and the content-owned interpretation step.
 
-A full local re-read also corrected stale checklist evidence that had attributed Semantic State handling and N-body/Kepler handoff to the classifier. Those responsibilities belong to the POC coordinator; update registration shares that coordinator state and its error channel. This improves the traceability record only and does not change runtime behavior.
+A full local re-read also corrected stale checklist evidence that had attributed Semantic State handling and N-body/Kepler handoff to the classifier. Those responsibilities belong to the POC coordinator. At this checkpoint, coordinator state and step errors still used shared closure captures; production ownership was subsequently changed in slice 18 below.
+
+
+#### Eighteenth production consolidation slice — put transition state behind Bevy resource access
+
+The POC no longer shares its orbital coordinator and step-failure channel between `GravityState` and the scheduled evolution closure through `Arc<Mutex<_>>`. They now live together in the POC-owned `GravityTransitionState` Bevy resource. The evolution system requests mutable ECS access to this resource and the typed Phenomenon state in one system signature. It prepares the whole physical and semantic candidate before assigning either; on preparation failure, both remain unchanged and the POC exposes the error through the same resource. Runtime semantic edits and state replacement read/commit the coordinator through typed resource access as well.
+
+This is POC integration cleanup informed by the checklist's authority and Bevy-integration sections (1.3, 6.1, 7.1, 7.2, 7.5, 7.9, 9.7–9.8) and the living map's P13/R09 distinction between classification evidence and Semantic State. It uses Bevy's scheduling/resource access without claiming that a Bevy resource itself establishes USF authority, participant messaging, or semantic ontology. The helper is private to the POC runtime; no Core API, universal participant model, or communication framework was introduced. Checklist rows remain Partial/Missing as recorded.
+
+The POC invariant document states the typed resource and candidate-publication behavior. The focused runtime regression verifies one scheduled system can mutate its selected Phenomenon collection and a typed integration resource together. Validation passed with Vapor Rust 1.97.0: all 47 POC unit tests and 7 Field-contract tests, workspace check, format check, and `git diff --check`.

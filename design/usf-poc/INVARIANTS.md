@@ -56,6 +56,13 @@ general policies imposed by the USF Core.
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does
   not claim that the classifier directly produces that state.
+- The Bevy POC adapter stores `OrbitalCoordinator` and the most recent step
+  failure in the typed `GravityTransitionState` resource. A scheduled evolution
+  system receives mutable ECS access to both that resource and the selected
+  Phenomenon collection. It prepares the full physical/semantic candidate
+  before publishing either value; a failed preparation preserves both. This
+  resource and registration helper are POC integration details, not Core
+  contracts or a general communication/authority protocol.
 
 ## Runtime State Changes
 
@@ -122,6 +129,9 @@ general policies imposed by the USF Core.
   configured traversal.
 - `gravity_poc::tests::failed_host_step_preserves_phenomena_semantics_time_and_history`
   protects failed-step atomicity; diagnostics may still report the failure.
+- `runtime::tests::phenomenon_evolution_can_update_its_integration_resource_together`
+  protects the POC host adapter's typed mutable access to Phenomenon state and
+  one Bevy integration resource from the same scheduled system.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
 - Existing numerical/orbital regression tests additionally cover two-body

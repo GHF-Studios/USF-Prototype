@@ -73,6 +73,15 @@ impl DefinitionContext<'_> {
         self.0.insert_resource(PhenomenonState { scale, values });
     }
 
+    pub(crate) fn insert_resource<R: Resource>(&mut self, resource: R) {
+        assert!(
+            !self.0.world().contains_resource::<R>(),
+            "POC resource already installed"
+        );
+        self.0.insert_resource(resource);
+    }
+
+    #[cfg(test)]
     pub(crate) fn add_phenomenon_system<T>(
         &mut self,
         mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
@@ -88,6 +97,33 @@ impl DefinitionContext<'_> {
             move |context: Res<ScaleContext>, mut state: ResMut<PhenomenonState<T>>| {
                 if context.scale == state.scale {
                     run(&mut state.values);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn add_phenomenon_system_with_resource<T, R>(
+        &mut self,
+        mut run: impl FnMut(&mut Vec<T>, &mut R) + Send + Sync + 'static,
+    ) where
+        T: Phenomenon + Send + Sync + 'static,
+        R: Resource<Mutability = bevy_ecs::component::Mutable>,
+    {
+        assert!(
+            self.0.world().contains_resource::<PhenomenonState<T>>(),
+            "Install Phenomena before registering evolution"
+        );
+        assert!(
+            self.0.world().contains_resource::<R>(),
+            "Install the integration resource before registering evolution"
+        );
+        self.0.add_systems(
+            ScaleUpdate,
+            move |context: Res<ScaleContext>,
+                  mut state: ResMut<PhenomenonState<T>>,
+                  mut resource: ResMut<R>| {
+                if context.scale == state.scale {
+                    run(&mut state.values, &mut *resource);
                 }
             },
         );
@@ -184,6 +220,24 @@ impl Universe {
             .world_mut()
             .resource_mut::<PhenomenonState<T>>()
             .values = values;
+    }
+
+    pub(crate) fn with_resource<R: Resource, Output>(
+        &self,
+        read: impl FnOnce(&R) -> Output,
+    ) -> Output {
+        read(self.app.world().resource::<R>())
+    }
+
+    pub(crate) fn with_resource_mut<R: Resource, Output>(
+        &mut self,
+        update: impl FnOnce(&mut R) -> Output,
+    ) -> Output
+    where
+        R: Resource<Mutability = bevy_ecs::component::Mutable>,
+    {
+        let mut resource = self.app.world_mut().resource_mut::<R>();
+        update(&mut resource)
     }
 
     pub fn field<K>(&self) -> &Field<K>
@@ -388,6 +442,51 @@ mod tests {
         );
         assert_eq!(
             universe.phenomena::<MarkerPhenomenon>(other_scale).unwrap()[0].updates,
+            1
+        );
+    }
+
+    #[derive(bevy_ecs::prelude::Resource)]
+    struct TransitionCount(usize);
+
+    #[test]
+    fn phenomenon_evolution_can_update_its_integration_resource_together() {
+        let scale = SpatialScale::new(0);
+        let mut universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(scale..=scale);
+                definition.install_phenomena(
+                    scale,
+                    vec![MarkerPhenomenon {
+                        id: PhenomenonId::new(7),
+                        updates: 0,
+                    }],
+                );
+                definition.insert_resource(TransitionCount(0));
+                definition
+                    .add_phenomenon_system_with_resource::<MarkerPhenomenon, TransitionCount>(
+                        |phenomena, transitions| {
+                            phenomena[0].updates += 1;
+                            transitions.0 += 1;
+                        },
+                    );
+            },
+            UniverseSeed(1),
+        );
+
+        universe.update();
+
+        assert_eq!(
+            universe.phenomena::<MarkerPhenomenon>(scale),
+            Some(
+                &[MarkerPhenomenon {
+                    id: PhenomenonId::new(7),
+                    updates: 1,
+                }][..]
+            )
+        );
+        assert_eq!(
+            universe.with_resource::<TransitionCount, _>(|count| count.0),
             1
         );
     }

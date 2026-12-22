@@ -127,7 +127,7 @@ Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC state and affects the active evolution model; it is carried by the content-specific `OrbitalCoordinator`, not the classifier's recognition evidence. It has no general Core or runtime participant contract. |
+| 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC state and affects the active evolution model; it is carried by the content-specific `OrbitalCoordinator` inside the Bevy `GravityTransitionState` resource, not the classifier's recognition evidence. It has no general Core or runtime participant contract. |
 | 6.2 | Associate with actors, relations, collections, regions | Partial | Current snapshot associates one state with a pair; other scopes do not exist. |
 | 6.3 | Derive from quantitative state | **Met (POC case)** | Orbital elements/classification derive from the next physical state. |
 | 6.4 | Influence quantitative state | **Met (POC case)** | Active orbital/N-body model controls evolution; typed `SetSemanticStateValue` requests update physical state through POC validation and a prepared transition. This is local content behavior, not a Core authority contract. |
@@ -144,11 +144,11 @@ Evidence: `design/usf-poc/src/definition/gravity.rs`; POC candidate validation/p
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 7.1 | Explicit state-evolution authority | Partial | One current update path owns the write; no general authority contract. |
-| 7.2 | Prevent conflicting state advances | Partial | Current commands and tick publish validated candidate state; no competing mechanism conflict policy. |
+| 7.1 | Explicit state-evolution authority | Partial | One scheduled POC system receives mutable access to the PointMass collection and `GravityTransitionState`, prepares the transition, then publishes both. The write path is explicit in this POC, but there is no general authority contract. |
+| 7.2 | Prevent conflicting state advances | Partial | Bevy's typed mutable resource access constrains the POC system's concurrent access to PointMass state and transition state; current commands and tick publish validated candidates. No policy resolves competing mechanisms or multiple contributions. |
 | 7.3 | Multiple mechanisms contribute one transition | Missing | Gravity/orbit produce complete alternative next-state vectors, not coordinated contributions. |
 | 7.4 | Separate request/influence from authority | Partial | Runtime commands request edits and POC validates/applies them; this is app command policy, not participant authority. |
-| 7.5 | Communicate without unrestricted internal access | Missing | No general request/response/change communication contract; closure-based POC update registration shares coordinator state and an error channel. |
+| 7.5 | Communicate without unrestricted internal access | Missing | No general request/response/change communication contract. The POC evolution closure receives direct mutable access to its typed `GravityTransitionState` integration resource; this is a local system signature, not a standardized participant communication contract. |
 | 7.6 | Investigate Bevy communication/systems as foundations | Partial / in progress | Systems/queries/resources are used and ECS APIs researched; Messages/Observers are not used. None alone defines semantic authority. |
 | 7.7 | Transfer authority between models | Partial | N-body↔Kepler handoff is coordinated by one POC `OrbitalCoordinator`; no independent authority-transfer protocol exists. |
 | 7.8 | Preserve identity/state across handoff | Partial | IDs and some history survive; model-specific state is recalculated or cleared. No general guarantee. |
@@ -182,8 +182,8 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `de
 | 9.4 | Explicit correctness-relevant ordering | Partial | Graph establishes installation before evolution registration; no general multi-system ordering contract. |
 | 9.5 | Common interaction mechanism for independent processes | Missing | Beyond FieldRead and typed graph glue, content is directly wired. |
 | 9.6 | Dynamic authored runtime interactions | Partial | Experimental relationship exists in one example; production runtime composition is statically authored. |
-| 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App/schedule/resources and experimental entities/relationships are used; communication/lifecycle facilities lack a direct comparison. |
-| 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App/systems; custom scale traversal/host adapters remain and need justification. |
+| 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App, schedules, and typed resources provide the POC system's state-access boundary; experimental entities/relationships also exist. Messages, Observers, and lifecycle facilities lack a direct comparison, and no Bevy facility alone defines semantic authority. |
+| 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App, schedules, systems, and resource access. The POC now stores its coordinator/error channel as a resource instead of sharing them through `Arc<Mutex<_>>`; custom scale traversal and host adapters remain local choices that need justification. |
 | 9.9 | Reduce Rust/metadata duplication | Partial | Inventory Rust type names come from concrete Rust types, and the classifier declaration reports `ClassificationObservation` rather than a false Semantic State output link. PointMass property IDs are shared across inventory, snapshot projection, and command parsing; top-level orbital Semantic State IDs are shared across inventory/projection, and nested `OrbitalElements` IDs across projection/edit decoding. An existing regression compares the inventory's top-level Semantic State properties with the fields actually projected. Descriptions, dependency IDs, and typed property conversions remain content-authored separately; the inventory does not declare the nested `OrbitalElements` schema, and there is no general metadata binding/validation contract. |
 | 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; POC runtime and content registration depend on Bevy-specific context. |
 
@@ -251,26 +251,14 @@ Use this as a deliberate repeated review, not a one-time checklist transcription
 
 The next review pass should begin from the actual source for each proposed implementation slice and recheck all rows it could affect, plus the relevant map constraints. Any changed status should cite new code evidence or a deliberately revised requirement; no row should be marked met merely because a type with the right name exists.
 
-### Current implementation checkpoint
+### Current implementation checkpoint — 22 December 2026
 
-The production POC now uses its live PointMass state as the sole source for the PointMass Phenomena exposed to the workbench. The grouping root and hierarchy/type/name/property projection are derived when observing; edits, create/remove, evolution, and reset therefore cannot leave a separately stored descriptive list stale. This is the first production slice for checklist 2.2. It does not provide generic Phenomenon state, authored rename/parent relationships, arbitrary types, or the three constituent-domain hierarchies. The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a separate narrow, removable spike: it selects contributors through one ECS relationship and compares its one-step state to a direct pure-solver reference. This tests adapter equivalence for one mapping, not an alternative backend, architecture verdict, or B08 pass.
+The latest production slices are recorded chronologically in the [Living Research Map](USF-Living-Research-Map.md), entries 14–18. Together they move descriptive inventory out of Core, keep identity separate from editable PointMass properties, align Semantic State inventory/projection keys, correct the classifier result boundary, and put the POC orbital coordinator plus step failure in a typed Bevy resource. The live PointMass state remains the sole POC source for Phenomena; scalar mass and vector gravity remain separate computed Fields, and gravity evolution samples that computed field. No generic participant framework, general authority contract, or public Bevy ontology has been added.
 
-Run with Vapor Rust 1.97.0:
+For the newest slice, one POC system has typed mutable access to PointMass state and `GravityTransitionState`, prepares a complete transition before publishing, and leaves both unchanged if preparation fails. This improves the local integration boundary while checklist 7.1/7.2 remain Partial and 7.5 remains Missing: a Bevy resource is not a USF communication or authority model. Checklist rows and the map keep those limits explicit.
 
-```text
-cargo +1.97.0 run --locked -p usf-poc --example ecs_entity_gravity
-```
-
-The example has run successfully; formatter and whitespace checks pass. No production Core or POC source has changed in this checkpoint.
+Validation with Vapor Rust 1.97.0 passed: `cargo +1.97.0 test --locked -p usf-poc` (47 unit tests and 7 Field-contract tests), `cargo +1.97.0 check --locked --workspace`, `cargo +1.97.0 fmt --all -- --check`, and `git diff --check`. The new runtime regression protects the system's typed access to both state and integration resource; existing failed-step tests continue to protect candidate failure atomicity.
 
 ## Next pass
 
-Before a production refactor, revisit every `Partial`, `Missing`, and `Staged` row and make an explicit scope decision:
-
-- which contracts genuinely belong in the USF language/Core;
-- which behaviors belong in gravity POC content;
-- which are execution-host/integration responsibilities;
-- which are explicitly later-stage validation only;
-- and what smallest integrated code slice can close a coherent critical cluster while preserving all cross-cutting constraints above.
-
-The first production implementation slice should be selected only after that second pass. Its acceptance criteria should cite checklist IDs and explain the invariants that any focused tests protect.
+Select the next code slice from the actual source and a fresh pass over the changeset checklist, the uncheckboxed integration principles, and the relevant Living Research Map constraints. Preserve the staged boundary: use A/B to consolidate existing gravity/orbit content, and keep C/D as foresight constraints rather than immediate feature work. Each slice must name the evidence it improves, keep Core changes narrowly justified, and record which claims remain open. No checklist status should change without matching code evidence and a re-read of its map dependencies.

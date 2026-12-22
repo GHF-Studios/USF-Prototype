@@ -1,7 +1,4 @@
-use std::{
-    collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
-};
+use std::collections::{BTreeMap, VecDeque};
 
 use usf_runtime_api::{
     ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertyValue,
@@ -17,6 +14,7 @@ mod observation;
 use crate::orbital::{orbital_semantic_state_value, OrbitalCoordinator};
 use crate::{
     definition,
+    definition::gravity::GravityTransitionState,
     gravity::{GravitationalField, GravitySettings, PointMass},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
@@ -55,8 +53,6 @@ struct GravityState {
     universe: Universe,
     update_count: u64,
     next_phenomenon_id: u64,
-    step_error: Arc<Mutex<Option<String>>>,
-    orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
     history: VecDeque<(f64, u64, String, Vec<PointMass>)>,
 }
 
@@ -70,15 +66,7 @@ impl GravityState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
-        let step_error = Arc::new(Mutex::new(None));
-        let orbital_coordinator = Arc::new(Mutex::new(OrbitalCoordinator::new()));
-        let universe = create_universe(
-            seed,
-            settings,
-            initial_masses.clone(),
-            Arc::clone(&step_error),
-            Arc::clone(&orbital_coordinator),
-        );
+        let universe = create_universe(seed, settings, initial_masses.clone());
         Self {
             seed,
             settings,
@@ -86,23 +74,15 @@ impl GravityState {
             universe,
             update_count: 0,
             next_phenomenon_id,
-            step_error,
-            orbital_coordinator,
             history: VecDeque::new(),
         }
     }
 
     fn restart(&mut self) {
-        if let Ok(mut error) = self.step_error.lock() {
-            *error = None;
-        }
-        self.orbital_coordinator = Arc::new(Mutex::new(OrbitalCoordinator::new()));
         self.universe = create_universe(
             self.seed,
             self.settings,
             self.definition.initial_masses.clone(),
-            Arc::clone(&self.step_error),
-            Arc::clone(&self.orbital_coordinator),
         );
         self.update_count = 0;
         self.history.clear();
@@ -239,10 +219,8 @@ impl UniverseState for GravityState {
         let scales: Vec<_> = scale_range.clone().map(|scale| scale.to_string()).collect();
         let selected_scale = Self::selected_scale(context);
         let semantic = self
-            .orbital_coordinator
-            .lock()
-            .map(|semantic| semantic.clone())
-            .unwrap_or_else(|_| OrbitalCoordinator::new());
+            .universe
+            .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
         let fields = vec![];
         let semantic_states = vec![SemanticStateSnapshot {
             definition_id: definition::ORBITAL_STATE_ID.into(),
@@ -326,10 +304,9 @@ impl UniverseState for GravityState {
             });
         }
         let status = self
-            .step_error
-            .lock()
-            .map(|error| {
-                error.as_ref().map_or_else(
+            .universe
+            .with_resource::<GravityTransitionState, _>(|runtime| {
+                runtime.step_error.as_ref().map_or_else(
                     || {
                         format!(
                             "Ready · {} · perturbation ratio {:.3e}",
@@ -338,8 +315,7 @@ impl UniverseState for GravityState {
                     },
                     |error| format!("Simulation step failed: {error}"),
                 )
-            })
-            .unwrap_or_else(|_| "Gravity step status unavailable".into());
+            });
 
         let trajectories = self.trajectory_snapshots(&semantic);
         UniverseSnapshot {
@@ -356,16 +332,12 @@ impl UniverseState for GravityState {
     }
 
     fn step(&mut self) -> Result<(), RuntimeError> {
-        *self
-            .step_error
-            .lock()
-            .map_err(|_| RuntimeError("gravity step status lock poisoned".into()))? = None;
+        self.universe
+            .with_resource_mut::<GravityTransitionState, _>(|runtime| runtime.step_error = None);
         self.universe.update();
         if let Some(error) = self
-            .step_error
-            .lock()
-            .map_err(|_| RuntimeError("gravity step status lock poisoned".into()))?
-            .clone()
+            .universe
+            .with_resource::<GravityTransitionState, _>(|runtime| runtime.step_error.clone())
         {
             return Err(RuntimeError(error));
         }
@@ -465,10 +437,11 @@ impl UniverseState for GravityState {
                     .point_masses(definition::POINT_MASS_SCALE)
                     .unwrap()
                     .to_vec();
-                let mut semantic = self
-                    .orbital_coordinator
-                    .lock()
-                    .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
+                let semantic =
+                    self.universe
+                        .with_resource::<GravityTransitionState, _>(|runtime| {
+                            runtime.coordinator.clone()
+                        });
                 let expected_subjects = semantic
                     .state
                     .pair
@@ -484,8 +457,10 @@ impl UniverseState for GravityState {
                     .map_err(RuntimeError)?;
                 self.universe
                     .replace_phenomena::<PointMass>(prepared.masses);
-                *semantic = prepared.coordinator;
-                drop(semantic);
+                self.universe
+                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                        runtime.coordinator = prepared.coordinator;
+                    });
                 self.record_current_state();
                 Ok(RuntimeCommandOutcome::Applied)
             }
@@ -511,16 +486,17 @@ impl GravityState {
         else {
             return;
         };
-        if let Ok(semantic) = self.orbital_coordinator.lock() {
-            self.history.push_back((
-                semantic.provenance.simulation_time,
-                semantic.provenance.segment_id,
-                semantic.model_label().into(),
-                masses,
-            ));
-            while self.history.len() > 512 {
-                self.history.pop_front();
-            }
+        let semantic = self
+            .universe
+            .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
+        self.history.push_back((
+            semantic.provenance.simulation_time,
+            semantic.provenance.segment_id,
+            semantic.model_label().into(),
+            masses,
+        ));
+        while self.history.len() > 512 {
+            self.history.pop_front();
         }
     }
 
@@ -541,11 +517,10 @@ impl GravityState {
     fn validate_and_replace(&mut self, candidate: Vec<PointMass>) -> Result<(), RuntimeError> {
         crate::gravity::step_masses(&candidate, self.settings)
             .map_err(|error| RuntimeError(format!("invalid PointMass state: {error:?}")))?;
-        let mut semantic = self
-            .orbital_coordinator
-            .lock()
-            .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
-        let mut next_semantic = semantic.clone();
+        let semantic = self
+            .universe
+            .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
+        let mut next_semantic = semantic;
         let retained_orbit = next_semantic.state.active_model
             == crate::orbital::ActiveModel::KeplerTwoBody
             && candidate.len() > 2
@@ -560,8 +535,10 @@ impl GravityState {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }
         self.universe.replace_phenomena::<PointMass>(candidate);
-        *semantic = next_semantic;
-        drop(semantic);
+        self.universe
+            .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                runtime.coordinator = next_semantic;
+            });
         self.record_current_state();
         Ok(())
     }
@@ -571,19 +548,9 @@ fn create_universe(
     seed: u64,
     settings: GravitySettings,
     initial_masses: Vec<PointMass>,
-    step_error: Arc<Mutex<Option<String>>>,
-    orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
 ) -> Universe {
     Universe::create(
-        move |definition| {
-            definition::define(
-                definition,
-                settings,
-                initial_masses,
-                step_error,
-                orbital_coordinator,
-            )
-        },
+        move |definition| definition::define(definition, settings, initial_masses),
         UniverseSeed(seed),
     )
 }
