@@ -193,9 +193,16 @@ pub enum TrajectoryKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldSnapshot {
     pub id: String,
+    /// Scale label of this hosted Field representation. The same logical
+    /// Field may have a separate representation at another scale.
+    pub scale: String,
     pub name: String,
+    /// Content-defined representation description. This does not imply a
+    /// storage strategy; an analytical Field can have no enumerable entries.
+    pub representation: String,
     pub address_type: String,
     pub value_type: String,
+    /// Enumerable address/value pairs, when this representation exposes them.
     pub entries: Vec<FieldEntrySnapshot>,
 }
 

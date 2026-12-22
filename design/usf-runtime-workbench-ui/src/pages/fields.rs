@@ -5,9 +5,9 @@ use crate::{
     canvas_navigation,
     viewport::{ViewMode, ViewState},
     visualization::{
-        providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, SourceIdentity,
+        providers::{self, ProviderId, ProviderRequest},
+        representations::{MethodId, ViewInstance, canvas, controls},
     },
 };
 use eframe::egui;
@@ -230,16 +230,17 @@ impl FieldsPage {
         egui::ScrollArea::vertical()
             .id_salt("fields_source_list")
             .show(ui, |ui| {
-                ui.strong("Stored fields");
+                ui.strong("Field representations");
                 let physical_fields = snapshot.fields.iter();
                 if !physical_fields.clone().next().is_some() {
-                    ui.label("No stored fields exposed.");
+                    ui.label("No Field representations exposed at this scale.");
                 }
                 for field in physical_fields {
                     ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
+                        ui.label(format!("Scale {} · {}", field.scale, field.representation));
                         ui.monospace(field.id.as_str());
                         if field.entries.is_empty() {
-                            ui.weak("No addresses in this observation.");
+                            ui.weak("This representation has no enumerable address/value entries; sample it through the computed field view.");
                         }
                         for entry in &field.entries {
                             let choice = SourceChoice::Stored {

@@ -63,6 +63,7 @@ impl ScalesPage {
                     .show(ui, |ui| {
                         for field in fields {
                             ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
+                                ui.weak(&field.representation);
                                 let entries = field_entries_at_scale(field, scale);
                                 if entries.is_empty() {
                                     ui.weak(field_value_state(entries.len()));

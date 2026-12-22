@@ -153,7 +153,39 @@ impl UniverseState for GravityState {
         let semantic_state = self
             .semantic_state()
             .expect("the Gravity POC installs its orbital Semantic State");
-        let fields = vec![];
+        let mass_field_id = FieldId::new(MassField::DEFINITION_ID);
+        let gravity_field_id = FieldId::new(GravitationalField::DEFINITION_ID);
+        let fields = selected_scale
+            .into_iter()
+            .flat_map(|scale| {
+                let scale_label = scale.label().to_string();
+                let mass = self
+                    .universe
+                    .field_instance::<MassField>(&mass_field_id, scale)
+                    .map(|field| usf_runtime_api::FieldSnapshot {
+                        id: field.id().as_str().into(),
+                        scale: scale_label.clone(),
+                        name: "Mass".into(),
+                        representation: "Analytical point-source field".into(),
+                        address_type: std::any::type_name::<usf_poc::gravity::Vec3>().into(),
+                        value_type: "f64".into(),
+                        entries: Vec::new(),
+                    });
+                let gravity = self
+                    .universe
+                    .field_instance::<GravitationalField>(&gravity_field_id, scale)
+                    .map(|field| usf_runtime_api::FieldSnapshot {
+                        id: field.id().as_str().into(),
+                        scale: scale_label,
+                        name: "Gravitational acceleration".into(),
+                        representation: "Analytical Newtonian point-source field".into(),
+                        address_type: std::any::type_name::<usf_poc::gravity::Vec3>().into(),
+                        value_type: std::any::type_name::<usf_poc::gravity::Vec3>().into(),
+                        entries: Vec::new(),
+                    });
+                [mass, gravity].into_iter().flatten()
+            })
+            .collect();
         let semantic_states = vec![SemanticStateSnapshot {
             id: semantic_state.id().clone(),
             definition_id: ORBITAL_STATE_DEFINITION_ID.into(),
@@ -169,8 +201,6 @@ impl UniverseState for GravityState {
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
         let phenomena = phenomenon_snapshots(&current_masses);
         let address = scale_address(context);
-        let mass_field_id = FieldId::new(MassField::DEFINITION_ID);
-        let gravity_field_id = FieldId::new(GravitationalField::DEFINITION_ID);
         let mass_field = selected_scale
             .and_then(|scale| {
                 self.universe
