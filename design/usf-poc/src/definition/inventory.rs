@@ -1,7 +1,15 @@
 //! Explicit content declarations; Rust implementations remain authoritative.
 
 use super::GravityDefinition;
-use crate::phenomena::POINT_MASS_TYPE_ID;
+use crate::{
+    fields::{gravity::GravitationalField, mass::MassField},
+    gravity::Vec3,
+    kernels::gravity::GravityKernel,
+    orbit::{OrbitPair, OrbitalElements},
+    orbital::{ActiveModel, OrbitalSemanticState},
+    orbital_classifier::OrbitalClassifier,
+    phenomena::{PointMass, POINT_MASS_TYPE_ID},
+};
 use usf::definition::{
     ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
     FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
@@ -12,10 +20,14 @@ pub(crate) const GRAVITY_ACCELERATION_ID: &str = "gravity-acceleration";
 pub(crate) const ORBITAL_CLASSIFIER_ID: &str = "orbital-classifier";
 pub(crate) const ORBITAL_STATE_ID: &str = "orbital-semantics";
 
-fn property(name: &str, rust_type: &str, description: &str) -> DefinitionProperty {
+fn rust_type<T: 'static>() -> String {
+    std::any::type_name::<T>().into()
+}
+
+fn property<T: 'static>(name: &str, description: &str) -> DefinitionProperty {
     DefinitionProperty {
         name: name.into(),
-        rust_type: rust_type.into(),
+        rust_type: rust_type::<T>(),
         description: description.into(),
     }
 }
@@ -26,37 +38,37 @@ impl GravityDefinition {
             phenomenon_types: vec![PhenomenonTypeDefinition {
                 id: POINT_MASS_TYPE_ID.into(),
                 name: "Point mass".into(),
-                rust_type: "usf_poc::phenomena::PointMass".into(),
+                rust_type: rust_type::<PointMass>(),
                 description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
                 properties: vec![
-                    property("phenomenon", "usf::phenomenon::PhenomenonId", "Stable Phenomenon identity associated with this manifestation."),
-                    property("mass", "f64", "Finite positive mass."),
-                    property("position", "usf_poc::gravity::Vec3", "Position in world coordinates."),
-                    property("velocity", "usf_poc::gravity::Vec3", "Velocity in world coordinates."),
+                    property::<usf::phenomenon::PhenomenonId>("phenomenon", "Stable Phenomenon identity associated with this manifestation."),
+                    property::<f64>("mass", "Finite positive mass."),
+                    property::<Vec3>("position", "Position in world coordinates."),
+                    property::<Vec3>("velocity", "Velocity in world coordinates."),
                 ],
                 manifested_by_fields: vec![MASS_ID.into()],
             }],
             fields: vec![
                 FieldDefinition {
                     id: MASS_ID.into(), name: "Mass".into(),
-                    rust_type: "usf_poc::fields::mass::MassField".into(),
-                    address_type: "usf_poc::gravity::Vec3".into(),
-                    value_type: "f64".into(),
+                    rust_type: rust_type::<MassField<'_>>(),
+                    address_type: rust_type::<Vec3>(),
+                    value_type: rust_type::<f64>(),
                     description: "Exact point-source scalar mass: coincident Phenomena sum; other world positions are zero. This is not a continuous density.".into(),
                     kind: FieldDefinitionKind::Computed, source_field_ids: vec![],
                 },
                 FieldDefinition {
                     id: GRAVITY_ACCELERATION_ID.into(), name: "Gravitational acceleration".into(),
-                    rust_type: "usf_poc::fields::gravity::GravitationalField".into(),
-                    address_type: "usf_poc::gravity::Vec3".into(),
-                    value_type: "usf_poc::gravity::Vec3".into(),
+                    rust_type: rust_type::<GravitationalField>(),
+                    address_type: rust_type::<Vec3>(),
+                    value_type: rust_type::<Vec3>(),
                     description: "Continuous computed acceleration sampled at a world position from masses at the selected scale; softened N-body or exact isolated two-body law according to the active model. No stored grid is allocated.".into(),
                     kind: FieldDefinitionKind::Computed, source_field_ids: vec![MASS_ID.into()],
                 },
             ],
             kernels: vec![KernelDefinition {
                 id: "gravity-interaction".into(), name: "Gravity interaction".into(),
-                rust_type: "usf_poc::kernels::gravity::GravityKernel".into(),
+                rust_type: rust_type::<GravityKernel>(),
                 description: "Samples scalar mass once per unique Phenomenon source position to evaluate vector acceleration.".into(),
                 input_field_ids: vec![MASS_ID.into()],
                 input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
@@ -64,20 +76,20 @@ impl GravityDefinition {
             }],
             classifiers: vec![ClassifierDefinition {
                 id: ORBITAL_CLASSIFIER_ID.into(), name: "Orbital classifier".into(),
-                rust_type: "usf_poc::orbital_classifier::OrbitalClassifier".into(),
+                rust_type: rust_type::<OrbitalClassifier>(),
                 description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and switches to full N-body trajectories when external bodies occur.".into(),
                 input_field_ids: vec![], input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()], output_semantic_state_id: ORBITAL_STATE_ID.into(),
             }],
             semantic_states: vec![SemanticStateDefinition {
                 id: ORBITAL_STATE_ID.into(), name: "Orbital semantic state".into(),
-                rust_type: "usf_poc::orbital::OrbitalSemanticState".into(),
+                rust_type: rust_type::<OrbitalSemanticState>(),
                 description: "Derived current-run POC classification and values driving evolution. Entry evidence, diagnostics, and trajectory provenance are separate; no general authority or persistence policy is implied.".into(),
                 properties: vec![
-                    property("active_model", "usf_poc::orbital::ActiveModel", "Active motion classification and evolution model."),
-                    property("pair", "Option<usf_poc::orbit::OrbitPair>", "Recognized pair; absent in trajectory mode."),
-                    property("elements", "Option<usf_poc::orbit::OrbitalElements>", "Active elliptic elements; absent without a valid orbit."),
-                    property("barycenter", "usf_poc::gravity::Vec3", "Active pair barycenter in world coordinates."),
-                    property("barycenter_velocity", "usf_poc::gravity::Vec3", "Active pair barycenter velocity."),
+                    property::<ActiveModel>("active_model", "Active motion classification and evolution model."),
+                    property::<Option<OrbitPair>>("pair", "Recognized pair; absent in trajectory mode."),
+                    property::<Option<OrbitalElements>>("elements", "Active elliptic elements; absent without a valid orbit."),
+                    property::<Vec3>("barycenter", "Active pair barycenter in world coordinates."),
+                    property::<Vec3>("barycenter_velocity", "Active pair barycenter velocity."),
                 ],
             }],
         }

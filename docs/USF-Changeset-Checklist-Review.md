@@ -184,7 +184,7 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `de
 | 9.6 | Dynamic authored runtime interactions | Partial | Experimental relationship exists in one example; production runtime composition is statically authored. |
 | 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App/schedule/resources and experimental entities/relationships are used; communication/lifecycle facilities lack a direct comparison. |
 | 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App/systems; custom scale traversal/host adapters remain and need justification. |
-| 9.9 | Reduce Rust/metadata duplication | Missing | Inventory type/property strings duplicate implementation and runtime property parsing/projection. |
+| 9.9 | Reduce Rust/metadata duplication | Partial | Inventory Rust type names now come from the concrete Rust types, so those labels cannot silently drift during type refactors. Property names, descriptions, dependency IDs, and runtime property parsing/projection remain separately authored; there is no general metadata binding/validation contract. |
 | 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; POC runtime and content registration depend on Bevy-specific context. |
 
 ## 10. Progressive validation scenarios
@@ -206,7 +206,7 @@ The checklist is not a request to add 82 Core types. Re-reading it against the c
 4. **Classification is not model ownership.** The orbit path remains the clearest responsibility pressure point. Classification evidence and observation now live in `OrbitalClassifier`; candidate physical advancement lives in `orbital_evolution`; model selection, semantic transition and segment/time provenance remain in the POC's `OrbitalCoordinator`. Results are available without the classifier advancing physical state, but no general integration or authority contract follows from this split.
 5. **Bevy scheduling is not semantic authority.** Query access tracking and a single writer make a current transition safe; they do not decide whether overlapping Kernels may contribute, who commits, or how failed/competing transitions resolve.
 6. **Scale hierarchy is not a 36-step schedule.** Current scale integers neither represent nested reality nor establish relationships among Field, Phenomenon, and Semantic-State hierarchies. Avoid naming schedule refactors “multiscale.”
-7. **Inventory is not implementation binding.** Rust type-name strings and property names are duplicated declarations. Before adding a metadata generation/registry layer, prove which relationships must be inspected or validated and whether Rust types/traits can eliminate that duplication directly.
+7. **Inventory is not implementation binding.** Rust type-name strings now derive from concrete Rust types, but property names and runtime projection are still duplicated declarations. Before adding a metadata generation/registry layer, prove which relationships must be inspected or validated and whether Rust types/traits can eliminate that duplication directly.
 8. **A/B are the immediate architecture tests.** The draft explicitly stages C/D. Use them as foresight constraints, not reasons to build electrostatics or coarse-graining infrastructure now.
 
 ### Prose requirements that are not checkbox rows

@@ -43,6 +43,26 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         inventory.kernels[0].rust_type,
         std::any::type_name::<crate::kernels::gravity::GravityKernel>()
     );
+    assert_eq!(
+        inventory.fields[0].rust_type,
+        std::any::type_name::<crate::fields::mass::MassField<'_>>()
+    );
+    assert_eq!(
+        inventory.fields[1].rust_type,
+        std::any::type_name::<crate::fields::gravity::GravitationalField>()
+    );
+    assert_eq!(
+        inventory.classifiers[0].rust_type,
+        std::any::type_name::<crate::orbital_classifier::OrbitalClassifier>()
+    );
+    assert_eq!(
+        inventory.semantic_states[0].rust_type,
+        std::any::type_name::<crate::orbital::OrbitalSemanticState>()
+    );
+    assert_eq!(
+        inventory.phenomenon_types[0].properties[2].rust_type,
+        std::any::type_name::<crate::gravity::Vec3>()
+    );
     assert_eq!(inventory.kernels[0].input_field_ids, ["mass"]);
     assert_eq!(
         inventory.kernels[0].input_phenomenon_type_ids,
