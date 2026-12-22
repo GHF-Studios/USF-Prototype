@@ -96,7 +96,7 @@ impl GravityState {
         Some(SpatialScale::new(index))
     }
 
-    fn point_masses(&self, scale: SpatialScale) -> Option<&[PointMass]> {
+    fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
         self.universe.phenomena::<PointMass>(scale)
     }
 
@@ -174,7 +174,7 @@ impl GravityState {
                         let time = period * index as f64 / 96.0;
                         if let Ok(state) = crate::orbit::pair_state_at(
                             pair,
-                            current,
+                            &current,
                             elements,
                             semantic.state.barycenter,
                             semantic.state.barycenter_velocity,
@@ -231,15 +231,16 @@ impl UniverseState for GravityState {
                 .unwrap_or_default(),
             value: orbital_semantic_state_value(&semantic.state),
         }];
-        let phenomena = phenomenon_snapshots(
-            self.point_masses(definition::POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0"),
-        );
+        let current_masses = self
+            .point_masses(definition::POINT_MASS_SCALE)
+            .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+        let phenomena = phenomenon_snapshots(&current_masses);
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
         let exact_pair = selected_scale == Some(definition::POINT_MASS_SCALE)
             && semantic.state.active_model == crate::orbital::ActiveModel::KeplerTwoBody;
         let field = selected_masses
+            .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
                 GravitationalField::new(masses, self.settings).map_err(|error| format!("{error:?}"))
@@ -248,7 +249,7 @@ impl UniverseState for GravityState {
         let mut computed_field_samples = Vec::with_capacity(context.field_probes.len() + 1);
         computed_field_samples.push(computed_field_sample(
             &field,
-            selected_masses,
+            selected_masses.as_deref(),
             exact_pair,
             self.settings.gravitational_constant,
             &address,
@@ -259,7 +260,7 @@ impl UniverseState for GravityState {
         computed_field_samples.extend(context.field_probes.iter().map(|probe| {
             computed_field_sample(
                 &field,
-                selected_masses,
+                selected_masses.as_deref(),
                 exact_pair,
                 self.settings.gravitational_constant,
                 &address,
@@ -269,6 +270,7 @@ impl UniverseState for GravityState {
             )
         }));
         let mass_field = selected_masses
+            .as_deref()
             .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
             .and_then(|masses| {
                 crate::fields::mass::MassField::new(masses).map_err(|error| format!("{error:?}"))
@@ -480,10 +482,7 @@ impl UniverseState for GravityState {
 
 impl GravityState {
     fn record_current_state(&mut self) {
-        let Some(masses) = self
-            .point_masses(definition::POINT_MASS_SCALE)
-            .map(<[PointMass]>::to_vec)
-        else {
+        let Some(masses) = self.point_masses(definition::POINT_MASS_SCALE) else {
             return;
         };
         let semantic = self

@@ -6,6 +6,12 @@ use usf::{
     phenomenon::Phenomenon,
 };
 
+mod phenomena;
+use phenomena::{
+    collect_phenomena, install_phenomena, publish_existing_phenomena, replace_phenomena,
+    validate_existing_phenomena, PhenomenonDomain, PhenomenonInstance,
+};
+
 /// A POC field address and traversal index; scale policy belongs to this runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SpatialScale(i32);
@@ -42,19 +48,12 @@ struct SpatialScaleRange(RangeInclusive<SpatialScale>);
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct ScaleUpdate;
 
-/// Live POC Phenomenon state; this collection is not a Field.
-#[derive(Resource)]
-struct PhenomenonState<T> {
-    scale: SpatialScale,
-    values: Vec<T>,
-}
-
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
     pub(crate) fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<T>)
     where
-        T: Phenomenon + Send + Sync + 'static,
+        T: Phenomenon + Clone + Send + Sync + 'static,
     {
         let scales = &self
             .0
@@ -67,10 +66,10 @@ impl DefinitionContext<'_> {
             "Phenomenon scale {scale:?} is outside the configured spatial-scale traversal"
         );
         assert!(
-            !self.0.world().contains_resource::<PhenomenonState<T>>(),
+            !self.0.world().contains_resource::<PhenomenonDomain<T>>(),
             "Phenomena already installed"
         );
-        self.0.insert_resource(PhenomenonState { scale, values });
+        install_phenomena::<T>(self.0.world_mut(), scale, values);
     }
 
     pub(crate) fn insert_resource<R: Resource>(&mut self, resource: R) {
@@ -86,31 +85,43 @@ impl DefinitionContext<'_> {
         &mut self,
         mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
     ) where
-        T: Phenomenon + Send + Sync + 'static,
+        T: Phenomenon + Clone + Send + Sync + 'static,
     {
         assert!(
-            self.0.world().contains_resource::<PhenomenonState<T>>(),
+            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
             "Install Phenomena before registering evolution"
         );
         self.0.add_systems(
             ScaleUpdate,
-            move |context: Res<ScaleContext>, mut state: ResMut<PhenomenonState<T>>| {
-                if context.scale == state.scale {
-                    run(&mut state.values);
+            move |context: Res<ScaleContext>,
+                  domain: Res<PhenomenonDomain<T>>,
+                  mut instances: Query<(Entity, &mut PhenomenonInstance<T>)>| {
+                if context.scale != domain.scale {
+                    return;
                 }
+                let mut values: Vec<_> = instances
+                    .iter_mut()
+                    .map(|(_, instance)| instance.value.clone())
+                    .collect();
+                values.sort_by_key(Phenomenon::id);
+                run(&mut values);
+                publish_existing_phenomena(&mut instances, values);
             },
         );
     }
 
+    /// Register evolution over staged Phenomenon and integration-resource
+    /// candidates. `R::clone` must provide independent candidate state for the
+    /// content to receive failure-atomic publication semantics.
     pub(crate) fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
         mut run: impl FnMut(&mut Vec<T>, &mut R) + Send + Sync + 'static,
     ) where
-        T: Phenomenon + Send + Sync + 'static,
-        R: Resource<Mutability = bevy_ecs::component::Mutable>,
+        T: Phenomenon + Clone + Send + Sync + 'static,
+        R: Resource<Mutability = bevy_ecs::component::Mutable> + Clone,
     {
         assert!(
-            self.0.world().contains_resource::<PhenomenonState<T>>(),
+            self.0.world().contains_resource::<PhenomenonDomain<T>>(),
             "Install Phenomena before registering evolution"
         );
         assert!(
@@ -120,10 +131,20 @@ impl DefinitionContext<'_> {
         self.0.add_systems(
             ScaleUpdate,
             move |context: Res<ScaleContext>,
-                  mut state: ResMut<PhenomenonState<T>>,
+                  domain: Res<PhenomenonDomain<T>>,
+                  mut instances: Query<(Entity, &mut PhenomenonInstance<T>)>,
                   mut resource: ResMut<R>| {
-                if context.scale == state.scale {
-                    run(&mut state.values, &mut *resource);
+                if context.scale == domain.scale {
+                    let mut values: Vec<_> = instances
+                        .iter_mut()
+                        .map(|(_, instance)| instance.value.clone())
+                        .collect();
+                    values.sort_by_key(Phenomenon::id);
+                    let mut resource_candidate = (*resource).clone();
+                    run(&mut values, &mut resource_candidate);
+                    validate_existing_phenomena(&instances, &values);
+                    publish_existing_phenomena(&mut instances, values);
+                    *resource = resource_candidate;
                 }
             },
         );
@@ -204,22 +225,23 @@ impl Universe {
         self.app.update();
     }
 
-    pub fn phenomena<T>(&self, scale: SpatialScale) -> Option<&[T]>
+    pub fn phenomena<T>(&self, scale: SpatialScale) -> Option<Vec<T>>
     where
-        T: Phenomenon + Send + Sync + 'static,
+        T: Phenomenon + Clone + Send + Sync + 'static,
     {
-        let state = self.app.world().get_resource::<PhenomenonState<T>>()?;
-        (scale == state.scale).then_some(state.values.as_slice())
+        let domain = self.app.world().get_resource::<PhenomenonDomain<T>>()?;
+        (scale == domain.scale).then(|| collect_phenomena::<T>(self.app.world()))
     }
 
     pub(crate) fn replace_phenomena<T>(&mut self, values: Vec<T>)
     where
-        T: Phenomenon + Send + Sync + 'static,
+        T: Phenomenon + Clone + Send + Sync + 'static,
     {
-        self.app
-            .world_mut()
-            .resource_mut::<PhenomenonState<T>>()
-            .values = values;
+        assert!(
+            self.app.world().contains_resource::<PhenomenonDomain<T>>(),
+            "Phenomena are not installed"
+        );
+        replace_phenomena::<T>(self.app.world_mut(), values);
     }
 
     pub(crate) fn with_resource<R: Resource, Output>(
@@ -288,7 +310,7 @@ mod tests {
     use usf::field::{Field, FieldKey};
     use usf::phenomenon::Phenomenon;
 
-    #[derive(Debug, PartialEq)]
+    #[derive(Clone, Debug, PartialEq)]
     struct MarkerPhenomenon {
         id: PhenomenonId,
         updates: u32,
@@ -446,8 +468,11 @@ mod tests {
         );
     }
 
-    #[derive(bevy_ecs::prelude::Resource)]
+    #[derive(Clone, bevy_ecs::prelude::Resource)]
     struct TransitionCount(usize);
+
+    #[derive(bevy_ecs::prelude::Component, Debug, PartialEq, Eq)]
+    struct AttachedMarker(&'static str);
 
     #[test]
     fn phenomenon_evolution_can_update_its_integration_resource_together() {
@@ -478,16 +503,140 @@ mod tests {
 
         assert_eq!(
             universe.phenomena::<MarkerPhenomenon>(scale),
-            Some(
-                &[MarkerPhenomenon {
-                    id: PhenomenonId::new(7),
-                    updates: 1,
-                }][..]
-            )
+            Some(vec![MarkerPhenomenon {
+                id: PhenomenonId::new(7),
+                updates: 1,
+            }])
         );
         assert_eq!(
             universe.with_resource::<TransitionCount, _>(|count| count.0),
             1
+        );
+    }
+
+    #[test]
+    fn invalid_phenomenon_identity_candidate_does_not_commit_its_resource() {
+        let scale = SpatialScale::new(0);
+        let mut universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(scale..=scale);
+                definition.install_phenomena(
+                    scale,
+                    vec![MarkerPhenomenon {
+                        id: PhenomenonId::new(7),
+                        updates: 0,
+                    }],
+                );
+                definition.insert_resource(TransitionCount(0));
+                definition
+                    .add_phenomenon_system_with_resource::<MarkerPhenomenon, TransitionCount>(
+                        |phenomena, transitions| {
+                            phenomena[0].id = PhenomenonId::new(8);
+                            transitions.0 += 1;
+                        },
+                    );
+            },
+            UniverseSeed(1),
+        );
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| universe.update()));
+
+        assert!(result.is_err());
+        assert_eq!(
+            universe.phenomena::<MarkerPhenomenon>(scale),
+            Some(vec![MarkerPhenomenon {
+                id: PhenomenonId::new(7),
+                updates: 0,
+            }])
+        );
+        assert_eq!(
+            universe.with_resource::<TransitionCount, _>(|count| count.0),
+            0
+        );
+    }
+
+    #[test]
+    fn replacing_phenomena_preserves_ecs_entities_for_stable_ids() {
+        use super::phenomena::PhenomenonInstance;
+
+        let scale = SpatialScale::new(0);
+        let mut universe = Universe::create(
+            |definition| {
+                definition.set_spatial_scales(scale..=scale);
+                definition.install_phenomena(
+                    scale,
+                    vec![
+                        MarkerPhenomenon {
+                            id: PhenomenonId::new(7),
+                            updates: 0,
+                        },
+                        MarkerPhenomenon {
+                            id: PhenomenonId::new(8),
+                            updates: 0,
+                        },
+                    ],
+                );
+            },
+            UniverseSeed(1),
+        );
+
+        fn entities(
+            universe: &mut Universe,
+        ) -> std::collections::BTreeMap<PhenomenonId, bevy_ecs::entity::Entity> {
+            let world = universe.app.world_mut();
+            let mut query = world.query::<(
+                bevy_ecs::entity::Entity,
+                &PhenomenonInstance<MarkerPhenomenon>,
+            )>();
+            query
+                .iter(world)
+                .map(|(entity, instance)| (instance.value.id(), entity))
+                .collect()
+        }
+
+        let before = entities(&mut universe);
+        universe
+            .app
+            .world_mut()
+            .entity_mut(before[&PhenomenonId::new(7)])
+            .insert(AttachedMarker("content-authored relationship data"));
+        universe.replace_phenomena(vec![
+            MarkerPhenomenon {
+                id: PhenomenonId::new(7),
+                updates: 3,
+            },
+            MarkerPhenomenon {
+                id: PhenomenonId::new(9),
+                updates: 0,
+            },
+        ]);
+        let after = entities(&mut universe);
+
+        assert_eq!(after.len(), 2);
+        assert_eq!(after[&PhenomenonId::new(7)], before[&PhenomenonId::new(7)]);
+        assert_eq!(
+            universe
+                .app
+                .world()
+                .entity(after[&PhenomenonId::new(7)])
+                .get::<AttachedMarker>(),
+            Some(&AttachedMarker("content-authored relationship data"))
+        );
+        assert!(!after.contains_key(&PhenomenonId::new(8)));
+        assert!(!before.contains_key(&PhenomenonId::new(9)));
+        assert_ne!(after[&PhenomenonId::new(9)], before[&PhenomenonId::new(7)]);
+        assert_eq!(
+            universe.phenomena::<MarkerPhenomenon>(scale).unwrap(),
+            vec![
+                MarkerPhenomenon {
+                    id: PhenomenonId::new(7),
+                    updates: 3,
+                },
+                MarkerPhenomenon {
+                    id: PhenomenonId::new(9),
+                    updates: 0,
+                },
+            ]
         );
     }
 

@@ -5,7 +5,7 @@ use crate::{
     phenomena::PointMass,
 };
 
-#[derive(Resource)]
+#[derive(Clone, Resource)]
 pub(crate) struct GravityTransitionState {
     pub(crate) coordinator: OrbitalCoordinator,
     pub(crate) step_error: Option<String>,

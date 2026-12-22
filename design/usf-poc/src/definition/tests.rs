@@ -318,7 +318,7 @@ fn host_update_moves_bodies_only_at_scale_zero() {
     universe.update();
 
     let after = universe.phenomena::<PointMass>(scale_zero).unwrap();
-    assert_eq!(after, &expected);
+    assert_eq!(after, expected);
     assert_eq!(universe.phenomena::<PointMass>(scale_one), None);
     assert_eq!(universe.phenomena::<PointMass>(scale_thirty_five), None);
 }
@@ -347,5 +347,5 @@ fn independently_declared_fields_keep_distinct_state() {
     assert_eq!(universe.field::<OtherMass>().read(&scale), Some(&2.0));
     let point_masses = universe.phenomena::<PointMass>(scale).unwrap();
     assert_eq!(point_masses.len(), 2);
-    assert_ne!(point_masses, &equal_masses());
+    assert_ne!(point_masses, equal_masses());
 }
