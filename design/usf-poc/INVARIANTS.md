@@ -142,6 +142,13 @@ is rationale and an invariant inventory, not current verification.
   changes between N-body and Kepler regimes; the content value changes with
   that regime. Its pair is POC-owned subject information, not a Core
   subject-association or authority contract.
+- Third-body differential influence during a Kepler-to-N-body handoff is
+  evaluated from the external Phenomena through the same POC mass Field and
+  gravity Kernel used by ordinary Field sampling. The coordinator owns the
+  orbital reference acceleration and regime decision, but it does not carry a
+  second Newtonian point-source formula. If either Field sample is invalid,
+  the diagnostic ratio is infinite and the handoff still selects the already
+  prepared N-body candidate.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
   declared scale for access and updates instead of assuming Scale 0 internally;

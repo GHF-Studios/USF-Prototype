@@ -1,7 +1,8 @@
 //! POC integration of classification with competing evolution models.
 
 use crate::{
-    gravity::{GravitySettings, PointMass, Vec3},
+    gravity::{GravitySettings, PointMass},
+    gravity_field_integration::sample_unsoftened_field,
     orbit::{OrbitPair, OrbitalElements},
     orbital_evolution::{self, KeplerState},
     transition_error::{OrbitalTransitionError, TransitionStateError},
@@ -285,26 +286,19 @@ fn differential_perturbation_ratio(
     if !reference.is_finite() || reference <= f64::MIN_POSITIVE {
         return f64::INFINITY;
     }
-    let mut differential = Vec3([0.0; 3]);
-    for source in masses
+    let external_sources = masses
         .iter()
+        .copied()
         .filter(|body| body.phenomenon != pair.first && body.phenomenon != pair.second)
-    {
-        let a = unsoftened_acceleration(source, first.position, gravitational_constant);
-        let b = unsoftened_acceleration(source, second.position, gravitational_constant);
-        if !a.is_finite() || !b.is_finite() {
-            return f64::INFINITY;
-        }
-        differential = differential.add(b.subtract(a));
-    }
-    differential.magnitude() / reference
-}
-
-fn unsoftened_acceleration(source: &PointMass, at: Vec3, gravitational_constant: f64) -> Vec3 {
-    let displacement = source.position.subtract(at);
-    let distance_squared = displacement.squared_length();
-    if distance_squared <= 1.0e-24 {
-        return Vec3([f64::INFINITY; 3]);
-    }
-    displacement.scale(gravitational_constant * source.mass / distance_squared.powf(1.5))
+        .collect::<Vec<_>>();
+    let first_acceleration =
+        sample_unsoftened_field(&external_sources, gravitational_constant, first.position);
+    let second_acceleration =
+        sample_unsoftened_field(&external_sources, gravitational_constant, second.position);
+    let (Ok(first_acceleration), Ok(second_acceleration)) =
+        (first_acceleration, second_acceleration)
+    else {
+        return f64::INFINITY;
+    };
+    second_acceleration.subtract(first_acceleration).magnitude() / reference
 }
