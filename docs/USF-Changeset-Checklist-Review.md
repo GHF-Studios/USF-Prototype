@@ -17,7 +17,7 @@
 
 ## Summary
 
-The Core has real but narrow contracts: stable Phenomenon identity and storage-independent Field sampling. The gravity POC has real Phenomena, computed mass and gravity Fields, executable Kernel code, orbital classification, and a fallback model. The gap is primarily how these pieces integrate: many relationships are hard-coded in one content path; runtime-API inventory describes Rust types but does not bind or enforce them; state and hierarchy records are duplicated; and classification evidence is interpreted by a POC coordinator that also handles evolution-model handoff.
+The Core has real but narrow contracts: stable Phenomenon identity and storage-independent Field sampling. The gravity POC has real Phenomena, computed mass and gravity Fields, executable Kernel code, orbital classification, and a fallback model. The gap is primarily how these pieces integrate: many relationships are hard-coded in one content path; runtime-API inventory describes Rust types but does not bind or enforce them; Phenomenon identity remains co-located with its POC physical state; and classification evidence is interpreted by a POC coordinator that also handles evolution-model handoff.
 
 The living research map constrains the ECS question, but does not answer every part of it. P46 says Bevy/ECS is a computational backend, not the public ontology. R28.5 protects canonical position, topology, and representation selection from depending on public ECS/Transform concepts. B08 asks for both a reference backend and Bevy adapter, plus a consumer that uses the backend-neutral runtime API without Bevy. So Bevy as public ontology is out of bounds; a private foundational Bevy substrate is still an option to investigate, provided stable USF contracts and a backend-neutral path remain real and useful. A private Bevy `Entity` could internally back or map to a stable `PhenomenonId`; it must not become that public identity or define canonical topology.
 
@@ -45,7 +45,7 @@ Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs}`; inspection contract 
 | 1.6 | No abstractions without behavioral/contract value | Partial | `FieldRead` has semantics; inventory string IDs and Rust type-name strings do not bind or validate implementations. |
 | 1.7 | Dynamically authored relations among all five concepts | Missing | Production relations are fixed functions and descriptive string references. The example has one POC-only Field relation, not a general integration model. |
 | 1.8 | No universal direction of information flow | Partial | Field sampling itself is producer-neutral; gravity and orbital evolution currently form one fixed direction of flow. |
-| 1.9 | Fields, Phenomena, and Semantic State may each carry state and functionality | Missing | POC point masses are data, Fields sample, and classifier behavior/state are separated; no shared or independently authored participant integration demonstrates the requirement. |
+| 1.9 | Fields, Phenomena, and Semantic State may each carry state and functionality | Missing | PointMass Phenomena carry physical state while POC systems evolve them; Fields sample; the stateful classifier carries recognition evidence; and the coordinator carries Semantic State. No shared or independently authored participant integration demonstrates the requirement. |
 
 The changeset also has an uncheckboxed but foundational block under §1. It is included here because it must shape the checklist answers above, rather than disappear between checkboxes:
 
@@ -100,7 +100,7 @@ Evidence: `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.r
 | 4.1 | Kernel meaning beyond metadata | Partial | `GravityKernel` executes; the runtime-API Kernel description is descriptive only, with no general behavioral contract. |
 | 4.2 | Express dependencies and effects | Partial | Rust signature and runtime-API inventory express Field/Phenomenon inputs and Field output; authoritative state effects are untyped. |
 | 4.3 | Dynamic authored dependencies/applicability/interactions | Missing | Gravity wiring and applicability are fixed. |
-| 4.4 | Interact with Fields, Phenomena, Semantic State, others | Partial | Gravity uses Field and Phenomena; semantic state is handled elsewhere in the classifier. |
+| 4.4 | Interact with Fields, Phenomena, Semantic State, others | Partial | Gravity evaluates from a Field and Phenomenon-derived source locations; orbital classification observes Phenomenon state, and the POC coordinator connects classification evidence to Semantic State and model evolution. These are separate POC paths, not a general Kernel interaction contract. |
 | 4.5 | Multiple Kernels on overlapping domains | Missing | Softened/exact variants are methods, not independently composed overlapping Kernel participants. |
 | 4.6 | Evaluation separate from authoritative advancement | Partial | Gravity Field evaluation and integration are separate; orbit recognition and candidate evolution are separate POC implementations. `OrbitalCoordinator::prepare_step` returns candidate physical and semantic state without mutation, and the POC system publishes both after preparation succeeds. No general Kernel evaluation/authority contract is established. |
 | 4.7 | Alternative Kernels for one physical process | Partial | Kepler and softened N-body alternatives exist; they are not independent Kernel implementations or selection contracts. |
@@ -148,9 +148,9 @@ Evidence: `design/usf-poc/src/definition/gravity.rs`; POC candidate validation/p
 | 7.2 | Prevent conflicting state advances | Partial | Current commands and tick publish validated candidate state; no competing mechanism conflict policy. |
 | 7.3 | Multiple mechanisms contribute one transition | Missing | Gravity/orbit produce complete alternative next-state vectors, not coordinated contributions. |
 | 7.4 | Separate request/influence from authority | Partial | Runtime commands request edits and POC validates/applies them; this is app command policy, not participant authority. |
-| 7.5 | Communicate without unrestricted internal access | Missing | No general request/response/change communication contract; closures share classifier state. |
+| 7.5 | Communicate without unrestricted internal access | Missing | No general request/response/change communication contract; closure-based POC update registration shares coordinator state and an error channel. |
 | 7.6 | Investigate Bevy communication/systems as foundations | Partial / in progress | Systems/queries/resources are used and ECS APIs researched; Messages/Observers are not used. None alone defines semantic authority. |
-| 7.7 | Transfer authority between models | Partial | N-body↔Kepler handoff exists inside one classifier; no independent authority-transfer protocol. |
+| 7.7 | Transfer authority between models | Partial | N-body↔Kepler handoff is coordinated by one POC `OrbitalCoordinator`; no independent authority-transfer protocol exists. |
 | 7.8 | Preserve identity/state across handoff | Partial | IDs and some history survive; model-specific state is recalculated or cleared. No general guarantee. |
 | 7.9 | Consistent failed transition semantics | **Met (existing POC boundary)** | Candidate validation and focused documented invariants preserve state on rejected commands/failed steps. Scope is current POC transitions, not a general USF rule. |
 
