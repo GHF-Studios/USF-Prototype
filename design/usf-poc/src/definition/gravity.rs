@@ -4,6 +4,7 @@ use crate::{
     composition::Context,
     definition::POINT_MASS_SCALE,
     fields::relations::FieldPhenomenonRelations,
+    gravity_field_integration::mass_field_sources,
     gravity_poc_phenomenon_integration::point_mass_snapshot,
     orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState},
@@ -72,14 +73,7 @@ pub(crate) fn advance_point_masses(
         .add_phenomenon_system_with_resource::<PointMassState, GravityTransitionState>(
             move |masses, transition| {
                 let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
-                let contributors = transition
-                    .field_relations
-                    .contributors(&usf::field::FieldId::new(crate::definition::MASS_ID));
-                let sources = snapshots
-                    .iter()
-                    .filter(|body| contributors.is_some_and(|ids| ids.contains(&body.phenomenon)))
-                    .copied()
-                    .collect::<Vec<_>>();
+                let sources = mass_field_sources(&snapshots, &transition.field_relations);
                 match transition
                     .coordinator
                     .prepare_step(&snapshots, &sources, settings)
