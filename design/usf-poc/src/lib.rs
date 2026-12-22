@@ -22,6 +22,8 @@ mod orbital_evolution;
 pub mod phenomena;
 #[cfg(feature = "runtime")]
 pub mod runtime;
+#[cfg(feature = "runtime")]
+pub mod transition_error;
 
 #[cfg(feature = "runtime")]
 pub fn compiled_composition() -> &'static [CompiledNode] {

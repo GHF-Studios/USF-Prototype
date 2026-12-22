@@ -1,12 +1,13 @@
 use super::{gravity_poc, GravityPoc, GravityState};
 use crate::definition;
-use crate::gravity::{initial_masses, GravitySettings, PointMass, Vec3};
+use crate::gravity::{initial_masses, GravityError, GravitySettings, PointMass, Vec3};
 use crate::gravity_field_integration::{point_mass_gravity_field, sample_unsoftened_field};
 use crate::orbital::{orbital_semantic_state_value, ActiveModel, OrbitalCoordinator};
 use crate::phenomena::{
     POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
     POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
 };
+use crate::transition_error::OrbitalTransitionError;
 use usf::phenomenon::PhenomenonId;
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
@@ -98,6 +99,16 @@ fn failed_step_status_takes_precedence_over_classifier_diagnostics_until_reset()
     definition.settings.dt = 0.0;
     let mut state = GravityState::new(73, definition);
     let error = state.step().unwrap_err();
+    assert_eq!(
+        state
+            .universe
+            .with_resource::<definition::gravity::GravityTransitionState, _>(|transition| {
+                transition.step_error
+            }),
+        Some(OrbitalTransitionError::Gravity(
+            GravityError::InvalidSettings
+        ))
+    );
     assert!(error.0.contains("InvalidSettings"));
     assert_eq!(
         state.observe(&ObservationContext::default()).status,

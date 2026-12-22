@@ -4,6 +4,7 @@ use crate::{
     gravity::{GravitySettings, PointMass, Vec3},
     orbit::{OrbitPair, OrbitalElements},
     orbital_evolution::{self, KeplerState},
+    transition_error::{OrbitalTransitionError, TransitionStateError},
 };
 use usf_runtime_api::InspectableValue;
 
@@ -106,7 +107,7 @@ impl OrbitalCoordinator {
         &self,
         masses: &[PointMass],
         settings: GravitySettings,
-    ) -> Result<PreparedOrbitalStep, String> {
+    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
         let mut coordinator = self.clone();
         let masses = coordinator.advance(masses, settings)?;
         Ok(PreparedOrbitalStep {
@@ -121,14 +122,16 @@ impl OrbitalCoordinator {
         &mut self,
         masses: &[PointMass],
         settings: GravitySettings,
-    ) -> Result<Vec<PointMass>, String> {
+    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
         let next = match self.state.active_model {
             ActiveModel::SoftenedNBody => orbital_evolution::advance_n_body(masses, settings)?,
             ActiveModel::KeplerTwoBody => {
-                let pair = self
-                    .state
-                    .pair
-                    .ok_or_else(|| "active orbit has no pair".to_string())?;
+                let pair =
+                    self.state
+                        .pair
+                        .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
+                            TransitionStateError::NoActivePair,
+                        ))?;
                 if masses.len() != 2 {
                     // The full N-body step is the ready replacement. Compute it
                     // before changing the active model so a failed candidate
@@ -146,10 +149,12 @@ impl OrbitalCoordinator {
                     self.provenance.simulation_time += settings.dt;
                     return Ok(next);
                 }
-                let elements = self
-                    .state
-                    .elements
-                    .ok_or_else(|| "active orbit has no elements".to_string())?;
+                let elements =
+                    self.state
+                        .elements
+                        .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
+                            TransitionStateError::NoActiveElements,
+                        ))?;
                 let (next, evolved) = orbital_evolution::advance_kepler(
                     KeplerState {
                         pair,
@@ -187,21 +192,25 @@ impl OrbitalCoordinator {
         masses: &[PointMass],
         settings: GravitySettings,
         elements: OrbitalElements,
-    ) -> Result<PreparedOrbitalStep, String> {
+    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
         let mut coordinator = self.clone();
         if self.state.active_model != ActiveModel::KeplerTwoBody {
-            return Err(
-                "orbital parameters are editable only while a valid orbit is active".into(),
-            );
+            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                TransitionStateError::ElementEditRequiresActiveOrbit,
+            ));
         }
         let pair = self
             .state
             .pair
-            .ok_or_else(|| "active orbit has no pair".to_string())?;
-        let current_elements = self
-            .state
-            .elements
-            .ok_or_else(|| "active orbit has no elements".to_string())?;
+            .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
+                TransitionStateError::NoActivePair,
+            ))?;
+        let current_elements =
+            self.state
+                .elements
+                .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
+                    TransitionStateError::NoActiveElements,
+                ))?;
         let next = orbital_evolution::apply_elements(
             KeplerState {
                 pair,
@@ -308,9 +317,10 @@ fn unsoftened_acceleration(source: &PointMass, at: Vec3, gravitational_constant:
 mod tests {
     use super::*;
     use crate::{
-        gravity::{initial_masses, step_masses},
+        gravity::{initial_masses, step_masses, GravityError},
         orbital_classifier::ENTRY_TICKS,
         phenomena::PhenomenonId,
+        transition_error::OrbitalTransitionError,
     };
 
     #[test]
@@ -318,6 +328,14 @@ mod tests {
         let mut classifier = OrbitalCoordinator::new();
         let mut masses = initial_masses();
         let settings = GravitySettings::default();
+        let invalid = GravitySettings {
+            dt: f64::NAN,
+            ..settings
+        };
+        assert_eq!(
+            classifier.prepare_step(&masses, invalid).unwrap_err(),
+            OrbitalTransitionError::Gravity(GravityError::InvalidSettings)
+        );
         let trajectory = OrbitalSemanticState {
             active_model: ActiveModel::SoftenedNBody,
             pair: None,
@@ -351,11 +369,10 @@ mod tests {
             settings.dt * f64::from(ENTRY_TICKS)
         );
         let before_invalid_step = classifier.clone();
-        let invalid = GravitySettings {
-            dt: f64::NAN,
-            ..settings
-        };
-        assert!(classifier.prepare_step(&masses, invalid).is_err());
+        assert_eq!(
+            classifier.prepare_step(&masses, invalid).unwrap_err(),
+            OrbitalTransitionError::Orbit(crate::orbit::OrbitError::InvalidInput)
+        );
         assert_eq!(classifier, before_invalid_step);
         classifier.reset_for_discontinuity("edited");
         assert_eq!(classifier.state.active_model, ActiveModel::SoftenedNBody);

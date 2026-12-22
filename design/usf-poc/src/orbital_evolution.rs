@@ -3,6 +3,7 @@
 use crate::{
     gravity::{step_masses, GravitySettings, PointMass, Vec3},
     orbit::{self, OrbitPair, OrbitalElements},
+    transition_error::OrbitalTransitionError,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,15 +17,15 @@ pub(crate) struct KeplerState {
 pub(crate) fn advance_n_body(
     masses: &[PointMass],
     settings: GravitySettings,
-) -> Result<Vec<PointMass>, String> {
-    step_masses(masses, settings).map_err(|error| format!("{error:?}"))
+) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+    step_masses(masses, settings).map_err(Into::into)
 }
 
 pub(crate) fn advance_kepler(
     state: KeplerState,
     masses: &[PointMass],
     settings: GravitySettings,
-) -> Result<(Vec<PointMass>, KeplerState), String> {
+) -> Result<(Vec<PointMass>, KeplerState), OrbitalTransitionError> {
     let propagated = orbit::pair_state_at(
         state.pair,
         masses,
@@ -34,7 +35,7 @@ pub(crate) fn advance_kepler(
         settings.gravitational_constant,
         settings.dt,
     )
-    .map_err(|error| format!("{error:?}"))?;
+    .map_err(OrbitalTransitionError::from)?;
     let elements = OrbitalElements {
         mean_anomaly: (state.elements.mean_anomaly
             + orbital_mean_motion(state.elements, masses, settings.gravitational_constant)
@@ -57,9 +58,11 @@ pub(crate) fn apply_elements(
     masses: &[PointMass],
     gravitational_constant: f64,
     elements: OrbitalElements,
-) -> Result<Vec<PointMass>, String> {
+) -> Result<Vec<PointMass>, OrbitalTransitionError> {
     if !elements.is_valid() {
-        return Err("orbital elements are outside the supported finite elliptic domain".into());
+        return Err(OrbitalTransitionError::Orbit(
+            orbit::OrbitError::InvalidInput,
+        ));
     }
     orbit::pair_state_at(
         state.pair,
@@ -71,7 +74,7 @@ pub(crate) fn apply_elements(
         0.0,
     )
     .map(|state| state.to_vec())
-    .map_err(|error| format!("{error:?}"))
+    .map_err(Into::into)
 }
 
 fn orbital_mean_motion(

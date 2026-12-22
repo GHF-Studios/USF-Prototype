@@ -351,7 +351,7 @@ impl UniverseState for GravityState {
             .universe
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.step_error.clone())
         {
-            return Err(RuntimeError(error));
+            return Err(RuntimeError(error.to_string()));
         }
         self.update_count += 1;
         self.record_current_state();
@@ -466,7 +466,7 @@ impl UniverseState for GravityState {
                 }
                 let prepared = semantic
                     .prepare_element_edit(&masses, self.settings, elements)
-                    .map_err(RuntimeError)?;
+                    .map_err(|error| RuntimeError(error.to_string()))?;
                 self.universe
                     .replace_phenomena::<PointMass>(prepared.masses);
                 self.universe

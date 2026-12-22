@@ -1,0 +1,43 @@
+//! Typed failure causes at the gravity POC's physical/semantic transition boundary.
+
+use crate::{gravity::GravityError, orbit::OrbitError};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrbitalTransitionError {
+    Gravity(GravityError),
+    Orbit(OrbitError),
+    InvalidCoordinatorState(TransitionStateError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransitionStateError {
+    NoActivePair,
+    NoActiveElements,
+    ElementEditRequiresActiveOrbit,
+}
+
+impl std::fmt::Display for OrbitalTransitionError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gravity(error) => write!(formatter, "gravity evolution failed: {error:?}"),
+            Self::Orbit(error) => write!(formatter, "orbital evolution failed: {error:?}"),
+            Self::InvalidCoordinatorState(error) => {
+                write!(formatter, "invalid orbital transition state: {error:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for OrbitalTransitionError {}
+
+impl From<GravityError> for OrbitalTransitionError {
+    fn from(error: GravityError) -> Self {
+        Self::Gravity(error)
+    }
+}
+
+impl From<OrbitError> for OrbitalTransitionError {
+    fn from(error: OrbitError) -> Self {
+        Self::Orbit(error)
+    }
+}

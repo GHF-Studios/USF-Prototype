@@ -2,13 +2,13 @@ use bevy_ecs::prelude::Resource;
 
 use crate::{
     composition::Context, definition::POINT_MASS_SCALE, orbital::OrbitalCoordinator,
-    phenomena::PointMass,
+    phenomena::PointMass, transition_error::OrbitalTransitionError,
 };
 
 #[derive(Clone, Resource)]
 pub(crate) struct GravityTransitionState {
     pub(crate) coordinator: OrbitalCoordinator,
-    pub(crate) step_error: Option<String>,
+    pub(crate) step_error: Option<OrbitalTransitionError>,
 }
 
 impl Default for GravityTransitionState {

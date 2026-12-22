@@ -62,7 +62,10 @@ general policies imposed by the USF Core.
   interprets that evidence and prepares Semantic State; the inventory does
   not claim that the classifier directly produces that state.
 - The Bevy POC adapter stores `OrbitalCoordinator` and the most recent step
-  failure in the typed `GravityTransitionState` resource. A scheduled evolution
+  failure as `OrbitalTransitionError`, preserving whether preparation failed in
+  gravity evolution, orbital mechanics, or because coordinator state was
+  inconsistent. Conversion to display text occurs only at the runtime snapshot
+  and command-error boundary. A scheduled evolution
   system receives mutable ECS access to both that resource and the selected
   Phenomenon collection. It prepares the full physical/semantic candidate
   before publishing either value; a failed preparation preserves both. This
