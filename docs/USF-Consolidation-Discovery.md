@@ -33,7 +33,7 @@ The intended combination is flexible internal implementation with coherent and e
 ### POC
 
 - Bevy currently hosts one `Resource<Vec<PointMass>>` plus one resource per typed map Field. The runtime has no USF entities/components, domain relationships, Bevy Messages, or Observers. Scale updates are manually traversed integer indices.
-- Quantitative PointMass state and descriptive Phenomenon hierarchy are authored and stored separately, both contain identity, and are repeatedly joined/synchronized by Phenomenon ID.
+- **Resolved in the current production slice:** live PointMass Phenomenon state is now the sole source for workbench Phenomenon snapshots; the display hierarchy is derived from it rather than stored and synchronized as a second mutable collection. This is POC-specific and does not provide general authored hierarchy or arbitrary types.
 - `GravityState` combines runtime command application, validation/parsing, observations, field probing, semantic-state projection, and trajectory history/prediction.
 - `OrbitalClassifier::step` recognizes regimes, stores hysteresis/diagnostics, chooses and advances the active model, and performs handoff. The classifier is therefore also a model controller/evolution owner.
 - `RuntimeCommand::SetFieldValue` handles edits to orbital Semantic State. This is an observable vocabulary leak between Fields and Semantic State.

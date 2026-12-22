@@ -8,7 +8,6 @@ use crate::runtime::{DefinitionContext, SpatialScale};
 pub(crate) struct GravityDefinition {
     pub settings: crate::gravity::GravitySettings,
     pub initial_masses: Vec<crate::gravity::PointMass>,
-    pub phenomena: Vec<crate::phenomena::Phenomenon>,
 }
 
 impl Default for GravityDefinition {
@@ -16,7 +15,6 @@ impl Default for GravityDefinition {
         Self {
             settings: crate::gravity::GravitySettings::default(),
             initial_masses: crate::gravity::initial_masses(),
-            phenomena: crate::phenomena::initial_hierarchy(),
         }
     }
 }

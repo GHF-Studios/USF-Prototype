@@ -9,6 +9,13 @@ general policies imposed by the USF Core.
 - A live `PointMass` is a Phenomenon. Its identity, mass, position, and
   velocity belong to Phenomenon state; the POC does not store a collection of
   point masses in a Field.
+- The live point-mass collection is the POC's source of truth for these actors.
+  The workbench-facing hierarchy snapshot derives each actor's identity,
+  PointMass type, display name, parent, and properties from that state. It is
+  not a second mutable Phenomenon collection that must be synchronized after
+  edits, creation, removal, evolution, or reset. This is a POC projection rule,
+  not a claim that all USF Phenomena have PointMass-shaped state or a universal
+  parent hierarchy.
 - The `mass` Field is an exact point-source measure: it sums masses at the
   requested world position and returns zero elsewhere. It is not a continuous
   density and does not imply a storage layout.
@@ -44,6 +51,9 @@ general policies imposed by the USF Core.
 - `field_contracts::runtime_properties_create_remove_and_reset_preserve_identity_and_atomicity`
   covers property projection/editing, rejected-command atomicity, protected
   actors, removal, reset, and non-reused identities.
+- `gravity_poc::tests::phenomenon_hierarchy_is_projected_from_authoritative_point_mass_state`
+  verifies that the observed actor hierarchy follows the live PointMass state
+  through creation and removal without a parallel mutable identity list.
 - `field_contracts::malformed_actor_commands_leave_state_and_next_identity_unchanged`
   covers malformed property payloads and the allocator's failure atomicity.
 - `gravity_poc::tests::exhausted_identity_space_rejects_creation_without_mutation`

@@ -165,21 +165,12 @@ fn inventory_declares_exact_content_categories_and_resolves_all_references() {
         ]
     );
     let authored = super::GravityDefinition::default();
-    assert_eq!(
-        authored.phenomena[0].type_id, None,
-        "grouping root does not declare a Universe Phenomenon type"
-    );
-    for mass in &authored.initial_masses {
-        let phenomenon = authored
-            .phenomena
-            .iter()
-            .find(|phenomenon| phenomenon.id == mass.phenomenon)
-            .unwrap();
-        assert_eq!(
-            phenomenon.type_id,
-            Some(inventory.phenomenon_types[0].id.as_str())
-        );
-    }
+    let ids: std::collections::BTreeSet<_> = authored
+        .initial_masses
+        .iter()
+        .map(|mass| mass.phenomenon)
+        .collect();
+    assert_eq!(ids.len(), authored.initial_masses.len());
 }
 
 #[test]

@@ -17,7 +17,7 @@ use crate::{
         sample_unsoftened_field, GravitationalField, GravityError, GravitySettings, PointMass, Vec3,
     },
     orbit::OrbitalElements,
-    phenomena::{initial_hierarchy, Phenomenon},
+    phenomena::{MASS_A_ID, MASS_B_ID, POINT_MASS_TYPE_ID, UNIVERSE_ID},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
 
@@ -47,7 +47,6 @@ struct GravityState {
     seed: u64,
     settings: GravitySettings,
     definition: definition::GravityDefinition,
-    phenomena: Vec<Phenomenon>,
     universe: Universe,
     update_count: u64,
     next_phenomenon_id: u64,
@@ -78,7 +77,6 @@ impl GravityState {
         Self {
             seed,
             settings,
-            phenomena: definition.phenomena.clone(),
             definition,
             universe,
             update_count: 0,
@@ -102,7 +100,6 @@ impl GravityState {
             Arc::clone(&self.orbital_classifier),
         );
         self.update_count = 0;
-        self.phenomena = self.definition.phenomena.clone();
         self.history.clear();
     }
 
@@ -252,18 +249,10 @@ impl UniverseState for GravityState {
                 .unwrap_or_default(),
             value: orbital_semantic_state_value(&semantic.state),
         }];
-        let phenomena = self
-            .phenomena
-            .iter()
-            .map(|phenomenon| {
-                phenomenon_snapshot(
-                    phenomenon,
-                    self.point_masses(SpatialScale::new(0)).and_then(|bodies| {
-                        bodies.iter().find(|body| body.phenomenon == phenomenon.id)
-                    }),
-                )
-            })
-            .collect();
+        let phenomena = phenomenon_snapshots(
+            self.point_masses(SpatialScale::new(0))
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0"),
+        );
         let address = scale_address(context);
         let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
         let exact_pair = selected_scale.is_some_and(|scale| scale.index() == 0)
@@ -514,12 +503,8 @@ impl GravityState {
 
     fn require_point_mass(&self, id: crate::phenomena::PhenomenonId) -> Result<(), RuntimeError> {
         if self
-            .phenomena
-            .iter()
-            .any(|p| p.id == id && p.type_id == Some(crate::phenomena::POINT_MASS_TYPE_ID))
-            && self
-                .point_masses(SpatialScale::new(0))
-                .is_some_and(|bodies| bodies.iter().any(|body| body.phenomenon == id))
+            .point_masses(SpatialScale::new(0))
+            .is_some_and(|bodies| bodies.iter().any(|body| body.phenomenon == id))
         {
             Ok(())
         } else {
@@ -551,34 +536,6 @@ impl GravityState {
         } else {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }
-        let mut next_phenomena = Vec::with_capacity(candidate.len() + 1);
-        if let Some(root) = self
-            .phenomena
-            .iter()
-            .find(|phenomenon| phenomenon.id == crate::phenomena::UNIVERSE_ID)
-            .cloned()
-        {
-            next_phenomena.push(root);
-        } else {
-            next_phenomena.extend(initial_hierarchy().into_iter().take(1));
-        }
-        for body in &candidate {
-            let mut phenomenon = self
-                .phenomena
-                .iter()
-                .find(|phenomenon| phenomenon.id == body.phenomenon)
-                .cloned()
-                .unwrap_or_else(|| Phenomenon {
-                    id: body.phenomenon,
-                    type_id: Some(crate::phenomena::POINT_MASS_TYPE_ID),
-                    name: format!("Mass {}", body.phenomenon.get()),
-                    kind: "Point mass".into(),
-                    parent: Some(crate::phenomena::UNIVERSE_ID),
-                });
-            phenomenon.parent = Some(crate::phenomena::UNIVERSE_ID);
-            next_phenomena.push(phenomenon);
-        }
-        self.phenomena = next_phenomena;
         self.universe.replace_point_masses(candidate);
         *semantic = next_semantic;
         drop(semantic);
@@ -744,14 +701,31 @@ fn create_universe(
     )
 }
 
-fn phenomenon_snapshot(phenomenon: &Phenomenon, body: Option<&PointMass>) -> PhenomenonSnapshot {
-    PhenomenonSnapshot {
-        id: phenomenon.id,
-        type_id: phenomenon.type_id.map(str::to_owned),
-        properties: body.map(point_mass_properties).unwrap_or_default(),
-        name: phenomenon.name.clone(),
-        kind: phenomenon.kind.clone(),
-        parent_id: phenomenon.parent,
+fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapshot> {
+    std::iter::once(PhenomenonSnapshot {
+        id: UNIVERSE_ID,
+        type_id: None,
+        properties: Vec::new(),
+        name: "Universe".into(),
+        kind: "POC grouping root".into(),
+        parent_id: None,
+    })
+    .chain(bodies.iter().map(|body| PhenomenonSnapshot {
+        id: body.phenomenon,
+        type_id: Some(POINT_MASS_TYPE_ID.into()),
+        properties: point_mass_properties(body),
+        name: point_mass_name(body.phenomenon),
+        kind: "Point mass".into(),
+        parent_id: Some(UNIVERSE_ID),
+    }))
+    .collect()
+}
+
+fn point_mass_name(id: crate::phenomena::PhenomenonId) -> String {
+    match id {
+        MASS_A_ID => "Mass A".into(),
+        MASS_B_ID => "Mass B".into(),
+        _ => format!("Mass {}", id.get()),
     }
 }
 
@@ -833,7 +807,11 @@ fn computed_field_sample(
 mod tests {
     use super::{gravity_poc, GravityPoc, GravityState};
     use crate::definition;
-    use crate::gravity::{initial_masses, GravitationalField, GravitySettings, Vec3};
+    use crate::gravity::{initial_masses, GravitationalField, GravitySettings, PointMass, Vec3};
+    use crate::{
+        phenomena::{POINT_MASS_TYPE_ID, UNIVERSE_ID},
+        runtime::SpatialScale,
+    };
     use usf::phenomenon::PhenomenonId;
     use usf_runtime_api::{
         FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
@@ -1200,6 +1178,51 @@ mod tests {
             .trajectories
             .iter()
             .all(|path| path.kind != TrajectoryKind::History));
+    }
+
+    #[test]
+    fn phenomenon_hierarchy_is_projected_from_authoritative_point_mass_state() {
+        let mut state = GravityState::new(1, definition::GravityDefinition::default());
+        let initial_ids: Vec<_> = state
+            .point_masses(SpatialScale::new(0))
+            .unwrap()
+            .iter()
+            .map(|body| body.phenomenon)
+            .collect();
+        let initial = state.observe(&ObservationContext::default());
+        assert_eq!(initial.phenomena.len(), initial_ids.len() + 1);
+        assert_eq!(initial.phenomena[0].id, UNIVERSE_ID);
+        assert!(initial.phenomena[1..]
+            .iter()
+            .zip(&initial_ids)
+            .all(|(item, id)| item.id == *id
+                && item.type_id.as_deref() == Some(POINT_MASS_TYPE_ID)
+                && item.parent_id == Some(UNIVERSE_ID)));
+
+        let mut candidate = state.point_masses(SpatialScale::new(0)).unwrap().to_vec();
+        candidate.push(PointMass {
+            phenomenon: crate::phenomena::PhenomenonId::new(3),
+            mass: 1.0,
+            position: Vec3([0.0, 3.0, 0.0]),
+            velocity: Vec3([0.0; 3]),
+        });
+        state.validate_and_replace(candidate).unwrap();
+        let after = state.observe(&ObservationContext::default());
+        assert_eq!(after.phenomena.len(), initial.phenomena.len() + 1);
+        assert_eq!(after.phenomena.last().unwrap().id.get(), 3);
+
+        let candidate: Vec<_> = state
+            .point_masses(SpatialScale::new(0))
+            .unwrap()
+            .iter()
+            .copied()
+            .filter(|body| body.phenomenon.get() != 3)
+            .collect();
+        state.validate_and_replace(candidate).unwrap();
+        assert_eq!(
+            state.observe(&ObservationContext::default()).phenomena,
+            initial.phenomena
+        );
     }
 
     #[test]

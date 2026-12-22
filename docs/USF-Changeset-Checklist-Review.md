@@ -64,10 +64,10 @@ Evidence: `design/usf/src/phenomenon.rs`; `design/usf-poc/src/phenomena.rs`; `de
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 2.1 | One logical identity independent of other aspects | Partial | `PhenomenonId` exists and survives model switching, but hierarchy and physical state store separate ID-bearing records; no alternate representation/scale transition exists. |
-| 2.2 | No synchronized quantitative/descriptive collections | Missing | `GravityDefinition` stores both `initial_masses` and `phenomena`; live `GravityState` also owns hierarchy records beside Bevy `PointMassState`. |
+| 2.1 | One logical identity independent of other aspects | Partial | Stable `PhenomenonId` remains the identity carried by PointMass state and is preserved through model switching; there is no alternate representation/scale transition, and identity remains embedded in the POC PointMass record. |
+| 2.2 | No synchronized quantitative/descriptive collections | **Met (gravity POC)** | The authored definition now stores only initial PointMass state; live runtime snapshots derive hierarchy/type/name/properties from current IDs. No parallel mutable Phenomenon-instance list exists. This closes the concrete gravity POC duplication, not arbitrary authored Phenomenon types (2.3) or general hierarchy membership. |
 | 2.3 | Arbitrary authored types without editing Universe implementation | Missing | Creation/parsing paths accept only the POC `PointMass` type and fields. |
-| 2.4 | Separate identity, state, relationships, representation | Partial | Experimental example separates ID/state/Field relation; production still duplicates records and lacks representation relationships. |
+| 2.4 | Separate identity, state, relationships, representation | Partial | The display hierarchy is now derived, not stored beside PointMass state. The POC still carries identity inside its PointMass data record and has no independent representation relationship. |
 | 2.5 | Phenomena may encapsulate state and authored functionality | Missing | `PointMass` stores data; evolution is in POC functions/systems. |
 | 2.6 | Multiple independent interactions at once | Partial | Masses affect mass/gravity Fields and orbital classification, but only through fixed POC wiring. |
 | 2.7 | Authored dependencies, interactions, and responses | Missing | Kernel and classifier receive concrete slices; no production authored Phenomenon relation system exists. |
@@ -253,7 +253,7 @@ The next review pass should begin from the actual source for each proposed imple
 
 ### Current implementation checkpoint
 
-The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a narrow, removable spike. It separates `PhenomenonId`, physical state, a stable example-local `FieldId`, and a Bevy relationship. Two connected masses advance through the existing pure Rust POC algorithm. An off-axis, valid, unconnected body remains unchanged, so relation membership affects the input set. This shows ECS-owned relations can select sources for an adapter. It does **not** make the Field entity itself an executable Field, demonstrate multi-membership, or settle Core/ECS placement. Read it alongside living-map B08: this is one Bevy-side experiment, not yet the whole-system/reference-backend portability comparison.
+The production POC now uses its live PointMass state as the sole source for the PointMass Phenomena exposed to the workbench. The grouping root and hierarchy/type/name/property projection are derived when observing; edits, create/remove, evolution, and reset therefore cannot leave a separately stored descriptive list stale. This is the first production slice for checklist 2.2. It does not provide generic Phenomenon state, authored rename/parent relationships, arbitrary types, or the three constituent-domain hierarchies. The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a separate narrow, removable spike: it exercises one ECS relation-derived input selection, not an architecture verdict or B08 pass.
 
 Run with Vapor Rust 1.97.0:
 
