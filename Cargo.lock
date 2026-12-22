@@ -3104,9 +3104,6 @@ dependencies = [
 [[package]]
 name = "usf"
 version = "0.0.13"
-dependencies = [
- "serde",
-]
 
 [[package]]
 name = "usf-composition-graph"

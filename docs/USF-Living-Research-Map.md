@@ -1241,3 +1241,9 @@ This changes checklist 9.1 from Missing to **Met (POC host boundary)** and reinf
 `GravityKernel` now accepts any `FieldRead` that samples the POC's typed scalar mass and an iterator of source positions. It no longer imports or requires `PointMass`; the POC's `GravitationalField` adapter constructs `MassField` from its current PointMass state and supplies positions to the Kernel. The Kernel deduplicates coincident positions, samples each unique source once, and continues to distinguish missing mass samples from failed reads. A regression now calls the Kernel with bare `Vec3` positions and a non-map computed Field, demonstrating the independent input boundary.
 
 This changes checklist 3.9 from Partial to **Met (gravity POC Kernel)**. It does not make the entire gravity content source-agnostic: `MassField` remains one POC implementation over PointMass data, `Vec3` is the current 3D address, and `GravitationalField` is a POC-specific output. The slice narrows Kernel coupling without defining a general source-discovery or contribution framework in Core.
+
+#### Ninth production consolidation slice — remove unused serialization dependency from Core
+
+The `usf` package had a direct Serde dependency but no Serde use anywhere in its source. That dependency is removed from `design/usf/Cargo.toml` and `Cargo.lock`. The Core still exposes descriptive definition inventory data, so changeset item 1.1 remains Partial; serialization and adapters are cleaner to keep outside the semantic contract package.
+
+This is a dependency-boundary cleanup only. It adds no serialization format or behavior and does not change public types. Workspace packages that require Serde retain their own dependencies.

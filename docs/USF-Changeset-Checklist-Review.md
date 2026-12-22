@@ -37,7 +37,7 @@ Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs,definition.rs}`; POC ad
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | Partial | Graph and runtime APIs live outside Core; Core still exports descriptive inventory, and there is no broad simulation integration contract. |
+| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | Partial | Graph and runtime APIs live outside Core, and `usf` has no Serde dependency. Core still exports descriptive inventory, and no broad simulation integration contract exists. |
 | 1.2 | Concepts independent of content/application | Partial | `FieldRead` and `PhenomenonId` are neutral; Kernel, Classifier, and Semantic State have no general Core behavior contracts. |
 | 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | POC already uses Bevy; the ECS example exercises entities and a relationship. Neither establishes that Bevy belongs in Core. Apply the P46/R28.5 constraint above. |
 | 1.4 | Remove needless coupling without blocking authored dependencies | Partial | Core Field and Phenomenon modules are independent; gravity interactions remain fixed to POC types and paths. |

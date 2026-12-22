@@ -33,3 +33,5 @@ not tested on their own.
 
 These are small semantic vocabulary and inventory contracts, not a universal
 ontology for Field storage, Phenomenon recognition, or Semantic State.
+Serialization policy belongs to consumers/adapters; the Core package currently
+has no serialization dependency.
