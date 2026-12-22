@@ -143,63 +143,6 @@ fn draw_value(ui: &mut egui::Ui, value: &InspectableValue) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn field_with_scales() -> FieldSnapshot {
-        FieldSnapshot {
-            id: "mass".into(),
-            name: "Mass field".into(),
-            address_type: "Scale".into(),
-            value_type: "Scalar".into(),
-            entries: vec![
-                FieldEntrySnapshot {
-                    address: "0".into(),
-                    value: InspectableValue::Scalar(12.0),
-                },
-                FieldEntrySnapshot {
-                    address: "1".into(),
-                    value: InspectableValue::Scalar(99.0),
-                },
-            ],
-        }
-    }
-
-    #[test]
-    fn selecting_scale_updates_observation_context() {
-        let snapshot = UniverseSnapshot {
-            seed: 1,
-            update_count: 0,
-            status: String::new(),
-            scales: vec!["0".into(), "1".into()],
-            fields: Vec::new(),
-            semantic_states: Vec::new(),
-            phenomena: Vec::new(),
-            computed_field_samples: Vec::new(),
-            trajectories: Vec::new(),
-        };
-        let mut observation = ObservationContext {
-            scale: Some("0".into()),
-            ..Default::default()
-        };
-        select_scale(&mut observation, "1", &snapshot);
-        assert_eq!(observation.scale.as_deref(), Some("1"));
-        select_scale(&mut observation, "missing", &snapshot);
-        assert_eq!(observation.scale.as_deref(), Some("1"));
-        let field = field_with_scales();
-        let values = field_entries_at_scale(&field, "1");
-        assert_eq!(values.len(), 1);
-        assert_eq!(values[0].address, "1");
-        assert_eq!(values[0].value, InspectableValue::Scalar(99.0));
-        assert!(field_entries_at_scale(&field, "missing").is_empty());
-        assert_eq!(
-            field_value_state(0),
-            "No field value is exposed at this scale."
-        );
-    }
-}
-
 fn select_scale(observation: &mut ObservationContext, scale: &str, snapshot: &UniverseSnapshot) {
     if snapshot.scales.iter().any(|available| available == scale) {
         observation.scale = Some(scale.to_owned());

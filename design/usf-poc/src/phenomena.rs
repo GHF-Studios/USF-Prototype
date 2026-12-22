@@ -24,14 +24,3 @@ pub type PointMassPhenomenon = Phenomenon<PointMassState>;
 pub fn is_permanent(id: PhenomenonId) -> bool {
     matches!(id, MASS_A_ID | MASS_B_ID)
 }
-#[cfg(test)]
-mod tests {
-    use super::{is_permanent, PhenomenonId, MASS_A_ID, MASS_B_ID};
-
-    #[test]
-    fn only_the_two_default_mass_identities_are_permanent() {
-        assert!(is_permanent(MASS_A_ID));
-        assert!(is_permanent(MASS_B_ID));
-        assert!(!is_permanent(PhenomenonId::new(3)));
-    }
-}

@@ -3159,7 +3159,6 @@ dependencies = [
  "eframe 0.38.1",
  "serde",
  "usf",
- "usf-poc",
  "usf-runtime-api",
 ]
 

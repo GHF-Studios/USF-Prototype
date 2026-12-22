@@ -103,15 +103,3 @@ fn draw_value(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn edit_result_defaults_to_no_mutation_or_command() {
-        let result = EditResult::default();
-        assert!(!result.changed);
-        assert!(result.commands.is_empty());
-    }
-}

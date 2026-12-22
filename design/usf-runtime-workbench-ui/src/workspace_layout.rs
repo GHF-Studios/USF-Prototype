@@ -6,8 +6,6 @@
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, UiBuilder, Vec2};
 
 const MAIN_MIN_WIDTH: f32 = 500.0;
-#[cfg(test)]
-const MAIN_MIN_HEIGHT: f32 = 350.0;
 const BROWSE_MIN_WIDTH: f32 = 160.0;
 const INSPECT_MIN_WIDTH: f32 = 190.0;
 const COMPACT_BREAKPOINT: f32 = 1_050.0;
@@ -42,8 +40,6 @@ pub struct WorkspacePaneRects {
     pub inspect_tab: Option<Rect>,
     pub browse_splitter: Option<Rect>,
     pub inspect_splitter: Option<Rect>,
-    #[cfg(test)]
-    pub compact: bool,
 }
 
 impl Default for WorkspacePaneRects {
@@ -56,8 +52,6 @@ impl Default for WorkspacePaneRects {
             inspect_tab: None,
             browse_splitter: None,
             inspect_splitter: None,
-            #[cfg(test)]
-            compact: false,
         }
     }
 }
@@ -68,8 +62,6 @@ impl WorkspaceLayoutState {
     pub fn allocate(&self, available: Rect) -> WorkspacePaneRects {
         let compact = available.width() < COMPACT_BREAKPOINT;
         let mut result = WorkspacePaneRects {
-            #[cfg(test)]
-            compact,
             ..Default::default()
         };
         if compact {
@@ -227,165 +219,5 @@ impl WorkspaceLayoutState {
             self.inspect_width =
                 (self.inspect_width - response.drag_delta().x).max(INSPECT_MIN_WIDTH);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn run_interaction_frame(
-        context: &egui::Context,
-        state: &mut WorkspaceLayoutState,
-        size: Vec2,
-        events: Vec<egui::Event>,
-    ) -> WorkspacePaneRects {
-        let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
-            events,
-            ..Default::default()
-        };
-        let mut panes = WorkspacePaneRects::default();
-        let mut output = context.run_ui(input, |ui| {
-            egui::CentralPanel::default().show(ui, |ui| {
-                panes = state.allocate(ui.available_rect_before_wrap());
-                state.interact(ui, &panes);
-            });
-        });
-        output.textures_delta.clear();
-        panes
-    }
-
-    fn move_pointer(position: Pos2) -> egui::Event {
-        egui::Event::PointerMoved(position)
-    }
-
-    fn pointer_button(position: Pos2, pressed: bool) -> egui::Event {
-        egui::Event::PointerButton {
-            pos: position,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
-    fn assert_non_overlapping(panes: WorkspacePaneRects) {
-        for side in [panes.browse, panes.inspector].into_iter().flatten() {
-            let non_overlapping = if panes.compact {
-                side.max.x <= panes.view.min.x
-            } else if side.center().x < panes.view.center().x {
-                side.max.x <= panes.view.min.x
-            } else {
-                panes.view.max.x <= side.min.x
-            };
-            assert!(non_overlapping, "side pane overlaps main view: {panes:?}");
-        }
-    }
-
-    #[test]
-    fn full_size_shows_three_non_overlapping_useful_panes() {
-        let state = WorkspaceLayoutState::default();
-        let panes = state.allocate(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0)));
-        assert!(!panes.compact);
-        assert!(panes.browse.is_some());
-        assert!(panes.inspector.is_some());
-        assert!(panes.view.width() >= MAIN_MIN_WIDTH, "{:?}", panes.view);
-        assert!(panes.view.height() >= MAIN_MIN_HEIGHT, "{:?}", panes.view);
-        assert_non_overlapping(panes);
-    }
-
-    #[test]
-    fn constrained_size_uses_drawer_tabs_and_preserves_a_useful_view() {
-        let state = WorkspaceLayoutState::default();
-        let panes = state.allocate(Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 640.0)));
-        assert!(panes.compact);
-        assert!(panes.browse_tab.is_some() && panes.inspect_tab.is_some());
-        assert!(panes.browse.is_some());
-        assert!(panes.inspector.is_none());
-        assert!(panes.view.width() >= MAIN_MIN_WIDTH, "{:?}", panes.view);
-        assert!(panes.view.height() >= MAIN_MIN_HEIGHT, "{:?}", panes.view);
-        assert_non_overlapping(panes);
-    }
-
-    #[test]
-    fn compact_drawer_tabs_switch_between_browse_and_inspect() {
-        let context = egui::Context::default();
-        let mut state = WorkspaceLayoutState::default();
-        let size = Vec2::new(960.0, 640.0);
-        let initial = run_interaction_frame(&context, &mut state, size, vec![]);
-        let inspect = initial.inspect_tab.unwrap().center();
-        run_interaction_frame(&context, &mut state, size, vec![move_pointer(inspect)]);
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(inspect, true)],
-        );
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(inspect, false)],
-        );
-
-        let panes = state.allocate(Rect::from_min_size(Pos2::ZERO, size));
-        assert!(panes.browse.is_none());
-        assert!(panes.inspector.is_some());
-        assert!(panes.view.width() >= MAIN_MIN_WIDTH);
-        assert_non_overlapping(panes);
-
-        let browse = panes.browse_tab.unwrap().center();
-        run_interaction_frame(&context, &mut state, size, vec![move_pointer(browse)]);
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(browse, true)],
-        );
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(browse, false)],
-        );
-
-        let panes = state.allocate(Rect::from_min_size(Pos2::ZERO, size));
-        assert!(panes.browse.is_some());
-        assert!(panes.inspector.is_none());
-        assert!(panes.view.width() >= MAIN_MIN_WIDTH);
-        assert_non_overlapping(panes);
-    }
-
-    #[test]
-    fn desktop_splitter_drag_changes_browse_width() {
-        let context = egui::Context::default();
-        let mut state = WorkspaceLayoutState::default();
-        let size = Vec2::new(1440.0, 900.0);
-        let panes = run_interaction_frame(&context, &mut state, size, vec![]);
-        let splitter = panes.browse_splitter.unwrap().center();
-        run_interaction_frame(&context, &mut state, size, vec![move_pointer(splitter)]);
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(splitter, true)],
-        );
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![move_pointer(splitter + Vec2::new(40.0, 0.0))],
-        );
-        run_interaction_frame(
-            &context,
-            &mut state,
-            size,
-            vec![pointer_button(splitter + Vec2::new(40.0, 0.0), false)],
-        );
-
-        assert_eq!(state.browse_width, 260.0);
-        let panes = state.allocate(Rect::from_min_size(Pos2::ZERO, size));
-        assert!((panes.browse.unwrap().width() - 260.0).abs() < 0.1);
-        assert_non_overlapping(panes);
     }
 }

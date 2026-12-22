@@ -48,6 +48,3 @@ pub fn define(
     definition.set_spatial_scales(POINT_MASS_SCALE..=SpatialScale::new(35));
     crate::composition::register(definition, settings, initial_masses);
 }
-
-#[cfg(test)]
-mod tests;

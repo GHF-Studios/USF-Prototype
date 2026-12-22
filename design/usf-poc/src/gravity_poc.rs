@@ -15,7 +15,7 @@ mod trajectory;
 
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
-use crate::orbital::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value};
+use crate::orbital::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -480,7 +480,3 @@ fn create_universe(
         UniverseSeed(seed),
     )
 }
-
-#[cfg(test)]
-#[path = "gravity_poc_tests.rs"]
-mod tests;

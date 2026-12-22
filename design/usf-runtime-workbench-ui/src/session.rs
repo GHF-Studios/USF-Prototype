@@ -1,5 +1,3 @@
-#[cfg(test)]
-use usf_runtime_api::UniverseDefinition;
 use usf_runtime_api::{
     ObservationContext, RuntimeCommand, RuntimeCommandOutcome, UniverseSnapshot, UniverseState,
 };
@@ -12,11 +10,6 @@ pub struct WorkbenchSession {
 }
 
 impl WorkbenchSession {
-    #[cfg(test)]
-    pub fn new(definition: impl UniverseDefinition + 'static, seed: u64) -> Self {
-        Self::from_state(definition.instantiate(seed))
-    }
-
     pub fn from_state(state: Box<dyn UniverseState>) -> Self {
         Self {
             state,

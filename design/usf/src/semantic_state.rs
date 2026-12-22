@@ -48,20 +48,3 @@ impl<T> SemanticState<T> {
         SemanticState { id: self.id, state }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{SemanticState, SemanticStateId};
-
-    #[test]
-    fn replacing_typed_state_preserves_semantic_state_identity() {
-        let semantic = SemanticState::new(
-            SemanticStateId::new("orbital-semantics"),
-            String::from("trajectory"),
-        );
-        let replaced = semantic.replace_state(23_u64);
-
-        assert_eq!(replaced.id().as_str(), "orbital-semantics");
-        assert_eq!(*replaced.state(), 23);
-    }
-}

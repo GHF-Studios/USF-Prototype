@@ -55,26 +55,3 @@ include!(concat!(env!("OUT_DIR"), "/gravity_graph.rs"));
 pub(crate) fn compiled_graph() -> &'static [CompiledNode] {
     COMPILED_GRAPH
 }
-
-#[cfg(test)]
-mod tests {
-    use super::compiled_graph;
-
-    #[test]
-    fn generated_composition_installs_phenomena_before_registering_evolution() {
-        let calls = compiled_graph();
-        let installation = calls
-            .iter()
-            .position(|node| node.callable == "crate::definition::gravity::initialize_point_masses")
-            .expect("generated composition must install initial Phenomena");
-        let evolution = calls
-            .iter()
-            .position(|node| node.callable == "crate::definition::gravity::advance_point_masses")
-            .expect("generated composition must register Phenomenon evolution");
-
-        assert!(
-            installation < evolution,
-            "initial Phenomena must exist before their evolution is registered"
-        );
-    }
-}

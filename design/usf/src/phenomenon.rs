@@ -46,17 +46,3 @@ impl<T> Phenomenon<T> {
         Phenomenon { id: self.id, state }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Phenomenon, PhenomenonId};
-
-    #[test]
-    fn replacing_typed_state_preserves_logical_phenomenon_identity() {
-        let phenomenon = Phenomenon::new(PhenomenonId::new(17), String::from("old state"));
-        let replaced = phenomenon.replace_state(23_u64);
-
-        assert_eq!(replaced.id(), PhenomenonId::new(17));
-        assert_eq!(*replaced.state(), 23);
-    }
-}

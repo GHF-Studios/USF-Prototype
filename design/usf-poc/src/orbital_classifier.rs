@@ -95,9 +95,4 @@ impl OrbitalClassifier {
     pub fn reset(&mut self) {
         self.entry_evidence = 0;
     }
-
-    #[cfg(test)]
-    pub(crate) fn evidence_ticks(&self) -> u8 {
-        self.entry_evidence
-    }
 }
