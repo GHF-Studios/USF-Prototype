@@ -70,6 +70,7 @@ impl OrbitalCoordinator {
         sources: &[PointMass],
         settings: GravitySettings,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+        ensure_semantic_state_coherence(semantic_state)?;
         let mut coordinator = self.clone();
         let mut semantic_state = semantic_state.clone();
         let masses =
@@ -193,6 +194,7 @@ impl OrbitalCoordinator {
         settings: GravitySettings,
         elements: OrbitalElements,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+        ensure_semantic_state_coherence(semantic_state)?;
         let mut coordinator = self.clone();
         let mut semantic_state = semantic_state.clone();
         if semantic_state.state().active_model != ActiveModel::KeplerTwoBody {

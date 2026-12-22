@@ -139,9 +139,10 @@ below explain design invariants; they do not claim independent verification.
 - An orbital Semantic State is coherent only when trajectory mode has a
   Universe subject and no orbital elements, or Kepler mode has a pair subject
   and valid elliptic elements; barycenter values must be finite in either
-  mode. Candidate preparation and final POC publication reject a mismatch
-  before replacing any live participant. This is the current orbital POC's
-  validity rule, not a general Semantic-State lifecycle contract.
+  mode. Candidate preparation rejects incoherent input before evolution and
+  rejects an incoherent result before final POC publication. This is the
+  current orbital POC's validity rule, not a general Semantic-State lifecycle
+  contract.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those
