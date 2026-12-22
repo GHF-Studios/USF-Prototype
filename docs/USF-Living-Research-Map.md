@@ -1556,3 +1556,9 @@ During Kepler evolution, the pair advances through its orbital model and every o
 This remains POC gravity policy built on PointMass content and the existing Field-to-Phenomenon relation. The Core is unchanged. The source review found no concrete identity or authority mismatch in this boundary. P46/R28.5 remain respected because the participant links use stable USF IDs and no ECS identity becomes public.
 
 The drift/kick integration shared by ordinary N-body targets and Kepler-mode passive targets now carries each drifted state with its initial acceleration as one candidate value. This removes a parallel-vector length failure that had been reported as invalid settings, and keeps the model-to-Field sampling seam in one POC implementation. It is an internal correctness improvement, not a new public participant contract.
+
+#### Forty-seventh consolidation slice — distinguish Field membership from gravitational influence
+
+The mass Field deliberately accepts zero-valued contributions and returns `Some(0)` at their addresses. Those Phenomena remain Fields members and simulation targets, but a zero value cannot perturb an isolated pair. Orbital eligibility, candidate classification, and semantic-continuity checks now count only positive-mass contributors as gravitational influencers; the Field relation and its samples remain unchanged. A third positive-mass contributor still leaves exact-pair mode and prepares the softened N-body candidate.
+
+This tightens the changeset 3.10 absent/zero distinction alongside 4.3, 5.2, and Scenario B. It keeps Field membership semantics separate from the POC's physical influence criterion. The behavior remains specific to Newtonian gravity with nonnegative point masses; it does not define a universal notion of contribution or relevance. Core is unchanged.

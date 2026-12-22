@@ -515,8 +515,8 @@ impl GravityState {
         let current_masses = self
             .point_masses(definition::POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-        let current_sources = mass_field_sources(&current_masses, &current_field_relations);
-        let next_sources = mass_field_sources(&candidate, &next_field_relations);
+        let current_sources = influencing_mass_sources(&current_masses, &current_field_relations);
+        let next_sources = influencing_mass_sources(&candidate, &next_field_relations);
         if current_sources == next_sources {
             // Edits to non-sources cannot alter gravity or the classifier's
             // evidence in either evolution regime.
@@ -562,6 +562,16 @@ fn mass_field_sources(
         .iter()
         .filter(|mass| contributors.contains(&mass.phenomenon))
         .copied()
+        .collect()
+}
+
+fn influencing_mass_sources(
+    masses: &[PointMass],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<PointMass> {
+    mass_field_sources(masses, relations)
+        .into_iter()
+        .filter(|mass| mass.mass > 0.0)
         .collect()
 }
 

@@ -134,6 +134,7 @@ impl OrbitalCoordinator {
             let observation = if exact_two_body_sources(&next, sources) {
                 let classified = sources
                     .iter()
+                    .filter(|source| source.mass > 0.0)
                     .filter_map(|source| {
                         next.iter()
                             .find(|body| body.phenomenon == source.phenomenon)
@@ -263,7 +264,12 @@ impl OrbitalCoordinator {
 }
 
 fn is_pair_sources(pair: OrbitPair, sources: &[PointMass]) -> bool {
-    sources.len() == 2 && contains_pair(pair, sources)
+    let pair_sources = sources
+        .iter()
+        .copied()
+        .filter(|source| source.mass > 0.0)
+        .collect::<Vec<_>>();
+    pair_sources.len() == 2 && contains_pair(pair, &pair_sources)
 }
 
 fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {
@@ -272,8 +278,12 @@ fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {
 }
 
 fn exact_two_body_sources(masses: &[PointMass], sources: &[PointMass]) -> bool {
-    sources.len() == 2
-        && sources.iter().all(|source| {
+    let influencing = sources
+        .iter()
+        .filter(|source| source.mass > 0.0)
+        .collect::<Vec<_>>();
+    influencing.len() == 2
+        && influencing.iter().all(|source| {
             masses
                 .iter()
                 .any(|body| body.phenomenon == source.phenomenon)

@@ -35,7 +35,9 @@ is rationale and an invariant inventory, not current verification.
 - The `mass` Field is an exact point-source measure over finite positions and
   finite nonnegative contributions: it sums masses at the requested world
   position and returns zero elsewhere. A zero contribution is valid here;
-  positive mass and identity uniqueness remain Phenomenon/physics validation.
+  nonnegative mass and identity uniqueness are Phenomenon validation, while
+  positive mass is required only for a body participating in the POC's exact
+  two-body orbit.
   It is not a continuous density and does not imply a storage layout.
 - The POC mass Field reports each distinct position with a contribution once.
   Gravity evaluation discovers its source positions from the same mass Field
@@ -56,9 +58,11 @@ is rationale and an invariant inventory, not current verification.
   silently author operational-looking links for other Fields.
 - Changing the `mass` Field contributor set invalidates the current orbital
   classification before the next evolution step. N-body motion then uses the
-  newly authored source set. Kepler evolution applies to an active pair only
-  when that pair is the complete mass Field source set; other live Phenomena
-  remain targets and evolve under the pair's computed gravity Field without
+  newly authored source set. Zero-valued contributions remain valid Field
+  samples, but do not count as gravitational influence for orbit eligibility.
+  Kepler evolution applies to an active pair only when that pair is the
+  complete set of positive-mass contributors; other live Phenomena remain
+  targets and evolve under the pair's computed gravity Field without
   contributing back to it. This transition is a POC policy, not a Core
   authority contract.
 - `gravity-acceleration` is evaluated at the requested position by the gravity

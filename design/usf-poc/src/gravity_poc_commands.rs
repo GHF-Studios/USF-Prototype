@@ -82,9 +82,9 @@ pub(super) fn parse_point_mass_properties(
         Ok(Vec3(axes))
     };
     let mass = mass.ok_or_else(|| RuntimeError("missing PointMass field `mass`".into()))?;
-    if !mass.is_finite() || mass <= 0.0 {
+    if !mass.is_finite() || mass < 0.0 {
         return Err(RuntimeError(
-            "PointMass mass must be finite and positive".into(),
+            "PointMass mass must be finite and nonnegative".into(),
         ));
     }
     Ok(PointMass {

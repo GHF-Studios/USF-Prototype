@@ -260,7 +260,7 @@ pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> 
     for body in bodies {
         if body.phenomenon == UNIVERSE_ID
             || !body.mass.is_finite()
-            || body.mass <= 0.0
+            || body.mass < 0.0
             || !body.position.is_finite()
             || !body.velocity.is_finite()
         {

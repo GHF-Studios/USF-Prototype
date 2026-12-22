@@ -46,7 +46,7 @@ impl GravityDefinition {
                 rust_type: rust_type::<PointMassState>(),
                 description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
                 properties: vec![
-                    property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite positive mass."),
+                    property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite nonnegative mass."),
                     property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
                     property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
                 ],
