@@ -191,7 +191,7 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `de
 
 | Scenario | Status | Evidence and remaining gap |
 |---|---|---|
-| A — gravity interaction | Partial | Mass Field, gravity Field, Kernel, and two-body stepping exist. Phenomenon state remains the hardcoded PointMass input/ownership path; no general participant composition. The ECS example tests relation-derived input selection but the Field entity does not itself implement sampling. |
+| A — gravity interaction | Partial | The N-body velocity-Verlet step samples a computed `GravitationalField` built through MassField and GravityKernel at both acceleration stages; the POC adapter publishes candidate PointMass state after evaluation succeeds. Exact isolated-pair evolution is a distinct Kepler regime. Phenomenon input/ownership and Field contribution composition remain PointMass-specific, with no general authored participant composition. The ECS example tests relation-derived input selection, while its Field entity remains an adapter that supplies a source snapshot rather than implementing sampling itself. |
 | B — semantic optimization | Partial | Orbit and softened N-body alternatives preserve IDs, but classifier, selection, evolution, and trajectory provenance are coupled; authority is implicit. |
 | C — gravity plus electrostatics | Staged | Explicitly deferred until A/B architecture is coherent. |
 | D — meaningful coarse representation | Staged | Explicitly deferred as a more ambitious later test. |

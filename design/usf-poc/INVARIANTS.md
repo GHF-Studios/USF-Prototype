@@ -24,6 +24,12 @@ general policies imposed by the USF Core.
   Kernel does not depend on PointMass or a Field storage representation; POC
   content supplies locations from its Phenomena. No canonical grid is
   allocated. Missing input and failed input sampling remain distinct errors.
+- N-body velocity-Verlet advancement samples this computed `GravitationalField`
+  at each body's current and candidate next position. Both acceleration stages
+  therefore use the same MassField-to-Kernel path as direct field observation;
+  the integrator publishes candidate Phenomenon state only after both field
+  evaluations succeed. The exact isolated two-body semantic regime may instead
+  use its separately authored Kepler evolution.
 - Orbital classification is Semantic State derived from Phenomenon state. It
   is observed separately from Phenomena and Field samples; a fallback to raw
   gravitational motion does not overwrite the underlying actor identity.
