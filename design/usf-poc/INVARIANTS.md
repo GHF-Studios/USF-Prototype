@@ -151,8 +151,11 @@ below explain design invariants; they do not claim independent verification.
   position values into the Mass Field, and advances only PointMass targets.
   Anchored sources participate in softened N-body gravity and disqualify the
   isolated two-body Kepler representation. The same relation controls live
-  contributor edits and candidate Field rebuilds. The runtime's multi-type
-  typed input is a Bevy integration adapter, not a USF Core contract.
+  contributor edits and candidate Field rebuilds. Runtime commands can edit
+  anchored mass and position; they stage the candidate typed collection and
+  all dependent Fields before publication. Anchored Phenomena do not receive
+  automatic evolution. The runtime's multi-type typed input is a Bevy
+  integration adapter, not a USF Core contract.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those
@@ -298,12 +301,14 @@ below explain design invariants; they do not claim independent verification.
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.
 - The Gravity POC runtime stages scheduled evolution as candidate PointMass
-  Phenomena, Semantic State, and orbital coordination data. Before publication,
-  it validates the candidate PointMass values and Semantic-State identity,
+  Phenomena, Semantic State, and orbital coordination data; anchored Phenomena
+  remain unchanged during automatic evolution. Runtime property edits may also
+  stage candidate anchored state. Before publication, it validates candidate
+  PointMass and AnchoredMass values and Semantic-State identity,
   constructs replacement Mass and Gravity Field instances for every installed
   scale, and checks that each replacement is compatible with the installed
   Field representation. Only then does one synchronous host call replace the
   Phenomena, Semantic State, coordinator/relation data, and Fields. Runtime
-  edits use the same path. A preparation or compatibility error occurs before
+  edits to either Phenomenon type use the same path. A preparation or compatibility error occurs before
   any of those authoritative values change. This is the POC's concrete
   publication boundary, not a general USF Core authority contract.

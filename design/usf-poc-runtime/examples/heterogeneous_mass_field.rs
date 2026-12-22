@@ -8,7 +8,9 @@ use usf_poc::{
     phenomena::{AnchoredMassPhenomenon, AnchoredMassState, PointMassPhenomenon, PointMassState},
 };
 use usf_poc_runtime::GravityPoc;
-use usf_runtime_api::{InspectableValue, ObservationContext, RuntimeError, UniverseDefinition};
+use usf_runtime_api::{
+    InspectableValue, ObservationContext, RuntimeCommand, RuntimeError, UniverseDefinition,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let anchors = vec![
@@ -58,9 +60,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         universe
             .step()
             .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        if tick == 120 {
+            println!("runtime edit: set anchored mass 10 from 8 to 12");
+            universe
+                .apply(RuntimeCommand::SetPhenomenonProperty {
+                    phenomenon_id: PhenomenonId::new(10),
+                    property_id: "mass".into(),
+                    value: InspectableValue::Scalar(12.0),
+                })
+                .map_err(|RuntimeError(message)| std::io::Error::other(message))?;
+        }
         if tick == 1 || tick % 24 == 0 {
             let snapshot = universe.observe(&observation);
-            if tick == 1 {
+            if tick == 1 || tick == 120 {
                 let mass_field = snapshot
                     .fields
                     .iter()

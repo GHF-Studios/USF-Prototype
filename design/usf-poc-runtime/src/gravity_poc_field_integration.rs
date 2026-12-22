@@ -7,7 +7,7 @@ use usf_poc::{
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::{
         gravity_field_from_sources, mass_field_contributions, mass_field_from_sources,
-        mass_field_sources, unsoftened_point_mass_gravity_field,
+        mass_field_point_mass_sources, mass_field_sources, unsoftened_point_mass_gravity_field,
     },
     orbital::ActiveModel,
     phenomena::{AnchoredMassState, PointMassState},
@@ -19,9 +19,10 @@ use crate::POINT_MASS_SCALE;
 /// Select positive-mass contributors for orbital classification and handoff.
 pub(crate) fn influencing_mass_sources(
     masses: &[PointMass],
+    anchored: &[usf_poc::gravity::AnchoredMass],
     relations: &FieldPhenomenonRelations,
 ) -> Vec<PointMass> {
-    mass_field_sources(masses, relations)
+    mass_field_point_mass_sources(masses, anchored, relations)
         .into_iter()
         .filter(|mass| mass.state().mass > 0.0)
         .collect()
@@ -43,6 +44,7 @@ pub(crate) struct PreparedFieldInstances(
 pub(crate) fn prepare_field_instances(
     universe: &Universe,
     candidate_masses: Option<&[PointMass]>,
+    candidate_anchored: Option<&[usf_poc::gravity::AnchoredMass]>,
     relations: &FieldPhenomenonRelations,
     settings: GravitySettings,
     active_model: ActiveModel,
@@ -63,9 +65,15 @@ pub(crate) fn prepare_field_instances(
                 .collect::<Vec<_>>(),
         };
         let sources = mass_field_sources(&masses, relations);
-        let anchored = universe
-            .phenomena::<AnchoredMassState>(scale)
-            .unwrap_or_default();
+        let anchored = match (scale == POINT_MASS_SCALE)
+            .then_some(candidate_anchored)
+            .flatten()
+        {
+            Some(masses) => masses.to_vec(),
+            None => universe
+                .phenomena::<AnchoredMassState>(scale)
+                .unwrap_or_default(),
+        };
         let contributions = mass_field_contributions(&masses, &anchored, relations);
         let anchored_is_a_source = relations
             .contributors(&FieldId::new(MassField::DEFINITION_ID))

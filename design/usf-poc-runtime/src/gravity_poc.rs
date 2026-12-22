@@ -141,6 +141,11 @@ impl GravityState {
             .phenomena::<PointMassState>(scale)
             .map(|phenomena| phenomena.to_vec())
     }
+
+    fn anchored_masses(&self, scale: SpatialScale) -> Option<Vec<usf_poc::gravity::AnchoredMass>> {
+        self.universe
+            .phenomena::<usf_poc::phenomena::AnchoredMassState>(scale)
+    }
 }
 
 impl UniverseState for GravityState {
@@ -212,8 +217,7 @@ impl UniverseState for GravityState {
             .point_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
         let current_anchored = self
-            .universe
-            .phenomena::<usf_poc::phenomena::AnchoredMassState>(POINT_MASS_SCALE)
+            .anchored_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
         let phenomena = phenomenon_snapshots(&current_masses, &current_anchored);
         let address = scale_address(context);
@@ -337,6 +341,8 @@ impl UniverseState for GravityState {
         let relations = self.field_relations();
         self.publish_transition(
             prepared.masses,
+            self.anchored_masses(POINT_MASS_SCALE)
+                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0"),
             prepared.semantic_state,
             prepared.coordinator,
             relations,
@@ -399,8 +405,7 @@ impl GravityState {
             .point_masses(POINT_MASS_SCALE)
             .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id));
         let is_anchored = self
-            .universe
-            .phenomena::<usf_poc::phenomena::AnchoredMassState>(POINT_MASS_SCALE)
+            .anchored_masses(POINT_MASS_SCALE)
             .is_some_and(|masses| masses.iter().any(|mass| mass.id() == id));
         if is_point_mass || is_anchored {
             Ok(())
@@ -432,12 +437,37 @@ impl GravityState {
     fn publish_transition(
         &mut self,
         masses: Vec<PointMass>,
+        anchored_masses: Vec<usf_poc::gravity::AnchoredMass>,
         semantic_state: OrbitalSemanticStateInstance,
         coordinator: OrbitalCoordinator,
         field_relations: FieldPhenomenonRelations,
     ) -> Result<(), RuntimeError> {
         usf_poc::gravity::validate_point_masses(&masses)
             .map_err(|error| RuntimeError(format!("invalid PointMass state: {error:?}")))?;
+        usf_poc::gravity::validate_anchored_masses(&anchored_masses)
+            .map_err(|error| RuntimeError(format!("invalid AnchoredMass state: {error:?}")))?;
+        if masses.iter().any(|mass| {
+            anchored_masses
+                .iter()
+                .any(|anchored| anchored.id() == mass.id())
+        }) {
+            return Err(RuntimeError(
+                "PointMass and AnchoredMass Phenomena must have distinct identities".into(),
+            ));
+        }
+        let current_anchored = self
+            .anchored_masses(POINT_MASS_SCALE)
+            .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
+        if current_anchored
+            .iter()
+            .map(|mass| mass.id())
+            .collect::<std::collections::BTreeSet<_>>()
+            != anchored_masses.iter().map(|mass| mass.id()).collect()
+        {
+            return Err(RuntimeError(
+                "runtime transitions must preserve the AnchoredMass identity set".into(),
+            ));
+        }
         let semantic_id = semantic_state.id().clone();
         if self
             .semantic_state()
@@ -458,6 +488,7 @@ impl GravityState {
         let fields = field_integration::prepare_field_instances(
             &self.universe,
             Some(&masses),
+            Some(&anchored_masses),
             &field_relations,
             self.settings,
             semantic_state.state().active_model.clone(),
@@ -473,6 +504,11 @@ impl GravityState {
         self.universe
             .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
         self.universe
+            .replace_phenomena::<usf_poc::phenomena::AnchoredMassState>(
+                POINT_MASS_SCALE,
+                anchored_masses,
+            );
+        self.universe
             .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                 runtime.coordinator = coordinator;
                 runtime.field_relations = field_relations;
@@ -484,6 +520,7 @@ impl GravityState {
     fn validate_and_replace(
         &mut self,
         candidate: Vec<PointMass>,
+        candidate_anchored: Vec<usf_poc::gravity::AnchoredMass>,
         next_field_relations: FieldPhenomenonRelations,
     ) -> Result<(), RuntimeError> {
         let (mut coordinator, current_field_relations) = self
@@ -497,10 +534,19 @@ impl GravityState {
         let current_masses = self
             .point_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-        let current_sources =
-            field_integration::influencing_mass_sources(&current_masses, &current_field_relations);
-        let next_sources =
-            field_integration::influencing_mass_sources(&candidate, &next_field_relations);
+        let current_anchored = self
+            .anchored_masses(POINT_MASS_SCALE)
+            .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
+        let current_sources = field_integration::influencing_mass_sources(
+            &current_masses,
+            &current_anchored,
+            &current_field_relations,
+        );
+        let next_sources = field_integration::influencing_mass_sources(
+            &candidate,
+            &candidate_anchored,
+            &next_field_relations,
+        );
         if current_sources == next_sources {
             // Edits to non-sources cannot alter gravity or the classifier's
             // evidence in either evolution regime.
@@ -517,9 +563,16 @@ impl GravityState {
                 self.settings.gravitational_constant,
             );
         } else {
-            coordinator.reset_for_discontinuity(&mut semantic_state, "PointMass Phenomena edited");
+            coordinator
+                .reset_for_discontinuity(&mut semantic_state, "mass Field source Phenomena edited");
         }
-        self.publish_transition(candidate, semantic_state, coordinator, next_field_relations)?;
+        self.publish_transition(
+            candidate,
+            candidate_anchored,
+            semantic_state,
+            coordinator,
+            next_field_relations,
+        )?;
         self.record_current_state();
         Ok(())
     }

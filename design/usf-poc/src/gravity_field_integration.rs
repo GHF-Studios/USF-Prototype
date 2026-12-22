@@ -29,6 +29,36 @@ pub fn mass_field_sources(
         .collect()
 }
 
+/// Project every authored mass Field contributor into the PointMass value
+/// accepted by the current orbital integration. Anchored Phenomena receive
+/// zero velocity and remain source-only when the target set advances.
+pub fn mass_field_point_mass_sources(
+    moving: &[PointMass],
+    anchored: &[AnchoredMassPhenomenon],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<PointMass> {
+    let mut sources = mass_field_sources(moving, relations);
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    if let Some(contributors) = relations.contributors(&field_id) {
+        sources.extend(
+            anchored
+                .iter()
+                .filter(|mass| contributors.contains(&mass.id()))
+                .map(|mass| {
+                    PointMass::new(
+                        mass.id(),
+                        crate::phenomena::PointMassState {
+                            mass: mass.state().mass,
+                            position: mass.state().position,
+                            velocity: Vec3([0.0; 3]),
+                        },
+                    )
+                }),
+        );
+    }
+    sources
+}
+
 /// Project the authored membership relation from independently typed moving
 /// and anchored Phenomena into the shared mass Field input. The output is a
 /// representation-neutral Field contribution; it carries no Phenomenon state.

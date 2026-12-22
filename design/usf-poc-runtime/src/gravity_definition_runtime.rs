@@ -2,7 +2,7 @@ use bevy_ecs::prelude::Resource;
 use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
     gravity_field_integration::{
-        mass_field_contributions, mass_field_from_sources, mass_field_sources,
+        mass_field_contributions, mass_field_from_sources, mass_field_point_mass_sources,
     },
     orbital::{
         ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
@@ -140,26 +140,11 @@ pub(crate) fn advance_point_masses(
             POINT_MASS_SCALE,
             move |masses, anchored_masses, transition, semantic_state| {
                 let snapshots = masses.to_vec();
-                let anchored_sources = anchored_masses
-                    .iter()
-                    .map(|mass| {
-                        PointMassPhenomenon::new(
-                            mass.id(),
-                            PointMassState {
-                                mass: mass.state().mass,
-                                position: mass.state().position,
-                                velocity: usf_poc::gravity::Vec3([0.0; 3]),
-                            },
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                let sources = mass_field_sources(&snapshots, &transition.field_relations)
-                    .into_iter()
-                    .chain(mass_field_sources(
-                        &anchored_sources,
-                        &transition.field_relations,
-                    ))
-                    .collect::<Vec<_>>();
+                let sources = mass_field_point_mass_sources(
+                    &snapshots,
+                    anchored_masses,
+                    &transition.field_relations,
+                );
                 let source_field =
                     usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
                 match transition.coordinator.prepare_step(

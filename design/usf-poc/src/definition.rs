@@ -1,6 +1,6 @@
 use crate::{
     fields::relations::FieldPhenomenonRelations,
-    gravity::{GravityError, GravitySettings, validate_point_masses},
+    gravity::{GravityError, GravitySettings, validate_anchored_masses, validate_point_masses},
     orbital_classifier::OrbitalClassifierDefinition,
     phenomena::{AnchoredMassPhenomenon, PointMassPhenomenon},
 };
@@ -252,14 +252,17 @@ fn validate_initial_configuration(
         .iter()
         .map(PointMassPhenomenon::id)
         .collect::<BTreeSet<_>>();
-    for mass in initial_anchored_masses {
-        if mass.id() == crate::phenomena::UNIVERSE_ID
-            || !mass.state().mass.is_finite()
-            || mass.state().mass < 0.0
-            || !mass.state().position.is_finite()
-        {
-            return Err(GravityDefinitionError::InvalidPhenomenonState(mass.id()));
+    match validate_anchored_masses(initial_anchored_masses) {
+        Ok(()) => {}
+        Err(GravityError::DuplicatePhenomenonId(id)) => {
+            return Err(GravityDefinitionError::DuplicatePhenomenon(id));
         }
+        Err(GravityError::InvalidBody(id)) => {
+            return Err(GravityDefinitionError::InvalidPhenomenonState(id));
+        }
+        Err(_) => unreachable!("anchored mass validation only returns identity/state errors"),
+    }
+    for mass in initial_anchored_masses {
         if !ids.insert(mass.id()) {
             return Err(GravityDefinitionError::DuplicatePhenomenon(mass.id()));
         }
