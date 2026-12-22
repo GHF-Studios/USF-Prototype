@@ -85,10 +85,13 @@ fn prediction_snapshots(
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
+    let source_field = usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
         let sources = mass_field_sources(&prediction_state, field_relations);
-        let Ok(prepared) = simulation.prepare_step(&prediction_state, &sources, settings) else {
+        let Ok(prepared) =
+            simulation.prepare_step(&prediction_state, &source_field, &sources, settings)
+        else {
             break;
         };
         // A predicted path is valid only under the model that produced it.

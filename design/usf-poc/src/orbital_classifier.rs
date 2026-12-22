@@ -4,12 +4,13 @@ use crate::{
     gravity::PointMass,
     orbit::{self, OrbitPair, OrbitalElements},
 };
-use usf::classifier::Classifier;
+use usf::{classifier::Classifier, field::FieldId};
 
 pub(crate) const ENTRY_TICKS: u8 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EllipticPairClassification {
+    pub source_field: FieldId,
     pub pair: OrbitPair,
     pub elements: OrbitalElements,
     pub barycenter: crate::gravity::Vec3,
@@ -26,6 +27,7 @@ pub struct ClassificationObservation {
 
 /// The subset and model parameter consumed by orbital recognition.
 pub struct OrbitalClassificationInputs<'a> {
+    pub source_field: FieldId,
     pub masses: &'a [PointMass],
     pub gravitational_constant: f64,
 }
@@ -36,6 +38,7 @@ pub struct OrbitalClassificationInputs<'a> {
 pub struct OrbitalClassifier {
     entry_evidence: u8,
     entry_pair: Option<OrbitPair>,
+    entry_field: Option<FieldId>,
 }
 
 impl OrbitalClassifier {
@@ -52,6 +55,7 @@ impl OrbitalClassifier {
     pub fn reset(&mut self) {
         self.entry_evidence = 0;
         self.entry_pair = None;
+        self.entry_field = None;
     }
 }
 
@@ -88,8 +92,10 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
 
         // Evidence only accumulates for one stable candidate. A changing
         // source pair must establish its own three consecutive observations.
-        if self.entry_pair != Some(pair) {
+        if self.entry_pair != Some(pair) || self.entry_field.as_ref() != Some(&inputs.source_field)
+        {
             self.entry_pair = Some(pair);
+            self.entry_field = Some(inputs.source_field.clone());
             self.entry_evidence = 0;
         }
 
@@ -99,6 +105,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
                 ClassificationObservation {
                     candidate: Some(EllipticPairClassification {
                         pair,
+                        source_field: inputs.source_field.clone(),
                         elements,
                         barycenter,
                         barycenter_velocity,

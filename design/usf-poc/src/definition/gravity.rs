@@ -74,10 +74,14 @@ pub(crate) fn advance_point_masses(
             move |masses, transition| {
                 let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
                 let sources = mass_field_sources(&snapshots, &transition.field_relations);
-                match transition
-                    .coordinator
-                    .prepare_step(&snapshots, &sources, settings)
-                {
+                let source_field =
+                    usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID);
+                match transition.coordinator.prepare_step(
+                    &snapshots,
+                    &source_field,
+                    &sources,
+                    settings,
+                ) {
                     Ok(prepared) => {
                         let mut next = prepared
                             .masses

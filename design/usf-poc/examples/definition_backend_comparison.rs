@@ -58,9 +58,10 @@ impl ReferenceRun {
 
     fn step(&mut self) -> Result<(), String> {
         let sources = self.sources();
+        let source_field = usf::field::FieldId::new(MassField::DEFINITION_ID);
         let prepared = self
             .coordinator
-            .prepare_step(&self.masses, &sources, self.settings)
+            .prepare_step(&self.masses, &source_field, &sources, self.settings)
             .map_err(|error| error.to_string())?;
         self.masses = prepared.masses;
         self.coordinator = prepared.coordinator;

@@ -5,6 +5,7 @@ use usf_runtime_api::InspectableValue;
 
 pub(crate) const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
 pub(crate) const PAIR_PROPERTY_ID: &str = "pair";
+pub(crate) const SOURCE_FIELD_PROPERTY_ID: &str = "source_field";
 pub(crate) const ELEMENTS_PROPERTY_ID: &str = "elements";
 pub(crate) const BARYCENTER_PROPERTY_ID: &str = "barycenter";
 pub(crate) const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
@@ -18,6 +19,7 @@ pub(crate) const MEAN_ANOMALY_PROPERTY_ID: &str = "mean_anomaly";
 /// Project the POC semantic value to the shared runtime inspection contract.
 pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> InspectableValue {
     let subject_pair = state.subject().pair();
+    let source_field = state.subject().source_field();
     let state = state.state();
     let elements = state
         .elements
@@ -77,6 +79,14 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> Ins
                                 InspectableValue::PhenomenonRef(pair.second),
                             ]
                         })
+                        .unwrap_or_default(),
+                ),
+            ),
+            (
+                SOURCE_FIELD_PROPERTY_ID.into(),
+                InspectableValue::Sequence(
+                    source_field
+                        .map(|field| vec![InspectableValue::Text(field.as_str().to_owned())])
                         .unwrap_or_default(),
                 ),
             ),

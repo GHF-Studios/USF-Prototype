@@ -1,13 +1,16 @@
 //! Content-defined orbital semantic state and transition diagnostics.
 
 use crate::{gravity::Vec3, orbit::OrbitalElements};
-use usf::semantic_state::{SemanticState, SemanticStateId};
+use usf::{
+    field::FieldId,
+    semantic_state::{SemanticState, SemanticStateId},
+};
 
 pub(crate) const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
 pub(crate) const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 
 /// POC model used to advance the current quantitative Phenomenon state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActiveModel {
     SoftenedNBody,
     KeplerTwoBody,
@@ -16,17 +19,27 @@ pub enum ActiveModel {
 /// Content-defined scope of the orbital state. In trajectory mode the state
 /// describes the Universe; when an isolated orbit is recognized, it describes
 /// that Phenomenon pair.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OrbitalSemanticSubject {
     Universe,
-    Pair(crate::orbit::OrbitPair),
+    Pair {
+        source_field: FieldId,
+        pair: crate::orbit::OrbitPair,
+    },
 }
 
 impl OrbitalSemanticSubject {
-    pub const fn pair(self) -> Option<crate::orbit::OrbitPair> {
+    pub const fn pair(&self) -> Option<crate::orbit::OrbitPair> {
         match self {
             Self::Universe => None,
-            Self::Pair(pair) => Some(pair),
+            Self::Pair { pair, .. } => Some(*pair),
+        }
+    }
+
+    pub fn source_field(&self) -> Option<FieldId> {
+        match self {
+            Self::Universe => None,
+            Self::Pair { source_field, .. } => Some(source_field.clone()),
         }
     }
 }

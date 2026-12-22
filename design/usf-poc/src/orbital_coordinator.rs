@@ -8,6 +8,7 @@ use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
 };
 use usf::classifier::Classifier;
+use usf::field::FieldId;
 
 use super::{
     semantics::{
@@ -64,11 +65,12 @@ impl OrbitalCoordinator {
     pub fn prepare_step(
         &self,
         masses: &[PointMass],
+        source_field: &FieldId,
         sources: &[PointMass],
         settings: GravitySettings,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
         let mut coordinator = self.clone();
-        let masses = coordinator.advance(masses, sources, settings)?;
+        let masses = coordinator.advance(masses, source_field, sources, settings)?;
         Ok(PreparedOrbitalStep {
             masses,
             coordinator,
@@ -80,6 +82,7 @@ impl OrbitalCoordinator {
     fn advance(
         &mut self,
         masses: &[PointMass],
+        source_field: &FieldId,
         sources: &[PointMass],
         settings: GravitySettings,
     ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
@@ -93,7 +96,10 @@ impl OrbitalCoordinator {
                         TransitionStateError::NoActivePair,
                     ),
                 )?;
-                if !contains_pair(pair, masses) || !is_pair_sources(pair, sources) {
+                if self.state.subject().source_field().as_ref() != Some(source_field)
+                    || !contains_pair(pair, masses)
+                    || !is_pair_sources(pair, sources)
+                {
                     // The full N-body step is the ready replacement. Compute it
                     // before changing the active model so a failed candidate
                     // leaves the currently visible orbit untouched.
@@ -144,6 +150,7 @@ impl OrbitalCoordinator {
                     })
                     .collect::<Vec<_>>();
                 self.classifier.classify(&OrbitalClassificationInputs {
+                    source_field: source_field.clone(),
                     masses: &classified,
                     gravitational_constant: settings.gravitational_constant,
                 })
@@ -172,6 +179,7 @@ impl OrbitalCoordinator {
     pub fn prepare_element_edit(
         &self,
         masses: &[PointMass],
+        source_field: &FieldId,
         sources: &[PointMass],
         settings: GravitySettings,
         elements: OrbitalElements,
@@ -189,7 +197,10 @@ impl OrbitalCoordinator {
                 .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
                     TransitionStateError::NoActivePair,
                 ))?;
-        if !contains_pair(pair, masses) || !is_pair_sources(pair, sources) {
+        if self.state.subject().source_field().as_ref() != Some(source_field)
+            || !contains_pair(pair, masses)
+            || !is_pair_sources(pair, sources)
+        {
             return Err(OrbitalTransitionError::InvalidCoordinatorState(
                 TransitionStateError::NoActivePair,
             ));
@@ -222,7 +233,10 @@ impl OrbitalCoordinator {
     }
 
     fn enter_orbit(&mut self, classification: EllipticPairClassification) {
-        *self.state.subject_mut() = super::OrbitalSemanticSubject::Pair(classification.pair);
+        *self.state.subject_mut() = super::OrbitalSemanticSubject::Pair {
+            source_field: classification.source_field,
+            pair: classification.pair,
+        };
         let state = self.state.state_mut();
         state.active_model = ActiveModel::KeplerTwoBody;
         state.elements = Some(classification.elements);

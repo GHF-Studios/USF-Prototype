@@ -101,6 +101,13 @@ is rationale and an invariant inventory, not current verification.
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does
   not claim that the classifier directly produces that state.
+- Orbital recognition receives both its selected Phenomenon values and the
+  logical identity of the Field whose authored relation selected them. Entry
+  evidence is keyed to the Field and pair together. The resulting Semantic
+  State subject retains both, and Kepler continuation requires that same Field
+  identity and contributor pair. A changed Field identity prepares an N-body
+  fallback before the old orbit subject is replaced. This is the gravity POC's
+  concrete integration rule, not a Core-wide dependency or authority protocol.
 - Orbital semantic data, its runtime inspection projection, and the POC
   coordinator are separate modules. `OrbitalClassifier` produces evidence;
   `OrbitalCoordinator` integrates that evidence with model selection and
@@ -143,6 +150,9 @@ is rationale and an invariant inventory, not current verification.
   The POC rejects semantic edits whose subject identities no longer match the
   active orbital pair. An orbital semantic value is never routed through a
   Field ID.
+- Orbital Semantic State inspection includes the source Field identity in its
+  typed value projection. The Phenomenon pair remains a separate subject list;
+  the Field is a domain relation, not another Phenomenon subject.
 - `SetFieldContributor` mutates one Field-to-Phenomenon relation in live
   Universe State. The POC validates the Field and Phenomenon identities and
   resets orbital semantics when the mass Field relation changes. The authored

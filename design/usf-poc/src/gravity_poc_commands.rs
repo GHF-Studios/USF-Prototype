@@ -122,7 +122,13 @@ pub(super) fn apply(
             }
             let sources = mass_field_sources(&masses, &field_relations);
             let prepared = semantic
-                .prepare_element_edit(&masses, &sources, state.settings, elements)
+                .prepare_element_edit(
+                    &masses,
+                    &usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
+                    &sources,
+                    state.settings,
+                    elements,
+                )
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.universe.replace_phenomena::<PointMassState>(
                 prepared

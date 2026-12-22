@@ -10,6 +10,7 @@ use crate::{
     orbital::{
         ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
         BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
+        SOURCE_FIELD_PROPERTY_ID,
     },
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
@@ -93,6 +94,7 @@ impl GravityDefinition {
                 properties: vec![
                     property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Active motion classification and evolution model."),
                     property::<Option<OrbitPair>>(PAIR_PROPERTY_ID, "Recognized pair; absent in trajectory mode."),
+                    property::<Option<usf::field::FieldId>>(SOURCE_FIELD_PROPERTY_ID, "Mass Field whose contributor relation produced the recognized pair; absent in trajectory mode."),
                     property::<Option<OrbitalElements>>(ELEMENTS_PROPERTY_ID, "Active elliptic elements; absent without a valid orbit."),
                     property::<Vec3>(BARYCENTER_PROPERTY_ID, "Active pair barycenter in world coordinates."),
                     property::<Vec3>(BARYCENTER_VELOCITY_PROPERTY_ID, "Active pair barycenter velocity."),
