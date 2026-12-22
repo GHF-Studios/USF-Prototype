@@ -17,22 +17,25 @@ mod observation;
 #[path = "gravity_poc_trajectory.rs"]
 mod trajectory;
 
-use usf_poc::fields::relations::FieldPhenomenonRelations;
+use usf::field::FieldId;
+use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
 use usf_poc::gravity_field_integration::{
     mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
+    unsoftened_point_mass_gravity_field,
 };
 use usf_poc::orbital::ActiveModel;
 use usf_poc::{
     definition::GravityDefinition,
+    fields::gravity::GravitationalField,
     gravity::{GravitySettings, PointMass},
     phenomena::{PointMassPhenomenon, PointMassState, UNIVERSE_ID},
 };
 
 use crate::{
+    POINT_MASS_SCALE,
     gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot},
     inventory::definition_inventory,
-    orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
-    POINT_MASS_SCALE,
+    orbital_inspection::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value},
 };
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -166,26 +169,24 @@ impl UniverseState for GravityState {
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
         let phenomena = phenomenon_snapshots(&current_masses);
         let address = scale_address(context);
-        let selected_masses = selected_scale.and_then(|scale| self.point_masses(scale));
-        let field_sources = selected_masses
-            .as_deref()
-            .map(|masses| mass_field_sources(masses, &field_relations));
-        let exact_pair = selected_scale == Some(POINT_MASS_SCALE)
-            && semantic.state.state().active_model == ActiveModel::KeplerTwoBody;
-        let field = field_sources
-            .as_deref()
-            .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
-            .and_then(|masses| {
-                point_mass_gravity_field(masses, self.settings)
-                    .map_err(|error| format!("{error:?}"))
-            });
+        let mass_field_id = FieldId::new(MassField::DEFINITION_ID);
+        let gravity_field_id = FieldId::new(GravitationalField::DEFINITION_ID);
+        let mass_field = selected_scale
+            .and_then(|scale| {
+                self.universe
+                    .field_instance::<MassField>(&mass_field_id, scale)
+            })
+            .ok_or_else(|| format!("no mass Field representation at scale `{address}`"));
+        let field = selected_scale
+            .and_then(|scale| {
+                self.universe
+                    .field_instance::<GravitationalField>(&gravity_field_id, scale)
+            })
+            .ok_or_else(|| format!("no gravity Field representation at scale `{address}`"));
         let center = probe_position(&context.location);
         let mut computed_field_samples = Vec::with_capacity(context.field_probes.len() + 1);
         computed_field_samples.push(computed_field_sample(
             &field,
-            field_sources.as_deref(),
-            exact_pair,
-            self.settings.gravitational_constant,
             &address,
             context.location.clone(),
             center,
@@ -194,26 +195,15 @@ impl UniverseState for GravityState {
         computed_field_samples.extend(context.field_probes.iter().map(|probe| {
             computed_field_sample(
                 &field,
-                field_sources.as_deref(),
-                exact_pair,
-                self.settings.gravitational_constant,
                 &address,
                 probe.location.clone(),
                 probe_position(&probe.location),
                 Some(probe.id),
             )
         }));
-        let mass_field = field_sources
-            .as_deref()
-            .ok_or_else(|| format!("no PointMass Phenomena at scale `{address}`"))
-            .and_then(|masses| {
-                mass_field_from_point_masses(masses).map_err(|error| format!("{error:?}"))
-            });
         let mass_field_id = mass_field
             .as_ref()
-            .map_or(usf_poc::fields::mass::MassField::DEFINITION_ID, |field| {
-                field.id().as_str()
-            })
+            .map_or(MassField::DEFINITION_ID, |field| field.id().as_str())
             .to_owned();
         for (probe_id, location) in std::iter::once((None, &context.location)).chain(
             context
@@ -283,6 +273,7 @@ impl UniverseState for GravityState {
         self.universe
             .with_resource_mut::<GravityTransitionState, _>(|runtime| runtime.step_error = None);
         self.universe.update();
+        self.synchronize_field_instances()?;
         if let Some(error) = self
             .universe
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.step_error.clone())
@@ -341,6 +332,46 @@ impl GravityState {
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.field_relations.clone())
     }
 
+    fn synchronize_field_instances(&mut self) -> Result<(), RuntimeError> {
+        let (relations, active_model) =
+            self.universe
+                .with_resource::<GravityTransitionState, _>(|runtime| {
+                    (
+                        runtime.field_relations.clone(),
+                        runtime.coordinator.state.state().active_model.clone(),
+                    )
+                });
+        let scales = self.universe.spatial_scales().to_vec();
+        let mut next_fields = Vec::with_capacity(scales.len());
+        for scale in scales {
+            let masses = self.point_masses(scale).unwrap_or_default();
+            let sources = mass_field_sources(&masses, &relations);
+            let mass_field = mass_field_from_point_masses(&sources)
+                .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
+            let gravity_field = if scale == POINT_MASS_SCALE
+                && active_model == ActiveModel::KeplerTwoBody
+            {
+                unsoftened_point_mass_gravity_field(&sources, self.settings.gravitational_constant)
+            } else {
+                point_mass_gravity_field(&sources, self.settings)
+            }
+            .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
+            next_fields.push((scale, mass_field, gravity_field));
+        }
+
+        for (scale, mass_field, gravity_field) in next_fields {
+            if !self.universe.upsert_field_instance(scale, mass_field)
+                || !self.universe.upsert_field_instance(scale, gravity_field)
+            {
+                return Err(RuntimeError(format!(
+                    "Field representation type changed at scale {}",
+                    scale.label()
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_and_replace(
         &mut self,
         candidate: Vec<PointMass>,
@@ -386,6 +417,7 @@ impl GravityState {
                 runtime.coordinator = next_semantic;
                 runtime.field_relations = next_field_relations;
             });
+        self.synchronize_field_instances()?;
         self.record_current_state();
         Ok(())
     }

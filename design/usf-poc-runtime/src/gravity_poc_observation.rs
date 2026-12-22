@@ -7,8 +7,8 @@ use usf_runtime_api::{
 };
 
 use usf_poc::{
-    gravity::{GravitationalField, GravityError, PointMass, Vec3},
-    gravity_field_integration::sample_unsoftened_field,
+    fields::gravity::GravitationalField,
+    gravity::{GravityError, PointMass, Vec3},
     phenomena::{
         MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
@@ -76,10 +76,7 @@ pub(super) fn scale_address(context: &ObservationContext) -> String {
 }
 
 pub(super) fn computed_field_sample(
-    field: &Result<FieldInstance<GravitationalField>, String>,
-    sources: Option<&[PointMass]>,
-    exact_pair: bool,
-    gravitational_constant: f64,
+    field: &Result<&FieldInstance<GravitationalField>, String>,
     address: &str,
     location: Vec<f64>,
     position: Result<Vec3, GravityError>,
@@ -88,23 +85,14 @@ pub(super) fn computed_field_sample(
     let result = position
         .map_err(|error| format!("{error:?}"))
         .and_then(|position| {
-            if exact_pair {
-                sample_unsoftened_field(
-                    sources.ok_or_else(|| "no masses available".to_string())?,
-                    gravitational_constant,
-                    position,
-                )
+            field
+                .as_ref()
+                .map_err(Clone::clone)?
+                .sample(&position)
                 .map_err(|error| format!("{error:?}"))
-            } else {
-                field
-                    .as_ref()
-                    .map_err(Clone::clone)?
-                    .sample(&position)
-                    .map_err(|error| format!("{error:?}"))
-                    .and_then(|sample| {
-                        sample.ok_or_else(|| format!("{:?}", GravityError::MissingMassSample))
-                    })
-            }
+                .and_then(|sample| {
+                    sample.ok_or_else(|| format!("{:?}", GravityError::MissingMassSample))
+                })
         })
         .map(|sample| InspectableValue::Vector(sample.0.to_vec()));
 

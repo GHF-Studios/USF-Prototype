@@ -1,6 +1,23 @@
 use std::{collections::BTreeMap, convert::Infallible};
 
-use usf::field::FieldRead;
+use bevy_ecs::prelude::Component;
+use usf::field::{FieldId, FieldInstance, FieldRead};
+
+use crate::SpatialScale;
+
+/// A logical Field's scale membership is host state; its ID and sampling
+/// representation remain the Core `FieldInstance` contract.
+#[derive(Component)]
+pub(crate) struct FieldIdentity {
+    pub(crate) id: FieldId,
+    pub(crate) scale: SpatialScale,
+}
+
+/// Bevy storage for one scale-specific Field representation.
+#[derive(Component)]
+pub(crate) struct HostedField<R: FieldRead + Send + Sync + 'static> {
+    pub(crate) instance: FieldInstance<R>,
+}
 
 /// Key contract for the host's ordered, addressable Field storage.
 ///

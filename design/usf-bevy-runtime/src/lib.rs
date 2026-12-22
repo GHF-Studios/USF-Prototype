@@ -7,15 +7,19 @@
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::collections::HashSet;
-use usf::phenomenon::Phenomenon;
+use usf::{
+    field::{FieldId, FieldInstance, FieldRead},
+    phenomenon::Phenomenon,
+};
 
 mod field;
 pub use field::{Field, FieldKey};
+use field::{FieldIdentity, HostedField};
 
 mod phenomena;
 use phenomena::{
-    collect_phenomena, install_phenomena, publish_existing_phenomena, replace_phenomena,
-    validate_existing_phenomena, PhenomenonDomain, PhenomenonInstance,
+    PhenomenonDomain, PhenomenonInstance, collect_phenomena, install_phenomena,
+    publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
 };
 
 /// A host-local spatial scale label; traversal order is authored separately.
@@ -81,6 +85,45 @@ impl DefinitionContext<'_> {
             "Phenomena already installed"
         );
         install_phenomena::<T>(self.0.world_mut(), scale, values);
+    }
+
+    /// Install one logical Field representation at an authored scale.
+    ///
+    /// A Field's stable ID may have a separate representation at each scale,
+    /// but one ID/scale pair identifies one active representation in this host.
+    pub fn install_field<R>(&mut self, scale: SpatialScale, instance: FieldInstance<R>)
+    where
+        R: FieldRead + Send + Sync + 'static,
+    {
+        let scales = &self
+            .0
+            .world()
+            .get_resource::<SpatialScaleTraversal>()
+            .expect("Set spatial-scale traversal before installing Fields");
+        assert!(
+            scales.0.contains(&scale),
+            "Field scale {scale:?} is outside the configured spatial-scale traversal"
+        );
+        let field_id = instance.id().clone();
+        assert!(
+            !self.0.world().iter_entities().any(|entity| {
+                entity
+                    .get::<FieldIdentity>()
+                    .is_some_and(|identity| identity.id == field_id && identity.scale == scale)
+            }),
+            "Field identity is already installed at this scale"
+        );
+        self.0.world_mut().spawn((
+            FieldIdentity {
+                id: field_id,
+                scale,
+            },
+            HostedField { instance },
+        ));
+    }
+
+    pub fn spatial_scales(&self) -> &[SpatialScale] {
+        &self.0.world().resource::<SpatialScaleTraversal>().0
     }
 
     pub fn insert_resource<R: Resource>(&mut self, resource: R) {
@@ -257,6 +300,55 @@ impl Universe {
     /// Returns spatial scales in the POC host's authored traversal order.
     pub fn spatial_scales(&self) -> &[SpatialScale] {
         &self.app.world().resource::<SpatialScaleTraversal>().0
+    }
+
+    pub fn field_instance<R>(&self, id: &FieldId, scale: SpatialScale) -> Option<&FieldInstance<R>>
+    where
+        R: FieldRead + Send + Sync + 'static,
+    {
+        self.app.world().iter_entities().find_map(|entity| {
+            let identity = entity.get::<FieldIdentity>()?;
+            (identity.id == *id && identity.scale == scale)
+                .then(|| entity.get::<HostedField<R>>().map(|field| &field.instance))
+                .flatten()
+        })
+    }
+
+    /// Replace a hosted representation or install it when the Field has no
+    /// participant at this scale yet.
+    pub fn upsert_field_instance<R>(
+        &mut self,
+        scale: SpatialScale,
+        instance: FieldInstance<R>,
+    ) -> bool
+    where
+        R: FieldRead + Send + Sync + 'static,
+    {
+        let id = instance.id().clone();
+        let existing = self.app.world().iter_entities().find_map(|entity| {
+            entity
+                .get::<FieldIdentity>()
+                .is_some_and(|identity| identity.id == id && identity.scale == scale)
+                .then_some((entity.id(), entity.contains::<HostedField<R>>()))
+        });
+        if let Some((entity, matching_representation)) = existing {
+            if !matching_representation {
+                return false;
+            }
+            self.app
+                .world_mut()
+                .entity_mut(entity)
+                .insert(HostedField { instance });
+            return true;
+        }
+
+        if !self.spatial_scales().contains(&scale) {
+            return false;
+        }
+        self.app
+            .world_mut()
+            .spawn((FieldIdentity { id, scale }, HostedField { instance }));
+        true
     }
 
     /// Advances one host Update, traversing scales from coarsest to finest.

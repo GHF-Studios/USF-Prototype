@@ -6,8 +6,9 @@ use usf_runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::{mass_field_sources, GravityState};
+use super::{GravityState, mass_field_sources};
 use crate::{
+    POINT_MASS_SCALE,
     gravity_definition_runtime::GravityTransitionState,
     gravity_poc_phenomenon_integration::point_mass_phenomenon,
     orbital_inspection::{
@@ -15,15 +16,14 @@ use crate::{
         LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
         SEMI_MAJOR_AXIS_PROPERTY_ID,
     },
-    POINT_MASS_SCALE,
 };
 use usf::field::FieldId;
 use usf_poc::{
     gravity::{PointMass, Vec3},
     orbit::OrbitalElements,
     phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
 
@@ -148,6 +148,7 @@ pub(super) fn apply(
                 .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                     runtime.coordinator = prepared.coordinator;
                 });
+            state.synchronize_field_instances()?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -165,22 +166,31 @@ pub(super) fn apply(
                     "Field `{field_id}` does not accept PointMass contributors in this POC"
                 )));
             }
-            let changed = state
+            let (previous_relations, previous_coordinator) = state
                 .universe
-                .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                    let changed = runtime.field_relations.set(
-                        FieldId::new(field_id),
-                        phenomenon_id,
-                        contributes,
-                    );
-                    if changed {
+                .with_resource::<GravityTransitionState, _>(|runtime| {
+                    (runtime.field_relations.clone(), runtime.coordinator.clone())
+                });
+            let mut next_relations = previous_relations.clone();
+            let changed = next_relations.set(FieldId::new(field_id), phenomenon_id, contributes);
+            if changed {
+                state
+                    .universe
+                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                        runtime.field_relations = next_relations;
                         runtime
                             .coordinator
                             .reset_for_discontinuity("Mass Field contributors changed");
-                    }
-                    changed
-                });
-            if changed {
+                    });
+                if let Err(error) = state.synchronize_field_instances() {
+                    state
+                        .universe
+                        .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                            runtime.field_relations = previous_relations;
+                            runtime.coordinator = previous_coordinator;
+                        });
+                    return Err(error);
+                }
                 state.record_current_state();
             }
             Ok(RuntimeCommandOutcome::Applied)

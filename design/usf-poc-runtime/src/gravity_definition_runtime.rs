@@ -1,16 +1,18 @@
 use bevy_ecs::prelude::Resource;
 use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
-    gravity_field_integration::mass_field_sources,
+    gravity_field_integration::{
+        mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
+    },
     orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
 use crate::{
+    POINT_MASS_SCALE,
     composition::Context,
     gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
-    POINT_MASS_SCALE,
 };
 
 #[derive(Clone, Resource)]
@@ -38,6 +40,7 @@ pub(crate) fn initialize_point_masses(
     initial_masses: Vec<PointMassPhenomenon>,
 ) -> PointMassesInstalled {
     let field_relations = take_field_relations(context);
+    install_fields(context, &initial_masses, &field_relations);
     context
         .definition
         .install_phenomena(POINT_MASS_SCALE, initial_masses);
@@ -45,6 +48,31 @@ pub(crate) fn initialize_point_masses(
         .definition
         .insert_resource(GravityTransitionState::new(field_relations));
     PointMassesInstalled
+}
+
+fn install_fields(
+    context: &mut Context<'_, '_>,
+    initial_masses: &[PointMassPhenomenon],
+    relations: &FieldPhenomenonRelations,
+) {
+    let masses = initial_masses
+        .iter()
+        .map(point_mass_snapshot)
+        .collect::<Vec<_>>();
+    for scale in context.definition.spatial_scales().to_vec() {
+        let at_scale = if scale == POINT_MASS_SCALE {
+            masses.as_slice()
+        } else {
+            &[]
+        };
+        let sources = mass_field_sources(at_scale, relations);
+        if let Ok(mass_field) = mass_field_from_point_masses(&sources) {
+            context.definition.install_field(scale, mass_field);
+        }
+        if let Ok(gravity_field) = point_mass_gravity_field(&sources, context.settings) {
+            context.definition.install_field(scale, gravity_field);
+        }
+    }
 }
 
 pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMassPhenomenon> {
