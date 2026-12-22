@@ -124,6 +124,11 @@ general policies imposed by the USF Core.
 - `runtime::tests::typed_phenomenon_state_and_evolution_use_the_content_selected_scale`
   ensures the host stores separately authored Phenomenon types and updates
   each at its content-selected scale, including a nonzero scale.
+- `tests/authored_phenomenon.rs::external_content_can_define_and_evolve_its_own_phenomenon_type`
+  compiles as a separate consumer crate and verifies that content can define
+  its own `Phenomenon` type, install it at a selected scale, register typed
+  evolution, advance the host, and read the resulting value without modifying
+  `Universe` or exposing Bevy entity handles.
 - `runtime::tests::phenomenon_installation_rejects_scales_the_host_never_visits`
   ensures content cannot install an inert Phenomenon collection outside the
   configured traversal.

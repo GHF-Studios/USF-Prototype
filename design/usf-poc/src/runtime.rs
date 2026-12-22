@@ -51,7 +51,12 @@ struct ScaleUpdate;
 pub struct DefinitionContext<'a>(&'a mut App);
 
 impl DefinitionContext<'_> {
-    pub(crate) fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<T>)
+    /// Install one typed content domain at its selected spatial scale.
+    ///
+    /// IDs must be unique within this Rust Phenomenon type. The host keeps
+    /// Bevy entity handles private and exposes `PhenomenonId` as logical
+    /// identity.
+    pub fn install_phenomena<T>(&mut self, scale: SpatialScale, values: Vec<T>)
     where
         T: Phenomenon + Clone + Send + Sync + 'static,
     {
@@ -80,12 +85,11 @@ impl DefinitionContext<'_> {
         self.0.insert_resource(resource);
     }
 
-    #[cfg(test)]
     /// Register evolution over a cloned, ID-ordered candidate. `T::clone`
     /// must provide independent candidate state if the content relies on
     /// failure-atomic publication; Rust's `Clone` trait alone does not ensure
     /// this for shared interior-mutability values.
-    pub(crate) fn add_phenomenon_system<T>(
+    pub fn add_phenomenon_system<T>(
         &mut self,
         mut run: impl FnMut(&mut Vec<T>) + Send + Sync + 'static,
     ) where
