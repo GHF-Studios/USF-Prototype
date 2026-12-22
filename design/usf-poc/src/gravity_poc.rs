@@ -1,18 +1,20 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use usf_runtime_api::{
     ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    RuntimeCommand, RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, TrajectoryKind,
-    TrajectoryPoint, TrajectorySnapshot, UniverseDefinition, UniverseSnapshot, UniverseState,
+    RuntimeCommand, RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, UniverseDefinition,
+    UniverseSnapshot, UniverseState,
 };
 
 #[path = "gravity_poc_commands.rs"]
 mod commands;
 #[path = "gravity_poc_observation.rs"]
 mod observation;
+#[path = "gravity_poc_trajectory.rs"]
+mod trajectory;
 
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
-use crate::orbital::{orbital_semantic_state_value, OrbitalCoordinator};
+use crate::orbital::orbital_semantic_state_value;
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -54,7 +56,7 @@ struct GravityState {
     universe: Universe,
     update_count: u64,
     next_phenomenon_id: u64,
-    history: VecDeque<(f64, u64, String, Vec<PointMass>)>,
+    history: VecDeque<trajectory::Frame>,
 }
 
 impl GravityState {
@@ -99,118 +101,6 @@ impl GravityState {
 
     fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
         self.universe.phenomena::<PointMass>(scale)
-    }
-
-    fn trajectory_snapshots(&self, semantic: &OrbitalCoordinator) -> Vec<TrajectorySnapshot> {
-        let mut output = Vec::new();
-        let mut history: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for (time, segment, model, masses) in &self.history {
-            for mass in masses {
-                history
-                    .entry((mass.phenomenon, *segment, model.clone()))
-                    .or_default()
-                    .push(TrajectoryPoint {
-                        simulation_time: *time,
-                        position: mass.position.0.to_vec(),
-                    });
-            }
-        }
-        for ((id, segment_id, model), points) in history {
-            output.push(TrajectorySnapshot {
-                phenomenon_id: id,
-                segment_id,
-                model,
-                kind: TrajectoryKind::History,
-                points,
-            });
-        }
-
-        if let Some(current) = self.point_masses(definition::POINT_MASS_SCALE) {
-            let mut simulation = semantic.clone();
-            let prediction_model = simulation.model_label();
-            let prediction_segment = simulation.provenance.segment_id;
-            let mut prediction_state = current.to_vec();
-            let mut future: BTreeMap<_, Vec<_>> = BTreeMap::new();
-            for step in 1..=64 {
-                let Ok(prepared) = simulation.prepare_step(&prediction_state, self.settings) else {
-                    break;
-                };
-                // A predicted path is valid only under the model that produced
-                // it. Stop at a handoff instead of labeling N-body points as
-                // Kepler (or vice versa).
-                if prepared.coordinator.model_label() != prediction_model
-                    || prepared.coordinator.provenance.segment_id != prediction_segment
-                {
-                    break;
-                }
-                prediction_state = prepared.masses;
-                simulation = prepared.coordinator;
-                let time = semantic.provenance.simulation_time + step as f64 * self.settings.dt;
-                for mass in &prediction_state {
-                    future
-                        .entry(mass.phenomenon)
-                        .or_default()
-                        .push(TrajectoryPoint {
-                            simulation_time: time,
-                            position: mass.position.0.to_vec(),
-                        });
-                }
-            }
-            for (id, points) in future {
-                output.push(TrajectorySnapshot {
-                    phenomenon_id: id,
-                    segment_id: semantic.provenance.segment_id,
-                    model: format!("short prediction from {prediction_model}"),
-                    kind: TrajectoryKind::Prediction,
-                    points,
-                });
-            }
-
-            if let (Some(pair), Some(elements)) = (semantic.state.pair, semantic.state.elements) {
-                let mu = self.settings.gravitational_constant
-                    * current.iter().map(|body| body.mass).sum::<f64>();
-                let period = std::f64::consts::TAU * (elements.semi_major_axis.powi(3) / mu).sqrt();
-                if period.is_finite() && period > 0.0 {
-                    for index in 0..=96 {
-                        let time = period * index as f64 / 96.0;
-                        if let Ok(state) = crate::orbit::pair_state_at(
-                            pair,
-                            &current,
-                            elements,
-                            semantic.state.barycenter,
-                            semantic.state.barycenter_velocity,
-                            self.settings.gravitational_constant,
-                            time,
-                        ) {
-                            for body in state {
-                                let points = output.iter_mut().find(|path| {
-                                    path.kind == TrajectoryKind::Geometry
-                                        && path.phenomenon_id == body.phenomenon
-                                });
-                                if let Some(path) = points {
-                                    path.points.push(TrajectoryPoint {
-                                        simulation_time: time,
-                                        position: body.position.0.to_vec(),
-                                    });
-                                } else {
-                                    output.push(TrajectorySnapshot {
-                                        phenomenon_id: body.phenomenon,
-                                        segment_id: semantic.provenance.segment_id,
-                                        model: "one-period ideal Kepler geometry".into(),
-                                        kind: TrajectoryKind::Geometry,
-                                        points: vec![TrajectoryPoint {
-                                            simulation_time: time,
-                                            position: body.position.0.to_vec(),
-                                        }],
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        output
     }
 }
 
@@ -321,7 +211,8 @@ impl UniverseState for GravityState {
                 )
             });
 
-        let trajectories = self.trajectory_snapshots(&semantic);
+        let trajectories =
+            trajectory::snapshots(&self.history, &current_masses, self.settings, &semantic);
         UniverseSnapshot {
             seed: self.seed,
             update_count: self.update_count,
@@ -490,13 +381,13 @@ impl GravityState {
         let semantic = self
             .universe
             .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
-        self.history.push_back((
-            semantic.provenance.simulation_time,
-            semantic.provenance.segment_id,
-            semantic.model_label().into(),
+        self.history.push_back(trajectory::Frame {
+            simulation_time: semantic.provenance.simulation_time,
+            segment_id: semantic.provenance.segment_id,
+            model: semantic.model_label(),
             masses,
-        ));
-        while self.history.len() > 512 {
+        });
+        while self.history.len() > trajectory::MAX_HISTORY_FRAMES {
             self.history.pop_front();
         }
     }

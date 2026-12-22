@@ -213,6 +213,11 @@ general policies imposed by the USF Core.
   orbital Definition or establish Core ontology.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
+- `gravity_poc::tests::stable_binary_enters_orbit_mode_and_exposes_distinct_world_space_paths`
+  protects the runtime projection of recorded history, short predictions, and
+  ideal Kepler geometry as separate trajectory kinds, including segment and
+  model provenance across the N-body-to-Kepler transition. These observations
+  are produced from current POC state and do not own or advance it.
 - Existing numerical/orbital regression tests additionally cover two-body
   evolution, orbital handoff, and fallback. These remain valuable behavioral
   checks after changing where physical state is owned.
