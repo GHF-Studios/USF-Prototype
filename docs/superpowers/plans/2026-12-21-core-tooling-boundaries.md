@@ -4,7 +4,7 @@
 
 **Goal:** Remove compile-time graph machinery and runtime host/inspection exchange from the USF Core crate while preserving the POC and workbench behavior.
 
-**Architecture:** Move the graph model into a UI-free `usf-composition-graph` crate. Move the current runtime protocol into `usf-runtime-api`, with Core identity/inventory as its only domain dependency. Split the runtime workbench into a generic UI library and the existing named binary as a POC-linking composition root.
+**Architecture:** Move the graph model into a UI-free `usf-rust-composition-graph` crate. Move the current runtime protocol into `usf-runtime-workbench-api`, with Core identity/inventory as its only domain dependency. Split the runtime workbench into a generic UI library and the existing named binary as a POC-linking composition root.
 
 **Tech Stack:** Rust, Vapor Rust 1.97.0, Cargo workspace.
 
@@ -31,19 +31,19 @@
 
 ### Task 1: Extract Rust composition graph tooling
 
-**Files:** move `design/usf/src/composition_graph/*` to `design/usf-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
+**Files:** move `crates/usf-core/src/composition_graph/*` to `crates/comptime/usf-rust-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
 
-- [x] Add `usf-composition-graph` as a workspace crate with serde only.
+- [x] Add `usf-rust-composition-graph` as a workspace crate with serde only.
 - [x] Move graph/catalog/codegen source without semantic changes; keep POC projection types in POC.
 - [x] Update the POC build dependency/import and comptime workbench; remove graph module from Core and POC’s public API.
-- [x] Run `cargo +1.97.0 test --locked -p usf-composition-graph -p usf-poc -p usf-comptime-workbench`; all passed.
+- [x] Run `cargo +1.97.0 test --locked -p usf-rust-composition-graph -p usf-poc -p usf-comptime-workbench`; all passed.
 - [x] Commit the extraction with a descriptive message (included in the integrated boundary commit).
 
 ### Task 2: Move runtime host and exchange protocol out of Core
 
-**Files:** create `design/usf-runtime-api`, move the runtime contract from `design/usf/src/runtime.rs`, update Core exports and POC/workbench dependencies/imports.
+**Files:** create `crates/integrations/usf-runtime-workbench-api`, move the runtime contract from `crates/usf-core/src/runtime.rs`, update Core exports and POC/workbench dependencies/imports.
 
-- [x] Create `usf-runtime-api` depending on `usf`; preserve the public contract and behavior initially.
+- [x] Create `usf-runtime-workbench-api` depending on `usf`; preserve the public contract and behavior initially.
 - [x] Remove `runtime` module and its runtime-only reexports from Core.
 - [x] Migrate POC and consumers to the explicit runtime API crate.
 - [x] Document that this crate is an integration boundary, not a Core or POC module.
@@ -52,7 +52,7 @@
 
 ### Task 3: Separate runtime UI from its POC composition root
 
-**Files:** move UI modules to `design/usf-runtime-workbench-ui`; keep `design/usf-runtime-workbench` as the binary package and launch adapter.
+**Files:** move UI modules to `crates/apps/usf-runtime-workbench-ui`; keep `crates/apps/usf-runtime-workbench` as the binary package and launch adapter.
 
 - [x] Make `usf-runtime-workbench-ui` a library depending on Core/runtime API; put its POC dependency under dev-dependencies only.
 - [x] Change UI session construction to accept an opaque runtime state supplied by the caller.

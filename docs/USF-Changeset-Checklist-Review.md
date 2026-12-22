@@ -4,7 +4,7 @@
 
 **Checklist:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md)  
 **Research source and constraint:** [`USF-Living-Research-Map.md`](USF-Living-Research-Map.md), especially P46, R28.5, B08, and the proposed Stage 1 decisions.  
-**Source review:** current `design/usf`, `design/usf-poc`, and `design/usf-runtime-api`; experimental ECS example is identified separately from production code.
+**Source review:** current `crates/usf-core`, `crates/content/usf-poc`, and `crates/integrations/usf-runtime-workbench-api`; experimental ECS example is identified separately from production code.
 
 ## Status key
 
@@ -27,19 +27,19 @@ The living research map constrains the ECS question, but does not answer every p
 |---|---|---|---|---|
 | Bevy as public ontology | Bevy `Entity`, relationships, or transforms become the public meaning of USF identity/topology/representation. | Typed ECS relations and queries offer convenient runtime composition. | Conflicts with P46/R28.5. World-scoped handles do not by themselves establish persistent USF identity. | **Reject this interpretation** unless the research map is deliberately revised by the user. |
 | ECS as private foundational substrate | Core or a foundational Core layer uses Bevy storage/scheduling internally, while public USF identity, topology, and representation remain USF-defined. Private Bevy handles may back/map to stable USF IDs. | Could standardize integration and execution contracts; ECS components and relations may host domain-authored state and memberships. | `Component` payloads inherit `Send + Sync + 'static`; users may still need Bevy authoring APIs. Static system typing and dynamic runtime relations are different. ECS access conflicts do not define semantic authority. Multiple distinct domain hierarchies need more than `ChildOf`. Need prove independent backend-neutral contracts remain practical. | **Viable question, not proven.** The current spike demonstrates only one adapter shape and does not test this option. |
-| Backend-neutral Core plus Bevy adapter | Core defines USF contracts; a separate `usf-bevy-runtime` package maps POC-authored state and relationships into Bevy. | Preserves `FieldRead` and stable backend-neutral `PhenomenonId`; the generic Bevy host is package-separated from gravity content. A runnable `usf-runtime-api` example exercises Core/runtime contracts with no Bevy dependency. | Full B08 still needs independent hosts running the same authored content through a shared extension surface, a second authored model through that surface, and rejected-transition behavior comparison. A reusable contract must avoid descriptive string metadata or repetitive adapter plumbing. | **Provisional working direction**, supported by source boundaries and narrow portability evidence; not the final ECS decision. |
+| Backend-neutral Core plus Bevy adapter | Core defines USF contracts; a separate `usf-bevy-host` package maps POC-authored state and relationships into Bevy. | Preserves `FieldRead` and stable backend-neutral `PhenomenonId`; the generic Bevy host is package-separated from gravity content. A runnable `usf-runtime-workbench-api` example exercises Core/runtime contracts with no Bevy dependency. | Full B08 still needs independent hosts running the same authored content through a shared extension surface, a second authored model through that surface, and rejected-transition behavior comparison. A reusable contract must avoid descriptive string metadata or repetitive adapter plumbing. | **Provisional working direction**, supported by source boundaries and narrow portability evidence; not the final ECS decision. |
 
 The path of Bevy as public ontology is excluded by current research evidence. The provisional working baseline is backend-neutral Core contracts plus Bevy as a POC adapter, based on the package boundary, P46/R28.5, and a runnable no-Bevy consumer of the narrow contracts. Treat this as a reversible choice, not a completed whole-system comparison. The same gravity and orbit scenarios still lack independent hosts consuming one shared execution extension contract, and they have not compared authority/failure behavior. The consumer example does not decide the boundary.
 
 ## 1. Core boundaries — Critical
 
-Evidence: `design/usf/src/{lib.rs,field.rs,kernel.rs,phenomenon.rs,semantic_state.rs}`; inspection contract in `design/usf-runtime-api/src/definition.rs`; generic Bevy host in `design/usf-bevy-runtime/src/`; POC content adapters in `design/usf-poc/src/{composition.rs,gravity_poc.rs}`.
+Evidence: `crates/usf-core/src/{lib.rs,field.rs,kernel.rs,phenomenon.rs,semantic_state.rs}`; inspection contract in `crates/integrations/usf-runtime-workbench-api/src/definition.rs`; generic Bevy host in `crates/integrations/usf-bevy-host/src/`; POC content adapters in `crates/content/usf-poc/src/{composition.rs,gravity_poc.rs}`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | **Met (package boundary)** | Descriptive content inventory and runtime inspection/exchange contracts live in `usf-runtime-api`; Rust graph composition lives in `usf-composition-graph`; generic Bevy execution and typed entity storage now live in `usf-bevy-runtime`, outside both Core and gravity content. Core retains Field sampling/identity and Phenomenon/Semantic-State identity/value contracts and has no Serde dependency. POC `gravity_poc_commands` adapts runtime command DTOs into content-specific validation and state changes. This does not claim that cross-concept simulation integration is already broad or enforceable. |
+| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | **Met (package boundary)** | Descriptive content inventory and runtime inspection/exchange contracts live in `usf-runtime-workbench-api`; Rust graph composition lives in `usf-rust-composition-graph`; generic Bevy execution and typed entity storage now live in `usf-bevy-host`, outside both Core and gravity content. Core retains Field sampling/identity and Phenomenon/Semantic-State identity/value contracts and has no Serde dependency. POC `gravity_poc_commands` adapts runtime command DTOs into content-specific validation and state changes. This does not claim that cross-concept simulation integration is already broad or enforceable. |
 | 1.2 | Concepts independent of content/application | Partial | `FieldRead`, `FieldId`, `Phenomenon<T>`, `SemanticState<T, Subject>`, `Kernel<Inputs>`, and `Classifier<Inputs>` are backend-neutral Core contracts. Semantic State now carries a content-defined subject, but derivation, invalidation, and authority remain outside Core. Mechanism behavior has typed inputs/results but no general scheduling, dependency registry, or state-advancement authority. |
-| 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | `usf-bevy-runtime` owns private ECS entities for POC Phenomena; stable `PhenomenonId` remains logical identity. `examples/definition_backend_comparison.rs` runs one `GravityDefinition` through a direct Rust reference loop and the Bevy `GravityPoc`, comparing Phenomenon state, orbital Semantic State, and computed gravity samples over 240 ticks. A third Phenomenon remains a live non-source target. Both paths share POC solvers and coordinator; the comparison isolates host mapping/storage/scheduling, not independent physics. `usf-runtime-api/examples/non_bevy_consumer.rs` currently runs without Bevy and uses the narrow Core/runtime contracts; its dependency tree contains only `usf-runtime-api` and `usf`. No second authored model or independent host pair runs one shared execution extension contract. These observations support the current backend-neutral boundary but do not prove Bevy belongs in Core. Apply P46/R28.5 and the Living Research Map's separate B08 gates. |
+| 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | `usf-bevy-host` owns private ECS entities for POC Phenomena; stable `PhenomenonId` remains logical identity. `examples/definition_backend_comparison.rs` runs one `GravityDefinition` through a direct Rust reference loop and the Bevy `GravityPoc`, comparing Phenomenon state, orbital Semantic State, and computed gravity samples over 240 ticks. A third Phenomenon remains a live non-source target. Both paths share POC solvers and coordinator; the comparison isolates host mapping/storage/scheduling, not independent physics. `usf-runtime-workbench-api/examples/non_bevy_consumer.rs` currently runs without Bevy and uses the narrow Core/runtime contracts; its dependency tree contains only `usf-runtime-workbench-api` and `usf`. No second authored model or independent host pair runs one shared execution extension contract. These observations support the current backend-neutral boundary but do not prove Bevy belongs in Core. Apply P46/R28.5 and the Living Research Map's separate B08 gates. |
 | 1.4 | Remove needless coupling without blocking authored dependencies | Partial | Core Field and Phenomenon modules are independent. The gravity and orbit solvers now consume the same `Phenomenon<PointMassState>` type authored by the POC; no second ID-bearing solver record is projected from it. A dedicated POC integration module projects only position/mass values into `MassSource` and source positions, keeping Field input independent from Phenomenon storage. One `mass_field_sources` projection serves graph-registered evolution, runtime observation/evolution, trajectory prediction, and the direct backend comparison, so the authored Field membership relation is interpreted consistently. Other participant combinations remain unproven. |
 | 1.5 | Explicit integration boundaries | Partial | `FieldRead` is a real Field-to-consumer boundary; `Kernel<Inputs>` defines typed evaluation and `Classifier<Inputs>` typed recognition while leaving scheduling, model selection, and publication outside those contracts; `MassSource` is a concrete POC Field input separated from Phenomenon storage; `gravity_field_integration` owns PointMass-to-Field/Kernel assembly and the shared Field-membership projection; `gravity_poc_commands` owns runtime-command decoding and dispatch; public typed installation/evolution forms a narrow content-to-host boundary. `SemanticState<T, Subject>` separates logical state identity, content-defined subject, and authored value. The runtime snapshot now reports the Gravity POC's hosted Mass and Gravity Field instances at the observed scale, separately from sampled values. Broader cross-concept integration remains POC-specific. |
 | 1.6 | No abstractions without behavioral/contract value | Partial | `FieldRead` has semantics. The POC's public typed `GravityDefinition` supplies runtime instantiation through one `GravityPoc` value and owns the orbital classifier's evidence threshold, which both the Bevy runtime and direct reference example consume. The unused public radial-fall setup helper, whose only documented purpose was removed test scenarios, has been deleted. Inventory string IDs and Rust type-name strings still do not bind or validate implementations. |
@@ -60,7 +60,7 @@ The changeset also has an uncheckboxed but foundational block under §1. It is i
 
 ## 2. Phenomena — Critical
 
-Evidence: `design/usf/src/phenomenon.rs`; `design/usf-poc/src/phenomena.rs`; `design/usf-poc-runtime/src/gravity_poc_phenomenon_integration.rs`; `design/usf-bevy-runtime/src/phenomena.rs`.
+Evidence: `crates/usf-core/src/phenomenon.rs`; `crates/content/usf-poc/src/phenomena.rs`; `crates/integrations/usf-gravity-runtime-adapter/src/gravity_poc_phenomenon_integration.rs`; `crates/integrations/usf-bevy-host/src/phenomena.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -76,7 +76,7 @@ Evidence: `design/usf/src/phenomenon.rs`; `design/usf-poc/src/phenomena.rs`; `de
 
 ## 3. Fields — Critical
 
-Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity.rs}`; `design/usf-poc/src/kernels/gravity.rs`.
+Evidence: `crates/usf-core/src/field.rs`; `crates/content/usf-poc/src/fields/{mass.rs,gravity.rs}`; `crates/content/usf-poc/src/kernels/gravity.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -93,7 +93,7 @@ Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity
 
 ## 4. Kernels — Critical
 
-Evidence: `design/usf/src/kernel.rs`; `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.rs`; `design/usf-poc/src/orbital.rs`.
+Evidence: `crates/usf-core/src/kernel.rs`; `crates/content/usf-poc/src/kernels/gravity.rs`; `crates/content/usf-poc/src/gravity.rs`; `crates/content/usf-poc/src/orbital.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -109,7 +109,7 @@ Evidence: `design/usf/src/kernel.rs`; `design/usf-poc/src/kernels/gravity.rs`; `
 
 ## 5. Classifiers — High
 
-Evidence: `design/usf/src/classifier.rs`; `design/usf-poc/src/orbital_classifier.rs`; `design/usf-poc/src/orbital_coordinator.rs`; trajectory projection in `design/usf-poc/src/gravity_poc_trajectory.rs`.
+Evidence: `crates/usf-core/src/classifier.rs`; `crates/content/usf-poc/src/orbital_classifier.rs`; `crates/content/usf-poc/src/orbital_coordinator.rs`; trajectory projection in `crates/content/usf-poc/src/gravity_poc_trajectory.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Evidence: `design/usf/src/classifier.rs`; `design/usf-poc/src/orbital_classifier
 
 ## 6. Semantic State — High
 
-Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc/src/gravity_poc.rs`.
+Evidence: `crates/content/usf-poc/src/orbital.rs`; semantic snapshots in `crates/content/usf-poc/src/gravity_poc.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -140,7 +140,7 @@ Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc
 
 ## 7. Authority and ownership — Critical
 
-Evidence: `design/usf-poc/src/definition/gravity.rs`; POC candidate validation/publication; Bevy backend usage.
+Evidence: `crates/content/usf-poc/src/definition/gravity.rs`; POC candidate validation/publication; Bevy backend usage.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -156,7 +156,7 @@ Evidence: `design/usf-poc/src/definition/gravity.rs`; POC candidate validation/p
 
 ## 8. Scale — High
 
-Evidence: `design/usf-bevy-runtime/src/lib.rs`; `design/usf-poc/src/definition.rs`.
+Evidence: `crates/integrations/usf-bevy-host/src/lib.rs`; `crates/content/usf-poc/src/definition.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
@@ -172,11 +172,11 @@ Evidence: `design/usf-bevy-runtime/src/lib.rs`; `design/usf-poc/src/definition.r
 
 ## 9. Composition and execution — High
 
-Evidence: `design/usf-poc/src/{composition.rs,definition.rs,gravity_poc.rs}`, `design/usf-bevy-runtime/src/`, and `design/usf-composition-graph`.
+Evidence: `crates/content/usf-poc/src/{composition.rs,definition.rs,gravity_poc.rs}`, `crates/integrations/usf-bevy-host/src/`, and `crates/comptime/usf-rust-composition-graph`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 9.1 | Runtime independent of particular Phenomenon types | Partial | `usf-bevy-runtime` owns generic storage, access, replacement, and evolution registration over `Clone + Phenomenon + Send + Sync + 'static`; each installed instance has a private ECS entity and ID-sorted snapshots. Evolution callbacks receive a mutable slice and retain runtime ID-set validation. Candidate isolation depends on independent `Clone` semantics; shared interior mutability can bypass it. The oscillator example exercises another state type through this host, and the no-Bevy runtime-API consumer independently constructs typed Core values and a small runtime. Neither proves arbitrary POC content can use one neutral execution extension contract across hosts. |
+| 9.1 | Runtime independent of particular Phenomenon types | Partial | `usf-bevy-host` owns generic storage, access, replacement, and evolution registration over `Clone + Phenomenon + Send + Sync + 'static`; each installed instance has a private ECS entity and ID-sorted snapshots. Evolution callbacks receive a mutable slice and retain runtime ID-set validation. Candidate isolation depends on independent `Clone` semantics; shared interior mutability can bypass it. The oscillator example exercises another state type through this host, and the no-Bevy runtime-API consumer independently constructs typed Core values and a small runtime. Neither proves arbitrary POC content can use one neutral execution extension contract across hosts. |
 | 9.2 | Compose behavior, not only initialization | Partial | The production `GravityDefinition` registers separate typed Phenomenon collections, and the Bevy adapter gives PointMass evolution a read-only view of same-scale AnchoredMass Phenomena. The POC stages and publishes both collections, Semantic State, coordinator, and rebuilt Field candidates together for edits, creation, removal, and representation conversion. `heterogeneous_mass_field` exercises this production path for 240 ticks: it adds and removes an AnchoredMass source, edits another anchor, and converts that identity to moving PointMass. The gravity B08 executable still covers the default two-mass definition. There is no shared neutral execution extension contract or interchangeable behavior composition proof. |
 | 9.3 | Separate data, execution, and state-access dependencies | Partial | Typed graph values and Field-use declarations exist; general effects/state authority are not represented. |
 | 9.4 | Explicit correctness-relevant ordering | Partial | Graph establishes installation before evolution registration; no general multi-system ordering contract. |
@@ -185,7 +185,7 @@ Evidence: `design/usf-poc/src/{composition.rs,definition.rs,gravity_poc.rs}`, `d
 | 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App, schedules, resources, and per-Phenomenon entities provide the POC host and state-access boundary; a separate example uses a relationship to select Field contributors and matches their multi-tick state/Field results against a plain reference. Messages, Observers, and lifecycle facilities lack a direct comparison, and no Bevy facility alone defines semantic authority. |
 | 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App, schedules, systems, and resource access. The POC now stores its coordinator/error channel as a resource instead of sharing them through `Arc<Mutex<_>>`; custom scale traversal and host adapters remain local choices that need justification. |
 | 9.9 | Reduce Rust/metadata duplication | Partial | Inventory Rust type names come from concrete Rust types, and the classifier declaration reports `ClassificationObservation` rather than a false Semantic State output link. Field, Kernel, and Classifier definition IDs are constants on their executable POC types and the inventory reads those constants; the computed gravity Field and gravity Kernel also own their concrete Field dependency IDs, while the orbital Classifier owns its Field and Phenomenon input type IDs. The gravity Kernel validates its input Field identity and returns the output identity from its declared concrete Field type. PointMass property IDs are shared across inventory, snapshot projection, and command parsing. `OrbitalElements` in the POC now declares its editable scalar IDs and their order; runtime inspection, edit decoding, and inventory descriptions consume that declaration. `GravityDefinition` now also owns the orbital classifier's evidence threshold, consumed by runtime and reference execution. Descriptions remain content-authored separately, and there is no general metadata binding/validation contract. |
-| 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; generic Bevy execution is isolated in `usf-bevy-runtime`, while POC content registration depends on its typed host API. The gravity B08 example executes one shared `GravityDefinition` in a plain Rust loop and in this host. The scalar oscillator likewise runs its authored evolution method in both paths. A separate no-Bevy runtime-API example demonstrates narrow contract portability. No independent host pair implements a shared neutral extension contract for the gravity or oscillator content. |
+| 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; generic Bevy execution is isolated in `usf-bevy-host`, while POC content registration depends on its typed host API. The gravity B08 example executes one shared `GravityDefinition` in a plain Rust loop and in this host. The scalar oscillator likewise runs its authored evolution method in both paths. A separate no-Bevy runtime-API example demonstrates narrow contract portability. No independent host pair implements a shared neutral extension contract for the gravity or oscillator content. |
 
 ## 10. Progressive validation scenarios
 
@@ -236,7 +236,7 @@ This changeset is a USF Core/POC consolidation request, not approval to implemen
 |---|---|---|
 | P46; R28.5 | Canonical USF identity, topology, position, and representation selection cannot be public Bevy ontology. Private Bevy mapping remains open. | The production POC uses stable `PhenomenonId` beside private Bevy entities; no general canonical topology contract has been tried. One POC `GravityDefinition` now runs in both a direct reference loop and the Bevy `GravityPoc`; no shared Core/runtime `UniverseDefinition` or second authored model runs on two independent hosts. |
 | B08 whole-system experiment | Compare a reference backend with a Bevy adapter through experimental interfaces that do not pass Bevy entities/components/transforms; add a second toy model through the same extension contracts. | The 240-tick gravity comparison checks Phenomenon state, orbital Semantic State, and computed Field samples, including one passive non-source Phenomenon. A scalar oscillator now exercises the typed Bevy host and its own direct loop. Both experiments share each model's authored behavior, but the gravity and oscillator models do not use one shared neutral execution extension contract; failed-transition equivalence is also untested. The Living Research Map records the detailed limits; no architecture is selected. |
-| B08 portability check | A consumer without Bevy must still use typed Fields and the backend-neutral runtime API; inspect dependency graph and API, not just successful execution. | **Done at the narrow contract level:** the current runnable `non_bevy_consumer` uses Core Field, Phenomenon, Semantic-State, and runtime APIs; `cargo tree -p usf-runtime-api` contains only `usf-runtime-api` and `usf`. This is not a second production host for `GravityDefinition`, a cross-host extension contract, or whole-system backend equivalence. |
+| B08 portability check | A consumer without Bevy must still use typed Fields and the backend-neutral runtime API; inspect dependency graph and API, not just successful execution. | **Done at the narrow contract level:** the current runnable `non_bevy_consumer` uses Core Field, Phenomenon, Semantic-State, and runtime APIs; `cargo tree -p usf-runtime-workbench-api` contains only `usf-runtime-workbench-api` and `usf`. This is not a second production host for `GravityDefinition`, a cross-host extension contract, or whole-system backend equivalence. |
 | R24 / Stage 0 | Choose bounded integrated scenarios, oracle/invariants, resource assumptions, and unresolved blockers before claiming broad architectural validation. | The ECS relationship example and the 240-tick same-`GravityDefinition` comparison both share POC algorithms; the latter compares direct and Bevy host mappings, not independent physics. A scalar oscillator uses the generic typed Bevy host but does not cross a neutral extension boundary with gravity. No Core/runtime `UniverseDefinition` contract is exercised by two hosts, failed-transition equivalence is not compared, and broader semantic authority remains unvalidated. |
 | B01–B07 | Broader research scenarios concern generation, propagation, feedback, responsibility, continuity, fallback/conflicts, and bounded evolution. They must not be conflated with the changeset's staged scenarios A–D. | Most are outside this consolidation slice; identity continuity, responsibility/authority, semantic feedback, and execution limits remain pressure points rather than newly approved features. |
 
@@ -270,7 +270,7 @@ Select the next code slice from the actual source and a fresh pass over the chan
 
 ## Current cleanup note — 22 December 2026
 
-At the user's direction, this checkout contains no automated Rust tests: no `#[test]` or `#[cfg(test)]` remains under `design`, and there is no test directory. This changes neither the status of any USF Proposed Changeset requirement nor the architectural evidence those rows describe: pre-cleanup test results are historical evidence only. `design/usf-poc/INVARIANTS.md` retains invariant prose without claiming live regression coverage.
+At the user's direction, this checkout contains no automated Rust tests: no `#[test]` or `#[cfg(test)]` remains in the workspace, and there is no test directory. This changes neither the status of any USF Proposed Changeset requirement nor the architectural evidence those rows describe: pre-cleanup test results are historical evidence only. `crates/content/usf-poc/INVARIANTS.md` retains invariant prose without claiming live regression coverage.
 
 The earlier audit's near-20,000 figure was not USF Core size. Recounting current tracked files on 22 December 2026 gives 14,882 Rust lines: runtime workbench UI 6,025; POC runtime 2,638; POC content 2,101; compile-time workbench 1,323; composition graph 1,146; Bevy runtime host 907; runtime API 495; Core 240; and runtime-workbench binary 7. Current tracked text totals 24,421 lines, including 5,295 lines of Markdown and 3,967 generated `Cargo.lock` lines. The workbench UI is the largest Rust package. These counts describe this commit and are not a quality judgment or a target.
 

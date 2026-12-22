@@ -1,9 +1,0 @@
-[package]
-name = "usf-runtime-workbench"
-version = "0.0.1"
-edition = "2021"
-
-[dependencies]
-usf-poc-runtime = { path = "../usf-poc-runtime" }
-usf-runtime-api = { path = "../usf-runtime-api" }
-usf-runtime-workbench-ui = { path = "../usf-runtime-workbench-ui" }

@@ -1,6 +1,6 @@
 # USF Stage 1 — Provisional Architecture Proposal
 
-**Status:** working proposal; Stage 0 is open. Runtime host and state exchange contracts currently live in the separate `usf-runtime-api` integration crate; `usf` contains semantic vocabulary and inventory contracts. Whole-system runtime semantics and scenario decisions remain open.
+**Status:** working proposal; Stage 0 is open. Runtime host and state exchange contracts currently live in the separate `usf-runtime-workbench-api` integration crate; `usf` contains semantic vocabulary and inventory contracts. Whole-system runtime semantics and scenario decisions remain open.
 
 This document turns the Living Research Map's Stage 1 gate into a reviewable whole-system experiment. B01–B08 retain their research meaning. POC scenario evidence and reusable core guarantees are separate: implementing a scenario in `usf-poc` does not establish a contract in `usf`. The earlier integrated-baseline rationale is retained below; its responsibilities are research obligations for the experiment, not a required core API.
 
@@ -20,7 +20,7 @@ The proposed envelope for those research scenarios is:
 
 These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No graph format, field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: its configured Scale 0–35 traversal and data at Scale 0 were preserved by the boundary migration. Visiting empty scales does not satisfy multiscale research.
 
-The current boundary keeps `usf` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. Runtime host contracts live in `usf-runtime-api`; Rust graph composition and code generation live in `usf-composition-graph`. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
+The current boundary keeps `usf` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. Runtime host contracts live in `usf-runtime-workbench-api`; Rust graph composition and code generation live in `usf-rust-composition-graph`. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
 
 ## 2. Responsibilities that need contracts
 
@@ -139,7 +139,7 @@ Stage 1 does not claim general multiscale representation or transfer, partial si
 
 ## 8. Pre-migration evidence and current research gaps
 
-At the pre-migration checkpoint `6719e14`, `design/usf` contained a thin Bevy App wrapper (`usf::runtime::Universe`), core `SpatialScale` and domain abstractions. `UniverseSeed` was stored but did not generate state; `Field<K>` was a Bevy resource, and the POC used scale addresses; updates ran each scale in computational order. Section 5 now records the implemented boundary. Neither the old implementation nor the migration supplies canonical spatial addresses/time, finite-speed influence, stable public identity, semantic authority, model responsibility, canonical conflict/fallback outcomes, or a resource envelope; moving the wrapper out of core does not supply those semantics either.
+At the pre-migration checkpoint `6719e14`, `crates/usf-core` contained a thin Bevy App wrapper (`usf::runtime::Universe`), core `SpatialScale` and domain abstractions. `UniverseSeed` was stored but did not generate state; `Field<K>` was a Bevy resource, and the POC used scale addresses; updates ran each scale in computational order. Section 5 now records the implemented boundary. Neither the old implementation nor the migration supplies canonical spatial addresses/time, finite-speed influence, stable public identity, semantic authority, model responsibility, canonical conflict/fallback outcomes, or a resource envelope; moving the wrapper out of core does not supply those semantics either.
 
 The gravity POC computes all source contributions in the same update, so it is a useful collection and computed-field demonstration but cannot pass B02. Its `PhenomenonId`, gravity validation, hierarchy, and field values remain POC-owned. The runtime and compile-time workbenches stay outside the core and do not close B01–B08.
 

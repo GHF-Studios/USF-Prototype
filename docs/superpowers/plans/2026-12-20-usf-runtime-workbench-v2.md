@@ -33,17 +33,17 @@
 ### Task 1: Extract the runtime workbench UI package
 
 **Files:**
-- Create: `design/usf-runtime-workbench/Cargo.toml`
-- Create: `design/usf-runtime-workbench/src/lib.rs`
-- Create: `design/usf-runtime-workbench/src/app.rs`
-- Create: `design/usf-poc-workbench/Cargo.toml`
-- Create: `design/usf-poc-workbench/src/main.rs`
-- Create: `design/usf-poc/src/lib.rs`
+- Create: `crates/apps/usf-runtime-workbench/Cargo.toml`
+- Create: `crates/apps/usf-runtime-workbench/src/lib.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/app.rs`
+- Create: `crates/content/usf-poc-workbench/Cargo.toml`
+- Create: `crates/content/usf-poc-workbench/src/main.rs`
+- Create: `crates/content/usf-poc/src/lib.rs`
 - Modify: `Cargo.toml`
-- Modify: `design/usf-poc/Cargo.toml`
-- Modify: `design/usf-poc/src/workbench/mod.rs`
-- Remove: `design/usf-poc/src/main.rs`
-- Move UI shell code from `design/usf-poc/src/workbench/ui.rs` into `design/usf-runtime-workbench/src/app.rs`
+- Modify: `crates/content/usf-poc/Cargo.toml`
+- Modify: `crates/content/usf-poc/src/workbench/mod.rs`
+- Remove: `crates/content/usf-poc/src/main.rs`
+- Move UI shell code from `crates/content/usf-poc/src/workbench/ui.rs` into `crates/apps/usf-runtime-workbench/src/app.rs`
 
 **Interfaces:**
 - `usf_runtime_workbench::WorkbenchBackend` provides a read-only `snapshot()` and explicit `apply(WorkbenchCommand)` for Step, Reset, and demo inspection actions.
@@ -58,10 +58,10 @@
 ### Task 2: Give the two point masses stable Phenomenon identity and hierarchy
 
 **Files:**
-- Create: `design/usf-poc/src/phenomena.rs`
-- Modify: `design/usf-poc/src/lib.rs`
-- Modify: `design/usf-poc/src/workbench/session.rs`
-- Modify: `design/usf-runtime-workbench/src/app.rs`
+- Create: `crates/content/usf-poc/src/phenomena.rs`
+- Modify: `crates/content/usf-poc/src/lib.rs`
+- Modify: `crates/content/usf-poc/src/workbench/session.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/app.rs`
 
 **Interfaces:**
 - `PhenomenonId` is a stable demo ID, distinct from Bevy entity IDs and from any array index used by the gravity calculation.
@@ -76,10 +76,10 @@
 ### Task 3: Expose and visualize the gravity vector field
 
 **Files:**
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc-workbench/src/app.rs`
-- Modify: `design/usf-poc/src/workbench/session.rs`
-- Modify: `design/usf-runtime-workbench/src/app.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc-workbench/src/app.rs`
+- Modify: `crates/content/usf-poc/src/workbench/session.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/app.rs`
 
 **Interfaces:**
 - The gravity model exposes `GravitationalField::sample(position)`, shared by simulation and the workbench adapter.

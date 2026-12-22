@@ -31,7 +31,7 @@
 
 ### Task 1: Finish and commit the value-flow slice
 
-**Files:** `design/usf-poc-composition/src/{graph.rs,codegen.rs,lib.rs}`, `design/usf-poc/build.rs`, graph TOML, POC adapters, compile-time editor, direction docs.
+**Files:** `crates/content/usf-poc-composition/src/{graph.rs,codegen.rs,lib.rs}`, `crates/content/usf-poc/build.rs`, graph TOML, POC adapters, compile-time editor, direction docs.
 
 - [ ] Correct editor composition order to show effective topological order.
 - [ ] Replace the stale data-flow hint and expose an actionable connection repair path.
@@ -53,7 +53,7 @@
 
 ### Task 3: Make configured ports legible and editable in the workbench
 
-**Files:** `design/usf-comptime-workbench/src/graph_editor.rs`, focused editor tests, docs.
+**Files:** `crates/apps/usf-comptime-workbench/src/graph_editor.rs`, focused editor tests, docs.
 
 - [ ] Show each node’s selected configuration and only its effective ports, with type labels and connection state.
 - [ ] Provide controls to change configuration and connect/disconnect a selected compatible output/input; refresh the displayed schema immediately.

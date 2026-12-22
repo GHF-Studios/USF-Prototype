@@ -34,8 +34,8 @@
 ### Task 1: Add generic runtime field probes and sample outcomes
 
 **Files:**
-- Modify: `design/usf/src/runtime.rs`
-- Test: Core unit tests in `design/usf/src/runtime.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Test: Core unit tests in `crates/usf-core/src/runtime.rs`
 
 **Interfaces:**
 - Add `FieldProbe { id: u64, location: Vec<f64> }`.
@@ -51,7 +51,7 @@
 ### Task 2: Evaluate requested probes in the POC
 
 **Files:**
-- Modify: `design/usf-poc/src/gravity_poc.rs`
+- Modify: `crates/content/usf-poc/src/gravity_poc.rs`
 - Test: `gravity_poc` unit tests in the same file
 
 **Interfaces:**
@@ -67,8 +67,8 @@
 ### Task 3: Build testable viewport state and projection math
 
 **Files:**
-- Create: `design/usf-runtime-workbench/src/viewport.rs`
-- Modify: `design/usf-runtime-workbench/src/main.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/viewport.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/main.rs`
 - Test: `viewport` unit tests in the new module
 
 **Interfaces:**
@@ -88,9 +88,9 @@
 ### Task 4: Restore and render the configurable field viewport
 
 **Files:**
-- Create: `design/usf-runtime-workbench/src/viewport_ui.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
-- Modify: `design/usf-runtime-workbench/src/main.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/main.rs`
 
 **Interfaces:**
 - The Universe page renders a viewport toolbar with XY/XZ/YZ/Perspective and independent Points, Gravity vectors, Gravity magnitude, and Velocity vectors layer toggles.
@@ -107,10 +107,10 @@
 ### Task 5: Add selection, translation gizmos, and safe state editing
 
 **Files:**
-- Modify: `design/usf-runtime-workbench/src/viewport.rs`
-- Modify: `design/usf-runtime-workbench/src/viewport_ui.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
-- Modify: `design/usf-runtime-workbench/src/session.rs` only if a narrow helper is needed
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/session.rs` only if a narrow helper is needed
 - Test: viewport gesture helpers and POC state-mutation tests
 
 **Interfaces:**

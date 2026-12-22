@@ -22,7 +22,7 @@ The compile-time workbench should let a person arrange real Rust implementations
 
 ## Constraints and known behavior
 
-- `initial_masses` and `step_masses` in `design/usf-poc/src/gravity.rs` are ordinary Rust functions.
+- `initial_masses` and `step_masses` in `crates/content/usf-poc/src/gravity.rs` are ordinary Rust functions.
 - `definition/gravity.rs::register` initializes `Field<PointMasses>` and registers a tick closure that reads and writes that same field.
 - `PointMasses` is persistent state. Its use is a typed field binding, not a copied value edge.
 - `usf-poc-workbench` is the runtime executable and must not depend on editor state or graph interpretation.
@@ -44,8 +44,8 @@ The first gravity graph connects an initializer and a tick implementation throug
 
 ## First implementation boundary
 
-- The saved graph is TOML at `design/usf-poc/graphs/gravity.toml`; both the editor and POC build use that file.
-- The Rust-unit declarations are shared through `design/usf-poc/graphs/rust-units.toml`; both the editor and POC build load it.
+- The saved graph is TOML at `crates/content/usf-poc/graphs/gravity.toml`; both the editor and POC build use that file.
+- The Rust-unit declarations are shared through `crates/content/usf-poc/graphs/rust-units.toml`; both the editor and POC build load it.
 - The shared `graphs/rust-units.toml` catalogue names real Rust adapter paths and declared ports. A new unit is authored in ordinary Rust and registered there; the current UI does not edit Rust source or catalogue entries itself.
 - The GUI edits graph membership, exposes variant-specific ports, and can create, replace, clone, and remove typed value connections. It does not expose identity or ordering as independent semantic edits. The graph artifact remains authoritative; UI display indices must never become persisted port identity.
 - Persistent field bindings pass their selected Rust key type to generic adapters, and Rust checks the adapter's actual `FieldKey` bounds. Value connections generate ordinary local variables and ordered adapter arguments; the gravity graph passes its `Vec<PointMass>` through this path during definition construction. Missing/duplicate inputs and dependency cycles are rejected before code generation.

@@ -1,4 +1,14 @@
 [workspace]
-members = ["design/usf", "design/usf-bevy-runtime", "design/usf-composition-graph", "design/usf-runtime-api", "design/usf-poc", "design/usf-poc-runtime", "design/usf-runtime-workbench-ui", "design/usf-runtime-workbench", "design/usf-comptime-workbench"]
-default-members = ["design/usf-runtime-workbench"]
+members = [
+    "crates/usf-core",
+    "crates/content/usf-poc",
+    "crates/comptime/usf-rust-composition-graph",
+    "crates/integrations/usf-bevy-host",
+    "crates/integrations/usf-runtime-workbench-api",
+    "crates/integrations/usf-gravity-runtime-adapter",
+    "crates/apps/usf-runtime-workbench-ui",
+    "crates/apps/usf-runtime-workbench",
+    "crates/apps/usf-comptime-workbench",
+]
+default-members = ["crates/apps/usf-runtime-workbench"]
 resolver = "2"

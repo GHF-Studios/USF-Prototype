@@ -31,7 +31,7 @@
 ### Task 1: Add a runnable entity-backed gravity example
 
 **Files:**
-- Create: `design/usf-poc/examples/ecs_entity_gravity.rs`
+- Create: `crates/content/usf-poc/examples/ecs_entity_gravity.rs`
 
 **Interfaces:**
 - Consumes: `usf_poc::fields::mass::MassField`, `usf_poc::kernels::gravity::GravityKernel`, `usf_poc::gravity::{step_masses, GravitySettings, PointMass, Vec3}`, `usf::phenomenon::PhenomenonId`.

@@ -36,9 +36,9 @@ Review the architectural boundary and the invariants that matter to users of the
 ### Task 1: Add storage-independent Field and Kernel contracts
 
 **Files:**
-- Modify: `design/usf/src/field.rs`
-- Modify: `design/usf/src/definition.rs`
-- Modify: `design/usf/src/lib.rs`
+- Modify: `crates/usf-core/src/field.rs`
+- Modify: `crates/usf-core/src/definition.rs`
+- Modify: `crates/usf-core/src/lib.rs`
 - Test: Core field and definition unit tests
 
 **Interfaces:**
@@ -57,8 +57,8 @@ Review the architectural boundary and the invariants that matter to users of the
 ### Task 2: Project and mutate Phenomenon state through Core contracts
 
 **Files:**
-- Modify: `design/usf/src/runtime.rs`
-- Modify: `design/usf/src/lib.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Modify: `crates/usf-core/src/lib.rs`
 - Test: Core runtime DTO/command and fixture tests
 
 **Interfaces:**
@@ -78,23 +78,23 @@ Review the architectural boundary and the invariants that matter to users of the
 ### Task 3: Move gravity content to Phenomena, Fields, and a Rust Kernel
 
 **Files:**
-- Modify: `design/usf-poc/src/phenomena.rs`
-- Modify: `design/usf-poc/src/lib.rs`
-- Create: `design/usf-poc/src/fields/mod.rs`
-- Create: `design/usf-poc/src/fields/mass.rs`
-- Create: `design/usf-poc/src/fields/gravity.rs`
-- Create: `design/usf-poc/src/kernels/mod.rs`
-- Create: `design/usf-poc/src/kernels/gravity.rs`
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/gravity_poc.rs`
-- Modify: `design/usf-poc/src/runtime.rs`
-- Modify: `design/usf-poc/src/definition/inventory.rs`
-- Modify: `design/usf-poc/src/definition/gravity.rs`
-- Modify: `design/usf-poc/src/composition.rs`
-- Modify: `design/usf-poc/src/composition_graph/mod.rs`
-- Modify: `design/usf-poc/build.rs`
-- Modify: `design/usf-poc/graphs/gravity.toml`
-- Modify: `design/usf-poc/graphs/rust-units.toml`
+- Modify: `crates/content/usf-poc/src/phenomena.rs`
+- Modify: `crates/content/usf-poc/src/lib.rs`
+- Create: `crates/content/usf-poc/src/fields/mod.rs`
+- Create: `crates/content/usf-poc/src/fields/mass.rs`
+- Create: `crates/content/usf-poc/src/fields/gravity.rs`
+- Create: `crates/content/usf-poc/src/kernels/mod.rs`
+- Create: `crates/content/usf-poc/src/kernels/gravity.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/gravity_poc.rs`
+- Modify: `crates/content/usf-poc/src/runtime.rs`
+- Modify: `crates/content/usf-poc/src/definition/inventory.rs`
+- Modify: `crates/content/usf-poc/src/definition/gravity.rs`
+- Modify: `crates/content/usf-poc/src/composition.rs`
+- Modify: `crates/content/usf-poc/src/composition_graph/mod.rs`
+- Modify: `crates/content/usf-poc/build.rs`
+- Modify: `crates/content/usf-poc/graphs/gravity.toml`
+- Modify: `crates/content/usf-poc/graphs/rust-units.toml`
 - Modify: POC tests that currently assert the `PointMasses` Field
 
 **Interfaces:**
@@ -106,7 +106,7 @@ Review the architectural boundary and the invariants that matter to users of the
 - Use exact point-source mass sampling: the scalar sample at a world position is the sum of masses of coincident Phenomena, or zero when no Phenomenon is at that position. The gravity Kernel visits unique source positions and samples each once. Keep this POC-local meaning explicit; it is not a continuous density model and adds no universal grid or density rule to Core.
 - Inventory declares the PointMass Phenomenon type, scalar mass Field (`mass`), vector acceleration Field (`gravity-acceleration`), gravity Kernel (`gravity-interaction`) inputs/outputs, and existing orbital classifier/Semantic State separately. The gravity Kernel declares both the mass Field and PointMass Phenomenon type as inputs: the Field supplies scalar masses while Phenomenon state supplies source locations and motion. The classifier declares the Phenomenon state it reads.
 
-- [x] Add focused evidence for Phenomenon-owned physical state, scalar mass sampling, vector acceleration sampling, and declared Kernel wiring; document the invariants those checks protect in `design/usf-poc/INVARIANTS.md`.
+- [x] Add focused evidence for Phenomenon-owned physical state, scalar mass sampling, vector acceleration sampling, and declared Kernel wiring; document the invariants those checks protect in `crates/content/usf-poc/INVARIANTS.md`.
 - [x] Update both authored graph catalogs (`graphs/gravity.toml` and `graphs/rust-units.toml`) to remove the obsolete stored `PointMasses` Field binding and keep generated calls aligned with the POC adapters. The graph catalog remains limited to its current Rust-call and Field-binding role; `DefinitionInventory` carries the Phenomenon, Field, Kernel, and classifier relationships. Do not expand Core's composition-graph schema in this pass.
 - [x] Refactor the gravity update to evolve PointMass Phenomena while preserving existing numerical and orbital behavior.
 - [x] Keep registration and execution order explicit after removing the old Field-binding dependency; preserve scale traversal and ensure initial Phenomena are installed before the first update.
@@ -119,8 +119,8 @@ Review the architectural boundary and the invariants that matter to users of the
 ### Task 4: Adapt runtime workbench and remove nested Fields scrolling
 
 **Files:**
-- Modify: `design/usf-runtime-workbench/src/pages/phenomena.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/fields.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/phenomena.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/fields.rs`
 - Modify: relevant provider/command adapters and headless UI tests
 
 **Interfaces:**

@@ -3106,19 +3106,12 @@ name = "usf"
 version = "0.0.13"
 
 [[package]]
-name = "usf-bevy-runtime"
+name = "usf-bevy-host"
 version = "0.1.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
  "usf",
-]
-
-[[package]]
-name = "usf-composition-graph"
-version = "0.1.0"
-dependencies = [
- "serde",
 ]
 
 [[package]]
@@ -3129,7 +3122,22 @@ dependencies = [
  "egui-snarl",
  "serde",
  "toml",
- "usf-composition-graph",
+ "usf-rust-composition-graph",
+]
+
+[[package]]
+name = "usf-gravity-runtime-adapter"
+version = "0.0.1"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "serde",
+ "toml",
+ "usf",
+ "usf-bevy-host",
+ "usf-poc",
+ "usf-runtime-workbench-api",
+ "usf-rust-composition-graph",
 ]
 
 [[package]]
@@ -3140,34 +3148,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "usf-poc-runtime"
-version = "0.0.1"
-dependencies = [
- "bevy_app",
- "bevy_ecs",
- "serde",
- "toml",
- "usf",
- "usf-bevy-runtime",
- "usf-composition-graph",
- "usf-poc",
- "usf-runtime-api",
-]
-
-[[package]]
-name = "usf-runtime-api"
-version = "0.1.0"
-dependencies = [
- "usf",
-]
-
-[[package]]
 name = "usf-runtime-workbench"
 version = "0.0.1"
 dependencies = [
- "usf-poc-runtime",
- "usf-runtime-api",
+ "usf-gravity-runtime-adapter",
+ "usf-runtime-workbench-api",
  "usf-runtime-workbench-ui",
+]
+
+[[package]]
+name = "usf-runtime-workbench-api"
+version = "0.1.0"
+dependencies = [
+ "usf",
 ]
 
 [[package]]
@@ -3177,7 +3170,14 @@ dependencies = [
  "eframe 0.38.1",
  "serde",
  "usf",
- "usf-runtime-api",
+ "usf-runtime-workbench-api",
+]
+
+[[package]]
+name = "usf-rust-composition-graph"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

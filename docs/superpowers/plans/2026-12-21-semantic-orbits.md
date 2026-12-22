@@ -37,7 +37,7 @@
 ### Task 1: Add generic trajectory observation DTOs to Core
 
 **Files:**
-- Modify: `design/usf/src/runtime.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
 
 **Interfaces:**
 - Add `TrajectoryPoint { simulation_time: f64, position: Vec<f64> }`.
@@ -54,9 +54,9 @@
 ### Task 2: Implement stable elliptic two-body mechanics
 
 **Files:**
-- Create: `design/usf-poc/src/orbit.rs`
-- Modify: `design/usf-poc/src/lib.rs`
-- Test: `design/usf-poc/src/orbit.rs`
+- Create: `crates/content/usf-poc/src/orbit.rs`
+- Modify: `crates/content/usf-poc/src/lib.rs`
+- Test: `crates/content/usf-poc/src/orbit.rs`
 
 **Interfaces:**
 - `OrbitPair { first: PhenomenonId, second: PhenomenonId }` has stable canonical ordering by ID.
@@ -76,10 +76,10 @@
 ### Task 3: Add POC semantic classification, handoffs, fields, and trajectory history
 
 **Files:**
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/gravity_poc.rs`
-- Modify: `design/usf-poc/src/definition/gravity.rs`
-- Modify: `design/usf-poc/src/definition/tests.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/gravity_poc.rs`
+- Modify: `crates/content/usf-poc/src/definition/gravity.rs`
+- Modify: `crates/content/usf-poc/src/definition/tests.rs`
 - Test: POC gravity/orbit unit tests
 
 **Interfaces:**
@@ -106,9 +106,9 @@
 ### Task 4: Build the runtime 3D trajectory/orbit map
 
 **Files:**
-- Modify: `design/usf-runtime-workbench/src/viewport.rs`
-- Modify: `design/usf-runtime-workbench/src/viewport_ui.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
 - Test: viewport and UI unit tests
 
 **Interfaces:**

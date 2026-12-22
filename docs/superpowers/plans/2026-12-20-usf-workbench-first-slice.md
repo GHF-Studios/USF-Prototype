@@ -34,11 +34,11 @@
 ### Task 1: Add a typed workbench session around the gravity universe
 
 **Files:**
-- Modify: `design/usf/src/runtime.rs`
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/definition/gravity.rs`
-- Create: `design/usf-poc/src/workbench/session.rs`
-- Test: `design/usf-poc/src/workbench/session.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/definition/gravity.rs`
+- Create: `crates/content/usf-poc/src/workbench/session.rs`
+- Test: `crates/content/usf-poc/src/workbench/session.rs`
 
 **Interfaces:**
 - `Universe::field_mut<K: FieldKey>(&mut self) -> &mut Field<K>` for typed mutation without exposing Bevy.
@@ -66,9 +66,9 @@ Run: `cargo test -p usf-poc workbench::session -- --nocapture`.
 ### Task 2: Define viewpoint and navigator state
 
 **Files:**
-- Create: `design/usf-poc/src/workbench/view.rs`
-- Modify: `design/usf-poc/src/workbench/mod.rs`
-- Test: `design/usf-poc/src/workbench/view.rs`
+- Create: `crates/content/usf-poc/src/workbench/view.rs`
+- Modify: `crates/content/usf-poc/src/workbench/mod.rs`
+- Test: `crates/content/usf-poc/src/workbench/view.rs`
 
 **Interfaces:**
 - `Viewpoint { scale: SpatialScale, position: Vec3, view_radius: f64 }`.
@@ -83,10 +83,10 @@ Run: `cargo test -p usf-poc workbench::session -- --nocapture`.
 ### Task 3: Add a native workbench shell
 
 **Files:**
-- Modify: `design/usf-poc/Cargo.toml`
-- Modify: `design/usf-poc/src/main.rs`
-- Create: `design/usf-poc/src/workbench/ui.rs`
-- Modify: `design/usf-poc/src/workbench/mod.rs`
+- Modify: `crates/content/usf-poc/Cargo.toml`
+- Modify: `crates/content/usf-poc/src/main.rs`
+- Create: `crates/content/usf-poc/src/workbench/ui.rs`
+- Modify: `crates/content/usf-poc/src/workbench/mod.rs`
 
 **Interfaces:**
 - eframe/egui 0.38.1 with native window support and glow renderer; no `bevy_render`, `bevy_pbr`, or 3D scene setup.
@@ -100,8 +100,8 @@ Run: `cargo test -p usf-poc workbench::session -- --nocapture`.
 ### Task 4: Add scale radar and typed inspectors
 
 **Files:**
-- Modify: `design/usf-poc/src/workbench/ui.rs`
-- Modify: `design/usf-poc/src/workbench/view.rs`
+- Modify: `crates/content/usf-poc/src/workbench/ui.rs`
+- Modify: `crates/content/usf-poc/src/workbench/view.rs`
 
 - [x] **Step 1: Draw a top-down x/y radar view with a marked viewpoint and both current masses**
 - [x] **Step 2: Add scale selection and numeric x/y/z viewpoint controls; make viewport clicks update x/y only while preserving z**

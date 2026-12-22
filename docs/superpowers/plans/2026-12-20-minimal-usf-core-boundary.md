@@ -49,12 +49,12 @@
 ### Task 2: Specify and test the backend-free field primitive
 
 **Files:**
-- Modify: `design/usf/src/field.rs`
-- Modify: `design/usf/src/lib.rs`
-- Remove: `design/usf/src/domain.rs`
-- Remove: `design/usf/src/scale.rs`
-- Remove: `design/usf/src/runtime.rs`
-- Modify: `design/usf/Cargo.toml`
+- Modify: `crates/usf-core/src/field.rs`
+- Modify: `crates/usf-core/src/lib.rs`
+- Remove: `crates/usf-core/src/domain.rs`
+- Remove: `crates/usf-core/src/scale.rs`
+- Remove: `crates/usf-core/src/runtime.rs`
+- Modify: `crates/usf-core/Cargo.toml`
 
 **Interfaces:**
 - `FieldKey { type Address: Ord; type Value; }`
@@ -68,19 +68,19 @@
 ### Task 3: Move runtime and scale ownership into the POC
 
 **Files:**
-- Create: `design/usf-poc/src/runtime.rs`
-- Modify: `design/usf-poc/Cargo.toml`
-- Modify: `design/usf-poc/src/lib.rs`
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/composition.rs`
-- Modify: `design/usf-poc/src/definition.rs`
-- Modify: `design/usf-poc/src/definition/gravity.rs`
-- Modify: `design/usf-poc/src/definition/tests.rs`
-- Modify: `design/usf-poc/src/workbench/session.rs`
-- Modify: `design/usf-poc-workbench/src/app.rs`
-- Modify: `design/usf-poc-workbench/Cargo.toml`
-- Modify: `design/usf-poc-composition/src/{catalog.rs,graph.rs,lib.rs}` and `design/usf-poc/graphs/{gravity.toml,rust-units.toml}`
-- Modify: `design/usf-comptime-workbench/src/graph_editor.rs`
+- Create: `crates/content/usf-poc/src/runtime.rs`
+- Modify: `crates/content/usf-poc/Cargo.toml`
+- Modify: `crates/content/usf-poc/src/lib.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/composition.rs`
+- Modify: `crates/content/usf-poc/src/definition.rs`
+- Modify: `crates/content/usf-poc/src/definition/gravity.rs`
+- Modify: `crates/content/usf-poc/src/definition/tests.rs`
+- Modify: `crates/content/usf-poc/src/workbench/session.rs`
+- Modify: `crates/content/usf-poc-workbench/src/app.rs`
+- Modify: `crates/content/usf-poc-workbench/Cargo.toml`
+- Modify: `crates/content/usf-poc-composition/src/{catalog.rs,graph.rs,lib.rs}` and `crates/content/usf-poc/graphs/{gravity.toml,rust-units.toml}`
+- Modify: `crates/apps/usf-comptime-workbench/src/graph_editor.rs`
 
 **Interfaces:**
 - POC-local `SpatialScale` retains the current `new(i32)` and `index()` behavior.

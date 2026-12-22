@@ -33,22 +33,22 @@
 
 ## File map
 
-- `design/usf-runtime-workbench/src/runtime.rs`: app chrome, current workspace, transport, and per-page dispatch; remove the global observation/details panel.
-- `design/usf-runtime-workbench/src/workspace_layout.rs` (new): shared responsive browse/view/inspect pane allocation and local toolbar slots.
-- `design/usf-runtime-workbench/src/selection.rs` (new): workbench-owned selection identity, click/toggle/range/clear rules, and selection summaries.
-- `design/usf-runtime-workbench/src/pages/fields.rs`: Fields browser, view-local sampling/settings, and field inspector.
-- `design/usf-runtime-workbench/src/pages/phenomena.rs`: hierarchy, selection, spatial view, and contextual actions.
-- `design/usf-runtime-workbench/src/pages/semantic_state.rs`: classification view, selected state inspector, and live orbital controls.
-- `design/usf-runtime-workbench/src/pages/scales.rs` (new): move scale browsing/details out of `runtime.rs` into a focused workspace.
-- `design/usf-runtime-workbench/src/viewport_ui.rs`: Universe canvas sizing, active layer controls, picking, and selected-object presentation.
-- `design/usf-runtime-workbench/src/visualization/representations/`: existing typed provider/method seams; change only for specific presentation needs.
+- `crates/apps/usf-runtime-workbench/src/runtime.rs`: app chrome, current workspace, transport, and per-page dispatch; remove the global observation/details panel.
+- `crates/apps/usf-runtime-workbench/src/workspace_layout.rs` (new): shared responsive browse/view/inspect pane allocation and local toolbar slots.
+- `crates/apps/usf-runtime-workbench/src/selection.rs` (new): workbench-owned selection identity, click/toggle/range/clear rules, and selection summaries.
+- `crates/apps/usf-runtime-workbench/src/pages/fields.rs`: Fields browser, view-local sampling/settings, and field inspector.
+- `crates/apps/usf-runtime-workbench/src/pages/phenomena.rs`: hierarchy, selection, spatial view, and contextual actions.
+- `crates/apps/usf-runtime-workbench/src/pages/semantic_state.rs`: classification view, selected state inspector, and live orbital controls.
+- `crates/apps/usf-runtime-workbench/src/pages/scales.rs` (new): move scale browsing/details out of `runtime.rs` into a focused workspace.
+- `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`: Universe canvas sizing, active layer controls, picking, and selected-object presentation.
+- `crates/apps/usf-runtime-workbench/src/visualization/representations/`: existing typed provider/method seams; change only for specific presentation needs.
 
 ## Task 1: Repair and guard Universe startup rendering
 
 **Files:**
-- Modify: `design/usf-runtime-workbench/src/viewport_ui.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
-- Test: `design/usf-runtime-workbench/src/viewport_ui.rs` (or a focused `runtime` layout test module)
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
+- Test: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs` (or a focused `runtime` layout test module)
 
 **Interfaces:**
 - Preserve the public workbench call shape of `viewport_ui::draw` unless a small return value is needed to expose canvas allocation/render diagnostics to its caller.
@@ -65,10 +65,10 @@
 ## Task 2: Establish shared workbench pane grammar
 
 **Files:**
-- Create: `design/usf-runtime-workbench/src/workspace_layout.rs`
-- Modify: `design/usf-runtime-workbench/src/main.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
-- Test: `design/usf-runtime-workbench/src/workspace_layout.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/workspace_layout.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/main.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
+- Test: `crates/apps/usf-runtime-workbench/src/workspace_layout.rs`
 
 **Interfaces:**
 - `WorkspaceLayoutState` stores only workbench UI state: visibility of browse/inspect panes and their user-resizable widths.
@@ -86,11 +86,11 @@
 ## Task 3: Add predictable selection and contextual actions
 
 **Files:**
-- Create: `design/usf-runtime-workbench/src/selection.rs`
-- Modify: `design/usf-runtime-workbench/src/main.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/phenomena.rs`
-- Modify: `design/usf-runtime-workbench/src/viewport_ui.rs`
-- Test: `design/usf-runtime-workbench/src/selection.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/selection.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/main.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/phenomena.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/viewport_ui.rs`
+- Test: `crates/apps/usf-runtime-workbench/src/selection.rs`
 
 **Interfaces:**
 - `SelectionKey` identifies a selectable workbench record, including `Phenomenon(PhenomenonId)` and typed field/address targets where those lists opt in.
@@ -107,12 +107,12 @@
 ## Task 4: Migrate Fields, Phenomena, Scales, and Semantic State
 
 **Files:**
-- Create: `design/usf-runtime-workbench/src/pages/scales.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/mod.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/fields.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/phenomena.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/semantic_state.rs`
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
+- Create: `crates/apps/usf-runtime-workbench/src/pages/scales.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/mod.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/fields.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/phenomena.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/semantic_state.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
 
 **Interfaces:**
 - Each page draws into `WorkspacePaneRects` provided by Task 2 and owns its inspector/view controls locally.
@@ -131,7 +131,7 @@
 ## Task 5: Visual hierarchy, density, and final interaction review
 
 **Files:**
-- Modify: `design/usf-runtime-workbench/src/runtime.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/runtime.rs`
 - Modify: shared layout and page files only where visual review identifies a clear issue
 - Test: targeted tests in the owners above
 

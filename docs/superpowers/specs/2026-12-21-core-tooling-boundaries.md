@@ -13,9 +13,9 @@ small composition root that statically selects the POC.
 ## Ownership
 
 - `usf`: Phenomenon identity, Field access, and authored definition inventory.
-- `usf-composition-graph`: authored Rust unit/catalog/graph validation and
+- `usf-rust-composition-graph`: authored Rust unit/catalog/graph validation and
   Rust-call generation. No dependency on USF, Bevy, POC, or egui.
-- `usf-runtime-api`: definition/state host lifecycle and generic snapshot,
+- `usf-runtime-workbench-api`: definition/state host lifecycle and generic snapshot,
   query, and state-command exchange. It depends on Core, not POC or UI.
 - `usf-poc`: concrete gravity content, Bevy integration, and its own graph
   build adapter.
@@ -41,6 +41,6 @@ small composition root that statically selects the POC.
 The comptime workbench necessarily depends on the graph tooling crate in
 addition to its UI dependencies; it cannot remain literally Core-only while
 editing a graph language that is explicitly outside Core. The runtime UI
-library depends on `usf` and `usf-runtime-api`; the binary composes that UI with
+library depends on `usf` and `usf-runtime-workbench-api`; the binary composes that UI with
 the POC. This makes the dependency direction visible instead of hiding the
 integration protocol in Core or importing POC content throughout the UI.

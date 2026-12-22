@@ -29,7 +29,7 @@
 
 ### Task 1: Finish Core Runtime Concepts
 
-**Files:** `design/usf/src/phenomenon.rs`, `design/usf/src/runtime.rs`, `design/usf/src/lib.rs`
+**Files:** `crates/usf-core/src/phenomenon.rs`, `crates/usf-core/src/runtime.rs`, `crates/usf-core/src/lib.rs`
 
 - [ ] Make Core Phenomenon identity the shared type; keep its minimal identity contract and backend-neutral observation DTOs.
 - [ ] Remove or revise fields that mix build provenance into live runtime state unless the generic UI actually consumes them.
@@ -38,7 +38,7 @@
 
 ### Task 2: Adapt POC Content
 
-**Files:** `design/usf-poc/src/phenomena.rs`, `design/usf-poc/src/gravity.rs`, `design/usf-poc/src/runtime.rs`, new POC adapter module
+**Files:** `crates/content/usf-poc/src/phenomena.rs`, `crates/content/usf-poc/src/gravity.rs`, `crates/content/usf-poc/src/runtime.rs`, new POC adapter module
 
 - [ ] Replace the duplicate POC identity type with Core `PhenomenonId`; retain POC hierarchy labels and permanence policy locally.
 - [ ] Implement Core `UniverseDefinition` and `UniverseState` for the POC while keeping Bevy and gravity types private to POC.
@@ -47,7 +47,7 @@
 
 ### Task 3: Make Runtime Workbench Generic
 
-**Files:** `design/usf-runtime-workbench/src/main.rs`, `app.rs`, `runtime.rs`, `session.rs`, `design/usf-runtime-workbench/Cargo.toml`
+**Files:** `crates/apps/usf-runtime-workbench/src/main.rs`, `app.rs`, `runtime.rs`, `session.rs`, `crates/apps/usf-runtime-workbench/Cargo.toml`
 
 - [ ] Keep one binary named `usf-runtime-workbench`; select the POC definition in its entrypoint.
 - [ ] Make session control and UI consume only Core `UniverseDefinition`, `UniverseState`, `RuntimeCommand`, and snapshot types.

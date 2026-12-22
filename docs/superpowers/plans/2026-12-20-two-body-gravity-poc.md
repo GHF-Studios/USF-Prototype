@@ -32,13 +32,13 @@
 ### Task 1: Replace the scale summary with the 3D gravity example
 
 **Files:**
-- Create: `design/usf-poc/src/definition/gravity.rs`
-- Create: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/definition.rs`
-- Delete: `design/usf-poc/src/definition/matter.rs`
-- Modify: `design/usf/src/runtime.rs`
-- Modify: `design/usf-poc/src/main.rs`
-- Modify: `design/usf-poc/src/definition/tests.rs`
+- Create: `crates/content/usf-poc/src/definition/gravity.rs`
+- Create: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/definition.rs`
+- Delete: `crates/content/usf-poc/src/definition/matter.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Modify: `crates/content/usf-poc/src/main.rs`
+- Modify: `crates/content/usf-poc/src/definition/tests.rs`
 - Modify: `docs/USF-Pseudo-Architecture.md`
 
 **Interfaces:**
@@ -60,7 +60,7 @@ Test that one step from mirrored, stationary bodies moves each body toward the o
 Run: `cargo test -p usf-poc gravity -- --nocapture`
 Expected: compile failure naming the missing gravity module/function.
 
-- [x] **Step 3: Implement `Vec3`, `PointMass`, and `step_masses` in `design/usf-poc/src/gravity.rs`**
+- [x] **Step 3: Implement `Vec3`, `PointMass`, and `step_masses` in `crates/content/usf-poc/src/gravity.rs`**
 
 Compute softened acceleration from pairwise displacement using `r / (|r|² + ε²)^(3/2)`. Use velocity-Verlet: derive initial accelerations, advance all positions, derive accelerations at the new positions, then complete all velocity updates. Do not mutate one body before deriving the other's initial acceleration.
 

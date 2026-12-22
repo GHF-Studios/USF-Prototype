@@ -36,10 +36,10 @@ Before product code, commit only the approved design and this plan as `record US
 ### Task 1: Add the minimal Core definition-description contract
 
 **Files:**
-- Create: `design/usf/src/definition.rs`
-- Modify: `design/usf/src/lib.rs`
-- Modify: `design/usf/src/runtime.rs`
-- Test: unit tests in `design/usf/src/definition.rs` and `runtime.rs`
+- Create: `crates/usf-core/src/definition.rs`
+- Modify: `crates/usf-core/src/lib.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Test: unit tests in `crates/usf-core/src/definition.rs` and `runtime.rs`
 
 **Interfaces:**
 - Produces `DefinitionInventory { phenomenon_types: Vec<PhenomenonTypeDefinition>, fields: Vec<FieldDefinition>, classifiers: Vec<ClassifierDefinition>, semantic_states: Vec<SemanticStateDefinition> }` as owned, backend-neutral description data.
@@ -59,12 +59,12 @@ Before product code, commit only the approved design and this plan as `record US
 ### Task 2: Author the POC inventory and separate orbital classifier from state
 
 **Files:**
-- Create: `design/usf-poc/src/definition/inventory.rs`
-- Modify: `design/usf-poc/src/definition.rs`
-- Modify: `design/usf-poc/src/gravity_poc.rs`
-- Modify: `design/usf-poc/src/phenomena.rs`
-- Modify: `design/usf-poc/src/gravity.rs`
-- Modify: `design/usf-poc/src/orbital.rs`
+- Create: `crates/content/usf-poc/src/definition/inventory.rs`
+- Modify: `crates/content/usf-poc/src/definition.rs`
+- Modify: `crates/content/usf-poc/src/gravity_poc.rs`
+- Modify: `crates/content/usf-poc/src/phenomena.rs`
+- Modify: `crates/content/usf-poc/src/gravity.rs`
+- Modify: `crates/content/usf-poc/src/orbital.rs`
 - Test: POC inventory and orbital tests
 
 **Interfaces:**
@@ -82,11 +82,11 @@ Before product code, commit only the approved design and this plan as `record US
 ### Task 3: Project Semantic State separately through Core and adapt the runtime workbench
 
 **Files:**
-- Modify: `design/usf/src/runtime.rs`
-- Modify: `design/usf-poc/src/gravity_poc.rs`
-- Modify: `design/usf-poc/src/orbital.rs`
-- Modify: `design/usf-runtime-workbench/src/visualization/providers.rs`
-- Modify: `design/usf-runtime-workbench/src/pages/semantic_state.rs`
+- Modify: `crates/usf-core/src/runtime.rs`
+- Modify: `crates/content/usf-poc/src/gravity_poc.rs`
+- Modify: `crates/content/usf-poc/src/orbital.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/visualization/providers.rs`
+- Modify: `crates/apps/usf-runtime-workbench/src/pages/semantic_state.rs`
 - Test: Core runtime, POC snapshot, and workbench provider/page tests
 
 **Interfaces:**

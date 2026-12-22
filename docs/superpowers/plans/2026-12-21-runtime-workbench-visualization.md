@@ -29,7 +29,7 @@
 
 ### Task 1: Workbench visualization data and catalogs
 
-**Files:** Create `design/usf-runtime-workbench/src/visualization/mod.rs`, `providers.rs`, and `representations/mod.rs`; update `main.rs` module declarations as needed.
+**Files:** Create `crates/apps/usf-runtime-workbench/src/visualization/mod.rs`, `providers.rs`, and `representations/mod.rs`; update `main.rs` module declarations as needed.
 
 - [x] Define typed dataset variants for stored values, world points/vectors/scalars, trajectories, orbital semantics, and Phenomenon hierarchy/details.
 - [x] Define a static provider catalog and a single typed descriptor per spatial method for compatibility, defaults, settings UI, and drawing.

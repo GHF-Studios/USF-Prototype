@@ -34,10 +34,10 @@
 ### Task 1: Shared graph contracts and validation
 
 **Files:**
-- Create: `design/usf-poc-composition/Cargo.toml`
-- Create: `design/usf-poc-composition/src/lib.rs`
-- Create: `design/usf-poc-composition/src/graph.rs`
-- Create: `design/usf-poc-composition/src/catalog.rs`
+- Create: `crates/content/usf-poc-composition/Cargo.toml`
+- Create: `crates/content/usf-poc-composition/src/lib.rs`
+- Create: `crates/content/usf-poc-composition/src/graph.rs`
+- Create: `crates/content/usf-poc-composition/src/catalog.rs`
 - Test: crate unit tests in `graph.rs`
 - Modify: root `Cargo.toml`
 
@@ -52,12 +52,12 @@
 ### Task 2: Gravity graph artifact and POC build composition
 
 **Files:**
-- Create: `design/usf-poc/graphs/gravity.toml` (or selected equivalent)
-- Create: `design/usf-poc/build.rs`
-- Create: `design/usf-poc/src/composition.rs`
-- Modify: `design/usf-poc/Cargo.toml`
-- Modify: `design/usf-poc/src/definition/gravity.rs`
-- Test: graph composition tests in `design/usf-poc`
+- Create: `crates/content/usf-poc/graphs/gravity.toml` (or selected equivalent)
+- Create: `crates/content/usf-poc/build.rs`
+- Create: `crates/content/usf-poc/src/composition.rs`
+- Modify: `crates/content/usf-poc/Cargo.toml`
+- Modify: `crates/content/usf-poc/src/definition/gravity.rs`
+- Test: graph composition tests in `crates/content/usf-poc`
 
 **Produces:** Authored POC adapters expose real Rust call points around existing domain functions. The POC build loads and validates the graph, writes ordinary Rust calls to selected adapter paths into `OUT_DIR`, and `composition.rs` includes that output. The generated function takes current settings, initial masses, error state, and `DefinitionContext`; it initializes `PointMasses` and binds the tick implementation to the same field. Compiler failure is the final signal if a path or actual Rust signature disagrees with catalogue metadata.
 
@@ -70,9 +70,9 @@
 ### Task 3: Compile-time workbench loads and edits the graph
 
 **Files:**
-- Modify: `design/usf-comptime-workbench/Cargo.toml`
-- Modify: `design/usf-comptime-workbench/src/main.rs`
-- Create: `design/usf-comptime-workbench/src/graph_editor.rs`
+- Modify: `crates/apps/usf-comptime-workbench/Cargo.toml`
+- Modify: `crates/apps/usf-comptime-workbench/src/main.rs`
+- Create: `crates/apps/usf-comptime-workbench/src/graph_editor.rs`
 - Test: editor model tests in `graph_editor.rs`
 
 **Produces:** A concrete editor view with registered Rust units, graph node instances, value ports, persistent field bindings, validation diagnostics, and save/reload behavior for the same graph file used by the POC. Selecting a node shows its Rust symbol/source path; the UI does not claim to type-check Rust.
