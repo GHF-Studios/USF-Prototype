@@ -1,7 +1,10 @@
 //! Candidate physical-state advancement for the gravity POC's two models.
 
 use crate::{
-    gravity::{step_masses_from_sources, GravitySettings, PointMass, Vec3},
+    gravity::{
+        GravitySettings, PointMass, Vec3, drift_targets, kick_targets, step_masses_from_sources,
+    },
+    gravity_field_integration::unsoftened_gravity_field_from_point_masses,
     orbit::{self, OrbitPair, OrbitalElements},
     transition_error::OrbitalTransitionError,
 };
@@ -27,9 +30,10 @@ pub(crate) fn advance_kepler(
     masses: &[PointMass],
     settings: GravitySettings,
 ) -> Result<(Vec<PointMass>, KeplerState), OrbitalTransitionError> {
+    let pair_masses = pair_members(state.pair, masses)?;
     let propagated = orbit::pair_state_at(
         state.pair,
-        masses,
+        &pair_masses,
         state.elements,
         state.barycenter,
         state.barycenter_velocity,
@@ -39,8 +43,11 @@ pub(crate) fn advance_kepler(
     .map_err(OrbitalTransitionError::from)?;
     let elements = OrbitalElements {
         mean_anomaly: (state.elements.mean_anomaly
-            + orbital_mean_motion(state.elements, masses, settings.gravitational_constant)
-                * settings.dt)
+            + orbital_mean_motion(
+                state.elements,
+                &pair_masses,
+                settings.gravitational_constant,
+            ) * settings.dt)
             .rem_euclid(std::f64::consts::TAU),
         ..state.elements
     };
@@ -51,7 +58,35 @@ pub(crate) fn advance_kepler(
             .add(state.barycenter_velocity.scale(settings.dt)),
         ..state
     };
-    Ok((propagated.to_vec(), next))
+    let spectators = masses
+        .iter()
+        .copied()
+        .filter(|body| body.phenomenon != state.pair.first && body.phenomenon != state.pair.second)
+        .collect::<Vec<_>>();
+    if spectators.is_empty() {
+        return Ok((propagated.to_vec(), next));
+    }
+    let initial_field =
+        unsoftened_gravity_field_from_point_masses(&pair_masses, settings.gravitational_constant)?;
+    let next_field =
+        unsoftened_gravity_field_from_point_masses(&propagated, settings.gravitational_constant)?;
+    let (drifted, initial_acceleration) = drift_targets(&spectators, &initial_field, settings.dt)?;
+    let advanced_spectators =
+        kick_targets(drifted, initial_acceleration, &next_field, settings.dt)?;
+    let mut updates = propagated
+        .into_iter()
+        .chain(advanced_spectators)
+        .map(|body| (body.phenomenon, body))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let next_masses = masses
+        .iter()
+        .map(|body| {
+            updates
+                .remove(&body.phenomenon)
+                .ok_or(crate::orbit::OrbitError::MissingMember)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((next_masses, next))
 }
 
 pub(crate) fn apply_elements(
@@ -65,17 +100,41 @@ pub(crate) fn apply_elements(
             orbit::OrbitError::InvalidInput,
         ));
     }
-    orbit::pair_state_at(
+    let pair_masses = pair_members(state.pair, masses)?;
+    let propagated = orbit::pair_state_at(
         state.pair,
-        masses,
+        &pair_masses,
         elements,
         state.barycenter,
         state.barycenter_velocity,
         gravitational_constant,
         0.0,
-    )
-    .map(|state| state.to_vec())
-    .map_err(Into::into)
+    )?;
+    let mut updates = propagated
+        .into_iter()
+        .map(|body| (body.phenomenon, body))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    Ok(masses
+        .iter()
+        .map(|body| updates.remove(&body.phenomenon).unwrap_or(*body))
+        .collect())
+}
+
+fn pair_members(
+    pair: OrbitPair,
+    masses: &[PointMass],
+) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+    let first = masses
+        .iter()
+        .find(|body| body.phenomenon == pair.first)
+        .copied()
+        .ok_or(crate::orbit::OrbitError::MissingMember)?;
+    let second = masses
+        .iter()
+        .find(|body| body.phenomenon == pair.second)
+        .copied()
+        .ok_or(crate::orbit::OrbitError::MissingMember)?;
+    Ok(vec![first, second])
 }
 
 fn orbital_mean_motion(

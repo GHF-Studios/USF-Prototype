@@ -16,7 +16,7 @@ mod trajectory;
 use crate::fields::relations::FieldPhenomenonRelations;
 use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
-use crate::orbital::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID};
+use crate::orbital::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -512,42 +512,28 @@ impl GravityState {
                 (runtime.coordinator.clone(), runtime.field_relations.clone())
             });
         let mut next_semantic = semantic;
-        if next_semantic.state.state().active_model == crate::orbital::ActiveModel::KeplerTwoBody {
-            let current_masses = self
-                .point_masses(definition::POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-            let current_sources = mass_field_sources(&current_masses, &current_field_relations);
-            let next_sources = mass_field_sources(&candidate, &next_field_relations);
-            let pair_unchanged = next_semantic.state.state().pair.is_some_and(|pair| {
-                current_masses
+        let current_masses = self
+            .point_masses(definition::POINT_MASS_SCALE)
+            .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+        let current_sources = mass_field_sources(&current_masses, &current_field_relations);
+        let next_sources = mass_field_sources(&candidate, &next_field_relations);
+        if current_sources == next_sources {
+            // Edits to non-sources cannot alter gravity or the classifier's
+            // evidence in either evolution regime.
+        } else if next_semantic.state.state().active_model
+            == crate::orbital::ActiveModel::KeplerTwoBody
+            && next_sources.len() > 2
+            && next_semantic.state.state().pair.is_some_and(|pair| {
+                next_sources
                     .iter()
-                    .find(|body| body.phenomenon == pair.first)
-                    == candidate.iter().find(|body| body.phenomenon == pair.first)
-                    && current_masses
+                    .any(|body| body.phenomenon == pair.first)
+                    && next_sources
                         .iter()
-                        .find(|body| body.phenomenon == pair.second)
-                        == candidate.iter().find(|body| body.phenomenon == pair.second)
-            });
-            if current_sources == next_sources && pair_unchanged {
-                // Edits to Phenomena outside the mass Field cannot change this
-                // isolated pair's gravitational model or its semantic state.
-            } else if next_sources.len() > 2
-                && next_semantic.state.state().pair.is_some_and(|pair| {
-                    next_sources
-                        .iter()
-                        .any(|body| body.phenomenon == pair.first)
-                        && next_sources
-                            .iter()
-                            .any(|body| body.phenomenon == pair.second)
-                })
-            {
-                next_semantic.note_external_bodies_added(
-                    &next_sources,
-                    self.settings.gravitational_constant,
-                );
-            } else {
-                next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
-            }
+                        .any(|body| body.phenomenon == pair.second)
+            })
+        {
+            next_semantic
+                .note_external_bodies_added(&next_sources, self.settings.gravitational_constant);
         } else {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }

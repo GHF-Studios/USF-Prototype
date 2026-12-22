@@ -34,9 +34,15 @@ pub(crate) fn sample_unsoftened_field(
     gravitational_constant: f64,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
-    let mass = mass_field_from_point_masses(sources)?;
-    let field = GravityKernel::evaluate_unsoftened(&mass, gravitational_constant)?;
-    field
+    unsoftened_gravity_field_from_point_masses(sources, gravitational_constant)?
         .sample(&position)
         .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
+}
+
+pub(crate) fn unsoftened_gravity_field_from_point_masses(
+    sources: &[PointMass],
+    gravitational_constant: f64,
+) -> Result<FieldInstance<GravitationalField>, GravityError> {
+    let mass = mass_field_from_point_masses(sources)?;
+    GravityKernel::evaluate_unsoftened(&mass, gravitational_constant)
 }

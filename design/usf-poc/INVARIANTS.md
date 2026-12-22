@@ -56,9 +56,11 @@ is rationale and an invariant inventory, not current verification.
   silently author operational-looking links for other Fields.
 - Changing the `mass` Field contributor set invalidates the current orbital
   classification before the next evolution step. N-body motion then uses the
-  newly authored source set; isolated Kepler evolution is eligible only when
-  exactly the two evolved Phenomena are also the two mass Field contributors.
-  This transition is a POC policy, not a Core authority contract.
+  newly authored source set. Kepler evolution applies to an active pair only
+  when that pair is the complete mass Field source set; other live Phenomena
+  remain targets and evolve under the pair's computed gravity Field without
+  contributing back to it. This transition is a POC policy, not a Core
+  authority contract.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
   Kernel from scalar mass samples and source locations exposed by the mass
   Field. The POC `MassSourceField` contract pairs sampling with source-domain
@@ -140,9 +142,11 @@ is rationale and an invariant inventory, not current verification.
   with the next Field-to-Phenomenon relation before replacing the live ECS
   manifestations. Orbital continuity is evaluated from the actual mass Field
   sources and active pair: changing a non-contributing Phenomenon preserves an
-  unchanged isolated pair, while a changed pair invalidates orbital semantics
-  and new external mass contributors force the prepared N-body regime. This is
-  the gravity POC's content-specific transition policy, not a Core authority
+  unchanged isolated pair and its classifier evidence in either regime, while
+  a changed pair invalidates orbital semantics and new external mass
+  contributors force the prepared N-body regime. Non-source targets remain
+  present across a Kepler step and move under the pair Field. This is the
+  gravity POC's content-specific transition policy, not a Core authority
   contract.
 - The orbital POC pairs its `OrbitalSemanticState` value with Core
   `SemanticStateId`, which is distinct from the authored semantic-state

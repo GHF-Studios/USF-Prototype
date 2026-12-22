@@ -9,11 +9,11 @@ use crate::{
 };
 
 use super::{
-    semantics::{
-        initial_orbital_semantic_state, ActiveModel, OrbitalDiagnostics, OrbitalProvenance,
-        OrbitalSemanticStateInstance,
-    },
     EllipticPairClassification, OrbitalClassifier,
+    semantics::{
+        ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance,
+        initial_orbital_semantic_state,
+    },
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -91,7 +91,7 @@ impl OrbitalCoordinator {
                         TransitionStateError::NoActivePair,
                     ),
                 )?;
-                if !is_pair_sources(pair, masses) || !is_pair_sources(pair, sources) {
+                if !contains_pair(pair, masses) || !is_pair_sources(pair, sources) {
                     // The full N-body step is the ready replacement. Compute it
                     // before changing the active model so a failed candidate
                     // leaves the currently visible orbit untouched.
@@ -132,8 +132,16 @@ impl OrbitalCoordinator {
         self.provenance.simulation_time += settings.dt;
         if self.state.state().active_model == ActiveModel::SoftenedNBody {
             let observation = if exact_two_body_sources(&next, sources) {
+                let classified = sources
+                    .iter()
+                    .filter_map(|source| {
+                        next.iter()
+                            .find(|body| body.phenomenon == source.phenomenon)
+                            .copied()
+                    })
+                    .collect::<Vec<_>>();
                 self.classifier
-                    .observe(&next, settings.gravitational_constant)
+                    .observe(&classified, settings.gravitational_constant)
             } else {
                 self.classifier.reset();
                 crate::orbital_classifier::ClassificationObservation {
@@ -176,7 +184,7 @@ impl OrbitalCoordinator {
                 .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
                     TransitionStateError::NoActivePair,
                 ))?;
-        if !is_pair_sources(pair, masses) || !is_pair_sources(pair, sources) {
+        if !contains_pair(pair, masses) || !is_pair_sources(pair, sources) {
             return Err(OrbitalTransitionError::InvalidCoordinatorState(
                 TransitionStateError::NoActivePair,
             ));
@@ -255,18 +263,20 @@ impl OrbitalCoordinator {
 }
 
 fn is_pair_sources(pair: OrbitPair, sources: &[PointMass]) -> bool {
-    sources.len() == 2
-        && sources.iter().any(|body| body.phenomenon == pair.first)
-        && sources.iter().any(|body| body.phenomenon == pair.second)
+    sources.len() == 2 && contains_pair(pair, sources)
+}
+
+fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {
+    bodies.iter().any(|body| body.phenomenon == pair.first)
+        && bodies.iter().any(|body| body.phenomenon == pair.second)
 }
 
 fn exact_two_body_sources(masses: &[PointMass], sources: &[PointMass]) -> bool {
-    masses.len() == 2
-        && sources.len() == 2
-        && masses.iter().all(|body| {
-            sources
+    sources.len() == 2
+        && sources.iter().all(|source| {
+            masses
                 .iter()
-                .any(|source| source.phenomenon == body.phenomenon)
+                .any(|body| body.phenomenon == source.phenomenon)
         })
 }
 
