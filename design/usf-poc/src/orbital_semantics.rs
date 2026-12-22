@@ -1,9 +1,6 @@
 //! Content-defined orbital semantic state and transition diagnostics.
 
-use crate::{
-    gravity::Vec3,
-    orbit::{OrbitPair, OrbitalElements},
-};
+use crate::{gravity::Vec3, orbit::OrbitalElements};
 use usf::semantic_state::{SemanticState, SemanticStateId};
 
 pub(crate) const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
@@ -16,6 +13,24 @@ pub enum ActiveModel {
     KeplerTwoBody,
 }
 
+/// Content-defined scope of the orbital state. In trajectory mode the state
+/// describes the Universe; when an isolated orbit is recognized, it describes
+/// that Phenomenon pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrbitalSemanticSubject {
+    Universe,
+    Pair(crate::orbit::OrbitPair),
+}
+
+impl OrbitalSemanticSubject {
+    pub const fn pair(self) -> Option<crate::orbit::OrbitPair> {
+        match self {
+            Self::Universe => None,
+            Self::Pair(pair) => Some(pair),
+        }
+    }
+}
+
 /// Derived current-run classification and values used by the active model.
 ///
 /// This semantic value belongs to the gravity POC. It does not define a
@@ -23,14 +38,13 @@ pub enum ActiveModel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrbitalSemanticState {
     pub active_model: ActiveModel,
-    pub pair: Option<OrbitPair>,
     pub elements: Option<OrbitalElements>,
     pub barycenter: Vec3,
     pub barycenter_velocity: Vec3,
 }
 
 /// Core identity paired with this POC's content-defined semantic value.
-pub type OrbitalSemanticStateInstance = SemanticState<OrbitalSemanticState>;
+pub type OrbitalSemanticStateInstance = SemanticState<OrbitalSemanticState, OrbitalSemanticSubject>;
 
 /// Recognition diagnostics, kept outside the semantic classification value.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,9 +63,9 @@ pub struct OrbitalProvenance {
 pub(crate) fn initial_orbital_semantic_state() -> OrbitalSemanticStateInstance {
     SemanticState::new(
         SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
+        OrbitalSemanticSubject::Universe,
         OrbitalSemanticState {
             active_model: ActiveModel::SoftenedNBody,
-            pair: None,
             elements: None,
             barycenter: Vec3([0.0; 3]),
             barycenter_velocity: Vec3([0.0; 3]),

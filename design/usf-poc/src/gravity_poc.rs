@@ -149,10 +149,10 @@ impl UniverseState for GravityState {
             definition_id: ORBITAL_STATE_DEFINITION_ID.into(),
             subject_ids: semantic
                 .state
-                .state()
-                .pair
+                .subject()
+                .pair()
                 .map(|pair| vec![pair.first, pair.second])
-                .unwrap_or_default(),
+                .unwrap_or_else(|| vec![crate::phenomena::UNIVERSE_ID]),
             value: orbital_semantic_state_value(&semantic.state),
         }];
         let current_masses = self
@@ -357,7 +357,7 @@ impl GravityState {
         } else if next_semantic.state.state().active_model
             == crate::orbital::ActiveModel::KeplerTwoBody
             && next_sources.len() > 2
-            && next_semantic.state.state().pair.is_some_and(|pair| {
+            && next_semantic.state.subject().pair().is_some_and(|pair| {
                 next_sources
                     .iter()
                     .any(|body| body.phenomenon == pair.first)

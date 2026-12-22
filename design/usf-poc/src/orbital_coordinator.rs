@@ -88,7 +88,7 @@ impl OrbitalCoordinator {
                 orbital_evolution::advance_n_body(masses, sources, settings)?
             }
             ActiveModel::KeplerTwoBody => {
-                let pair = self.state.state().pair.ok_or(
+                let pair = self.state.subject().pair().ok_or(
                     OrbitalTransitionError::InvalidCoordinatorState(
                         TransitionStateError::NoActivePair,
                     ),
@@ -184,8 +184,8 @@ impl OrbitalCoordinator {
         }
         let pair =
             self.state
-                .state()
-                .pair
+                .subject()
+                .pair()
                 .ok_or(OrbitalTransitionError::InvalidCoordinatorState(
                     TransitionStateError::NoActivePair,
                 ))?;
@@ -222,9 +222,9 @@ impl OrbitalCoordinator {
     }
 
     fn enter_orbit(&mut self, classification: EllipticPairClassification) {
+        *self.state.subject_mut() = super::OrbitalSemanticSubject::Pair(classification.pair);
         let state = self.state.state_mut();
         state.active_model = ActiveModel::KeplerTwoBody;
-        state.pair = Some(classification.pair);
         state.elements = Some(classification.elements);
         state.barycenter = classification.barycenter;
         state.barycenter_velocity = classification.barycenter_velocity;
@@ -232,9 +232,9 @@ impl OrbitalCoordinator {
     }
 
     fn leave_orbit(&mut self, reason: &str) {
+        *self.state.subject_mut() = super::OrbitalSemanticSubject::Universe;
         let state = self.state.state_mut();
         state.active_model = ActiveModel::SoftenedNBody;
-        state.pair = None;
         state.elements = None;
         self.classifier.reset();
         self.diagnostics.reason = reason.into();
@@ -242,9 +242,9 @@ impl OrbitalCoordinator {
     }
 
     pub fn reset_for_discontinuity(&mut self, reason: &str) {
+        *self.state.subject_mut() = super::OrbitalSemanticSubject::Universe;
         let state = self.state.state_mut();
         state.active_model = ActiveModel::SoftenedNBody;
-        state.pair = None;
         state.elements = None;
         self.classifier.reset();
         self.diagnostics.perturbation_ratio = 0.0;
@@ -257,7 +257,7 @@ impl OrbitalCoordinator {
         masses: &[PointMass],
         gravitational_constant: f64,
     ) {
-        if let Some(pair) = self.state.state().pair {
+        if let Some(pair) = self.state.subject().pair() {
             self.diagnostics.perturbation_ratio =
                 differential_perturbation_ratio(pair, masses, gravitational_constant);
         }

@@ -159,11 +159,13 @@ is rationale and an invariant inventory, not current verification.
   gravity POC's content-specific transition policy, not a Core authority
   contract.
 - The orbital POC pairs its `OrbitalSemanticState` value with Core
-  `SemanticStateId`, which is distinct from the authored semantic-state
-  definition ID. The same instance identity persists as the active model
-  changes between N-body and Kepler regimes; the content value changes with
-  that regime. Its pair is POC-owned subject information, not a Core
-  subject-association or authority contract.
+  `SemanticStateId` and a content-defined `OrbitalSemanticSubject`, which is
+  distinct from the authored semantic-state definition ID. The subject is the
+  Universe in trajectory mode and the active Phenomenon pair in orbit mode.
+  The same instance identity persists as the subject and value change between
+  regimes; the prepared transition publishes them together. Core accepts the
+  content-defined association but does not define its ontology, validity, or
+  authority.
 - Third-body differential influence during a Kepler-to-N-body handoff is
   evaluated from the external Phenomena through the same POC mass Field and
   gravity Kernel used by ordinary Field sampling. The coordinator owns the

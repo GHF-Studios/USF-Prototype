@@ -18,7 +18,7 @@ pub use coordinator::{OrbitalCoordinator, PreparedOrbitalStep};
 pub use inspection::orbital_semantic_state_value;
 pub use semantics::{
     ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticState,
-    OrbitalSemanticStateInstance,
+    OrbitalSemanticStateInstance, OrbitalSemanticSubject,
 };
 
 pub(crate) use inspection::{

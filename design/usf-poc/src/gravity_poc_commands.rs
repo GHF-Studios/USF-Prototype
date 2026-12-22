@@ -6,7 +6,7 @@ use usf_runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::{GravityState, mass_field_sources};
+use super::{mass_field_sources, GravityState};
 use crate::{
     definition,
     definition::gravity::GravityTransitionState,
@@ -19,8 +19,8 @@ use crate::{
         SEMI_MAJOR_AXIS_PROPERTY_ID,
     },
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
 use usf::field::FieldId;
@@ -111,8 +111,8 @@ pub(super) fn apply(
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             let expected_subjects = semantic
                 .state
-                .state()
-                .pair
+                .subject()
+                .pair()
                 .map(|pair| vec![pair.first, pair.second])
                 .unwrap_or_default();
             if subject_ids != expected_subjects || subject_ids.is_empty() {

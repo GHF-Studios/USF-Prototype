@@ -25,9 +25,9 @@ The intended combination is flexible internal implementation with coherent and e
 
 ### Core
 
-- `usf` is a small, backend-neutral crate. It defines `FieldRead`, logical `FieldId`/`FieldInstance<R>`, `PhenomenonId`/`Phenomenon<T>`, `SemanticStateId`/`SemanticState<T>`, and separate typed `Kernel<Inputs>`/`Classifier<Inputs>` behavior contracts.
+- `usf` is a small, backend-neutral crate. It defines `FieldRead`, logical `FieldId`/`FieldInstance<R>`, `PhenomenonId`/`Phenomenon<T>`, `SemanticStateId`/`SemanticState<T, Subject>`, and separate typed `Kernel<Inputs>`/`Classifier<Inputs>` behavior contracts.
 - `FieldRead` distinguishes an absent address (`Ok(None)`) from a failed sample (`Err`) and accepts both stored and computed representations. The map-backed `Field<K>` is only one implementation and has narrower address/value requirements.
-- Core identity wrappers keep logical identity outside content state or representation. They do not define uniqueness scope, subject links, hierarchies, lifecycle, persistence, validity, or state authority.
+- Core identity wrappers keep logical identity outside content state or representation. Semantic State additionally keeps its subject separate from its value; Core does not define uniqueness scope, subject ontology, hierarchies, lifecycle, persistence, validity, or state authority.
 - Definition inventory and runtime inspection contracts remain in `usf-runtime-api`, outside Core. POC inventory describes executable content but does not bind every declared dependency/effect to a Rust signature.
 
 ### POC
@@ -35,7 +35,7 @@ The intended combination is flexible internal implementation with coherent and e
 - The POC stores each `Phenomenon<PointMassState>` as a private Bevy entity with stable `PhenomenonId`; entity handles do not escape the POC. The workbench hierarchy is projected from this live state, not synchronized with a second mutable actor collection.
 - The authored mass-Field contributor relation is stored separately from Phenomenon state and uses stable `FieldId`/`PhenomenonId`. Field sampling and source discovery consume a shared typed Field representation; this is one POC relation kind, not a Core relationship system.
 - Orbital recognition, candidate evolution, model coordination, semantic value, inspection projection, and trajectory projection now have separate POC modules. The gravity Kernel and orbital Classifier implement the distinct Core contracts, but one gravity scenario still supplies all production integration; behavior is not yet independently composed across multiple mechanisms.
-- Orbital Semantic State is a typed Core `SemanticState<OrbitalSemanticState>` value held within POC coordinator state. It is not currently a separate Bevy entity or an independently scheduled domain participant.
+- Orbital Semantic State is a typed Core `SemanticState<OrbitalSemanticState, OrbitalSemanticSubject>` value held within POC coordinator state. Its content-defined subject is the Universe in trajectory mode and the recognized pair in orbit mode. It is not a separate Bevy entity or an independently scheduled domain participant.
 - `usf-bevy-runtime` owns generic Bevy scheduling and typed storage. `GravityState` remains the POC content adapter for commands, snapshots, Field probes, and trajectory history. Some responsibilities have dedicated integration modules, but the boundary merits a direct complexity review rather than assuming module separation is sufficient.
 - Scale 0 and the 0–35 traversal remain POC schedule/content choices, not three domain hierarchies or a multiscale reality model.
 

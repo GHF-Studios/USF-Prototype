@@ -17,6 +17,7 @@ pub(crate) const MEAN_ANOMALY_PROPERTY_ID: &str = "mean_anomaly";
 
 /// Project the POC semantic value to the shared runtime inspection contract.
 pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> InspectableValue {
+    let subject_pair = state.subject().pair();
     let state = state.state();
     let elements = state
         .elements
@@ -69,8 +70,7 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> Ins
             (
                 PAIR_PROPERTY_ID.into(),
                 InspectableValue::Sequence(
-                    state
-                        .pair
+                    subject_pair
                         .map(|pair| {
                             vec![
                                 InspectableValue::PhenomenonRef(pair.first),
