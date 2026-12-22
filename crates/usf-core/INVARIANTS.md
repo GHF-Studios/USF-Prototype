@@ -2,9 +2,7 @@
 
 This document records the behavioral meaning of the Core contracts for
 architectural review. It is not a test plan or an endorsement of every
-adjacent tool or integration API as a Core responsibility. Runtime
-host/exchange contracts now live in `usf-runtime-workbench-api`; Rust graph composition
-and code generation now live in `usf-rust-composition-graph`.
+adjacent tool or integration API as a Core responsibility. Runtime host/exchange and inspection contracts are owned by the runtime workbench app, in `crates/apps/usf-runtime-workbench/src/runtime_api`. Rust graph composition and code generation live in `usf-rust-composition-graph`.
 
 ## Storage-independent Field reads
 
@@ -39,10 +37,7 @@ and code generation now live in `usf-rust-composition-graph`.
   authoritative state transitions remain content/runtime integration work.
 
 Runtime snapshot/command invariants are documented at
-`crates/integrations/usf-runtime-workbench-api/INVARIANTS.md`; they are integration contracts rather
-than Core language contracts. Descriptive content inventory is also owned by
-`usf-runtime-workbench-api`, because it exists for inspection and does not define the
-behavioral Field or Phenomenon contracts. Struct construction, enum
+`crates/apps/usf-runtime-workbench/src/runtime_api/INVARIANTS.md`; they are app integration contracts rather than Core language contracts. Descriptive content inventory is also owned by that app module, because it exists for inspection and does not define the behavioral Field or Phenomenon contracts. Struct construction, enum
 round-trips, and snapshot fields that merely mirror their declared Rust shape
 are intentionally not tested on their own.
 

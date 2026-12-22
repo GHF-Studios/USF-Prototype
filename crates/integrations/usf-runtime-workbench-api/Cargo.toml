@@ -1,7 +1,0 @@
-[package]
-name = "usf-runtime-workbench-api"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-usf-core = { path = "../../usf-core" }

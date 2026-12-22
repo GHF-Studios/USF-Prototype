@@ -1,7 +1,6 @@
-use usf_runtime_workbench_api::UniverseDefinition;
+use usf_runtime_workbench::{poc_runtime::gravity_poc, runtime_api::UniverseDefinition, ui};
 
 fn main() {
-    let state = usf_gravity_runtime_adapter::gravity_poc().instantiate(42);
-    usf_runtime_workbench_ui::run_native("USF Runtime Workbench", state)
-        .expect("run USF Runtime Workbench");
+    let state = gravity_poc().instantiate(42);
+    ui::run_native("USF Runtime Workbench", state).expect("run USF Runtime Workbench");
 }
