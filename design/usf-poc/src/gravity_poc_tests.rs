@@ -1,7 +1,13 @@
 use super::{gravity_poc, GravityPoc, GravityState};
 use crate::definition;
-use crate::gravity::{initial_masses, GravitationalField, GravitySettings, PointMass, Vec3};
-use crate::phenomena::{POINT_MASS_TYPE_ID, UNIVERSE_ID};
+use crate::gravity::{
+    initial_masses, sample_unsoftened_field, GravitationalField, GravitySettings, PointMass, Vec3,
+};
+use crate::orbital::{orbital_semantic_state_value, ActiveModel, OrbitalCoordinator};
+use crate::phenomena::{
+    POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+    POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
+};
 use usf::phenomenon::PhenomenonId;
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
@@ -609,4 +615,109 @@ fn live_element_edit_updates_physical_state_and_failed_edit_is_atomic() {
         })
         .is_err());
     assert_eq!(state.observe(&ObservationContext::default()), stable);
+}
+
+#[test]
+fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples() {
+    let authored = definition::GravityDefinition::default();
+    let settings = authored.settings;
+    let mut reference_masses = authored.initial_masses.clone();
+    let mut reference_coordinator = OrbitalCoordinator::new();
+    let mut bevy_state = GravityState::new(73, authored);
+    let probe = Vec3([0.7, -0.4, 0.3]);
+    let context = ObservationContext {
+        location: probe.0.to_vec(),
+        ..ObservationContext::default()
+    };
+
+    for expected_update in 1..=8 {
+        let prepared = reference_coordinator
+            .prepare_step(&reference_masses, settings)
+            .expect("the authored reference step should succeed");
+        reference_masses = prepared.masses;
+        reference_coordinator = prepared.coordinator;
+
+        bevy_state
+            .step()
+            .expect("the Bevy host step should succeed");
+        let snapshot = bevy_state.observe(&context);
+        assert_eq!(snapshot.update_count, expected_update);
+        let mut observed_ids: Vec<_> = snapshot
+            .phenomena
+            .iter()
+            .filter(|phenomenon| phenomenon.type_id.as_deref() == Some(POINT_MASS_TYPE_ID))
+            .map(|phenomenon| phenomenon.id)
+            .collect();
+        let mut expected_ids: Vec<_> = reference_masses
+            .iter()
+            .map(|phenomenon| phenomenon.phenomenon)
+            .collect();
+        observed_ids.sort_unstable();
+        expected_ids.sort_unstable();
+        assert_eq!(observed_ids, expected_ids);
+        assert_eq!(
+            snapshot.semantic_states,
+            vec![usf_runtime_api::SemanticStateSnapshot {
+                definition_id: definition::ORBITAL_STATE_ID.into(),
+                subject_ids: reference_coordinator
+                    .state
+                    .pair
+                    .map(|pair| vec![pair.first, pair.second])
+                    .unwrap_or_default(),
+                value: orbital_semantic_state_value(&reference_coordinator.state),
+            }]
+        );
+
+        for expected in &reference_masses {
+            let phenomenon = snapshot
+                .phenomena
+                .iter()
+                .find(|phenomenon| phenomenon.id == expected.phenomenon)
+                .expect("the stable Phenomenon identity should remain observable");
+            assert_eq!(phenomenon.type_id.as_deref(), Some(POINT_MASS_TYPE_ID));
+            assert_eq!(
+                phenomenon.properties,
+                vec![
+                    usf_runtime_api::PhenomenonPropertySnapshot {
+                        id: POINT_MASS_MASS_PROPERTY_ID.into(),
+                        value: InspectableValue::Scalar(expected.mass),
+                    },
+                    usf_runtime_api::PhenomenonPropertySnapshot {
+                        id: POINT_MASS_POSITION_PROPERTY_ID.into(),
+                        value: InspectableValue::Vector(expected.position.0.to_vec()),
+                    },
+                    usf_runtime_api::PhenomenonPropertySnapshot {
+                        id: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
+                        value: InspectableValue::Vector(expected.velocity.0.to_vec()),
+                    },
+                ]
+            );
+        }
+
+        let reference_acceleration =
+            if reference_coordinator.state.active_model == ActiveModel::KeplerTwoBody {
+                sample_unsoftened_field(&reference_masses, settings.gravitational_constant, probe)
+                    .expect("the probe should be valid in the Kepler regime")
+            } else {
+                GravitationalField::new(&reference_masses, settings)
+                    .and_then(|field| field.sample(probe))
+                    .expect("the probe should be valid in the N-body regime")
+            };
+        let sampled_gravity = snapshot
+            .computed_field_samples
+            .iter()
+            .find(|sample| {
+                sample.field_id == definition::GRAVITY_ACCELERATION_ID && sample.probe_id.is_none()
+            })
+            .expect("the requested center sample should name the gravity Field");
+        assert_eq!(
+            sampled_gravity.result,
+            Ok(InspectableValue::Vector(reference_acceleration.0.to_vec()))
+        );
+    }
+
+    assert_eq!(
+        reference_coordinator.state.active_model,
+        ActiveModel::KeplerTwoBody
+    );
 }

@@ -1347,3 +1347,12 @@ The POC no longer shares its orbital coordinator and step-failure channel betwee
 This is POC integration cleanup informed by the checklist's authority and Bevy-integration sections (1.3, 6.1, 7.1, 7.2, 7.5, 7.9, 9.7–9.8) and the living map's P13/R09 distinction between classification evidence and Semantic State. It uses Bevy's scheduling/resource access without claiming that a Bevy resource itself establishes USF authority, participant messaging, or semantic ontology. The helper is private to the POC runtime; no Core API, universal participant model, or communication framework was introduced. Checklist rows remain Partial/Missing as recorded.
 
 The POC invariant document states the typed resource and candidate-publication behavior. The focused runtime regression verifies one scheduled system can mutate its selected Phenomenon collection and a typed integration resource together. Validation passed with Vapor Rust 1.97.0: all 47 POC unit tests and 7 Field-contract tests, workspace check, format check, and `git diff --check`.
+
+
+#### Nineteenth consolidation evidence slice — compare the POC host with a plain Rust reference loop
+
+A new regression advances the production Bevy-hosted POC and a plain Rust reference loop for eight ticks using the same initial gravity content, `OrbitalCoordinator`, and numerical implementations. After each tick it compares all PointMass Phenomenon identities and projected physical properties, the full projected Orbital Semantic State, and one computed 3D gravity sample. The sequence includes the coordinator's N-body to Kepler handoff. The existing ECS relationship example still provides the separate relation-selected contributor check.
+
+This strengthens concrete Scenario A/B evidence and checklist 1.3, 4.6, 5.1, 7.7–7.8, and 10. Checklist 7.9 remains supported by the separate failed-step and rejected-command invariants, not by this successful-path comparison. It does not compare independently implemented backends: the reference intentionally reuses the content's coordinator and physics, and there is no shared `UniverseDefinition` consumed by two runtime hosts. No second authored model uses a common extension boundary. The result is a host-integration/projection regression, not B08 closure or evidence that Bevy belongs in Core.
+
+The POC invariant document records that limit. Validation passed with Vapor Rust 1.97.0: the full POC suite has 48 unit tests and 7 Field-contract tests, workspace check passed, and formatter/whitespace checks passed.

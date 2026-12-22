@@ -132,6 +132,13 @@ general policies imposed by the USF Core.
 - `runtime::tests::phenomenon_evolution_can_update_its_integration_resource_together`
   protects the POC host adapter's typed mutable access to Phenomenon state and
   one Bevy integration resource from the same scheduled system.
+- `gravity_poc::tests::bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples`
+  compares the Bevy-hosted POC against a plain Rust transition loop for eight
+  ticks, including the N-body to Kepler handoff. Each tick checks Phenomenon
+  identities/properties, projected Semantic State, and a sampled gravity Field.
+  The reference reuses the POC coordinator and numerical algorithms, so this
+  protects host integration/projection consistency, not independent backend
+  equivalence or shared-Definition portability.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
 - Existing numerical/orbital regression tests additionally cover two-body
