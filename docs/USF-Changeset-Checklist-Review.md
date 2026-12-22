@@ -172,7 +172,7 @@ Evidence: `crates/integrations/usf-bevy-host/src/lib.rs`; `crates/content/usf-po
 
 ## 9. Composition and execution — High
 
-Evidence: `crates/content/usf-poc/src/{composition.rs,definition.rs,gravity_poc.rs}`, `crates/integrations/usf-bevy-host/src/`, and `crates/composition/usf-rust-composition-graph`.
+Evidence: `crates/content/usf-poc/src/{composition.rs,definition.rs,gravity_poc.rs}`, `crates/integrations/usf-bevy-host/src/`, and `crates/tools/usf-rust-composition-graph`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|

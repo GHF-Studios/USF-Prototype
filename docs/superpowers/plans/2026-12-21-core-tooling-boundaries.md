@@ -31,7 +31,7 @@
 
 ### Task 1: Extract Rust composition graph tooling
 
-**Files:** move `crates/usf-core/src/composition_graph/*` to `crates/composition/usf-rust-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
+**Files:** move `crates/usf-core/src/composition_graph/*` to `crates/tools/usf-rust-composition-graph/src/`; update root workspace, the POC build dependency/import, and comptime workbench imports.
 
 - [x] Add `usf-rust-composition-graph` as a workspace crate with serde only.
 - [x] Move graph/catalog/codegen source without semantic changes; keep POC projection types in POC.
@@ -52,7 +52,7 @@
 
 ### Task 3: Separate runtime UI from its POC composition root
 
-**Files:** move UI modules to `crates/ui/usf-runtime-workbench-ui`; keep `crates/apps/usf-runtime-workbench` as the binary package and launch adapter.
+**Files:** move UI modules to `crates/tools/usf-runtime-workbench-ui`; keep `crates/apps/usf-runtime-workbench` as the binary package and launch adapter.
 
 - [x] Make `usf-runtime-workbench-ui` a library depending on Core/runtime API; put its POC dependency under dev-dependencies only.
 - [x] Change UI session construction to accept an opaque runtime state supplied by the caller.

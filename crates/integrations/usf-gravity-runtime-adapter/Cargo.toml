@@ -13,6 +13,6 @@ bevy_app = { version = "0.20", default-features = false, features = ["std"] }
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"] }
 
 [build-dependencies]
-usf-rust-composition-graph = { path = "../../composition/usf-rust-composition-graph" }
+usf-rust-composition-graph = { path = "../../tools/usf-rust-composition-graph" }
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"

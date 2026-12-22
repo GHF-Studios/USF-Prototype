@@ -6,4 +6,4 @@ edition = "2021"
 [dependencies]
 usf-gravity-runtime-adapter = { path = "../../integrations/usf-gravity-runtime-adapter" }
 usf-runtime-workbench-api = { path = "../../integrations/usf-runtime-workbench-api" }
-usf-runtime-workbench-ui = { path = "../../ui/usf-runtime-workbench-ui" }
+usf-runtime-workbench-ui = { path = "../../tools/usf-runtime-workbench-ui" }

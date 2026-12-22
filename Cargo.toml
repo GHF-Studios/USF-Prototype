@@ -2,11 +2,11 @@
 members = [
     "crates/usf-core",
     "crates/content/usf-poc",
-    "crates/composition/usf-rust-composition-graph",
+    "crates/tools/usf-rust-composition-graph",
     "crates/integrations/usf-bevy-host",
     "crates/integrations/usf-runtime-workbench-api",
     "crates/integrations/usf-gravity-runtime-adapter",
-    "crates/ui/usf-runtime-workbench-ui",
+    "crates/tools/usf-runtime-workbench-ui",
     "crates/apps/usf-runtime-workbench",
     "crates/apps/usf-comptime-workbench",
 ]
