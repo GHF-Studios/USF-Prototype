@@ -39,7 +39,7 @@ pub(super) struct Context<'borrow, 'world> {
     pub(super) settings: GravitySettings,
     pub(super) initial_masses: Vec<PointMass>,
     pub(super) step_error: Arc<Mutex<Option<String>>>,
-    pub(super) orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
+    pub(super) orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
 }
 
 pub(super) fn register(
@@ -47,14 +47,14 @@ pub(super) fn register(
     settings: GravitySettings,
     initial_masses: Vec<PointMass>,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
+    orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
 ) {
     let mut context = Context {
         definition,
         settings,
         initial_masses,
         step_error,
-        orbital_classifier,
+        orbital_coordinator,
     };
     apply_graph(&mut context);
 }

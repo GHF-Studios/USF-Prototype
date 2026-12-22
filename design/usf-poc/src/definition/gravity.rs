@@ -32,10 +32,10 @@ pub(crate) fn advance_point_masses(
 ) {
     let settings = context.settings;
     let step_error = context.step_error.clone();
-    let orbital_classifier: Arc<Mutex<OrbitalCoordinator>> = context.orbital_classifier.clone();
+    let orbital_coordinator: Arc<Mutex<OrbitalCoordinator>> = context.orbital_coordinator.clone();
     context
         .definition
-        .add_point_mass_system(move |masses| match orbital_classifier.lock() {
+        .add_point_mass_system(move |masses| match orbital_coordinator.lock() {
             Ok(mut coordinator) => match coordinator.prepare_step(masses, settings) {
                 Ok(prepared) => {
                     *masses = prepared.masses;

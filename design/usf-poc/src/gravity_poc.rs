@@ -51,7 +51,7 @@ struct GravityState {
     update_count: u64,
     next_phenomenon_id: u64,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
+    orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
     history: VecDeque<(f64, u64, String, Vec<PointMass>)>,
 }
 
@@ -66,13 +66,13 @@ impl GravityState {
             .unwrap_or(0)
             .saturating_add(1);
         let step_error = Arc::new(Mutex::new(None));
-        let orbital_classifier = Arc::new(Mutex::new(OrbitalCoordinator::new()));
+        let orbital_coordinator = Arc::new(Mutex::new(OrbitalCoordinator::new()));
         let universe = create_universe(
             seed,
             settings,
             initial_masses.clone(),
             Arc::clone(&step_error),
-            Arc::clone(&orbital_classifier),
+            Arc::clone(&orbital_coordinator),
         );
         Self {
             seed,
@@ -82,7 +82,7 @@ impl GravityState {
             update_count: 0,
             next_phenomenon_id,
             step_error,
-            orbital_classifier,
+            orbital_coordinator,
             history: VecDeque::new(),
         }
     }
@@ -91,13 +91,13 @@ impl GravityState {
         if let Ok(mut error) = self.step_error.lock() {
             *error = None;
         }
-        self.orbital_classifier = Arc::new(Mutex::new(OrbitalCoordinator::new()));
+        self.orbital_coordinator = Arc::new(Mutex::new(OrbitalCoordinator::new()));
         self.universe = create_universe(
             self.seed,
             self.settings,
             self.definition.initial_masses.clone(),
             Arc::clone(&self.step_error),
-            Arc::clone(&self.orbital_classifier),
+            Arc::clone(&self.orbital_coordinator),
         );
         self.update_count = 0;
         self.history.clear();
@@ -236,7 +236,7 @@ impl UniverseState for GravityState {
         let scales: Vec<_> = scale_range.clone().map(|scale| scale.to_string()).collect();
         let selected_scale = Self::selected_scale(context);
         let semantic = self
-            .orbital_classifier
+            .orbital_coordinator
             .lock()
             .map(|semantic| semantic.clone())
             .unwrap_or_else(|_| OrbitalCoordinator::new());
@@ -457,7 +457,7 @@ impl UniverseState for GravityState {
                 let elements = parse_orbital_elements(value)?;
                 let masses = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
                 let mut semantic = self
-                    .orbital_classifier
+                    .orbital_coordinator
                     .lock()
                     .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
                 let prepared = semantic
@@ -488,7 +488,7 @@ impl GravityState {
         else {
             return;
         };
-        if let Ok(semantic) = self.orbital_classifier.lock() {
+        if let Ok(semantic) = self.orbital_coordinator.lock() {
             self.history.push_back((
                 semantic.provenance.simulation_time,
                 semantic.provenance.segment_id,
@@ -519,7 +519,7 @@ impl GravityState {
         crate::gravity::step_masses(&candidate, self.settings)
             .map_err(|error| RuntimeError(format!("invalid PointMass state: {error:?}")))?;
         let mut semantic = self
-            .orbital_classifier
+            .orbital_coordinator
             .lock()
             .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
         let mut next_semantic = semantic.clone();
@@ -685,7 +685,7 @@ fn create_universe(
     settings: GravitySettings,
     initial_masses: Vec<PointMass>,
     step_error: Arc<Mutex<Option<String>>>,
-    orbital_classifier: Arc<Mutex<OrbitalCoordinator>>,
+    orbital_coordinator: Arc<Mutex<OrbitalCoordinator>>,
 ) -> Universe {
     Universe::create(
         move |definition| {
@@ -694,7 +694,7 @@ fn create_universe(
                 settings,
                 initial_masses,
                 step_error,
-                orbital_classifier,
+                orbital_coordinator,
             )
         },
         UniverseSeed(seed),
