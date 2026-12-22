@@ -1,8 +1,8 @@
 use std::collections::VecDeque;
 
 use usf_runtime_api::{
-    ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    RuntimeCommand, RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, UniverseDefinition,
+    ComputedFieldSample, InspectableValue, ObservationContext, RuntimeCommand,
+    RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, UniverseDefinition,
     UniverseSnapshot, UniverseState,
 };
 
@@ -24,11 +24,8 @@ use crate::{
     phenomena::{PointMassPhenomenon, PointMassState},
     runtime::{SpatialScale, Universe, UniverseSeed},
 };
-use commands::{parse_orbital_elements, parse_point_mass_properties};
-use observation::{
-    computed_field_sample, phenomenon_snapshots, point_mass_properties, probe_position,
-    scale_address,
-};
+use commands::apply as apply_command;
+use observation::{computed_field_sample, phenomenon_snapshots, probe_position, scale_address};
 use usf::field::FieldId;
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -289,175 +286,7 @@ impl UniverseState for GravityState {
     }
 
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
-        match command {
-            RuntimeCommand::SetPhenomenonProperty {
-                phenomenon_id,
-                property_id,
-                value,
-            } => {
-                self.require_point_mass(phenomenon_id)?;
-                let mut candidate = self
-                    .point_masses(definition::POINT_MASS_SCALE)
-                    .unwrap()
-                    .to_vec();
-                let field_relations = self.field_relations();
-                let body = candidate
-                    .iter_mut()
-                    .find(|body| body.phenomenon == phenomenon_id)
-                    .unwrap();
-                let mut properties = point_mass_properties(body);
-                let property = properties
-                    .iter_mut()
-                    .find(|p| p.id == property_id)
-                    .ok_or_else(|| {
-                        RuntimeError(format!("unknown PointMass property `{property_id}`"))
-                    })?;
-                property.value = value;
-                *body = parse_point_mass_properties(
-                    phenomenon_id,
-                    properties
-                        .into_iter()
-                        .map(|p| PhenomenonPropertyValue {
-                            id: p.id,
-                            value: p.value,
-                        })
-                        .collect(),
-                )?;
-                self.validate_and_replace(candidate, field_relations)?;
-                Ok(RuntimeCommandOutcome::Applied)
-            }
-            RuntimeCommand::CreatePhenomenon {
-                type_id,
-                properties,
-            } => {
-                if type_id != crate::phenomena::POINT_MASS_TYPE_ID {
-                    return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
-                }
-                let id = crate::phenomena::PhenomenonId::new(self.next_phenomenon_id);
-                let next_id = self
-                    .next_phenomenon_id
-                    .checked_add(1)
-                    .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-                let body = parse_point_mass_properties(id, properties)?;
-                let mut candidate = self
-                    .point_masses(definition::POINT_MASS_SCALE)
-                    .unwrap()
-                    .to_vec();
-                candidate.push(body);
-                let mut field_relations = self.field_relations();
-                field_relations.set(FieldId::new(definition::MASS_ID), id, true);
-                self.validate_and_replace(candidate, field_relations)?;
-                self.next_phenomenon_id = next_id;
-                Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
-            }
-            RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
-                self.require_point_mass(phenomenon_id)?;
-                if crate::phenomena::is_permanent(phenomenon_id) {
-                    return Err(RuntimeError(
-                        "Mass A and Mass B are permanent Phenomena".into(),
-                    ));
-                }
-                let candidate = self
-                    .point_masses(definition::POINT_MASS_SCALE)
-                    .unwrap()
-                    .iter()
-                    .copied()
-                    .filter(|body| body.phenomenon != phenomenon_id)
-                    .collect();
-                let mut field_relations = self.field_relations();
-                field_relations.remove_phenomenon(phenomenon_id);
-                self.validate_and_replace(candidate, field_relations)?;
-                Ok(RuntimeCommandOutcome::Applied)
-            }
-            RuntimeCommand::SetSemanticStateValue {
-                semantic_state_id,
-                subject_ids,
-                value,
-            } => {
-                let semantic =
-                    self.universe
-                        .with_resource::<GravityTransitionState, _>(|runtime| {
-                            (runtime.coordinator.clone(), runtime.field_relations.clone())
-                        });
-                let (semantic, field_relations) = semantic;
-                if semantic_state_id != *semantic.state.id() {
-                    return Err(RuntimeError(format!(
-                        "semantic state instance `{}` is not editable",
-                        semantic_state_id.as_str()
-                    )));
-                }
-                let elements = parse_orbital_elements(value)?;
-                let masses = self
-                    .point_masses(definition::POINT_MASS_SCALE)
-                    .unwrap()
-                    .to_vec();
-                let expected_subjects = semantic
-                    .state
-                    .state()
-                    .pair
-                    .map(|pair| vec![pair.first, pair.second])
-                    .unwrap_or_default();
-                if subject_ids != expected_subjects || subject_ids.is_empty() {
-                    return Err(RuntimeError(
-                        "orbital semantic state edit subjects do not match the active pair".into(),
-                    ));
-                }
-                let sources = mass_field_sources(&masses, &field_relations);
-                let prepared = semantic
-                    .prepare_element_edit(&masses, &sources, self.settings, elements)
-                    .map_err(|error| RuntimeError(error.to_string()))?;
-                self.universe.replace_phenomena::<PointMassState>(
-                    prepared
-                        .masses
-                        .into_iter()
-                        .map(point_mass_phenomenon)
-                        .collect(),
-                );
-                self.universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        runtime.coordinator = prepared.coordinator;
-                    });
-                self.record_current_state();
-                Ok(RuntimeCommandOutcome::Applied)
-            }
-            RuntimeCommand::SetFieldValue { field_id, .. } => Err(RuntimeError(format!(
-                "field `{field_id}` is not editable in this POC"
-            ))),
-            RuntimeCommand::SetFieldContributor {
-                field_id,
-                phenomenon_id,
-                contributes,
-            } => {
-                self.require_point_mass(phenomenon_id)?;
-                if field_id != definition::MASS_ID {
-                    return Err(RuntimeError(format!(
-                        "Field `{field_id}` does not accept PointMass contributors in this POC"
-                    )));
-                }
-                let changed = self
-                    .universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        let changed = runtime.field_relations.set(
-                            FieldId::new(field_id),
-                            phenomenon_id,
-                            contributes,
-                        );
-                        if changed {
-                            runtime
-                                .coordinator
-                                .reset_for_discontinuity("Mass Field contributors changed");
-                        }
-                        changed
-                    });
-                if changed {
-                    self.record_current_state();
-                }
-                Ok(RuntimeCommandOutcome::Applied)
-            }
-            RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
-                "PointMass duplication requires CreatePhenomenon with copied properties".into(),
-            )),
-        }
+        apply_command(self, command)
     }
 
     fn reset(&mut self) {

@@ -128,6 +128,9 @@ is rationale and an invariant inventory, not current verification.
 
 - Runtime commands validate a candidate change before publishing it. A
   rejected edit, create, or removal leaves the observable state unchanged.
+  `gravity_poc_commands` decodes runtime API payloads and routes them into
+  POC-owned typed validation and state transitions; runtime DTO types do not
+  enter the gravity solver or Field implementations.
 - Content evolution callbacks receive a mutable slice of the ID-ordered,
   cloned Phenomenon candidate. This lets content change Phenomenon state but
   prevents adding or removing values through the callback; those lifecycle

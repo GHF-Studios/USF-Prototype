@@ -1,11 +1,17 @@
-//! POC-specific decoding and validation for runtime command payloads.
+//! Runtime API command adaptation into POC-specific validation and state changes.
 
 use std::collections::BTreeMap;
 
-use usf_runtime_api::{InspectableValue, PhenomenonPropertyValue, RuntimeError};
+use usf_runtime_api::{
+    InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
+};
 
+use super::{GravityState, mass_field_sources};
 use crate::{
+    definition,
+    definition::gravity::GravityTransitionState,
     gravity::{PointMass, Vec3},
+    gravity_poc_phenomenon_integration::point_mass_phenomenon,
     orbit::OrbitalElements,
     orbital::{
         ARGUMENT_PERIAPSIS_PROPERTY_ID, ECCENTRICITY_PROPERTY_ID, INCLINATION_PROPERTY_ID,
@@ -14,9 +20,181 @@ use crate::{
     },
     phenomena::{
         POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
+use usf::field::FieldId;
+
+pub(super) fn apply(
+    state: &mut GravityState,
+    command: RuntimeCommand,
+) -> Result<RuntimeCommandOutcome, RuntimeError> {
+    match command {
+        RuntimeCommand::SetPhenomenonProperty {
+            phenomenon_id,
+            property_id,
+            value,
+        } => {
+            state.require_point_mass(phenomenon_id)?;
+            let mut candidate = state
+                .point_masses(definition::POINT_MASS_SCALE)
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+            let field_relations = state.field_relations();
+            let body = candidate
+                .iter_mut()
+                .find(|body| body.phenomenon == phenomenon_id)
+                .expect("the PointMass was checked above");
+            let mut properties = super::observation::point_mass_properties(body);
+            let property = properties
+                .iter_mut()
+                .find(|property| property.id == property_id)
+                .ok_or_else(|| {
+                    RuntimeError(format!("unknown PointMass property `{property_id}`"))
+                })?;
+            property.value = value;
+            *body = parse_point_mass_properties(
+                phenomenon_id,
+                properties
+                    .into_iter()
+                    .map(|property| PhenomenonPropertyValue {
+                        id: property.id,
+                        value: property.value,
+                    })
+                    .collect(),
+            )?;
+            state.validate_and_replace(candidate, field_relations)?;
+            Ok(RuntimeCommandOutcome::Applied)
+        }
+        RuntimeCommand::CreatePhenomenon {
+            type_id,
+            properties,
+        } => {
+            if type_id != crate::phenomena::POINT_MASS_TYPE_ID {
+                return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
+            }
+            let id = crate::phenomena::PhenomenonId::new(state.next_phenomenon_id);
+            let next_id = state
+                .next_phenomenon_id
+                .checked_add(1)
+                .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
+            let body = parse_point_mass_properties(id, properties)?;
+            let mut candidate = state
+                .point_masses(definition::POINT_MASS_SCALE)
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+            candidate.push(body);
+            let mut field_relations = state.field_relations();
+            field_relations.set(FieldId::new(definition::MASS_ID), id, true);
+            state.validate_and_replace(candidate, field_relations)?;
+            state.next_phenomenon_id = next_id;
+            Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
+        }
+        RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
+            state.require_point_mass(phenomenon_id)?;
+            if crate::phenomena::is_permanent(phenomenon_id) {
+                return Err(RuntimeError(
+                    "Mass A and Mass B are permanent Phenomena".into(),
+                ));
+            }
+            let candidate = state
+                .point_masses(definition::POINT_MASS_SCALE)
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0")
+                .into_iter()
+                .filter(|body| body.phenomenon != phenomenon_id)
+                .collect();
+            let mut field_relations = state.field_relations();
+            field_relations.remove_phenomenon(phenomenon_id);
+            state.validate_and_replace(candidate, field_relations)?;
+            Ok(RuntimeCommandOutcome::Applied)
+        }
+        RuntimeCommand::SetSemanticStateValue {
+            semantic_state_id,
+            subject_ids,
+            value,
+        } => {
+            let (semantic, field_relations) = state
+                .universe
+                .with_resource::<GravityTransitionState, _>(|runtime| {
+                    (runtime.coordinator.clone(), runtime.field_relations.clone())
+                });
+            if semantic_state_id != *semantic.state.id() {
+                return Err(RuntimeError(format!(
+                    "semantic state instance `{}` is not editable",
+                    semantic_state_id.as_str()
+                )));
+            }
+            let elements = parse_orbital_elements(value)?;
+            let masses = state
+                .point_masses(definition::POINT_MASS_SCALE)
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+            let expected_subjects = semantic
+                .state
+                .state()
+                .pair
+                .map(|pair| vec![pair.first, pair.second])
+                .unwrap_or_default();
+            if subject_ids != expected_subjects || subject_ids.is_empty() {
+                return Err(RuntimeError(
+                    "orbital semantic state edit subjects do not match the active pair".into(),
+                ));
+            }
+            let sources = mass_field_sources(&masses, &field_relations);
+            let prepared = semantic
+                .prepare_element_edit(&masses, &sources, state.settings, elements)
+                .map_err(|error| RuntimeError(error.to_string()))?;
+            state.universe.replace_phenomena::<PointMassState>(
+                prepared
+                    .masses
+                    .into_iter()
+                    .map(point_mass_phenomenon)
+                    .collect(),
+            );
+            state
+                .universe
+                .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                    runtime.coordinator = prepared.coordinator;
+                });
+            state.record_current_state();
+            Ok(RuntimeCommandOutcome::Applied)
+        }
+        RuntimeCommand::SetFieldValue { field_id, .. } => Err(RuntimeError(format!(
+            "field `{field_id}` is not editable in this POC"
+        ))),
+        RuntimeCommand::SetFieldContributor {
+            field_id,
+            phenomenon_id,
+            contributes,
+        } => {
+            state.require_point_mass(phenomenon_id)?;
+            if field_id != definition::MASS_ID {
+                return Err(RuntimeError(format!(
+                    "Field `{field_id}` does not accept PointMass contributors in this POC"
+                )));
+            }
+            let changed = state
+                .universe
+                .with_resource_mut::<GravityTransitionState, _>(|runtime| {
+                    let changed = runtime.field_relations.set(
+                        FieldId::new(field_id),
+                        phenomenon_id,
+                        contributes,
+                    );
+                    if changed {
+                        runtime
+                            .coordinator
+                            .reset_for_discontinuity("Mass Field contributors changed");
+                    }
+                    changed
+                });
+            if changed {
+                state.record_current_state();
+            }
+            Ok(RuntimeCommandOutcome::Applied)
+        }
+        RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
+            "PointMass duplication requires CreatePhenomenon with copied properties".into(),
+        )),
+    }
+}
 
 pub(super) fn parse_point_mass_properties(
     phenomenon: crate::phenomena::PhenomenonId,
@@ -62,7 +240,7 @@ pub(super) fn parse_point_mass_properties(
                 return Err(RuntimeError(format!(
                     "unknown PointMass field `{}`",
                     property_id
-                )))
+                )));
             }
         }
     }
