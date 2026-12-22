@@ -272,6 +272,14 @@ pub enum RuntimeCommand {
         address: String,
         value: InspectableValue,
     },
+    /// Request a content-validated change to one observed semantic-state
+    /// value. Subject identities come from the corresponding snapshot and are
+    /// validated by content; they do not imply ownership or transition power.
+    SetSemanticStateValue {
+        semantic_state_id: String,
+        subject_ids: Vec<PhenomenonId>,
+        value: InspectableValue,
+    },
     DuplicateSequenceItem {
         field_id: String,
         address: String,

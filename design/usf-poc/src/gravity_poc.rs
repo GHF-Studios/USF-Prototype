@@ -441,18 +441,15 @@ impl UniverseState for GravityState {
                 self.validate_and_replace(candidate)?;
                 Ok(RuntimeCommandOutcome::Applied)
             }
-            RuntimeCommand::SetFieldValue {
-                field_id,
-                address,
+            RuntimeCommand::SetSemanticStateValue {
+                semantic_state_id,
+                subject_ids,
                 value,
             } => {
-                if field_id != definition::ORBITAL_STATE_ID {
-                    return Err(RuntimeError(format!("field `{field_id}` is not editable")));
-                }
-                if address != "0" {
-                    return Err(RuntimeError(
-                        "Orbital semantic state is observed only at Scale 0".into(),
-                    ));
+                if semantic_state_id != definition::ORBITAL_STATE_ID {
+                    return Err(RuntimeError(format!(
+                        "semantic state `{semantic_state_id}` is not editable"
+                    )));
                 }
                 let elements = parse_orbital_elements(value)?;
                 let masses = self.point_masses(SpatialScale::new(0)).unwrap().to_vec();
@@ -460,6 +457,16 @@ impl UniverseState for GravityState {
                     .orbital_coordinator
                     .lock()
                     .map_err(|_| RuntimeError("orbital semantic state lock poisoned".into()))?;
+                let expected_subjects = semantic
+                    .state
+                    .pair
+                    .map(|pair| vec![pair.first, pair.second])
+                    .unwrap_or_default();
+                if subject_ids != expected_subjects || subject_ids.is_empty() {
+                    return Err(RuntimeError(
+                        "orbital semantic state edit subjects do not match the active pair".into(),
+                    ));
+                }
                 let prepared = semantic
                     .prepare_element_edit(&masses, self.settings, elements)
                     .map_err(RuntimeError)?;
@@ -469,6 +476,9 @@ impl UniverseState for GravityState {
                 self.record_current_state();
                 Ok(RuntimeCommandOutcome::Applied)
             }
+            RuntimeCommand::SetFieldValue { field_id, .. } => Err(RuntimeError(format!(
+                "field `{field_id}` is not editable in this POC"
+            ))),
             RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
                 "PointMass duplication requires CreatePhenomenon with copied properties".into(),
             )),
@@ -1360,9 +1370,9 @@ mod tests {
             fields: changed,
         };
         state
-            .apply(RuntimeCommand::SetFieldValue {
-                field_id: definition::ORBITAL_STATE_ID.into(),
-                address: "0".into(),
+            .apply(RuntimeCommand::SetSemanticStateValue {
+                semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+                subject_ids: before.semantic_states[0].subject_ids.clone(),
                 value: value.clone(),
             })
             .unwrap();
@@ -1380,6 +1390,22 @@ mod tests {
             .any(|path| { path.kind == TrajectoryKind::History && path.segment_id == 2 }));
 
         let stable = after.clone();
+        assert!(state
+            .apply(RuntimeCommand::SetSemanticStateValue {
+                semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+                subject_ids: vec![crate::phenomena::MASS_A_ID],
+                value: value.clone(),
+            })
+            .is_err());
+        assert!(state
+            .apply(RuntimeCommand::SetFieldValue {
+                field_id: definition::ORBITAL_STATE_ID.into(),
+                address: "0".into(),
+                value: value.clone(),
+            })
+            .is_err());
+        assert_eq!(state.observe(&ObservationContext::default()), stable);
+
         let invalid = InspectableValue::Record {
             type_name: "OrbitalElements".into(),
             fields: vec![
@@ -1395,9 +1421,9 @@ mod tests {
             ],
         };
         assert!(state
-            .apply(RuntimeCommand::SetFieldValue {
-                field_id: definition::ORBITAL_STATE_ID.into(),
-                address: "0".into(),
+            .apply(RuntimeCommand::SetSemanticStateValue {
+                semantic_state_id: definition::ORBITAL_STATE_ID.into(),
+                subject_ids: stable.semantic_states[0].subject_ids.clone(),
                 value: invalid,
             })
             .is_err());

@@ -130,7 +130,7 @@ Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc
 | 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC data, but nested in classifier state and has no Core contract. |
 | 6.2 | Associate with actors, relations, collections, regions | Partial | Current snapshot associates one state with a pair; other scopes do not exist. |
 | 6.3 | Derive from quantitative state | **Met (POC case)** | Orbital elements/classification derive from the next physical state. |
-| 6.4 | Influence quantitative state | **Met (POC case)** | Active orbital/N-body model controls evolution; element edits update physical state. This is also a classifier/evolution coupling. |
+| 6.4 | Influence quantitative state | **Met (POC case)** | Active orbital/N-body model controls evolution; typed `SetSemanticStateValue` requests update physical state through POC validation and a prepared transition. This is local content behavior, not a Core authority contract. |
 | 6.5 | Carry internal state and authored functionality | Partial | Semantic data exists; behavior is on the OrbitalClassifier rather than an independently authored semantic participant. |
 | 6.6 | Authored dependencies and responses | Missing | Classifier only consumes PointMass slice/settings. |
 | 6.7 | Semantic-state scale hierarchy | Missing | Snapshot subject IDs are not hierarchical semantic state. |

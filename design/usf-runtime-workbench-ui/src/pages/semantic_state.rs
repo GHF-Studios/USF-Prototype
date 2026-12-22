@@ -273,9 +273,9 @@ fn element_edit_command(snapshot: &UniverseSnapshot, values: [f64; 6]) -> Option
             *value = InspectableValue::Scalar(number);
         }
     }
-    Some(RuntimeCommand::SetFieldValue {
-        field_id: "orbital-semantics".into(),
-        address: "0".into(),
+    Some(RuntimeCommand::SetSemanticStateValue {
+        semantic_state_id: semantic.definition_id.clone(),
+        subject_ids: semantic.subject_ids.clone(),
         value,
     })
 }
@@ -366,7 +366,7 @@ mod tests {
             ],
         )
         .expect("active orbit should be editable through its semantic observation");
-        let RuntimeCommand::SetFieldValue {
+        let RuntimeCommand::SetSemanticStateValue {
             value: InspectableValue::Record { type_name, .. },
             ..
         } = &command

@@ -40,6 +40,11 @@ general policies imposed by the USF Core.
 
 - Runtime commands validate a candidate change before publishing it. A
   rejected edit, create, or removal leaves the observable state unchanged.
+- Runtime Field edits use `SetFieldValue`; edits to semantic values use the
+  separate `SetSemanticStateValue` command and identify the observed subjects.
+  The POC rejects semantic edits whose subject identities no longer match the
+  active orbital pair. An orbital semantic value is never routed through a
+  Field ID.
 - The POC installs Phenomenon state before registering evolution and evolves
   it only at scale zero; unrelated map-backed Fields keep their own state.
 - Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
