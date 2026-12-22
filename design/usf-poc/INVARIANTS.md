@@ -71,6 +71,13 @@ general policies imposed by the USF Core.
   before publishing either value; a failed preparation preserves both. This
   resource and registration helper are POC integration details, not Core
   contracts or a general communication/authority protocol.
+- The standalone `ecs_entity_gravity` example computes the full relationship-
+  selected candidate before writing any entity state. Its invalid-settings
+  probe verifies that the ECS system reports `GravityError::InvalidSettings`
+  and that every Phenomenon's identity and physical state, including an
+  unrelated entity, remains unchanged. This is failure atomicity for that
+  example adapter and solver call; it does not establish a general authority
+  contract or cover arbitrary ECS systems and side effects.
 
 ## Runtime State Changes
 
@@ -187,9 +194,12 @@ general policies imposed by the USF Core.
   for eight ticks, compares the relation-selected stable identities and
   physical states with a plain Rust gravity reference, samples three
   world-space points from both computed gravity Fields after every tick, and
-  confirms the unconnected Phenomenon is unchanged. This is adapter evidence
-  for the selected source set; the example reuses the POC gravity algorithm
-  and does not compare the full orbital Definition or establish Core ontology.
+  confirms the unconnected Phenomenon is unchanged. Before those ticks, it
+  injects invalid settings through the ECS resource and asserts that the
+  reported typed failure leaves all entity state unchanged. This is adapter
+  evidence for selected source composition and local failure atomicity; the
+  example reuses the POC gravity algorithm and does not compare the full
+  orbital Definition or establish Core ontology.
 - `gravity_poc::tests::live_element_edit_updates_physical_state_and_failed_edit_is_atomic`
   protects coordinated orbital/physical edits and rejected-edit atomicity.
 - Existing numerical/orbital regression tests additionally cover two-body

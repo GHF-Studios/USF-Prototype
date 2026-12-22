@@ -10,12 +10,12 @@ use bevy_ecs::{
     entity::Entity,
     query::With,
     resource::Resource,
-    system::{Query, Res},
+    system::{Query, Res, ResMut},
 };
 use usf::phenomenon::PhenomenonId;
 use usf_poc::{
     fields::mass::{MassField as MassSamples, MassSource},
-    gravity::{initial_masses, step_masses, GravitySettings, Vec3},
+    gravity::{initial_masses, step_masses, GravityError, GravitySettings, Vec3},
     kernels::gravity::GravityKernel,
     phenomena::{PointMass, MASS_A_ID, MASS_B_ID},
 };
@@ -23,7 +23,7 @@ use usf_poc::{
 #[derive(Component, Clone, Copy, Debug)]
 struct StablePhenomenonId(PhenomenonId);
 
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 struct PhysicalState {
     mass: f64,
     position: Vec3,
@@ -50,6 +50,9 @@ struct MassFieldContributors(Vec<Entity>);
 #[derive(Resource)]
 struct GravityConfig(GravitySettings);
 
+#[derive(Resource, Default)]
+struct StepFailure(Option<GravityError>);
+
 fn advance_gravity(
     fields: Query<(&FieldId, &MassFieldContributors), With<MassField>>,
     mut phenomena: Query<(
@@ -59,7 +62,9 @@ fn advance_gravity(
         &DisplayName,
     )>,
     config: Res<GravityConfig>,
+    mut failure: ResMut<StepFailure>,
 ) {
+    failure.0 = None;
     let (field_id, contributors) = fields
         .single()
         .expect("the example requires exactly one mass Field");
@@ -87,7 +92,13 @@ fn advance_gravity(
         );
     }
 
-    let next = step_masses(&snapshot, config.0).expect("gravity update should succeed");
+    let next = match step_masses(&snapshot, config.0) {
+        Ok(next) => next,
+        Err(error) => {
+            failure.0 = Some(error);
+            return;
+        }
+    };
     for body in next {
         let (_, _, mut state, _) = phenomena
             .iter_mut()
@@ -106,12 +117,24 @@ fn advance_gravity(
     }
 }
 
+fn snapshot_states(app: &mut App) -> Vec<(PhenomenonId, PhysicalState)> {
+    let world = app.world_mut();
+    let mut query = world.query::<(&StablePhenomenonId, &PhysicalState)>();
+    let mut states: Vec<_> = query
+        .iter(world)
+        .map(|(id, state)| (id.0, *state))
+        .collect();
+    states.sort_by_key(|(id, _)| *id);
+    states
+}
+
 fn main() {
     let initial = initial_masses();
     let mut reference = initial.clone();
     let settings = GravitySettings::default();
     let mut app = App::new();
     app.insert_resource(GravityConfig(settings));
+    app.init_resource::<StepFailure>();
     let field = app
         .world_mut()
         .spawn((FieldId(1), MassField, MassFieldContributors(Vec::new())))
@@ -144,10 +167,37 @@ fn main() {
     ));
     app.add_systems(Update, advance_gravity);
     let probes = [Vec3([0.0; 3]), Vec3([0.0, 0.5, 0.0]), Vec3([0.0, 0.0, 2.0])];
+
+    // An invalid update is rejected before any selected Phenomenon is
+    // published. Include the unrelated actor in the snapshot to make the
+    // no-partial-write claim cover the whole example world.
+    let before_rejected_step = snapshot_states(&mut app);
+    app.world_mut().resource_mut::<GravityConfig>().0 = GravitySettings {
+        dt: 0.0,
+        ..settings
+    };
+    app.update();
+    assert_eq!(
+        app.world().resource::<StepFailure>().0,
+        Some(GravityError::InvalidSettings),
+        "invalid gravity settings should be reported by the ECS update"
+    );
+    assert_eq!(
+        snapshot_states(&mut app),
+        before_rejected_step,
+        "a rejected candidate must not partially publish entity state"
+    );
+    app.world_mut().resource_mut::<GravityConfig>().0 = settings;
+
     for tick in 1..=8 {
         reference =
             step_masses(&reference, settings).expect("reference gravity update should succeed");
         app.update();
+        assert_eq!(
+            app.world().resource::<StepFailure>().0,
+            None,
+            "tick {tick}: valid gravity update should succeed"
+        );
 
         let states: Vec<_> = {
             let world = app.world_mut();
