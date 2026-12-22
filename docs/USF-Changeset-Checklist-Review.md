@@ -160,14 +160,14 @@ Evidence: `design/usf-poc/src/runtime.rs`; `design/usf-poc/src/definition.rs`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 8.1 | Separate Scale from iteration/scheduling | Missing | Integer `SpatialScale` is traversed as schedule order. |
+| 8.1 | Separate Scale from iteration/scheduling | Partial | The POC treats `SpatialScale` as a label and receives an explicit coarser-to-finer traversal sequence; adjacency and `coarser_scale` come from sequence position rather than numeric increment. These remain POC-local spatial labels, and this does not establish a general Core Scale concept or multi-scale representation semantics. |
 | 8.2 | Remove generic Scale 0 assumptions | **Met (POC host boundary)** | PointMass installation now records its content-selected scale; the host's read and evolution paths match that value rather than checking index zero. Installation rejects scales outside the one-time configured traversal, preventing silently inert collections. Gravity content still explicitly selects Scale 0, and the POC's exact-pair policy is tied to that authored scale. This does not define general multi-scale Phenomenon behavior. |
-| 8.3 | Mechanisms declare applicable scale domains | Partial | Generic Field systems accept ranges and PointMass content declares its state scale; there is no general mechanism applicability contract. |
+| 8.3 | Mechanisms declare applicable scale domains | Partial | Generic POC Field systems accept explicit nonempty scale sets validated against the authored traversal, and PointMass content declares its state scale; there is no general mechanism applicability contract. |
 | 8.4 | Multi-scale Phenomenon and Field representations | Missing | No such representations exist. |
 | 8.5 | Three respective descending hierarchies | Missing | Only a grouping tree exists for Phenomena; no three domain hierarchies. |
 | 8.6 | Authored within/across-hierarchy relations | Missing | Neither hierarchy structure nor cross-hierarchy relations exist. |
 | 8.7 | Relate representations of the same reality | Missing | No alternate/coarse representations. |
-| 8.8 | Prevent contradictory scale realities | Missing | The current integer schedule is not multiple represented realities, so there is no mechanism to prevent contradictions if alternate representations are introduced. |
+| 8.8 | Prevent contradictory scale realities | Missing | The explicit traversal is still only a POC scheduling policy, not multiple represented realities, so no mechanism prevents contradictions if alternate representations are introduced. |
 | 8.9 | Do not restrict Scale prematurely to spatial magnitude | Missing | The current type is explicitly `SpatialScale(i32)`; non-spatial meaning is not modeled. |
 
 ## 9. Composition and execution — High

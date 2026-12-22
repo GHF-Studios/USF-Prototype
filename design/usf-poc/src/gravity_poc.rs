@@ -117,11 +117,11 @@ impl GravityState {
     }
 
     fn selected_scale(context: &ObservationContext) -> Option<SpatialScale> {
-        let index = match context.scale.as_deref() {
+        let label = match context.scale.as_deref() {
             Some(value) => value.parse::<i32>().ok()?,
-            None => definition::POINT_MASS_SCALE.index(),
+            None => definition::POINT_MASS_SCALE.label(),
         };
-        Some(SpatialScale::new(index))
+        Some(SpatialScale::new(label))
     }
 
     fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
@@ -133,8 +133,12 @@ impl GravityState {
 
 impl UniverseState for GravityState {
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
-        let scale_range = self.universe.spatial_scale_indices();
-        let scales: Vec<_> = scale_range.clone().map(|scale| scale.to_string()).collect();
+        let scales: Vec<_> = self
+            .universe
+            .spatial_scales()
+            .iter()
+            .map(|scale| scale.label().to_string())
+            .collect();
         let selected_scale = Self::selected_scale(context);
         let (semantic, field_relations) =
             self.universe

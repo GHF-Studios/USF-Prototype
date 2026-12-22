@@ -83,6 +83,6 @@ pub fn define(
     initial_masses: Vec<PointMassPhenomenon>,
     field_relations: FieldPhenomenonRelations,
 ) {
-    definition.set_spatial_scales(POINT_MASS_SCALE..=SpatialScale::new(35));
+    definition.set_spatial_scale_traversal((0..=35).rev().map(SpatialScale::new));
     crate::composition::register(definition, settings, initial_masses, field_relations);
 }

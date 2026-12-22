@@ -1,6 +1,6 @@
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
-use std::ops::RangeInclusive;
+use std::collections::HashSet;
 use usf::phenomenon::Phenomenon;
 
 mod field;
@@ -12,16 +12,16 @@ use phenomena::{
     publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
 };
 
-/// A POC field address and traversal index; scale policy belongs to this runtime.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// A POC-local spatial scale label; traversal order is authored separately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SpatialScale(i32);
 
 impl SpatialScale {
-    pub const fn new(index: i32) -> Self {
-        Self(index)
+    pub const fn new(label: i32) -> Self {
+        Self(label)
     }
 
-    pub const fn index(&self) -> i32 {
+    pub const fn label(&self) -> i32 {
         self.0
     }
 }
@@ -42,8 +42,9 @@ pub struct ScaleContext {
     pub coarser_scale: Option<SpatialScale>,
 }
 
+/// POC host traversal order, authored independently of scale values.
 #[derive(Resource)]
-struct SpatialScaleRange(RangeInclusive<SpatialScale>);
+struct SpatialScaleTraversal(Vec<SpatialScale>);
 
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct ScaleUpdate;
@@ -63,11 +64,10 @@ impl DefinitionContext<'_> {
         let scales = &self
             .0
             .world()
-            .get_resource::<SpatialScaleRange>()
-            .expect("Set spatial-scale traversal before installing Phenomena")
-            .0;
+            .get_resource::<SpatialScaleTraversal>()
+            .expect("Set spatial-scale traversal before installing Phenomena");
         assert!(
-            scales.contains(&scale),
+            scales.0.contains(&scale),
             "Phenomenon scale {scale:?} is outside the configured spatial-scale traversal"
         );
         assert!(
@@ -160,12 +160,21 @@ impl DefinitionContext<'_> {
         );
     }
 
-    pub fn set_spatial_scales(&mut self, scales: RangeInclusive<SpatialScale>) {
+    /// Declare POC scale values in the order the host visits them, from
+    /// coarsest to finest. Scale values themselves do not determine order.
+    pub fn set_spatial_scale_traversal(&mut self, scales: impl IntoIterator<Item = SpatialScale>) {
         assert!(
-            !self.0.world().contains_resource::<SpatialScaleRange>(),
+            !self.0.world().contains_resource::<SpatialScaleTraversal>(),
             "Spatial-scale traversal already declared"
         );
-        self.0.insert_resource(SpatialScaleRange(scales));
+        let scales: Vec<_> = scales.into_iter().collect();
+        let unique: HashSet<_> = scales.iter().copied().collect();
+        assert!(
+            !scales.is_empty(),
+            "Spatial-scale traversal cannot be empty"
+        );
+        assert_eq!(unique.len(), scales.len(), "Spatial scales must be unique");
+        self.0.insert_resource(SpatialScaleTraversal(scales));
     }
 
     pub fn add_field<K>(&mut self, field: Field<K>)
@@ -183,13 +192,28 @@ impl DefinitionContext<'_> {
 
     pub fn add_scale_system<K>(
         &mut self,
-        scales: RangeInclusive<SpatialScale>,
+        scales: impl IntoIterator<Item = SpatialScale>,
         mut run: impl FnMut(&ScaleContext, &mut Field<K>) + Send + Sync + 'static,
     ) where
         K: FieldKey + 'static,
         K::Address: Send + Sync,
         K::Value: Send + Sync,
     {
+        let scales: HashSet<_> = scales.into_iter().collect();
+        let traversal = &self
+            .0
+            .world()
+            .get_resource::<SpatialScaleTraversal>()
+            .expect("Set spatial-scale traversal before registering scale systems")
+            .0;
+        assert!(
+            !scales.is_empty(),
+            "Scale system applicability cannot be empty"
+        );
+        assert!(
+            scales.iter().all(|scale| traversal.contains(scale)),
+            "Scale system applicability must be within the configured traversal"
+        );
         self.0.add_systems(
             ScaleUpdate,
             move |ctx: Res<ScaleContext>, mut field: ResMut<FieldResource<K>>| {
@@ -214,7 +238,7 @@ impl Universe {
             .add_systems(Update, update_scales);
         definition(&mut DefinitionContext(&mut app));
         assert!(
-            app.world().contains_resource::<SpatialScaleRange>(),
+            app.world().contains_resource::<SpatialScaleTraversal>(),
             "Scales not declared"
         );
         Self { seed, app }
@@ -224,10 +248,9 @@ impl Universe {
         self.seed.0
     }
 
-    /// Returns the spatial-scale indices declared by this POC definition.
-    pub fn spatial_scale_indices(&self) -> RangeInclusive<i32> {
-        let scales = &self.app.world().resource::<SpatialScaleRange>().0;
-        scales.start().index()..=scales.end().index()
+    /// Returns spatial scales in the POC host's authored traversal order.
+    pub fn spatial_scales(&self) -> &[SpatialScale] {
+        &self.app.world().resource::<SpatialScaleTraversal>().0
     }
 
     /// Advances one host Update, traversing scales from coarsest to finest.
@@ -297,14 +320,12 @@ impl Universe {
 }
 
 fn update_scales(world: &mut World) {
-    let scales = &world.resource::<SpatialScaleRange>().0;
-    let min = scales.start().index();
-    let max = scales.end().index();
+    let scales = world.resource::<SpatialScaleTraversal>().0.clone();
 
-    for index in (min..=max).rev() {
+    for (index, scale) in scales.iter().copied().enumerate() {
         world.insert_resource(ScaleContext {
-            scale: SpatialScale::new(index),
-            coarser_scale: (index < max).then(|| SpatialScale::new(index + 1)),
+            scale,
+            coarser_scale: index.checked_sub(1).map(|previous| scales[previous]),
         });
         world.run_schedule(ScaleUpdate);
     }

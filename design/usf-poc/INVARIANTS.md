@@ -180,7 +180,11 @@ is rationale and an invariant inventory, not current verification.
   declared scale for access and updates instead of assuming Scale 0 internally;
   this gravity content currently selects Scale 0. Installation rejects scales
   outside the one-time configured traversal so a collection cannot become
-  silently inert. Unrelated map-backed Fields keep their own state.
+  silently inert. The traversal is an explicit ordered list from coarser to
+  finer; numeric scale values do not determine visitation order or adjacency.
+  POC Field systems declare nonempty applicable scale sets, and registration
+  rejects scales absent from the traversal. Unrelated map-backed Fields keep
+  their own state.
 - Core `Phenomenon<T>` carries a stable `PhenomenonId` separately from typed
   content state `T`. POC PointMass ECS state uses `PointMassState`, which has no
   embedded ID; the solver's `PointMass` values are temporary projections. A
