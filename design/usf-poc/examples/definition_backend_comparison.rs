@@ -5,16 +5,16 @@
 use std::collections::BTreeMap;
 
 use usf::field::{FieldInstance, FieldRead};
-use usf::{field::FieldId, phenomenon::PhenomenonId};
+use usf::{field::FieldId, kernel::Kernel, phenomenon::PhenomenonId};
 use usf_poc::{
-    GravityPoc,
     definition::GravityDefinition,
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
-    kernels::gravity::GravityKernel,
-    orbital::{OrbitalCoordinator, orbital_semantic_state_value},
-    phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
+    kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
+    orbital::{orbital_semantic_state_value, OrbitalCoordinator},
+    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
+    GravityPoc,
 };
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, RuntimeError, UniverseDefinition,
@@ -85,9 +85,15 @@ impl ReferenceRun {
         .map_err(|error| format!("mass Field: {error:?}"))?;
         let mass = FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), mass_field);
         let gravity = if self.coordinator.model_label() == "kepler-two-body" {
-            GravityKernel::evaluate_unsoftened(&mass, self.settings.gravitational_constant)
+            GravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+                mass: &mass,
+                gravitational_constant: self.settings.gravitational_constant,
+            })
         } else {
-            GravityKernel::evaluate(&mass, self.settings)
+            GravityKernel.evaluate(&GravityFieldInputs {
+                mass: &mass,
+                settings: self.settings,
+            })
         }
         .map_err(|error| format!("gravity Field: {error:?}"))?;
         probes

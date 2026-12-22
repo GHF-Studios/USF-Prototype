@@ -14,12 +14,13 @@ use bevy_ecs::{
 };
 use usf::{
     field::{FieldId as UsfFieldId, FieldInstance, FieldRead},
+    kernel::Kernel,
     phenomenon::PhenomenonId,
 };
 use usf_poc::{
     fields::mass::{MassField as MassSamples, MassSource},
     gravity::{initial_masses, step_masses, GravityError, GravitySettings, PointMass, Vec3},
-    kernels::gravity::GravityKernel,
+    kernels::gravity::{GravityFieldInputs, GravityKernel},
     phenomena::{MASS_A_ID, MASS_B_ID},
 };
 
@@ -269,7 +270,11 @@ fn main() {
             )
             .expect("selected mass contributions should be valid");
             let mass = FieldInstance::new(UsfFieldId::new(MassSamples::DEFINITION_ID), mass);
-            let gravity = GravityKernel::evaluate(&mass, settings)
+            let gravity = GravityKernel
+                .evaluate(&GravityFieldInputs {
+                    mass: &mass,
+                    settings,
+                })
                 .expect("the computed gravity Field should be valid");
             probes.map(|probe| {
                 gravity

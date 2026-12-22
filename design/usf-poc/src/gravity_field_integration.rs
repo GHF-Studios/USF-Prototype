@@ -2,9 +2,12 @@ use crate::{
     fields::mass::{MassField, MassSource},
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
-    kernels::gravity::GravityKernel,
+    kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
 };
-use usf::field::{FieldId, FieldInstance, FieldRead};
+use usf::{
+    field::{FieldId, FieldInstance, FieldRead},
+    kernel::Kernel,
+};
 
 /// Project the authored mass-Field membership relation onto live PointMasses.
 /// Non-members remain valid evolution targets; this only chooses Field sources.
@@ -43,7 +46,10 @@ pub(crate) fn point_mass_gravity_field(
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass_field = mass_field_from_point_masses(sources)?;
-    GravityKernel::evaluate(&mass_field, settings)
+    GravityKernel.evaluate(&GravityFieldInputs {
+        mass: &mass_field,
+        settings,
+    })
 }
 
 /// Sample the exact pair model through the same typed Field/Kernel path.
@@ -62,5 +68,8 @@ pub(crate) fn unsoftened_gravity_field_from_point_masses(
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    GravityKernel::evaluate_unsoftened(&mass, gravitational_constant)
+    GravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+        mass: &mass,
+        gravitational_constant,
+    })
 }

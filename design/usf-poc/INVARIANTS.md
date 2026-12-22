@@ -176,8 +176,10 @@ is rationale and an invariant inventory, not current verification.
   `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
   callers cannot accidentally label this Kernel's result as another Field.
   The input/output ID declarations in the inventory are projected from the
-  same concrete POC types. This does not make string IDs a compile-time type
-  system or establish a general Kernel contract.
+  same concrete POC types. The Core `Kernel<Inputs>` contract makes typed
+  evaluation and its output/error explicit, but the ID check remains runtime
+  validation and does not grant authority to publish the output into Universe
+  state.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` before registering evolution through `usf-bevy-runtime`.
   The Bevy host follows that declared scale for access and updates instead of

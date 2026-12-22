@@ -3,7 +3,10 @@ use crate::{
     fields::mass::{MassField, MassSourceField},
     gravity::{validate_settings, GravityError, GravitySettings, Vec3},
 };
-use usf::field::{FieldId, FieldInstance};
+use usf::{
+    field::{FieldId, FieldInstance},
+    kernel::Kernel,
+};
 
 /// Ordinary typed Rust Kernel over the mass Field's sampling and source-domain
 /// contract. It does not depend on PointMass or a storage representation.
@@ -16,45 +19,68 @@ impl GravityKernel {
         &[crate::fields::mass::MassField::DEFINITION_ID];
     /// Fields computed by this Kernel.
     pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
+}
 
-    pub fn evaluate<F>(
-        mass: &FieldInstance<F>,
-        settings: GravitySettings,
-    ) -> Result<FieldInstance<GravitationalField>, GravityError>
-    where
-        F: MassSourceField,
-    {
-        if mass.id().as_str() != MassField::DEFINITION_ID {
+/// Explicit input contract for the POC's softened/ordinary gravity evaluation.
+pub struct GravityFieldInputs<'a, F> {
+    pub mass: &'a FieldInstance<F>,
+    pub settings: GravitySettings,
+}
+
+/// Explicit input contract for the POC's exact two-body gravity Field.
+pub struct UnsoftenedGravityFieldInputs<'a, F> {
+    pub mass: &'a FieldInstance<F>,
+    pub gravitational_constant: f64,
+}
+
+impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
+where
+    F: MassSourceField,
+{
+    type Output = FieldInstance<GravitationalField>;
+    type Error = GravityError;
+
+    fn evaluate(&self, inputs: &GravityFieldInputs<'a, F>) -> Result<Self::Output, Self::Error> {
+        if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
             return Err(GravityError::UnexpectedMassFieldId);
         }
-        validate_settings(settings)?;
+        validate_settings(inputs.settings)?;
         Self::evaluate_sources(
-            mass.representation(),
-            mass.representation().source_positions(),
-            settings.gravitational_constant,
-            Some(settings.softening),
+            inputs.mass.representation(),
+            inputs.mass.representation().source_positions(),
+            inputs.settings.gravitational_constant,
+            Some(inputs.settings.softening),
         )
     }
-    pub fn evaluate_unsoftened<F>(
-        mass: &FieldInstance<F>,
-        gravitational_constant: f64,
-    ) -> Result<FieldInstance<GravitationalField>, GravityError>
-    where
-        F: MassSourceField,
-    {
-        if mass.id().as_str() != MassField::DEFINITION_ID {
+}
+
+impl<'a, F> Kernel<UnsoftenedGravityFieldInputs<'a, F>> for GravityKernel
+where
+    F: MassSourceField,
+{
+    type Output = FieldInstance<GravitationalField>;
+    type Error = GravityError;
+
+    fn evaluate(
+        &self,
+        inputs: &UnsoftenedGravityFieldInputs<'a, F>,
+    ) -> Result<Self::Output, Self::Error> {
+        if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
             return Err(GravityError::UnexpectedMassFieldId);
         }
-        if !gravitational_constant.is_finite() || gravitational_constant < 0.0 {
+        if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
             return Err(GravityError::InvalidGravitationalConstant);
         }
         Self::evaluate_sources(
-            mass.representation(),
-            mass.representation().source_positions(),
-            gravitational_constant,
+            inputs.mass.representation(),
+            inputs.mass.representation().source_positions(),
+            inputs.gravitational_constant,
             None,
         )
     }
+}
+
+impl GravityKernel {
     fn evaluate_sources<F, I>(
         mass: &F,
         source_positions: I,
