@@ -136,6 +136,14 @@ is rationale and an invariant inventory, not current verification.
   resets orbital semantics when the mass Field relation changes. The authored
   `GravityDefinition` remains unchanged, so reset restores its original
   membership. The runtime snapshot does not yet expose relation membership.
+- Phenomenon create, removal, and property edits prepare a candidate together
+  with the next Field-to-Phenomenon relation before replacing the live ECS
+  manifestations. Orbital continuity is evaluated from the actual mass Field
+  sources and active pair: changing a non-contributing Phenomenon preserves an
+  unchanged isolated pair, while a changed pair invalidates orbital semantics
+  and new external mass contributors force the prepared N-body regime. This is
+  the gravity POC's content-specific transition policy, not a Core authority
+  contract.
 - The orbital POC pairs its `OrbitalSemanticState` value with Core
   `SemanticStateId`, which is distinct from the authored semantic-state
   definition ID. The same instance identity persists as the active model

@@ -296,6 +296,7 @@ impl UniverseState for GravityState {
                     .point_masses(definition::POINT_MASS_SCALE)
                     .unwrap()
                     .to_vec();
+                let field_relations = self.field_relations();
                 let body = candidate
                     .iter_mut()
                     .find(|body| body.phenomenon == phenomenon_id)
@@ -318,7 +319,7 @@ impl UniverseState for GravityState {
                         })
                         .collect(),
                 )?;
-                self.validate_and_replace(candidate)?;
+                self.validate_and_replace(candidate, field_relations)?;
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::CreatePhenomenon {
@@ -339,13 +340,9 @@ impl UniverseState for GravityState {
                     .unwrap()
                     .to_vec();
                 candidate.push(body);
-                self.validate_and_replace(candidate)?;
-                self.universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        runtime
-                            .field_relations
-                            .set(FieldId::new(definition::MASS_ID), id, true);
-                    });
+                let mut field_relations = self.field_relations();
+                field_relations.set(FieldId::new(definition::MASS_ID), id, true);
+                self.validate_and_replace(candidate, field_relations)?;
                 self.next_phenomenon_id = next_id;
                 Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
             }
@@ -363,11 +360,9 @@ impl UniverseState for GravityState {
                     .copied()
                     .filter(|body| body.phenomenon != phenomenon_id)
                     .collect();
-                self.validate_and_replace(candidate)?;
-                self.universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        runtime.field_relations.remove_phenomenon(phenomenon_id);
-                    });
+                let mut field_relations = self.field_relations();
+                field_relations.remove_phenomenon(phenomenon_id);
+                self.validate_and_replace(candidate, field_relations)?;
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::SetSemanticStateValue {
@@ -499,23 +494,60 @@ impl GravityState {
         }
     }
 
-    fn validate_and_replace(&mut self, candidate: Vec<PointMass>) -> Result<(), RuntimeError> {
+    fn field_relations(&self) -> FieldPhenomenonRelations {
+        self.universe
+            .with_resource::<GravityTransitionState, _>(|runtime| runtime.field_relations.clone())
+    }
+
+    fn validate_and_replace(
+        &mut self,
+        candidate: Vec<PointMass>,
+        next_field_relations: FieldPhenomenonRelations,
+    ) -> Result<(), RuntimeError> {
         crate::gravity::step_masses(&candidate, self.settings)
             .map_err(|error| RuntimeError(format!("invalid PointMass state: {error:?}")))?;
-        let semantic = self
+        let (semantic, current_field_relations) = self
             .universe
-            .with_resource::<GravityTransitionState, _>(|runtime| runtime.coordinator.clone());
-        let mut next_semantic = semantic;
-        let retained_orbit = next_semantic.state.state().active_model
-            == crate::orbital::ActiveModel::KeplerTwoBody
-            && candidate.len() > 2
-            && next_semantic.state.state().pair.is_some_and(|pair| {
-                candidate.iter().any(|body| body.phenomenon == pair.first)
-                    && candidate.iter().any(|body| body.phenomenon == pair.second)
+            .with_resource::<GravityTransitionState, _>(|runtime| {
+                (runtime.coordinator.clone(), runtime.field_relations.clone())
             });
-        if retained_orbit {
-            next_semantic
-                .note_external_bodies_added(&candidate, self.settings.gravitational_constant);
+        let mut next_semantic = semantic;
+        if next_semantic.state.state().active_model == crate::orbital::ActiveModel::KeplerTwoBody {
+            let current_masses = self
+                .point_masses(definition::POINT_MASS_SCALE)
+                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+            let current_sources = mass_field_sources(&current_masses, &current_field_relations);
+            let next_sources = mass_field_sources(&candidate, &next_field_relations);
+            let pair_unchanged = next_semantic.state.state().pair.is_some_and(|pair| {
+                current_masses
+                    .iter()
+                    .find(|body| body.phenomenon == pair.first)
+                    == candidate.iter().find(|body| body.phenomenon == pair.first)
+                    && current_masses
+                        .iter()
+                        .find(|body| body.phenomenon == pair.second)
+                        == candidate.iter().find(|body| body.phenomenon == pair.second)
+            });
+            if current_sources == next_sources && pair_unchanged {
+                // Edits to Phenomena outside the mass Field cannot change this
+                // isolated pair's gravitational model or its semantic state.
+            } else if next_sources.len() > 2
+                && next_semantic.state.state().pair.is_some_and(|pair| {
+                    next_sources
+                        .iter()
+                        .any(|body| body.phenomenon == pair.first)
+                        && next_sources
+                            .iter()
+                            .any(|body| body.phenomenon == pair.second)
+                })
+            {
+                next_semantic.note_external_bodies_added(
+                    &next_sources,
+                    self.settings.gravitational_constant,
+                );
+            } else {
+                next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
+            }
         } else {
             next_semantic.reset_for_discontinuity("PointMass Phenomena edited");
         }
@@ -525,6 +557,7 @@ impl GravityState {
         self.universe
             .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                 runtime.coordinator = next_semantic;
+                runtime.field_relations = next_field_relations;
             });
         self.record_current_state();
         Ok(())
