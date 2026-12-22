@@ -117,6 +117,11 @@ is rationale and an invariant inventory, not current verification.
   `orbital_evolution`, computes the complete candidate, and remains the POC
   publication boundary. Selection criteria are still specific to this
   gravity POC and are not an extensible registry or Core contract.
+- `ClassificationObservation` represents either no candidate with a reason or
+  a candidate paired with positive consecutive-observation evidence and its
+  nonzero required threshold. A confirmed candidate is derived from those
+  counts; callers cannot construct an observation with readiness but no
+  candidate, or a candidate with zero evidence.
 - The definition inventory reports the classifier's actual result type,
   `ClassificationObservation`. The coordinator is the POC integration that
   interprets that evidence and prepares Semantic State; the inventory does

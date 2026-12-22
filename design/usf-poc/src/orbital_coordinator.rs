@@ -161,10 +161,7 @@ impl OrbitalCoordinator {
                 })
             } else {
                 self.classifier.reset();
-                ClassificationObservation {
-                    candidate: None,
-                    entry_ready: false,
-                    evidence_ticks: 0,
+                ClassificationObservation::NoCandidate {
                     reason:
                         "Trajectory mode: the mass Field is not an isolated two-body source set"
                             .into(),
@@ -172,7 +169,7 @@ impl OrbitalCoordinator {
             };
             self.diagnostics.perturbation_ratio = 0.0;
             let selection = model_selection::after_n_body(&observation);
-            self.diagnostics.reason = observation.reason;
+            self.diagnostics.reason = observation.reason().to_owned();
             match selection {
                 NBodySelection::Continue => {}
                 NBodySelection::EnterKepler(classification) => {

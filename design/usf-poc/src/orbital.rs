@@ -8,8 +8,8 @@ mod model_selection;
 mod semantics;
 
 pub use crate::orbital_classifier::{
-    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier, OrbitalClassifierDefinition,
+    ClassificationEvidence, ClassificationObservation, EllipticPairClassification,
+    OrbitalClassificationInputs, OrbitalClassifier, OrbitalClassifierDefinition,
 };
 pub use coordinator::{OrbitalCoordinator, PreparedOrbitalStep};
 pub use semantics::{

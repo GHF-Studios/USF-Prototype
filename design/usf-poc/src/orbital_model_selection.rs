@@ -22,8 +22,12 @@ pub(crate) enum KeplerSelection {
 }
 
 pub(crate) fn after_n_body(observation: &ClassificationObservation) -> NBodySelection {
-    if observation.entry_ready {
-        if let Some(classification) = &observation.candidate {
+    if let ClassificationObservation::Candidate {
+        classification,
+        evidence,
+    } = observation
+    {
+        if evidence.is_confirmed() {
             return NBodySelection::EnterKepler(classification.clone());
         }
     }

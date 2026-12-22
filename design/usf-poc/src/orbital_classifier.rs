@@ -42,12 +42,60 @@ pub struct EllipticPairClassification {
     pub barycenter_velocity: crate::gravity::Vec3,
 }
 
+/// A candidate and its persistence evidence, where neither count can be zero.
+///
+/// Keeping both values in one type means callers can distinguish an observed
+/// candidate from one that has met this classifier's authored entry threshold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClassificationEvidence {
+    consecutive_observations: NonZeroU8,
+    required_observations: NonZeroU8,
+}
+
+impl ClassificationEvidence {
+    fn new(consecutive_observations: u8, required_observations: NonZeroU8) -> Self {
+        Self {
+            consecutive_observations: NonZeroU8::new(consecutive_observations)
+                .expect("a candidate observation has positive evidence"),
+            required_observations,
+        }
+    }
+
+    pub const fn consecutive_observations(self) -> NonZeroU8 {
+        self.consecutive_observations
+    }
+
+    pub const fn required_observations(self) -> NonZeroU8 {
+        self.required_observations
+    }
+
+    pub const fn is_confirmed(self) -> bool {
+        self.consecutive_observations.get() >= self.required_observations.get()
+    }
+}
+
+/// Recognition output with impossible candidate/evidence combinations removed.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ClassificationObservation {
-    pub candidate: Option<EllipticPairClassification>,
-    pub entry_ready: bool,
-    pub evidence_ticks: u8,
-    pub reason: String,
+pub enum ClassificationObservation {
+    NoCandidate {
+        reason: String,
+    },
+    Candidate {
+        classification: EllipticPairClassification,
+        evidence: ClassificationEvidence,
+    },
+}
+
+impl ClassificationObservation {
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::NoCandidate { reason } => reason,
+            Self::Candidate { evidence, .. } if evidence.is_confirmed() => {
+                "Elliptic two-body motion recognized"
+            }
+            Self::Candidate { .. } => "Elliptic two-body candidate awaiting persistence evidence",
+        }
+    }
 }
 
 /// The subset and model parameter consumed by orbital recognition.
@@ -99,10 +147,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
         let gravitational_constant = inputs.gravitational_constant;
         if masses.len() != 2 {
             self.entry_evidence = 0;
-            return ClassificationObservation {
-                candidate: None,
-                entry_ready: false,
-                evidence_ticks: 0,
+            return ClassificationObservation::NoCandidate {
                 reason:
                     "Trajectory mode: orbital pairing is not defined for three or more Phenomena"
                         .into(),
@@ -113,10 +158,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             Ok(pair) => pair,
             Err(error) => {
                 self.entry_evidence = 0;
-                return ClassificationObservation {
-                    candidate: None,
-                    entry_ready: false,
-                    evidence_ticks: 0,
+                return ClassificationObservation::NoCandidate {
                     reason: format!("Trajectory mode: {error:?}"),
                 };
             }
@@ -134,26 +176,23 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
         match orbit::elements_from_state(pair, masses, gravitational_constant) {
             Ok((elements, barycenter, barycenter_velocity)) => {
                 self.entry_evidence = self.entry_evidence.saturating_add(1);
-                ClassificationObservation {
-                    candidate: Some(EllipticPairClassification {
+                ClassificationObservation::Candidate {
+                    classification: EllipticPairClassification {
                         pair,
                         source_field: inputs.source_field.clone(),
                         elements,
                         barycenter,
                         barycenter_velocity,
-                    }),
-                    entry_ready: self.entry_evidence
-                        >= self.definition.required_consecutive_observations().get(),
-                    evidence_ticks: self.entry_evidence,
-                    reason: "Elliptic two-body motion recognized".into(),
+                    },
+                    evidence: ClassificationEvidence::new(
+                        self.entry_evidence,
+                        self.definition.required_consecutive_observations(),
+                    ),
                 }
             }
             Err(error) => {
                 self.entry_evidence = 0;
-                ClassificationObservation {
-                    candidate: None,
-                    entry_ready: false,
-                    evidence_ticks: 0,
+                ClassificationObservation::NoCandidate {
                     reason: format!("Trajectory mode: {error:?}"),
                 }
             }
