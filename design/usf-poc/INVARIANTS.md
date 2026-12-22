@@ -1,8 +1,9 @@
 # USF POC invariants
 
-This file records the behavioral claims that the POC implementation and its
-focused regression tests are expected to preserve. These are POC choices, not
-general policies imposed by the USF Core.
+This file records intended behavioral claims for the POC implementation. These
+are POC choices, not general policies imposed by the USF Core. The automated
+regression tests that previously exercised some claims were removed; this prose
+is rationale and an invariant inventory, not current verification.
 
 ## Phenomena, Fields, and Semantic State
 

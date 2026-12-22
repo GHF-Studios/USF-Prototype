@@ -1,15 +1,15 @@
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::ops::RangeInclusive;
-use usf::{
-    field::{Field, FieldKey},
-    phenomenon::Phenomenon,
-};
+use usf::phenomenon::Phenomenon;
+
+mod field;
+pub use field::{Field, FieldKey};
 
 mod phenomena;
 use phenomena::{
-    collect_phenomena, install_phenomena, publish_existing_phenomena, replace_phenomena,
-    validate_existing_phenomena, PhenomenonDomain, PhenomenonInstance,
+    PhenomenonDomain, PhenomenonInstance, collect_phenomena, install_phenomena,
+    publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
 };
 
 /// A POC field address and traversal index; scale policy belongs to this runtime.

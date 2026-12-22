@@ -1,5 +1,3 @@
-use std::{collections::BTreeMap, convert::Infallible};
-
 /// Identity of one logical Field, independent of how it is represented.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FieldId(String);
@@ -69,45 +67,5 @@ impl<R: FieldRead> FieldRead for FieldInstance<R> {
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         self.representation.sample(address)
-    }
-}
-
-pub trait FieldKey {
-    type Address: Ord;
-    type Value;
-}
-
-pub struct Field<K: FieldKey> {
-    values: BTreeMap<K::Address, K::Value>,
-}
-
-impl<K: FieldKey> Default for Field<K> {
-    fn default() -> Self {
-        Self {
-            values: BTreeMap::new(),
-        }
-    }
-}
-
-impl<K: FieldKey> Field<K> {
-    pub fn read(&self, address: &K::Address) -> Option<&K::Value> {
-        self.values.get(address)
-    }
-
-    pub fn write(&mut self, address: K::Address, value: K::Value) {
-        self.values.insert(address, value);
-    }
-}
-
-impl<K: FieldKey> FieldRead for Field<K>
-where
-    K::Value: Clone,
-{
-    type Address = K::Address;
-    type Value = K::Value;
-    type Error = Infallible;
-
-    fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
-        Ok(self.read(address).cloned())
     }
 }
