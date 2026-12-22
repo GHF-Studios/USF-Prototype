@@ -191,12 +191,16 @@ general policies imposed by the USF Core.
   The reference reuses the POC coordinator and numerical algorithms, so this
   protects host integration/projection consistency, not independent backend
   equivalence or shared-Definition portability.
-- `tests/authored_phenomenon.rs::independent_scalar_model_matches_a_plain_reference_loop`
-  exercises the existing public typed Phenomenon/evolution host boundary with
-  a separately authored one-dimensional oscillator and compares twelve host
-  updates with the same pure model step in a plain Rust loop. This is a second
-  model through the current POC host API, not a second production backend or
-  evidence that one backend-neutral Definition runs on both.
+- `tests/authored_phenomenon.rs::one_authored_definition_drives_bevy_and_plain_scalar_hosts`
+  creates one experiment-local oscillator Definition value containing stable
+  identity, initial state, and timestep. Both the Bevy POC host and a plain
+  Rust reference host derive initial state and perform twelve transitions from
+  that same value; identity and state are compared after every tick. The
+  Definition is test-local and its step function is intentionally shared, so
+  this checks host application of common model data, not independent numerical
+  implementations or a backend-neutral `UniverseDefinition` contract. The
+  adapter glue is still duplicated: the test separately installs and schedules
+  the model in Bevy and manually advances the reference state.
 - `examples/ecs_entity_gravity.rs` runs the separate entity/relationship host
   for eight ticks, compares the relation-selected stable identities and
   physical states with a plain Rust gravity reference, samples three

@@ -51,35 +51,54 @@ struct Oscillator {
     velocity: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct OscillatorDefinition {
+    id: PhenomenonId,
+    initial_position: f64,
+    initial_velocity: f64,
+    dt: f64,
+}
+
+impl OscillatorDefinition {
+    fn initial_state(self) -> Oscillator {
+        Oscillator {
+            id: self.id,
+            position: self.initial_position,
+            velocity: self.initial_velocity,
+        }
+    }
+
+    fn advance(self, oscillator: &mut Oscillator) {
+        let acceleration = -oscillator.position;
+        oscillator.velocity += acceleration * self.dt;
+        oscillator.position += oscillator.velocity * self.dt;
+    }
+}
+
 impl Phenomenon for Oscillator {
     fn id(&self) -> PhenomenonId {
         self.id
     }
 }
 
-fn advance_oscillator(oscillator: &mut Oscillator, dt: f64) {
-    let acceleration = -oscillator.position;
-    oscillator.velocity += acceleration * dt;
-    oscillator.position += oscillator.velocity * dt;
-}
-
 #[test]
-fn independent_scalar_model_matches_a_plain_reference_loop() {
+fn one_authored_definition_drives_bevy_and_plain_scalar_hosts() {
     let scale = SpatialScale::new(2);
-    let dt = 0.02;
-    let initial = Oscillator {
+    let authored = OscillatorDefinition {
         id: PhenomenonId::new(104),
-        position: 1.0,
-        velocity: -0.25,
+        initial_position: 1.0,
+        initial_velocity: -0.25,
+        dt: 0.02,
     };
-    let mut reference = initial.clone();
+    let mut reference = authored.initial_state();
+    let bevy_definition = authored;
     let mut universe = Universe::create(
         |definition| {
             definition.set_spatial_scales(SpatialScale::new(0)..=scale);
-            definition.install_phenomena(scale, vec![initial]);
+            definition.install_phenomena(scale, vec![bevy_definition.initial_state()]);
             definition.add_phenomenon_system::<Oscillator>(move |oscillators| {
                 for oscillator in oscillators {
-                    advance_oscillator(oscillator, dt);
+                    bevy_definition.advance(oscillator);
                 }
             });
         },
@@ -88,8 +107,9 @@ fn independent_scalar_model_matches_a_plain_reference_loop() {
 
     for _ in 0..12 {
         universe.update();
-        advance_oscillator(&mut reference, dt);
+        authored.advance(&mut reference);
         let actual = universe.phenomena::<Oscillator>(scale).unwrap();
+        assert_eq!(actual[0].id(), reference.id);
         assert_eq!(actual, vec![reference.clone()]);
     }
 }
