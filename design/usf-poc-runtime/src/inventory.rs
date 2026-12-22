@@ -12,8 +12,9 @@ use usf_poc::{
     orbital::{ActiveModel, OrbitalSemanticState},
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        AnchoredMassState, PointMassState, ANCHORED_MASS_MASS_PROPERTY_ID,
+        ANCHORED_MASS_POSITION_PROPERTY_ID, ANCHORED_MASS_TYPE_ID, POINT_MASS_MASS_PROPERTY_ID,
+        POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
 use usf_runtime_api::definition::{
@@ -35,18 +36,31 @@ fn property<T: 'static>(name: &str, description: &str) -> DefinitionProperty {
 
 pub(crate) fn definition_inventory() -> DefinitionInventory {
     DefinitionInventory {
-            phenomenon_types: vec![PhenomenonTypeDefinition {
-                id: POINT_MASS_TYPE_ID.into(),
-                name: "Point mass".into(),
-                rust_type: rust_type::<PointMassState>(),
-                description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
-                properties: vec![
-                    property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite nonnegative mass."),
-                    property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
-                    property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
-                ],
-                manifested_by_fields: vec![MassField::DEFINITION_ID.into()],
-            }],
+            phenomenon_types: vec![
+                PhenomenonTypeDefinition {
+                    id: POINT_MASS_TYPE_ID.into(),
+                    name: "Point mass".into(),
+                    rust_type: rust_type::<PointMassState>(),
+                    description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
+                    properties: vec![
+                        property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite nonnegative mass."),
+                        property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
+                        property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
+                    ],
+                    manifested_by_fields: vec![MassField::DEFINITION_ID.into()],
+                },
+                PhenomenonTypeDefinition {
+                    id: ANCHORED_MASS_TYPE_ID.into(),
+                    name: "Anchored mass".into(),
+                    rust_type: rust_type::<AnchoredMassState>(),
+                    description: "A fixed POC Phenomenon that contributes mass at a world position and has no velocity or evolution state.".into(),
+                    properties: vec![
+                        property::<f64>(ANCHORED_MASS_MASS_PROPERTY_ID, "Finite nonnegative mass."),
+                        property::<Vec3>(ANCHORED_MASS_POSITION_PROPERTY_ID, "Fixed world position."),
+                    ],
+                    manifested_by_fields: vec![MassField::DEFINITION_ID.into()],
+                },
+            ],
             fields: vec![
                 FieldDefinition {
                     id: MassField::DEFINITION_ID.into(), name: "Mass".into(),

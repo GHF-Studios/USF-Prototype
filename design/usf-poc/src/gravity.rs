@@ -1,5 +1,5 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
+use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf::field::FieldRead;
 
@@ -148,6 +148,21 @@ pub fn step_masses_from_sources(
         .collect::<Result<Vec<_>, _>>()?;
     let next_field = point_mass_gravity_field(&moved_sources, settings)?;
     kick_targets(drifted, &next_field, settings.dt)
+}
+
+/// Advance target Phenomena through one fixed, already-computed vector Field.
+/// This is useful when the Field's sources are persistent or externally
+/// controlled and are not themselves part of the target collection.
+pub fn step_targets_from_field<F>(
+    targets: &[PointMass],
+    field: &F,
+    dt: f64,
+) -> Result<Vec<PointMass>, GravityError>
+where
+    F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
+{
+    let drifted = drift_targets(targets, field, dt)?;
+    kick_targets(drifted, field, dt)
 }
 
 /// Apply the position half of velocity-Verlet using one computed gravity Field.

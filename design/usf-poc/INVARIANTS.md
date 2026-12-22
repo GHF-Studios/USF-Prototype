@@ -143,6 +143,13 @@ below explain design invariants; they do not claim independent verification.
   rejects an incoherent result before final POC publication. This is the
   current orbital POC's validity rule, not a general Semantic-State lifecycle
   contract.
+- The POC gravity Kernel consumes a sampled mass Field, not a Phenomenon
+  state type. A fixed `AnchoredMassState` Phenomenon and a moving
+  `PointMassState` Phenomenon can therefore contribute to the same Mass Field
+  through separate content projections; a target can evolve through the
+  resulting gravity Field without becoming one of its sources. This is
+  demonstrated by the heterogeneous Field example and is not yet a production
+  `GravityDefinition` composition path.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those

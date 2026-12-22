@@ -5,6 +5,7 @@ use crate::{
     kernels::gravity::{
         GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs, UnsoftenedGravityKernel,
     },
+    phenomena::AnchoredMassPhenomenon,
 };
 use usf::{
     field::{FieldId, FieldInstance, FieldRead},
@@ -32,15 +33,52 @@ pub fn mass_field_sources(
 pub fn mass_field_from_point_masses(
     sources: &[PointMass],
 ) -> Result<FieldInstance<MassField>, GravityError> {
-    let contributions = sources
+    mass_field_from_sources(sources.iter().map(|source| MassSource {
+        position: source.state().position,
+        mass: source.state().mass,
+    }))
+}
+
+/// Project independently authored anchored Phenomena into this POC's mass
+/// Field using the same stable Field-to-Phenomenon relation as point masses.
+pub fn anchored_mass_field_sources(
+    masses: &[AnchoredMassPhenomenon],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<MassSource> {
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    let Some(contributors) = relations.contributors(&field_id) else {
+        return Vec::new();
+    };
+    masses
         .iter()
-        .map(|source| MassSource {
-            position: source.state().position,
-            mass: source.state().mass,
+        .filter(|mass| contributors.contains(&mass.id()))
+        .map(|mass| MassSource {
+            position: mass.state().position,
+            mass: mass.state().mass,
         })
-        .collect();
+        .collect()
+}
+
+/// Build one mass Field from projected values supplied by any POC Phenomenon
+/// integration. The Kernel consumes this Field and does not know those types.
+pub fn mass_field_from_sources(
+    contributions: impl IntoIterator<Item = MassSource>,
+) -> Result<FieldInstance<MassField>, GravityError> {
+    let contributions = contributions.into_iter().collect();
     MassField::new(contributions)
         .map(|field| FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), field))
+}
+
+/// Evaluate the ordinary gravity Kernel over projected mass-bearing Phenomena.
+pub fn gravity_field_from_sources(
+    sources: &[MassSource],
+    settings: GravitySettings,
+) -> Result<FieldInstance<GravitationalField>, GravityError> {
+    let mass_field = mass_field_from_sources(sources.iter().copied())?;
+    GravityKernel.evaluate(&GravityFieldInputs {
+        mass: &mass_field,
+        settings,
+    })
 }
 
 /// POC integration from PointMass Phenomena into the mass and gravity Fields.
