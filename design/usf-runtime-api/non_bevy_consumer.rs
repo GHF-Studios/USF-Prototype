@@ -1,6 +1,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use usf::field::FieldRead;
+use usf::{FieldId, FieldInstance};
 use usf_runtime_api::{
     definition::DefinitionInventory, ObservationContext, RuntimeCommand, RuntimeCommandOutcome,
     RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
@@ -77,7 +78,11 @@ impl UniverseState for State {
 #[test]
 fn consumer_can_use_unordered_computed_field_values_and_runtime_api() {
     let local_value = Rc::new(Cell::new(4.0));
-    let field = AnalyticField(local_value.clone());
+    let field = FieldInstance::new(
+        FieldId::new("consumer/analytic"),
+        AnalyticField(local_value.clone()),
+    );
+    assert_eq!(field.id().as_str(), "consumer/analytic");
     let sampled = field.sample(&vec![1.0, 2.0]).unwrap().unwrap();
     sampled.set(9.0);
     assert_eq!(local_value.get(), 9.0);

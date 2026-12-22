@@ -167,6 +167,10 @@ impl UniverseState for GravityState {
             .and_then(|masses| {
                 mass_field_from_point_masses(masses).map_err(|error| format!("{error:?}"))
             });
+        let mass_field_id = mass_field
+            .as_ref()
+            .map_or(definition::MASS_ID, |field| field.id().as_str())
+            .to_owned();
         for (probe_id, location) in std::iter::once((None, &context.location)).chain(
             context
                 .field_probes
@@ -186,7 +190,7 @@ impl UniverseState for GravityState {
                 .and_then(|sample| sample.ok_or_else(|| "missing mass sample".into()))
                 .map(InspectableValue::Scalar);
             computed_field_samples.push(ComputedFieldSample {
-                field_id: definition::MASS_ID.into(),
+                field_id: mass_field_id.clone(),
                 source_field_id: None,
                 field_name: "Mass".into(),
                 description:

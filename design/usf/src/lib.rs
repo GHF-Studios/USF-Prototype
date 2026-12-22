@@ -1,4 +1,4 @@
 pub mod field;
 pub mod phenomenon;
 
-pub use field::FieldRead;
+pub use field::{FieldId, FieldInstance, FieldRead};

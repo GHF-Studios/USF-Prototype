@@ -119,6 +119,11 @@ general policies imposed by the USF Core.
   negative mass and non-finite positions, while preserving zero as a valid
   contribution. Positive body mass and identity uniqueness remain outside the
   Field input contract.
+- `field::tests::field_identity_is_separate_from_sampling_representation`
+  protects the Core `FieldInstance` contract: two instances of one sampling
+  representation can have distinct logical `FieldId`s, sampling delegates to
+  the representation, and replacing that representation retains the ID. The
+  non-Bevy consumer target also uses the public wrapper and ID.
 - `field_contracts::typed_kernel_reads_unique_positions_from_a_non_map_field`
   checks the storage-independent input contract and one sample per unique
   source position.

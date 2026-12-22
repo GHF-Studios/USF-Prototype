@@ -1,5 +1,6 @@
 //! POC-specific projection of gravity state into runtime observation snapshots.
 
+use usf::field::{FieldInstance, FieldRead};
 use usf_runtime_api::{
     ComputedFieldSample, InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
     PhenomenonSnapshot,
@@ -76,7 +77,7 @@ pub(super) fn scale_address(context: &ObservationContext) -> String {
 }
 
 pub(super) fn computed_field_sample(
-    field: &Result<GravitationalField, String>,
+    field: &Result<FieldInstance<GravitationalField>, String>,
     sources: Option<&[PointMass]>,
     exact_pair: bool,
     gravitational_constant: f64,
@@ -99,14 +100,22 @@ pub(super) fn computed_field_sample(
                 field
                     .as_ref()
                     .map_err(Clone::clone)?
-                    .sample(position)
+                    .sample(&position)
                     .map_err(|error| format!("{error:?}"))
+                    .and_then(|sample| {
+                        sample.ok_or_else(|| format!("{:?}", GravityError::MissingMassSample))
+                    })
             }
         })
         .map(|sample| InspectableValue::Vector(sample.0.to_vec()));
 
     ComputedFieldSample {
-        field_id: definition::GRAVITY_ACCELERATION_ID.into(),
+        field_id: field
+            .as_ref()
+            .map_or(definition::GRAVITY_ACCELERATION_ID, |field| {
+                field.id().as_str()
+            })
+            .into(),
         source_field_id: Some(definition::MASS_ID.into()),
         field_name: "Gravitational acceleration".into(),
         description: "Sampled from the computed 3D gravitational interaction field using the scalar mass Field derived from PointMass Phenomena at this scale.".into(),

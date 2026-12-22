@@ -8,7 +8,7 @@ use crate::phenomena::{
     POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
 };
 use crate::transition_error::OrbitalTransitionError;
-use usf::phenomenon::PhenomenonId;
+use usf::{field::FieldRead, phenomenon::PhenomenonId};
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, PhenomenonPropertyValue, RuntimeCommand,
     TrajectoryKind, UniverseDefinition, UniverseState,
@@ -137,6 +137,16 @@ fn observation_separates_semantic_state_from_stored_and_computed_fields() {
         snapshot.computed_field_samples[0].field_id,
         definition::GRAVITY_ACCELERATION_ID
     );
+    assert_eq!(
+        snapshot.computed_field_samples[0]
+            .source_field_id
+            .as_deref(),
+        Some(definition::MASS_ID)
+    );
+    assert_eq!(
+        snapshot.computed_field_samples[1].field_id,
+        definition::MASS_ID
+    );
     assert!(snapshot.computed_field_samples[0].result.is_ok());
     assert_eq!(snapshot.semantic_states.len(), 1);
     let semantic = &snapshot.semantic_states[0];
@@ -240,7 +250,7 @@ fn observation_evaluates_requested_probes_and_preserves_their_ids_and_locations(
             .expect("each requested probe should have a response");
         assert_eq!(sample.location, probe.location);
         let position = Vec3(probe.location.clone().try_into().unwrap());
-        let expected = field.sample(position).unwrap();
+        let expected = field.sample(&position).unwrap().unwrap();
         assert_eq!(
             sample.result,
             Ok(InspectableValue::Vector(expected.0.to_vec()))
@@ -710,7 +720,8 @@ fn bevy_gravity_host_matches_reference_for_phenomena_semantics_and_field_samples
                     .expect("the probe should be valid in the Kepler regime")
             } else {
                 point_mass_gravity_field(&reference_masses, settings)
-                    .and_then(|field| field.sample(probe))
+                    .and_then(|field| field.sample(&probe))
+                    .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
                     .expect("the probe should be valid in the N-body regime")
             };
         let sampled_gravity = snapshot
