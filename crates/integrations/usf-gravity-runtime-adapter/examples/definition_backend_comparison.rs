@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use usf::field::{FieldInstance, FieldRead};
-use usf::{field::FieldId, kernel::Kernel, phenomenon::PhenomenonId};
+use usf_core::field::{FieldInstance, FieldRead};
+use usf_core::{field::FieldId, kernel::Kernel, phenomenon::PhenomenonId};
 use usf_poc::{
     definition::GravityDefinition,
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
@@ -53,7 +53,7 @@ impl ReferenceRun {
 
     fn step(&mut self) -> Result<(), String> {
         let sources = self.sources();
-        let source_field = usf::field::FieldId::new(MassField::DEFINITION_ID);
+        let source_field = usf_core::field::FieldId::new(MassField::DEFINITION_ID);
         let prepared = self
             .coordinator
             .prepare_step(

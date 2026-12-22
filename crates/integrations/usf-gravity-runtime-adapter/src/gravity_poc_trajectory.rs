@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 use usf_runtime_workbench_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use usf_poc::{
@@ -94,7 +94,7 @@ fn prediction_snapshots(
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
-    let source_field = usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
+    let source_field = usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
         let sources = mass_field_sources(&prediction_state, field_relations);

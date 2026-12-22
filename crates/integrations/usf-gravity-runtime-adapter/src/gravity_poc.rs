@@ -19,7 +19,7 @@ mod observation;
 #[path = "gravity_poc_trajectory.rs"]
 mod trajectory;
 
-use usf::field::FieldId;
+use usf_core::field::FieldId;
 use usf_poc::fields::{mass::MassField, relations::FieldPhenomenonRelations};
 use usf_poc::orbital::{
     ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, OrbitalSemanticStateInstance,
@@ -261,7 +261,7 @@ impl UniverseState for GravityState {
                 .iter()
                 .map(|probe| (Some(probe.id), &probe.location)),
         ) {
-            use usf::field::FieldRead;
+            use usf_core::field::FieldRead;
             let result = probe_position(location)
                 .map_err(|error| format!("{error:?}"))
                 .and_then(|position| {
@@ -385,7 +385,7 @@ impl GravityState {
 
     fn require_mass_phenomenon(
         &self,
-        id: usf::phenomenon::PhenomenonId,
+        id: usf_core::phenomenon::PhenomenonId,
     ) -> Result<(), RuntimeError> {
         let is_point_mass = self
             .point_masses(POINT_MASS_SCALE)
@@ -411,7 +411,7 @@ impl GravityState {
     fn semantic_state(&self) -> Option<OrbitalSemanticStateInstance> {
         self.universe
             .semantic_state(
-                &usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
+                &usf_core::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
                 POINT_MASS_SCALE,
             )
             .cloned()

@@ -6,13 +6,13 @@
 
 **Architecture:** Core supplies backend-neutral descriptor types, a `UniverseDefinition` inventory accessor, and a Semantic State observation channel separate from Fields. The POC owns the concrete gravity definitions and implementations; the existing runtime workbench only adapts to the corrected Core projection.
 
-**Tech Stack:** Rust, Vapor-managed Rust 1.97.0, existing `usf`, `usf-poc`, and `usf-runtime-workbench` crates.
+**Tech Stack:** Rust, Vapor-managed Rust 1.97.0, existing `usf-core`, `usf-poc`, and `usf-runtime-workbench` crates.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-usf-definition-inventory-design.md`
 
 ## Global Constraints
 
-- Keep `usf` backend-neutral and smaller than the POC; no Bevy, gravity, orbit mathematics, or UI in Core.
+- Keep `usf-core` backend-neutral and smaller than the POC; no Bevy, gravity, orbit mathematics, or UI in Core.
 - Keep definitions and domain behavior in `usf-poc`; concrete Rust implementations remain authoritative.
 - Preserve distinct Phenomenon identity/type/instance, Field definition/value, classifier implementation, and Semantic State responsibilities.
 - Do not infer schemas from Rust reflection or runtime values, and do not claim compiler reflection.
@@ -52,8 +52,8 @@ Before product code, commit only the approved design and this plan as `record US
 
 - [x] **Step 1: Write failing Core tests** for descriptor construction, preservation of category-specific relationships and properties, and a `UniverseDefinition` implementation returning an inventory.
 - [x] **Step 2: Run the focused Core tests and confirm they fail** because the contract types/accessor are not present.
-- [x] **Step 3: Implement the data-only descriptors and accessor** in the exact files above; export them from `usf::lib`.
-- [x] **Step 4: Run focused Core tests, the complete `usf` crate tests, scoped rustfmt, and `git diff --check`.**
+- [x] **Step 3: Implement the data-only descriptors and accessor** in the exact files above; export them from `usf_core::lib`.
+- [x] **Step 4: Run focused Core tests, the complete `usf-core` crate tests, scoped rustfmt, and `git diff --check`.**
 - [x] **Step 5: Commit the Core contract only** as `add USF definition inventory contracts`.
 
 ### Task 2: Author the POC inventory and separate orbital classifier from state
@@ -97,7 +97,7 @@ Before product code, commit only the approved design and this plan as `record US
 - [x] **Step 1: Write a failing POC snapshot test** asserting orbital state appears only in `semantic_states`, PointMasses remains in `fields`, and computed gravity remains in computed samples.
 - [x] **Step 2: Run the focused snapshot test and confirm it fails** against the current pseudo-Field projection.
 - [x] **Step 3: Add the Core Semantic State snapshot contract and migrate POC projection/workbench consumption.**
-- [x] **Step 4: Run focused runtime/provider/page tests, all tests for `usf`, `usf-poc`, and `usf-runtime-workbench`, scoped formatting, and `git diff --check`.**
+- [x] **Step 4: Run focused runtime/provider/page tests, all tests for `usf-core`, `usf-poc`, and `usf-runtime-workbench`, scoped formatting, and `git diff --check`.**
 - [x] **Step 5: Commit the projection migration** as `separate semantic state from field observations`.
 
 ### Task 4: Final independent review and ledger closeout

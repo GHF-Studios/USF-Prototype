@@ -1,7 +1,7 @@
 use crate::gravity::Vec3;
-use usf::phenomenon::Phenomenon;
+use usf_core::phenomenon::Phenomenon;
 
-pub use usf::phenomenon::PhenomenonId;
+pub use usf_core::phenomenon::PhenomenonId;
 
 pub const UNIVERSE_ID: PhenomenonId = PhenomenonId::new(0);
 pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);

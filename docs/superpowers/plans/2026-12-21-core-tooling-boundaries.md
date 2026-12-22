@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Keep `usf` free of graph editor/codegen and UI projection exchange.
+- Keep `usf-core` free of graph editor/codegen and UI projection exchange.
 - Preserve graph validation and generated Rust behavior.
 - Keep the runtime workbench binary named `usf-runtime-workbench`.
 - Keep POC policy and Bevy integration in `usf-poc`.
@@ -21,7 +21,7 @@
 
 ## Review Focus
 
-1. Graph crate can build without any dependency on `usf` or UI crates.
+1. Graph crate can build without any dependency on `usf-core` or UI crates.
 2. Core no longer exports runtime host/inspection protocol or composition graph.
 3. Runtime UI library can be built and tested without a production dependency on POC.
 4. The binary still composes the POC and launches the same runtime workbench.
@@ -43,7 +43,7 @@
 
 **Files:** create `crates/integrations/usf-runtime-workbench-api`, move the runtime contract from `crates/usf-core/src/runtime.rs`, update Core exports and POC/workbench dependencies/imports.
 
-- [x] Create `usf-runtime-workbench-api` depending on `usf`; preserve the public contract and behavior initially.
+- [x] Create `usf-runtime-workbench-api` depending on `usf-core`; preserve the public contract and behavior initially.
 - [x] Remove `runtime` module and its runtime-only reexports from Core.
 - [x] Migrate POC and consumers to the explicit runtime API crate.
 - [x] Document that this crate is an integration boundary, not a Core or POC module.
@@ -63,6 +63,6 @@
 ### Task 4: Reconcile maps and review the integrated dependency graph
 
 - [x] Update the Living Research Map, Pseudo-Architecture, and Stage 1 ownership statements.
-- [x] Confirm `usf` has only semantic Core modules and no graph/runtime API dependencies.
+- [x] Confirm `usf-core` has only semantic Core modules and no graph/runtime API dependencies.
 - [x] Run all affected package suites, scoped formatting, `git diff --check`, and a fresh independent review.
 - [x] Commit the final documentation and review evidence (included in the integrated boundary commit).

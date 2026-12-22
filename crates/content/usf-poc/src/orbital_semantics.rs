@@ -1,7 +1,7 @@
 //! Content-defined orbital semantic state and transition diagnostics.
 
 use crate::{gravity::Vec3, orbit::OrbitalElements};
-use usf::{
+use usf_core::{
     field::FieldId,
     semantic_state::{SemanticState, SemanticStateId},
 };

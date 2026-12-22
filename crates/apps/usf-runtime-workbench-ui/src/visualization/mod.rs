@@ -3,7 +3,7 @@
 pub mod providers;
 pub mod representations;
 
-use usf::{phenomenon::PhenomenonId, SemanticStateId};
+use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
 use usf_runtime_workbench_api::{InspectableValue, PhenomenonSnapshot, TrajectoryKind, TrajectorySnapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -6,7 +6,7 @@
 
 **Architecture:** Keep simulation transport and app navigation in persistent chrome. Replace the always-on global inspector with workspace-owned, resizable browse and inspection areas around the primary view. Keep selection and display behavior in the workbench, use existing Core snapshot/command contracts, and add Core or POC contracts only when an existing user action cannot be represented.
 
-**Tech Stack:** Rust, eframe/egui, existing `usf` runtime snapshots and commands, existing Bevy-backed `usf-poc` gravity scene.
+**Tech Stack:** Rust, eframe/egui, existing `usf-core` runtime snapshots and commands, existing Bevy-backed `usf-poc` gravity scene.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-runtime-workbench-ux-design.md`
 

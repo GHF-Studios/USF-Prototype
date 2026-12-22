@@ -114,7 +114,7 @@ pub(crate) fn definition_inventory() -> DefinitionInventory {
                 properties: vec![
                     property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Selected evolution regime recorded by the current orbital Semantic State; classifier candidates are separate."),
                     property::<Option<OrbitPair>>(PAIR_PROPERTY_ID, "Recognized pair; absent in trajectory mode."),
-                    property::<Option<usf::field::FieldId>>(SOURCE_FIELD_PROPERTY_ID, "Mass Field whose contributor relation produced the recognized pair; absent in trajectory mode."),
+                    property::<Option<usf_core::field::FieldId>>(SOURCE_FIELD_PROPERTY_ID, "Mass Field whose contributor relation produced the recognized pair; absent in trajectory mode."),
                     property::<Option<OrbitalElements>>(
                         ELEMENTS_PROPERTY_ID,
                         &format!(

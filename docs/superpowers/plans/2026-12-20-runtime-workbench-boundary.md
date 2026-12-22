@@ -33,7 +33,7 @@
 
 - [ ] Make Core Phenomenon identity the shared type; keep its minimal identity contract and backend-neutral observation DTOs.
 - [ ] Remove or revise fields that mix build provenance into live runtime state unless the generic UI actually consumes them.
-- [ ] Keep module exports explicit and compile-check `usf`.
+- [ ] Keep module exports explicit and compile-check `usf-core`.
 - [ ] Keep mutation in `UniverseState::apply(RuntimeCommand)`, with `SetFieldValue` changing an instantiated state entry and never the definition.
 
 ### Task 2: Adapt POC Content

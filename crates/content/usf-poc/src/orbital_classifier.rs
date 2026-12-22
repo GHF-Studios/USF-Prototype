@@ -5,7 +5,7 @@ use crate::{
     orbit::{self, OrbitPair, OrbitalElements},
 };
 use std::num::NonZeroU8;
-use usf::{classifier::Classifier, field::FieldId};
+use usf_core::{classifier::Classifier, field::FieldId};
 
 /// POC-authored persistence requirement for accepting an elliptic-pair
 /// classification. A nonzero value is required because a candidate must be

@@ -10,8 +10,8 @@ use crate::{
     orbital_evolution::{self, KeplerState},
     transition_error::{OrbitalTransitionError, TransitionStateError},
 };
-use usf::classifier::Classifier;
-use usf::field::FieldId;
+use usf_core::classifier::Classifier;
+use usf_core::field::FieldId;
 
 use super::{
     model_selection::{self, KeplerSelection, NBodySelection},

@@ -7,7 +7,7 @@ use crate::{
     },
     phenomena::AnchoredMassPhenomenon,
 };
-use usf::{
+use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
     kernel::Kernel,
 };

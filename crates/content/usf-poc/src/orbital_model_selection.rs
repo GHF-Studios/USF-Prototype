@@ -5,7 +5,7 @@ use crate::{
     orbit::OrbitPair,
     orbital_classifier::{ClassificationObservation, EllipticPairClassification},
 };
-use usf::field::FieldId;
+use usf_core::field::FieldId;
 
 /// A selection result is a decision about the next regime, not an evolution
 /// result or permission to publish state.

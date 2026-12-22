@@ -1,6 +1,6 @@
 //! POC-specific projection of gravity state into runtime observation snapshots.
 
-use usf::field::{FieldInstance, FieldRead};
+use usf_core::field::{FieldInstance, FieldRead};
 use usf_runtime_workbench_api::{
     ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
     PhenomenonPropertySnapshot, PhenomenonRepresentationTarget, PhenomenonSnapshot,
@@ -97,7 +97,7 @@ pub(super) fn phenomenon_snapshots(
     .collect()
 }
 
-pub(super) fn point_mass_name(id: usf::phenomenon::PhenomenonId) -> String {
+pub(super) fn point_mass_name(id: usf_core::phenomenon::PhenomenonId) -> String {
     match id {
         MASS_A_ID => "Mass A".into(),
         MASS_B_ID => "Mass B".into(),

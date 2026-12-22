@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Keep `usf` backend-neutral; no gravity, Bevy, UI, Kernel executor, scheduler, plugin registry, or reflection.
+- Keep `usf-core` backend-neutral; no gravity, Bevy, UI, Kernel executor, scheduler, plugin registry, or reflection.
 - Core Field addresses and values remain unconstrained; `FieldKey::Address: Ord` applies only to the existing map-backed `Field<K>`.
 - PointMass Phenomena own mass, position, and velocity; no POC snapshot or runtime command treats a collection of point masses as a Field.
 - POC-authored Rust functions/types remain authoritative for field evaluation and gravity evolution.

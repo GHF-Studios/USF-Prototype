@@ -25,7 +25,7 @@ The intended combination is flexible internal implementation with coherent and e
 
 ### Core
 
-- `usf` is a small, backend-neutral crate. It defines `FieldRead`, logical `FieldId`/`FieldInstance<R>`, `PhenomenonId`/`Phenomenon<T>`, `SemanticStateId`/`SemanticState<T, Subject>`, and separate typed `Kernel<Inputs>`/`Classifier<Inputs>` behavior contracts.
+- `usf-core` is a small, backend-neutral crate. It defines `FieldRead`, logical `FieldId`/`FieldInstance<R>`, `PhenomenonId`/`Phenomenon<T>`, `SemanticStateId`/`SemanticState<T, Subject>`, and separate typed `Kernel<Inputs>`/`Classifier<Inputs>` behavior contracts.
 - `FieldRead` distinguishes an absent address (`Ok(None)`) from a failed sample (`Err`) and accepts both stored and computed representations. The map-backed `Field<K>` is only one implementation and has narrower address/value requirements.
 - Core identity wrappers keep logical identity outside content state or representation. Semantic State additionally keeps its subject separate from its value; Core does not define uniqueness scope, subject ontology, hierarchies, lifecycle, persistence, validity, or state authority.
 - Definition inventory and runtime inspection contracts remain in `usf-runtime-workbench-api`, outside Core. POC inventory describes executable content but does not bind every declared dependency/effect to a Rust signature.
@@ -60,7 +60,7 @@ Primary sources: [Bevy ECS 0.20.1](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/), [
 
 The latest living-map checkpoint contains an explicit user-endorsed principle: **P46 says the USF defines canonical reality and its topology, while Bevy/ECS is a computational backend, not the public ontology.** R28.5 further says canonical positions, topology, and representation selection must not depend on public Bevy Transform or ECS concepts. B08 additionally calls for a reference-backend/Bevy-adapter comparison and a non-Bevy consumer of the backend-neutral runtime API. Together these constrain, but do not settle, the changeset's foundational-ECS question: private Bevy substrate is still possible, but stable public USF contracts and a practical non-Bevy path must remain. “Bevy in Core” and “Bevy is the ontology” are not equivalent.
 
-### A. Bevy is foundational in `usf`
+### A. Bevy is foundational in `usf-core`
 
 Bevy ECS participates in foundational implementation and integration, while the public Core still presents USF-defined identity, location, topology, and representation contracts rather than exposing Bevy ontology. One ECS basis could support Field, Phenomenon, and Semantic-State participants while preserving distinct domain meaning through typed components and relationships. This makes the dependency real and can support enforced integration through Bevy's typed access model.
 

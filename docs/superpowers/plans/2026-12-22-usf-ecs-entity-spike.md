@@ -34,7 +34,7 @@
 - Create: `crates/content/usf-poc/examples/ecs_entity_gravity.rs`
 
 **Interfaces:**
-- Consumes: `usf_poc::fields::mass::MassField`, `usf_poc::kernels::gravity::GravityKernel`, `usf_poc::gravity::{step_masses, GravitySettings, PointMass, Vec3}`, `usf::phenomenon::PhenomenonId`.
+- Consumes: `usf_poc::fields::mass::MassField`, `usf_poc::kernels::gravity::GravityKernel`, `usf_poc::gravity::{step_masses, GravitySettings, PointMass, Vec3}`, `usf_core::phenomenon::PhenomenonId`.
 - Produces: an example executable `ecs_entity_gravity` that reports the pre/post one-step state for two entities.
 
 - [ ] Define separate components for stable Phenomenon identity, physical mass/position/velocity, POC label, and scale membership.

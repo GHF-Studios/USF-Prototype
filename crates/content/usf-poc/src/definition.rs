@@ -6,7 +6,7 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
-use usf::{
+use usf_core::{
     field::{FieldId, FieldRead},
     phenomenon::PhenomenonId,
 };

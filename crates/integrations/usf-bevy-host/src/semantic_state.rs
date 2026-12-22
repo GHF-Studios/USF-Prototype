@@ -1,7 +1,7 @@
 //! Scale-associated Semantic State storage and staged host integration.
 
 use bevy_ecs::prelude::*;
-use usf::semantic_state::{SemanticState, SemanticStateId};
+use usf_core::semantic_state::{SemanticState, SemanticStateId};
 
 use crate::{
     DefinitionContext, PhenomenonDomains, PhenomenonIdentity, PhenomenonState, ScaleContext,
@@ -39,8 +39,8 @@ impl DefinitionContext<'_> {
         semantic_state_id: SemanticStateId,
         semantic_state_scale: SpatialScale,
         mut run: impl FnMut(
-            &mut [usf::phenomenon::Phenomenon<T>],
-            &[usf::phenomenon::Phenomenon<Other>],
+            &mut [usf_core::phenomenon::Phenomenon<T>],
+            &[usf_core::phenomenon::Phenomenon<Other>],
             &mut R,
             &mut SemanticState<S, Subject>,
         ) + Send
@@ -112,18 +112,18 @@ impl DefinitionContext<'_> {
                     .iter_mut()
                     .filter(|(_, identity, _)| identity.scale == phenomenon_scale)
                     .map(|(_, identity, state)| {
-                        usf::phenomenon::Phenomenon::new(identity.id, state.value.clone())
+                        usf_core::phenomenon::Phenomenon::new(identity.id, state.value.clone())
                     })
                     .collect();
-                values.sort_by_key(usf::phenomenon::Phenomenon::id);
+                values.sort_by_key(usf_core::phenomenon::Phenomenon::id);
                 let mut other_values: Vec<_> = readonly
                     .iter()
                     .filter(|(identity, _)| identity.scale == phenomenon_scale)
                     .map(|(identity, state)| {
-                        usf::phenomenon::Phenomenon::new(identity.id, state.value.clone())
+                        usf_core::phenomenon::Phenomenon::new(identity.id, state.value.clone())
                     })
                     .collect();
-                other_values.sort_by_key(usf::phenomenon::Phenomenon::id);
+                other_values.sort_by_key(usf_core::phenomenon::Phenomenon::id);
                 let mut resource_candidate = (*resource).clone();
                 let mut semantic_candidate = hosted_state.value.clone();
                 run(
@@ -188,7 +188,7 @@ impl DefinitionContext<'_> {
         semantic_state_id: SemanticStateId,
         semantic_state_scale: SpatialScale,
         mut run: impl FnMut(
-            &mut [usf::phenomenon::Phenomenon<T>],
+            &mut [usf_core::phenomenon::Phenomenon<T>],
             &mut R,
             &mut SemanticState<S, Subject>,
         ) + Send
@@ -246,10 +246,10 @@ impl DefinitionContext<'_> {
                     .iter_mut()
                     .filter(|(_, identity, _)| identity.scale == phenomenon_scale)
                     .map(|(_, identity, state)| {
-                        usf::phenomenon::Phenomenon::new(identity.id, state.value.clone())
+                        usf_core::phenomenon::Phenomenon::new(identity.id, state.value.clone())
                     })
                     .collect();
-                values.sort_by_key(usf::phenomenon::Phenomenon::id);
+                values.sort_by_key(usf_core::phenomenon::Phenomenon::id);
                 let mut resource_candidate = (*resource).clone();
                 let mut semantic_candidate = hosted_state.value.clone();
                 run(

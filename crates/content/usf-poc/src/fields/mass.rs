@@ -1,5 +1,5 @@
 use crate::gravity::{GravityError, Vec3};
-use usf::field::FieldRead;
+use usf_core::field::FieldRead;
 
 /// A mass Field that can identify the source locations relevant to its
 /// samples. The gravity Kernel consumes this contract, not PointMass state or

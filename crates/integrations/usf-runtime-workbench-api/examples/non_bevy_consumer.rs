@@ -1,7 +1,7 @@
 use std::{cell::Cell, error::Error, rc::Rc};
 
-use usf::field::FieldRead;
-use usf::{FieldId, FieldInstance, Phenomenon, PhenomenonId, SemanticState, SemanticStateId};
+use usf_core::field::FieldRead;
+use usf_core::{FieldId, FieldInstance, Phenomenon, PhenomenonId, SemanticState, SemanticStateId};
 use usf_runtime_workbench_api::{
     definition::DefinitionInventory, ObservationContext, RuntimeCommand, RuntimeCommandOutcome,
     RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,

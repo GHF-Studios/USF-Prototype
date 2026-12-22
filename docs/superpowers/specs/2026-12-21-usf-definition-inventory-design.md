@@ -30,7 +30,7 @@ At `c339371`, Core has `PhenomenonId`, an identity-only `Phenomenon` trait, type
 - Do not settle Q24's authority/continuity questions or R03.6–R03.7's actor/materialisation boundary.
 - Preserve the open question in R14.4 about classifiers as distinct primitives versus kernel roles.
 - Distinguish derived classification from persistent semantic information; this POC inventory labels what the current orbital implementation stores but does not generalize a universal authority policy (R09.4–R09.5, Q21, Q23).
-- Keep `usf` backend-neutral and smaller than any content implementation. Bevy schedules, resources, gravity, orbit mathematics, and the concrete definitions stay in `usf-poc`.
+- Keep `usf-core` backend-neutral and smaller than any content implementation. Bevy schedules, resources, gravity, orbit mathematics, and the concrete definitions stay in `usf-poc`.
 
 ## Success criteria
 

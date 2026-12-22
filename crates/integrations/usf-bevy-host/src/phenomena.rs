@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use bevy_ecs::prelude::{Component, Entity, Query, Resource, World};
-use usf::phenomenon::{Phenomenon, PhenomenonId};
+use usf_core::phenomenon::{Phenomenon, PhenomenonId};
 
 use super::SpatialScale;
 

@@ -1,7 +1,7 @@
 //! Show that one authored state type can have independent Phenomena at
 //! multiple scales without changing the Universe implementation.
 
-use usf::phenomenon::{Phenomenon, PhenomenonId};
+use usf_core::phenomenon::{Phenomenon, PhenomenonId};
 use usf_bevy_host::{SpatialScale, Universe, UniverseSeed};
 
 const COARSE_SCALE: SpatialScale = SpatialScale::new(4);

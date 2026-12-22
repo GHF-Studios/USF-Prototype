@@ -1,7 +1,7 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
 use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
 use std::collections::BTreeSet;
-use usf::field::FieldRead;
+use usf_core::field::FieldRead;
 
 pub use crate::phenomena::{
     AnchoredMassPhenomenon as AnchoredMass, PhenomenonId, PointMassPhenomenon as PointMass,

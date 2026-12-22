@@ -8,7 +8,7 @@ use usf_runtime_workbench_api::{
 
 use super::GravityState;
 use crate::{POINT_MASS_SCALE, gravity_definition_runtime::GravityTransitionState};
-use usf::field::FieldId;
+use usf_core::field::FieldId;
 use usf_poc::{
     gravity::AnchoredMass,
     gravity::{PointMass, Vec3},
@@ -108,7 +108,7 @@ pub(super) fn apply(
             type_id,
             properties,
         } => {
-            let id = usf::phenomenon::PhenomenonId::new(state.next_phenomenon_id);
+            let id = usf_core::phenomenon::PhenomenonId::new(state.next_phenomenon_id);
             let next_id = state
                 .next_phenomenon_id
                 .checked_add(1)
@@ -198,7 +198,7 @@ pub(super) fn apply(
                 .prepare_element_edit(
                     &semantic_state,
                     &masses,
-                    &usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
+                    &usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
                     &sources,
                     state.settings,
                     elements,
@@ -269,7 +269,7 @@ pub(super) fn apply(
 }
 
 pub(super) fn parse_point_mass_properties(
-    phenomenon: usf::phenomenon::PhenomenonId,
+    phenomenon: usf_core::phenomenon::PhenomenonId,
     properties: Vec<PhenomenonPropertyValue>,
 ) -> Result<PointMass, RuntimeError> {
     let mut mass = None;
@@ -337,7 +337,7 @@ pub(super) fn parse_point_mass_properties(
 }
 
 fn parse_anchored_mass_properties(
-    phenomenon: usf::phenomenon::PhenomenonId,
+    phenomenon: usf_core::phenomenon::PhenomenonId,
     properties: Vec<PhenomenonPropertyValue>,
 ) -> Result<AnchoredMass, RuntimeError> {
     let mut mass = None;

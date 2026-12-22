@@ -10,7 +10,7 @@ pub mod vectors;
 use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
 use crate::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodId {

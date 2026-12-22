@@ -13,7 +13,7 @@ This is a comparative architecture spike, not a Core redesign or a new simulatio
 - Use the current storage-independent `FieldRead`, `MassField`, `GravityKernel`, and gravity stepping code where their contracts fit.
 - Run one Bevy update and demonstrate both masses moving toward each other, with positions and velocities printed from the entity-backed state.
 - Make the effect of ECS component bounds, typed queries, relationships, and system ordering visible in a short comparison note.
-- Keep `usf` unchanged during the spike. The current Core dependency and API boundary must remain an honest baseline.
+- Keep `usf-core` unchanged during the spike. The current Core dependency and API boundary must remain an honest baseline.
 
 ## Non-goals
 
@@ -38,7 +38,7 @@ The other immediate paths were (1) make Bevy a mandatory Core dependency before 
 
 ## Open after the spike
 
-- Whether Bevy types should occur in `usf` public contracts or remain in the POC/runtime substrate.
+- Whether Bevy types should occur in `usf-core` public contracts or remain in the POC/runtime substrate.
 - Whether all three constituent domains should use distinct entity populations and how cross-domain identity/relationships work.
 - How multiple overlapping mechanisms contribute without each becoming an independent state writer.
 - Whether typed Rust systems plus runtime relationships are sufficient for content-authored composition, and which metadata or validation is truly needed.

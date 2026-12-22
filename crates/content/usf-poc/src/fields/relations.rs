@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use usf::{field::FieldId, phenomenon::PhenomenonId};
+use usf_core::{field::FieldId, phenomenon::PhenomenonId};
 
 /// Content-authored Field-to-Phenomenon memberships for this POC.
 ///

@@ -1,5 +1,5 @@
 use crate::gravity::{GravityError, Vec3};
-use usf::field::FieldRead;
+use usf_core::field::FieldRead;
 
 /// Computed vector Field built by the POC Kernel from scalar point-source samples.
 /// Owned source samples are private evaluation data, never a canonical grid.

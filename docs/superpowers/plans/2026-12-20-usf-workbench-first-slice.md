@@ -14,7 +14,7 @@
 
 - Work on `main`; create no feature branch or worktree.
 - Preserve unrelated local changes, including the pre-existing untracked `Cargo.lock`.
-- Keep `usf` free of eframe/egui and keep the Bevy `World` private.
+- Keep `usf-core` free of eframe/egui and keep the Bevy `World` private.
 - Display current concepts honestly; do not imply Phenomena or Semantic State exist in the executable.
 - Keep the viewpoint as UI state in the gravity example’s coordinate frame; do not make it an engine entity or canonical location API.
 - The first implementation stays specific to the existing two-body gravity POC; no general reflection or inspector registry.

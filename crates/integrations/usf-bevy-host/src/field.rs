@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, convert::Infallible};
 
 use bevy_ecs::prelude::Component;
-use usf::field::{FieldId, FieldInstance, FieldRead};
+use usf_core::field::{FieldId, FieldInstance, FieldRead};
 
 use crate::SpatialScale;
 

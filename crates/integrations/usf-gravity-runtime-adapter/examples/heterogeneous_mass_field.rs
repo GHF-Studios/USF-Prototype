@@ -1,7 +1,7 @@
 //! Run the production GravityDefinition with moving and anchored Phenomena
 //! contributing to one Mass Field, then observe their shared Gravity Field.
 
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 use usf_poc::{
     definition::GravityDefinition,
     gravity::{GravitySettings, Vec3},

@@ -2,7 +2,7 @@
 
 ## Intent
 
-The compile-time workbench should let a person arrange real Rust implementations into a kernel composition, then have the POC compile and use that composition. This is an experiment around the gravity POC, not a new graph abstraction in `usf`.
+The compile-time workbench should let a person arrange real Rust implementations into a kernel composition, then have the POC compile and use that composition. This is an experiment around the gravity POC, not a new graph abstraction in `usf-core`.
 
 ## Goals
 
@@ -11,13 +11,13 @@ The compile-time workbench should let a person arrange real Rust implementations
 - Typed value connections and persistent field access are modeled separately.
 - The same saved graph is opened by `usf-comptime-workbench` and consumed by the POC build.
 - Composition emits ordinary Rust glue. Rust compilation is the final authority for names and signatures; editor checks are useful preflight only.
-- Keep Bevy private and keep graph authoring outside `usf`.
+- Keep Bevy private and keep graph authoring outside `usf-core`.
 
 ## Non-goals
 
 - No semantic `Gravity` node or closed list of domain operations.
 - No dynamic graph interpreter in the simulation.
-- No arbitrary pasted script execution, universal reflection, or generalized `usf` kernel API.
+- No arbitrary pasted script execution, universal reflection, or generalized `usf-core` kernel API.
 - No claim that the first field contract handles multiple mutable fields; the current `DefinitionContext::add_scale_system<K>` seam exposes one field per system.
 
 ## Constraints and known behavior

@@ -1,5 +1,5 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 use usf_runtime_workbench_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
 
 use crate::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};

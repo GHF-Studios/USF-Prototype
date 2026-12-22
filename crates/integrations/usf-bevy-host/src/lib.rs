@@ -7,7 +7,7 @@
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::collections::HashSet;
-use usf::{
+use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
     phenomenon::Phenomenon,
 };

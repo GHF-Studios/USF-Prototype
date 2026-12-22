@@ -6,7 +6,7 @@
 
 **Architecture:** Core adds only a generic time-stamped trajectory snapshot. The gravity POC owns pair discovery, Kepler math, derived classification, model handoffs, live edit validation, history capture and predictions. The runtime workbench consumes Core snapshots and commands, renders trajectory/orbit layers and exposes controls only when the POC reports an active usable orbital representation.
 
-**Tech Stack:** Rust, existing Bevy-backed POC, `usf` Core DTOs, `eframe`/egui 0.38.1 Painter. Do not add a renderer or a plotting dependency in this pass.
+**Tech Stack:** Rust, existing Bevy-backed POC, `usf-core` Core DTOs, `eframe`/egui 0.38.1 Painter. Do not add a renderer or a plotting dependency in this pass.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-semantic-orbits-design.md`
 

@@ -3,7 +3,7 @@ use crate::{
     fields::mass::{MassField, MassSourceField},
     gravity::{GravityError, GravitySettings, Vec3, validate_settings},
 };
-use usf::{
+use usf_core::{
     field::{FieldId, FieldInstance},
     kernel::Kernel,
 };

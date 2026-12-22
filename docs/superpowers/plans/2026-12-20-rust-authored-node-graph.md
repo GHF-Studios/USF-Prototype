@@ -4,7 +4,7 @@
 
 **Goal:** Build a small compile-time Rust composition graph that the compile-time workbench edits and the gravity POC compiles into its registration path.
 
-**Architecture:** Keep an extensible graph/contract crate outside `usf`, with authored Rust implementations identified through a catalogue, typed value ports, and explicit persistent field bindings. Catalogue metadata is editor preflight, not a way to invoke a function by string. POC-owned Rust adapters provide actual call sites; the saved graph selects these adapters, and rustc checks generated calls. The first graph uses adapters around the existing initializer and tick function with one `PointMasses` field.
+**Architecture:** Keep an extensible graph/contract crate outside `usf-core`, with authored Rust implementations identified through a catalogue, typed value ports, and explicit persistent field bindings. Catalogue metadata is editor preflight, not a way to invoke a function by string. POC-owned Rust adapters provide actual call sites; the saved graph selects these adapters, and rustc checks generated calls. The first graph uses adapters around the existing initializer and tick function with one `PointMasses` field.
 
 **Tech Stack:** Rust 2021, existing Cargo workspace, serde/TOML or another already-cached editable format, eframe/egui for the compile-time workbench.
 
@@ -15,7 +15,7 @@
 - Keep work on the existing `main` branch; do not create a feature branch.
 - Preserve unrelated local changes, including the untracked `Cargo.lock`.
 - Keep runtime workbench and compile-time workbench separate.
-- Keep `usf` free of editor, graph, and Bevy-facing authoring abstractions.
+- Keep `usf-core` free of editor, graph, and Bevy-facing authoring abstractions.
 - Graph nodes identify Rust implementations; gravity is composition, not a built-in node kind.
 - Keep persistent field bindings distinct from copied value ports.
 - Use normal Rust composition and compilation; do not add a simulation-time graph interpreter.

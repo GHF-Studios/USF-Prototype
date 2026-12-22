@@ -4,7 +4,7 @@
 
 **Goal:** Make the runtime workbench an independent UI package that can inspect a live USF demo, its typed fields, and its Phenomenon hierarchy.
 
-**Architecture:** Keep `usf` as the simulation-facing crate. Put the runtime UI and a narrow host interface in a separate package; let `usf-poc` provide the gravity backend and demo-specific presentation data. Add stable identities for the two demo Phenomena and expose gravity as an explicitly sampled vector field view, keeping UI state separate from Universe State.
+**Architecture:** Keep `usf-core` as the simulation-facing crate. Put the runtime UI and a narrow host interface in a separate package; let `usf-poc` provide the gravity backend and demo-specific presentation data. Add stable identities for the two demo Phenomena and expose gravity as an explicitly sampled vector field view, keeping UI state separate from Universe State.
 
 **Tech Stack:** Rust 1.97, Bevy App/ECS 0.20, eframe/egui 0.38.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- `usf` owns simulation-facing concepts and execution, not desktop UI, editor layout, or generic presentation metadata.
+- `usf-core` owns simulation-facing concepts and execution, not desktop UI, editor layout, or generic presentation metadata.
 - The runtime workbench is a separate application and does not import the node editor, graph authoring schema, or compiler.
 - Field storage does not require `PartialOrd` or `Ord`.
 - Fields, Semantic State, and Phenomena remain distinct. Phenomenon hierarchy nodes describe identifiable world actors; kernel graph nodes describe authored computation.
@@ -49,9 +49,9 @@
 - `usf_runtime_workbench::WorkbenchBackend` provides a read-only `snapshot()` and explicit `apply(WorkbenchCommand)` for Step, Reset, and demo inspection actions.
 - `WorkbenchSnapshot` contains the current universe summary, field descriptions/values, phenomenon tree, and optional sampled field data. It has no Bevy types.
 - `WorkbenchApp::new(backend: impl WorkbenchBackend)` owns the backend and renders the shared runtime shell.
-- `usf-poc` becomes a library that implements the backend; `usf-poc-workbench` is the POC launcher. The runtime UI package has no dependency on either package or on `usf`.
+- `usf-poc` becomes a library that implements the backend; `usf-poc-workbench` is the POC launcher. The runtime UI package has no dependency on either package or on `usf-core`.
 
-- [x] Add a compile-time boundary check that the runtime UI package can build without `usf-poc` or `usf`.
+- [x] Add a compile-time boundary check that the runtime UI package can build without `usf-poc` or `usf-core`.
 - [x] Extract the reusable window shell and controls; keep gravity-specific radar/inspector code in the POC adapter and keep the POC runnable through its launcher.
 - [x] Run `cargo check -p usf-runtime-workbench -p usf-poc -p usf-poc-workbench` and confirm the default app target remains the POC runtime workbench.
 

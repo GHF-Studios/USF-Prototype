@@ -545,7 +545,7 @@ fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
 
 fn draw_selected_mass_inspector(
     snapshot: &UniverseSnapshot,
-    selected: Option<usf::phenomenon::PhenomenonId>,
+    selected: Option<usf_core::phenomenon::PhenomenonId>,
     scale: &str,
     session: &mut WorkbenchSession,
     ui: &mut egui::Ui,

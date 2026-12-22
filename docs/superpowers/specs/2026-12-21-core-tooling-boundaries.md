@@ -2,9 +2,9 @@
 
 ## Decision
 
-`usf` is the USF language and semantic contract crate. Compile-time Rust graph
-composition is tooling and leaves `usf`. Runtime host contracts and their
-generic inspection/edit exchange protocol also leave `usf`; they live in a
+`usf-core` is the USF language and semantic contract crate. Compile-time Rust graph
+composition is tooling and leaves `usf-core`. Runtime host contracts and their
+generic inspection/edit exchange protocol also leave `usf-core`; they live in a
 small integration crate used by both content and its host. The POC remains a
 content library. The runtime workbench UI is a library that depends on the
 shared contracts and Core, while the named `usf-runtime-workbench` binary is a
@@ -12,7 +12,7 @@ small composition root that statically selects the POC.
 
 ## Ownership
 
-- `usf`: Phenomenon identity, Field access, and authored definition inventory.
+- `usf-core`: Phenomenon identity, Field access, and authored definition inventory.
 - `usf-rust-composition-graph`: authored Rust unit/catalog/graph validation and
   Rust-call generation. No dependency on USF, Bevy, POC, or egui.
 - `usf-runtime-workbench-api`: definition/state host lifecycle and generic snapshot,
@@ -41,6 +41,6 @@ small composition root that statically selects the POC.
 The comptime workbench necessarily depends on the graph tooling crate in
 addition to its UI dependencies; it cannot remain literally Core-only while
 editing a graph language that is explicitly outside Core. The runtime UI
-library depends on `usf` and `usf-runtime-workbench-api`; the binary composes that UI with
+library depends on `usf-core` and `usf-runtime-workbench-api`; the binary composes that UI with
 the POC. This makes the dependency direction visible instead of hiding the
 integration protocol in Core or importing POC content throughout the UI.

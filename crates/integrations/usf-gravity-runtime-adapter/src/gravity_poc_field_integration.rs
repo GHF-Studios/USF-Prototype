@@ -1,6 +1,6 @@
 //! Runtime integration from the authored Field membership into hosted Fields.
 
-use usf::field::{FieldId, FieldInstance};
+use usf_core::field::{FieldId, FieldInstance};
 use usf_bevy_host::{SpatialScale, Universe};
 use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},

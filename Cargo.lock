@@ -3102,16 +3102,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "usf"
-version = "0.0.13"
-
-[[package]]
 name = "usf-bevy-host"
 version = "0.1.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
- "usf",
+ "usf-core",
 ]
 
 [[package]]
@@ -3126,6 +3122,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "usf-core"
+version = "0.0.13"
+
+[[package]]
 name = "usf-gravity-runtime-adapter"
 version = "0.0.1"
 dependencies = [
@@ -3133,8 +3133,8 @@ dependencies = [
  "bevy_ecs",
  "serde",
  "toml",
- "usf",
  "usf-bevy-host",
+ "usf-core",
  "usf-poc",
  "usf-runtime-workbench-api",
  "usf-rust-composition-graph",
@@ -3144,7 +3144,7 @@ dependencies = [
 name = "usf-poc"
 version = "0.0.13"
 dependencies = [
- "usf",
+ "usf-core",
 ]
 
 [[package]]
@@ -3160,7 +3160,7 @@ dependencies = [
 name = "usf-runtime-workbench-api"
 version = "0.1.0"
 dependencies = [
- "usf",
+ "usf-core",
 ]
 
 [[package]]
@@ -3169,7 +3169,7 @@ version = "0.1.0"
 dependencies = [
  "eframe 0.38.1",
  "serde",
- "usf",
+ "usf-core",
  "usf-runtime-workbench-api",
 ]
 

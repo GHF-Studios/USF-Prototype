@@ -11,7 +11,7 @@ use crate::{
     workspace_layout::WorkspaceLayoutState,
 };
 use eframe::egui;
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 use usf_runtime_workbench_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
 
 #[derive(Default)]

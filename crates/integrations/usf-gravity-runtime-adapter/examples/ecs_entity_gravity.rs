@@ -12,7 +12,7 @@ use bevy_ecs::{
     resource::Resource,
     system::{Query, Res, ResMut},
 };
-use usf::{
+use usf_core::{
     field::{FieldId as UsfFieldId, FieldInstance, FieldRead},
     kernel::Kernel,
     phenomenon::PhenomenonId,

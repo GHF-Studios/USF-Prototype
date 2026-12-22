@@ -1,6 +1,6 @@
 //! Workbench-owned selection. Core observation remains focused on one Phenomenon.
 use std::collections::BTreeSet;
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SelectionKey {

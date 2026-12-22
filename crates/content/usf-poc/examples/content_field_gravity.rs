@@ -1,4 +1,4 @@
-use usf::{field::FieldRead, kernel::Kernel, FieldId, FieldInstance};
+use usf_core::{field::FieldRead, kernel::Kernel, FieldId, FieldInstance};
 use usf_poc::{
     definition::GravityDefinition,
     fields::mass::{MassField, MassSource},

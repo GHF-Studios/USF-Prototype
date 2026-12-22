@@ -136,7 +136,7 @@ pub(crate) fn advance_point_masses(
             usf_poc::orbital::OrbitalSemanticSubject,
         >(
             POINT_MASS_SCALE,
-            usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
+            usf_core::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
             POINT_MASS_SCALE,
             move |masses, anchored_masses, transition, semantic_state| {
                 let snapshots = masses.to_vec();
@@ -146,7 +146,7 @@ pub(crate) fn advance_point_masses(
                     &transition.field_relations,
                 );
                 let source_field =
-                    usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
+                    usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
                 match transition.coordinator.prepare_step(
                     semantic_state,
                     &snapshots,

@@ -2,7 +2,7 @@
 //! runtime tools. Kept outside USF Core because its snapshots and commands are
 //! an integration protocol, not the USF semantic vocabulary.
 
-use usf::{SemanticStateId, phenomenon::PhenomenonId};
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 pub mod definition;
 pub use definition::DefinitionInventory;

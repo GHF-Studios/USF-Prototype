@@ -49,7 +49,7 @@ use crate::{
     visualization::Trajectory,
 };
 use eframe::egui::{Color32, Pos2, Rect, Stroke};
-use usf::phenomenon::PhenomenonId;
+use usf_core::phenomenon::PhenomenonId;
 use usf_runtime_workbench_api::TrajectoryKind;
 
 fn position3(values: &[f64]) -> Option<[f64; 3]> {
