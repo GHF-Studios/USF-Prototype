@@ -77,18 +77,18 @@ pub fn elements_from_state(
     }
     let first = unique_member(masses, pair.first)?;
     let second = unique_member(masses, pair.second)?;
-    let total_mass = first.mass + second.mass;
-    if !first.mass.is_finite()
-        || !second.mass.is_finite()
-        || first.mass <= 0.0
-        || second.mass <= 0.0
+    let total_mass = first.state().mass + second.state().mass;
+    if !first.state().mass.is_finite()
+        || !second.state().mass.is_finite()
+        || first.state().mass <= 0.0
+        || second.state().mass <= 0.0
         || !total_mass.is_finite()
     {
         return Err(OrbitError::InvalidInput);
     }
     let mu = gravitational_constant * total_mass;
-    let r = second.position.subtract(first.position);
-    let v = second.velocity.subtract(first.velocity);
+    let r = second.state().position.subtract(first.state().position);
+    let v = second.state().velocity.subtract(first.state().velocity);
     let radius = r.magnitude();
     if !mu.is_finite() || mu <= 0.0 || !radius.is_finite() || radius <= EPSILON || !v.is_finite() {
         return Err(OrbitError::InvalidInput);
@@ -173,15 +173,17 @@ pub fn elements_from_state(
     if !elements.is_valid() {
         return Err(OrbitError::NumericalFailure);
     }
-    let total = first.mass + second.mass;
+    let total = first.state().mass + second.state().mass;
     let barycenter = first
+        .state()
         .position
-        .scale(first.mass / total)
-        .add(second.position.scale(second.mass / total));
+        .scale(first.state().mass / total)
+        .add(second.state().position.scale(second.state().mass / total));
     let barycenter_velocity = first
+        .state()
         .velocity
-        .scale(first.mass / total)
-        .add(second.velocity.scale(second.mass / total));
+        .scale(first.state().mass / total)
+        .add(second.state().velocity.scale(second.state().mass / total));
     if !barycenter.is_finite() || !barycenter_velocity.is_finite() {
         return Err(OrbitError::NumericalFailure);
     }
@@ -210,14 +212,14 @@ pub fn pair_state_at(
     }
     let first = unique_member(masses, pair.first)?;
     let second = unique_member(masses, pair.second)?;
-    if !first.mass.is_finite()
-        || !second.mass.is_finite()
-        || first.mass <= 0.0
-        || second.mass <= 0.0
+    if !first.state().mass.is_finite()
+        || !second.state().mass.is_finite()
+        || first.state().mass <= 0.0
+        || second.state().mass <= 0.0
     {
         return Err(OrbitError::InvalidInput);
     }
-    let total = first.mass + second.mass;
+    let total = first.state().mass + second.state().mass;
     let mu = gravitational_constant * total;
     let mean_motion = (mu / elements.semi_major_axis.powi(3)).sqrt();
     let mean = wrap(elements.mean_anomaly + mean_motion * elapsed_seconds);
@@ -237,24 +239,28 @@ pub fn pair_state_at(
         elements.argument_periapsis,
     );
     let current_barycenter = barycenter.add(barycenter_velocity.scale(elapsed_seconds));
-    let first_mass_fraction = first.mass / total;
-    let second_mass_fraction = second.mass / total;
-    let a = PointMass {
-        phenomenon: pair.first,
-        mass: first.mass,
-        position: current_barycenter.subtract(r.scale(second_mass_fraction)),
-        velocity: barycenter_velocity.subtract(v.scale(second_mass_fraction)),
-    };
-    let b = PointMass {
-        phenomenon: pair.second,
-        mass: second.mass,
-        position: current_barycenter.add(r.scale(first_mass_fraction)),
-        velocity: barycenter_velocity.add(v.scale(first_mass_fraction)),
-    };
-    if !a.position.is_finite()
-        || !a.velocity.is_finite()
-        || !b.position.is_finite()
-        || !b.velocity.is_finite()
+    let first_mass_fraction = first.state().mass / total;
+    let second_mass_fraction = second.state().mass / total;
+    let a = PointMass::new(
+        pair.first,
+        crate::phenomena::PointMassState {
+            mass: first.state().mass,
+            position: current_barycenter.subtract(r.scale(second_mass_fraction)),
+            velocity: barycenter_velocity.subtract(v.scale(second_mass_fraction)),
+        },
+    );
+    let b = PointMass::new(
+        pair.second,
+        crate::phenomena::PointMassState {
+            mass: second.state().mass,
+            position: current_barycenter.add(r.scale(first_mass_fraction)),
+            velocity: barycenter_velocity.add(v.scale(first_mass_fraction)),
+        },
+    );
+    if !a.state().position.is_finite()
+        || !a.state().velocity.is_finite()
+        || !b.state().position.is_finite()
+        || !b.state().velocity.is_finite()
     {
         return Err(OrbitError::NumericalFailure);
     }
@@ -262,7 +268,7 @@ pub fn pair_state_at(
 }
 
 fn unique_member(masses: &[PointMass], id: PhenomenonId) -> Result<&PointMass, OrbitError> {
-    let mut matching = masses.iter().filter(|mass| mass.phenomenon == id);
+    let mut matching = masses.iter().filter(|mass| mass.id() == id);
     let member = matching.next().ok_or(OrbitError::MissingMember)?;
     if matching.next().is_some() {
         return Err(OrbitError::InvalidInput);

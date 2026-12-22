@@ -80,7 +80,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             };
         }
 
-        let pair = match OrbitPair::new(masses[0].phenomenon, masses[1].phenomenon) {
+        let pair = match OrbitPair::new(masses[0].id(), masses[1].id()) {
             Ok(pair) => pair,
             Err(error) => {
                 self.entry_evidence = 0;

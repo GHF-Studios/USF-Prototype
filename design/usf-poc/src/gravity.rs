@@ -1,7 +1,9 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{MASS_A_ID, MASS_B_ID, PhenomenonId, UNIVERSE_ID};
+use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf::field::FieldRead;
+
+pub use crate::phenomena::{PhenomenonId, PointMassPhenomenon as PointMass};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vec3(pub [f64; 3]);
@@ -33,16 +35,6 @@ impl Vec3 {
 }
 
 pub use crate::fields::gravity::GravitationalField;
-
-/// Solver snapshot joining a Phenomenon identity to the physical values needed
-/// by the gravity and orbit algorithms.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PointMass {
-    pub phenomenon: PhenomenonId,
-    pub mass: f64,
-    pub position: Vec3,
-    pub velocity: Vec3,
-}
 
 pub(crate) struct DriftedTarget {
     body: PointMass,
@@ -101,18 +93,22 @@ impl GravitySettings {
 
 pub fn initial_masses() -> Vec<PointMass> {
     vec![
-        PointMass {
-            phenomenon: MASS_A_ID,
-            mass: 1.0,
-            position: Vec3([-1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0, -0.5, 0.0]),
-        },
-        PointMass {
-            phenomenon: MASS_B_ID,
-            mass: 1.0,
-            position: Vec3([1.0, 0.0, 0.0]),
-            velocity: Vec3([0.0, 0.5, 0.0]),
-        },
+        PointMass::new(
+            MASS_A_ID,
+            PointMassState {
+                mass: 1.0,
+                position: Vec3([-1.0, 0.0, 0.0]),
+                velocity: Vec3([0.0, -0.5, 0.0]),
+            },
+        ),
+        PointMass::new(
+            MASS_B_ID,
+            PointMassState {
+                mass: 1.0,
+                position: Vec3([1.0, 0.0, 0.0]),
+                velocity: Vec3([0.0, 0.5, 0.0]),
+            },
+        ),
     ]
 }
 
@@ -120,7 +116,7 @@ pub fn initial_masses() -> Vec<PointMass> {
 pub fn radial_fall_masses() -> Vec<PointMass> {
     let mut masses = initial_masses();
     for mass in &mut masses {
-        mass.velocity = Vec3([0.0; 3]);
+        mass.state_mut().velocity = Vec3([0.0; 3]);
     }
     masses
 }
@@ -147,17 +143,17 @@ pub fn step_masses_from_sources(
     let drifted = drift_targets(masses, &initial_field, settings.dt)?;
     let moved_by_id = drifted
         .iter()
-        .map(|target| (target.body.phenomenon, &target.body))
+        .map(|target| (target.body.id(), &target.body))
         .collect::<std::collections::BTreeMap<_, _>>();
     let moved_sources = sources
         .iter()
         .map(|source| {
             moved_by_id
-                .get(&source.phenomenon)
-                .copied()
-                .ok_or(GravityError::InvalidBody(source.phenomenon))
+                .get(&source.id())
+                .cloned()
+                .ok_or(GravityError::InvalidBody(source.id()))
         })
-        .map(|source| source.copied())
+        .map(|source| source.cloned())
         .collect::<Result<Vec<_>, _>>()?;
     let next_field = point_mass_gravity_field(&moved_sources, settings)?;
     kick_targets(drifted, &next_field, settings.dt)
@@ -180,7 +176,7 @@ where
         .iter()
         .map(|body| {
             field
-                .sample(&body.position)?
+                .sample(&body.state().position)?
                 .ok_or(GravityError::MissingMassSample)
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -188,20 +184,22 @@ where
     let drifted = targets
         .iter()
         .zip(&acceleration)
-        .map(|(body, initial_acceleration)| DriftedTarget {
-            body: PointMass {
-                position: body
-                    .position
-                    .add(body.velocity.scale(dt))
-                    .add(initial_acceleration.scale(half_dt_squared)),
-                ..*body
-            },
-            initial_acceleration: *initial_acceleration,
+        .map(|(body, initial_acceleration)| {
+            let mut body = body.clone();
+            body.state_mut().position = body
+                .state()
+                .position
+                .add(body.state().velocity.scale(dt))
+                .add(initial_acceleration.scale(half_dt_squared));
+            DriftedTarget {
+                body,
+                initial_acceleration: *initial_acceleration,
+            }
         })
         .collect::<Vec<_>>();
     if drifted
         .iter()
-        .any(|target| !target.body.position.is_finite())
+        .any(|target| !target.body.state().position.is_finite())
     {
         return Err(GravityError::NumericalOverflow);
     }
@@ -224,7 +222,7 @@ where
         .iter()
         .map(|target| {
             field
-                .sample(&target.body.position)?
+                .sample(&target.body.state().position)?
                 .ok_or(GravityError::MissingMassSample)
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -232,14 +230,13 @@ where
         .into_iter()
         .zip(next_acceleration)
         .map(|(target, after)| {
-            let updated = PointMass {
-                velocity: target
-                    .body
-                    .velocity
-                    .add(target.initial_acceleration.add(after).scale(0.5 * dt)),
-                ..target.body
-            };
+            let mut updated = target.body;
+            updated.state_mut().velocity = updated
+                .state()
+                .velocity
+                .add(target.initial_acceleration.add(after).scale(0.5 * dt));
             updated
+                .state()
                 .velocity
                 .is_finite()
                 .then_some(updated)
@@ -258,16 +255,16 @@ pub(crate) fn validate_settings(settings: GravitySettings) -> Result<(), Gravity
 pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
-        if body.phenomenon == UNIVERSE_ID
-            || !body.mass.is_finite()
-            || body.mass < 0.0
-            || !body.position.is_finite()
-            || !body.velocity.is_finite()
+        if body.id() == UNIVERSE_ID
+            || !body.state().mass.is_finite()
+            || body.state().mass < 0.0
+            || !body.state().position.is_finite()
+            || !body.state().velocity.is_finite()
         {
-            return Err(GravityError::InvalidBody(body.phenomenon));
+            return Err(GravityError::InvalidBody(body.id()));
         }
-        if !ids.insert(body.phenomenon) {
-            return Err(GravityError::DuplicatePhenomenonId(body.phenomenon));
+        if !ids.insert(body.id()) {
+            return Err(GravityError::DuplicatePhenomenonId(body.id()));
         }
     }
     Ok(())

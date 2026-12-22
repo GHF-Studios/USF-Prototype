@@ -2,7 +2,7 @@ use usf::{field::FieldRead, kernel::Kernel, FieldId, FieldInstance};
 use usf_poc::{
     definition::GravityDefinition,
     fields::mass::{MassField, MassSource},
-    gravity::{step_masses_from_sources, GravityError, PointMass, Vec3},
+    gravity::{step_masses_from_sources, GravityError, Vec3},
     kernels::gravity::{GravityFieldInputs, GravityKernel},
 };
 
@@ -13,20 +13,11 @@ fn main() -> Result<(), String> {
         .field_contributors(&mass_field_id)
         .ok_or("the authored mass Field has no Phenomenon contributors")?;
 
-    let masses = definition
-        .initial_masses()
-        .iter()
-        .map(|phenomenon| PointMass {
-            phenomenon: phenomenon.id(),
-            mass: phenomenon.state().mass,
-            position: phenomenon.state().position,
-            velocity: phenomenon.state().velocity,
-        })
-        .collect::<Vec<_>>();
+    let masses = definition.initial_masses().to_vec();
     let sources = masses
         .iter()
-        .filter(|mass| contributors.contains(&mass.phenomenon))
-        .copied()
+        .filter(|mass| contributors.contains(&mass.id()))
+        .cloned()
         .collect::<Vec<_>>();
 
     let mass = FieldInstance::new(
@@ -35,8 +26,8 @@ fn main() -> Result<(), String> {
             sources
                 .iter()
                 .map(|source| MassSource {
-                    position: source.position,
-                    mass: source.mass,
+                    position: source.state().position,
+                    mass: source.state().mass,
                 })
                 .collect(),
         )
@@ -82,9 +73,9 @@ fn main() -> Result<(), String> {
     for mass in next {
         println!(
             "Phenomenon {} after one content step: position {:?}, velocity {:?}",
-            mass.phenomenon.get(),
-            mass.position.0,
-            mass.velocity.0
+            mass.id().get(),
+            mass.state().position.0,
+            mass.state().velocity.0
         );
     }
     Ok(())

@@ -1,5 +1,5 @@
 use crate::fields::relations::FieldPhenomenonRelations;
-use crate::phenomena::{PointMassPhenomenon, PointMassState};
+use crate::phenomena::PointMassPhenomenon;
 use std::collections::BTreeSet;
 
 use usf::{field::FieldId, phenomenon::PhenomenonId};
@@ -136,19 +136,7 @@ impl Default for GravityDefinition {
     fn default() -> Self {
         Self::new(
             crate::gravity::GravitySettings::default(),
-            crate::gravity::initial_masses()
-                .into_iter()
-                .map(|body| {
-                    PointMassPhenomenon::new(
-                        body.phenomenon,
-                        PointMassState {
-                            mass: body.mass,
-                            position: body.position,
-                            velocity: body.velocity,
-                        },
-                    )
-                })
-                .collect(),
+            crate::gravity::initial_masses(),
         )
         .expect("the default gravity POC has unique Phenomenon identities")
     }

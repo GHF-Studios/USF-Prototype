@@ -59,11 +59,11 @@ fn history_snapshots(history: &VecDeque<Frame>) -> Vec<TrajectorySnapshot> {
     for frame in history {
         for mass in &frame.masses {
             paths
-                .entry((mass.phenomenon, frame.segment_id, frame.model))
+                .entry((mass.id(), frame.segment_id, frame.model))
                 .or_default()
                 .push(TrajectoryPoint {
                     simulation_time: frame.simulation_time,
-                    position: mass.position.0.to_vec(),
+                    position: mass.state().position.0.to_vec(),
                 });
         }
     }
@@ -120,13 +120,10 @@ fn prediction_snapshots(
         prediction_semantic_state = prepared.semantic_state;
         let time = semantic.provenance.simulation_time + step as f64 * settings.dt;
         for mass in &prediction_state {
-            future
-                .entry(mass.phenomenon)
-                .or_default()
-                .push(TrajectoryPoint {
-                    simulation_time: time,
-                    position: mass.position.0.to_vec(),
-                });
+            future.entry(mass.id()).or_default().push(TrajectoryPoint {
+                simulation_time: time,
+                position: mass.state().position.0.to_vec(),
+            });
         }
     }
 
@@ -154,7 +151,8 @@ fn ideal_orbit_snapshots(
     ) else {
         return Vec::new();
     };
-    let mu = settings.gravitational_constant * current.iter().map(|body| body.mass).sum::<f64>();
+    let mu =
+        settings.gravitational_constant * current.iter().map(|body| body.state().mass).sum::<f64>();
     let period = std::f64::consts::TAU * (elements.semi_major_axis.powi(3) / mu).sqrt();
     if !period.is_finite() || period <= 0.0 {
         return Vec::new();
@@ -177,21 +175,21 @@ fn ideal_orbit_snapshots(
         for body in state {
             let existing = paths
                 .iter_mut()
-                .find(|path: &&mut TrajectorySnapshot| path.phenomenon_id == body.phenomenon);
+                .find(|path: &&mut TrajectorySnapshot| path.phenomenon_id == body.id());
             if let Some(path) = existing {
                 path.points.push(TrajectoryPoint {
                     simulation_time: time,
-                    position: body.position.0.to_vec(),
+                    position: body.state().position.0.to_vec(),
                 });
             } else {
                 paths.push(TrajectorySnapshot {
-                    phenomenon_id: body.phenomenon,
+                    phenomenon_id: body.id(),
                     segment_id: semantic.provenance.segment_id,
                     model: "one-period ideal Kepler geometry".into(),
                     kind: TrajectoryKind::Geometry,
                     points: vec![TrajectoryPoint {
                         simulation_time: time,
-                        position: body.position.0.to_vec(),
+                        position: body.state().position.0.to_vec(),
                     }],
                 });
             }

@@ -21,7 +21,7 @@ use usf_poc::{
     fields::mass::{MassField as MassSamples, MassSource},
     gravity::{initial_masses, step_masses, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::{GravityFieldInputs, GravityKernel},
-    phenomena::{MASS_A_ID, MASS_B_ID},
+    phenomena::{PointMassState, MASS_A_ID, MASS_B_ID},
 };
 
 #[derive(Component, Clone, Copy, Debug)]
@@ -79,14 +79,18 @@ fn advance_gravity(
     let mut snapshot: Vec<_> = phenomena
         .iter_mut()
         .filter(|(entity, ..)| contributors.0.contains(entity))
-        .map(|(_, id, state, _)| PointMass {
-            phenomenon: id.0,
-            mass: state.mass,
-            position: state.position,
-            velocity: state.velocity,
+        .map(|(_, id, state, _)| {
+            PointMass::new(
+                id.0,
+                PointMassState {
+                    mass: state.mass,
+                    position: state.position,
+                    velocity: state.velocity,
+                },
+            )
         })
         .collect();
-    snapshot.sort_by_key(|body| body.phenomenon);
+    snapshot.sort_by_key(|body| body.id());
 
     println!("before tick:");
     for (entity, id, state, name) in &mut phenomena {
@@ -106,10 +110,10 @@ fn advance_gravity(
     for body in next {
         let (_, _, mut state, _) = phenomena
             .iter_mut()
-            .find(|(_, id, _, _)| id.0 == body.phenomenon)
+            .find(|(_, id, _, _)| id.0 == body.id())
             .expect("each updated body must map to a stable Phenomenon identity");
-        state.position = body.position;
-        state.velocity = body.velocity;
+        state.position = body.state().position;
+        state.velocity = body.state().velocity;
     }
 
     println!("after tick:");
@@ -146,11 +150,11 @@ fn main() {
     for (index, body) in initial.into_iter().enumerate() {
         let name = if index == 0 { "Mass A" } else { "Mass B" };
         app.world_mut().spawn((
-            StablePhenomenonId(body.phenomenon),
+            StablePhenomenonId(body.id()),
             PhysicalState {
-                mass: body.mass,
-                position: body.position,
-                velocity: body.velocity,
+                mass: body.state().mass,
+                position: body.state().position,
+                velocity: body.state().velocity,
             },
             DisplayName(name),
             ContributesToMassField(field),
@@ -237,14 +241,18 @@ fn main() {
         let mut actual_sources: Vec<_> = states
             .iter()
             .filter(|(id, _)| *id == MASS_A_ID || *id == MASS_B_ID)
-            .map(|(id, state)| PointMass {
-                phenomenon: *id,
-                mass: state.mass,
-                position: state.position,
-                velocity: state.velocity,
+            .map(|(id, state)| {
+                PointMass::new(
+                    *id,
+                    PointMassState {
+                        mass: state.mass,
+                        position: state.position,
+                        velocity: state.velocity,
+                    },
+                )
             })
             .collect();
-        actual_sources.sort_by_key(|body| body.phenomenon);
+        actual_sources.sort_by_key(|body| body.id());
         assert_eq!(
             actual_sources, reference,
             "tick {tick}: selected source state"
@@ -263,8 +271,8 @@ fn main() {
                 sources
                     .iter()
                     .map(|body| MassSource {
-                        position: body.position,
-                        mass: body.mass,
+                        position: body.state().position,
+                        mass: body.state().mass,
                     })
                     .collect(),
             )
@@ -286,13 +294,15 @@ fn main() {
         assert_eq!(field_samples(&actual_sources), field_samples(&reference));
         let mass_a = actual_sources
             .iter()
-            .find(|body| body.phenomenon == MASS_A_ID)
+            .find(|body| body.id() == MASS_A_ID)
             .unwrap()
+            .state()
             .position;
         let mass_b = actual_sources
             .iter()
-            .find(|body| body.phenomenon == MASS_B_ID)
+            .find(|body| body.id() == MASS_B_ID)
             .unwrap()
+            .state()
             .position;
         assert!(
             (mass_a.0[0] - mass_b.0[0]).abs() < 2.0,

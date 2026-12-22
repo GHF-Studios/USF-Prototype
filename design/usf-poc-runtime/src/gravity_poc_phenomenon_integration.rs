@@ -1,40 +1,19 @@
-//! Projection between Core Phenomenon state and gravity solver snapshots.
+//! Validation and staging at the Phenomenon-to-Bevy state publication boundary.
 
 use usf_poc::{
-    gravity::PointMass,
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
-pub(crate) fn point_mass_phenomenon(body: PointMass) -> PointMassPhenomenon {
-    PointMassPhenomenon::new(
-        body.phenomenon,
-        PointMassState {
-            mass: body.mass,
-            position: body.position,
-            velocity: body.velocity,
-        },
-    )
-}
-
-pub(crate) fn point_mass_snapshot(body: &PointMassPhenomenon) -> PointMass {
-    PointMass {
-        phenomenon: body.id(),
-        mass: body.state().mass,
-        position: body.state().position,
-        velocity: body.state().velocity,
-    }
-}
-
-/// Project a prepared PointMass candidate back to the currently installed
-/// Phenomena, rejecting any identity change before the caller publishes state.
+/// Validate candidate identities, then extract typed states in current host
+/// order for publication into the host's separate PhenomenonState components.
 pub(crate) fn point_mass_candidate_states(
     live: &[PointMassPhenomenon],
-    candidate: Vec<PointMass>,
+    candidate: Vec<PointMassPhenomenon>,
 ) -> Result<Vec<PointMassState>, OrbitalTransitionError> {
     let candidate = candidate
         .into_iter()
-        .map(|body| (body.phenomenon, body))
+        .map(|body| (body.id(), body))
         .collect::<std::collections::BTreeMap<_, _>>();
     let live_ids = live
         .iter()
@@ -53,11 +32,7 @@ pub(crate) fn point_mass_candidate_states(
             let body = candidate
                 .get(&phenomenon.id())
                 .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
-            Ok(PointMassState {
-                mass: body.mass,
-                position: body.position,
-                velocity: body.velocity,
-            })
+            Ok(*body.state())
         })
         .collect()
 }

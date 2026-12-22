@@ -5,9 +5,9 @@ use commands::apply as apply_command;
 use observation::{computed_field_sample, phenomenon_snapshots, probe_position, scale_address};
 use usf_bevy_runtime::{SpatialScale, Universe, UniverseSeed};
 use usf_runtime_api::{
-    ComputedFieldSample, FieldPhenomenonMembershipSnapshot, InspectableValue,
-    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
-    SemanticStateSnapshot, UniverseDefinition, UniverseSnapshot, UniverseState,
+    ComputedFieldSample, FieldPhenomenonMembershipSnapshot, InspectableValue, ObservationContext,
+    RuntimeCommand, RuntimeCommandOutcome, RuntimeError, SemanticStateSnapshot, UniverseDefinition,
+    UniverseSnapshot, UniverseState,
 };
 
 #[path = "gravity_poc_commands.rs"]
@@ -30,7 +30,6 @@ use usf_poc::{
 };
 
 use crate::{
-    gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot},
     inventory::definition_inventory,
     orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
     POINT_MASS_SCALE,
@@ -132,7 +131,7 @@ impl GravityState {
     fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
         self.universe
             .phenomena::<PointMassState>(scale)
-            .map(|phenomena| phenomena.iter().map(point_mass_snapshot).collect())
+            .map(|phenomena| phenomena.to_vec())
     }
 }
 
@@ -325,13 +324,8 @@ impl UniverseState for GravityState {
             .with_resource::<GravityTransitionState, _>(Clone::clone);
         self.universe.update();
         if let Err(error) = self.synchronize_field_instances() {
-            self.universe.replace_phenomena::<PointMassState>(
-                POINT_MASS_SCALE,
-                previous_masses
-                    .into_iter()
-                    .map(point_mass_phenomenon)
-                    .collect(),
-            );
+            self.universe
+                .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, previous_masses);
             assert!(self
                 .universe
                 .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
@@ -386,7 +380,7 @@ impl GravityState {
     fn require_point_mass(&self, id: usf::phenomenon::PhenomenonId) -> Result<(), RuntimeError> {
         if self
             .point_masses(POINT_MASS_SCALE)
-            .is_some_and(|bodies| bodies.iter().any(|body| body.phenomenon == id))
+            .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id))
         {
             Ok(())
         } else {
@@ -456,12 +450,8 @@ impl GravityState {
         } else if semantic_state.state().active_model == ActiveModel::KeplerTwoBody
             && next_sources.len() > 2
             && semantic_state.subject().pair().is_some_and(|pair| {
-                next_sources
-                    .iter()
-                    .any(|body| body.phenomenon == pair.first)
-                    && next_sources
-                        .iter()
-                        .any(|body| body.phenomenon == pair.second)
+                next_sources.iter().any(|body| body.id() == pair.first)
+                    && next_sources.iter().any(|body| body.id() == pair.second)
             })
         {
             coordinator.note_external_bodies_added(
@@ -480,23 +470,16 @@ impl GravityState {
                 "orbital Semantic State is not installed".into(),
             ));
         }
-        self.universe.replace_phenomena::<PointMassState>(
-            POINT_MASS_SCALE,
-            candidate.into_iter().map(point_mass_phenomenon).collect(),
-        );
+        self.universe
+            .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, candidate);
         self.universe
             .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                 runtime.coordinator = coordinator;
                 runtime.field_relations = next_field_relations;
             });
         if let Err(error) = self.synchronize_field_instances() {
-            self.universe.replace_phenomena::<PointMassState>(
-                POINT_MASS_SCALE,
-                current_masses
-                    .into_iter()
-                    .map(point_mass_phenomenon)
-                    .collect(),
-            );
+            self.universe
+                .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, current_masses);
             assert!(self
                 .universe
                 .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));

@@ -211,12 +211,15 @@ is rationale and an invariant inventory, not current verification.
   rejects scales absent from the traversal. Unrelated map-backed Fields keep
   their own state.
 - Core `Phenomenon<T>` carries a stable `PhenomenonId` separately from typed
-  content state `T`. POC PointMass ECS state uses `PointMassState`, which has no
-  embedded ID; the solver's `PointMass` values are temporary projections. A
-  state replacement preserves the logical ID, while the host rejects scheduled
-  candidates that change the installed ID set. IDs remain unique per installed
-  typed domain only; one logical ID can appear in more than one typed domain,
-  but there is no cross-domain registry or relationship contract.
+  content state `T`. The gravity and orbit algorithms use the POC's
+  `Phenomenon<PointMassState>` directly; there is no second solver record that
+  duplicates its ID and physical values. The Bevy adapter stores ID and state
+  separately as ECS components and reconstructs the same typed Core value at
+  the content boundary. A state replacement preserves the logical ID, while
+  the host rejects scheduled candidates that change the installed ID set. IDs
+  remain unique per installed typed domain only; one logical ID can appear in
+  more than one typed domain, but there is no cross-domain registry or
+  relationship contract.
 - The Bevy host stores each typed manifestation's `PhenomenonId` and
   `PhenomenonState<T>` in separate components. State publication retains the
   identity component. Different typed manifestations can use the same logical

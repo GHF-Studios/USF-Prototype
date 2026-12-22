@@ -10,8 +10,7 @@ use usf_poc::{
 };
 
 use crate::{
-    composition::Context,
-    gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
+    composition::Context, gravity_poc_phenomenon_integration::point_mass_candidate_states,
     POINT_MASS_SCALE,
 };
 
@@ -58,10 +57,7 @@ fn install_fields(
     initial_masses: &[PointMassPhenomenon],
     relations: &FieldPhenomenonRelations,
 ) {
-    let masses = initial_masses
-        .iter()
-        .map(point_mass_snapshot)
-        .collect::<Vec<_>>();
+    let masses = initial_masses.iter().cloned().collect::<Vec<_>>();
     for scale in context.definition.spatial_scales().to_vec() {
         let at_scale = if scale == POINT_MASS_SCALE {
             masses.as_slice()
@@ -113,7 +109,7 @@ pub(crate) fn advance_point_masses(
             usf::semantic_state::SemanticStateId::new(ORBITAL_STATE_INSTANCE_ID),
             POINT_MASS_SCALE,
             move |masses, transition, semantic_state| {
-                let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
+                let snapshots = masses.to_vec();
                 let sources = mass_field_sources(&snapshots, &transition.field_relations);
                 let source_field =
                     usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);

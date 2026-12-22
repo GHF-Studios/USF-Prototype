@@ -25,10 +25,10 @@ pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapsh
         parent_id: None,
     })
     .chain(bodies.iter().map(|body| PhenomenonSnapshot {
-        id: body.phenomenon,
+        id: body.id(),
         type_id: Some(POINT_MASS_TYPE_ID.into()),
         properties: point_mass_properties(body),
-        name: point_mass_name(body.phenomenon),
+        name: point_mass_name(body.id()),
         kind: "Point mass".into(),
         parent_id: Some(UNIVERSE_ID),
     }))
@@ -47,15 +47,15 @@ pub(super) fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertyS
     vec![
         PhenomenonPropertySnapshot {
             id: POINT_MASS_MASS_PROPERTY_ID.into(),
-            value: InspectableValue::Scalar(body.mass),
+            value: InspectableValue::Scalar(body.state().mass),
         },
         PhenomenonPropertySnapshot {
             id: POINT_MASS_POSITION_PROPERTY_ID.into(),
-            value: InspectableValue::Vector(body.position.0.to_vec()),
+            value: InspectableValue::Vector(body.state().position.0.to_vec()),
         },
         PhenomenonPropertySnapshot {
             id: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
-            value: InspectableValue::Vector(body.velocity.0.to_vec()),
+            value: InspectableValue::Vector(body.state().velocity.0.to_vec()),
         },
     ]
 }

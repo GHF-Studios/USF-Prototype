@@ -12,10 +12,10 @@ use usf_poc::{
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
-    orbital::{OrbitalCoordinator, OrbitalSemanticStateInstance, initial_orbital_semantic_state},
-    phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
+    orbital::{initial_orbital_semantic_state, OrbitalCoordinator, OrbitalSemanticStateInstance},
+    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
 };
-use usf_poc_runtime::{GravityPoc, orbital_semantic_state_value};
+use usf_poc_runtime::{orbital_semantic_state_value, GravityPoc};
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, RuntimeError, UniverseDefinition,
 };
@@ -34,16 +34,7 @@ struct ReferenceRun {
 impl ReferenceRun {
     fn from_definition(definition: &GravityDefinition) -> Self {
         Self {
-            masses: definition
-                .initial_masses()
-                .iter()
-                .map(|phenomenon| PointMass {
-                    phenomenon: phenomenon.id(),
-                    mass: phenomenon.state().mass,
-                    position: phenomenon.state().position,
-                    velocity: phenomenon.state().velocity,
-                })
-                .collect(),
+            masses: definition.initial_masses().to_vec(),
             coordinator: OrbitalCoordinator::new(),
             semantic_state: initial_orbital_semantic_state(),
             settings: definition.settings(),
@@ -87,8 +78,8 @@ impl ReferenceRun {
             sources
                 .iter()
                 .map(|source| usf_poc::fields::mass::MassSource {
-                    position: source.position,
-                    mass: source.mass,
+                    position: source.state().position,
+                    mass: source.state().mass,
                 })
                 .collect(),
         )
@@ -208,19 +199,16 @@ fn compare_phenomena(
         .collect::<BTreeMap<_, _>>();
     let mut maximum = 0.0_f64;
     for expected in reference {
-        let properties = observed.get(&expected.phenomenon).ok_or_else(|| {
-            format!(
-                "Bevy snapshot lost Phenomenon {}",
-                expected.phenomenon.get()
-            )
-        })?;
+        let properties = observed
+            .get(&expected.id())
+            .ok_or_else(|| format!("Bevy snapshot lost Phenomenon {}", expected.id().get()))?;
         let actual_mass = scalar_property(properties, "mass")?;
         let actual_position = vector_property(properties, "position")?;
         let actual_velocity = vector_property(properties, "velocity")?;
         maximum = maximum
-            .max((expected.mass - actual_mass).abs())
-            .max(vector_error(expected.position, actual_position)?)
-            .max(vector_error(expected.velocity, actual_velocity)?);
+            .max((expected.state().mass - actual_mass).abs())
+            .max(vector_error(expected.state().position, actual_position)?)
+            .max(vector_error(expected.state().velocity, actual_velocity)?);
     }
     if reference.len() != observed.len() {
         return Err(format!(

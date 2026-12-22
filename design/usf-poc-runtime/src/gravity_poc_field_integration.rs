@@ -14,7 +14,7 @@ use usf_poc::{
 };
 use usf_runtime_api::RuntimeError;
 
-use crate::{gravity_poc_phenomenon_integration::point_mass_snapshot, POINT_MASS_SCALE};
+use crate::POINT_MASS_SCALE;
 
 /// Select positive-mass contributors for orbital classification and handoff.
 pub(crate) fn influencing_mass_sources(
@@ -23,7 +23,7 @@ pub(crate) fn influencing_mass_sources(
 ) -> Vec<PointMass> {
     mass_field_sources(masses, relations)
         .into_iter()
-        .filter(|mass| mass.mass > 0.0)
+        .filter(|mass| mass.state().mass > 0.0)
         .collect()
 }
 
@@ -43,7 +43,7 @@ pub(crate) fn synchronize_fields(
             .phenomena::<PointMassState>(scale)
             .unwrap_or_default()
             .iter()
-            .map(point_mass_snapshot)
+            .cloned()
             .collect::<Vec<_>>();
         let sources = mass_field_sources(&masses, relations);
         let mass_field = mass_field_from_point_masses(&sources)

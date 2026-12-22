@@ -11,9 +11,9 @@ use usf::classifier::Classifier;
 use usf::field::FieldId;
 
 use super::{
+    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
     ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
     OrbitalClassifier,
-    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -144,12 +144,8 @@ impl OrbitalCoordinator {
             let observation = if exact_two_body_sources(&next, sources) {
                 let classified = sources
                     .iter()
-                    .filter(|source| source.mass > 0.0)
-                    .filter_map(|source| {
-                        next.iter()
-                            .find(|body| body.phenomenon == source.phenomenon)
-                            .copied()
-                    })
+                    .filter(|source| source.state().mass > 0.0)
+                    .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
                     .collect::<Vec<_>>();
                 self.classifier.classify(&OrbitalClassificationInputs {
                     source_field: source_field.clone(),
@@ -291,28 +287,26 @@ impl OrbitalCoordinator {
 fn is_pair_sources(pair: OrbitPair, sources: &[PointMass]) -> bool {
     let pair_sources = sources
         .iter()
-        .copied()
-        .filter(|source| source.mass > 0.0)
+        .filter(|source| source.state().mass > 0.0)
+        .cloned()
         .collect::<Vec<_>>();
     pair_sources.len() == 2 && contains_pair(pair, &pair_sources)
 }
 
 fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {
-    bodies.iter().any(|body| body.phenomenon == pair.first)
-        && bodies.iter().any(|body| body.phenomenon == pair.second)
+    bodies.iter().any(|body| body.id() == pair.first)
+        && bodies.iter().any(|body| body.id() == pair.second)
 }
 
 fn exact_two_body_sources(masses: &[PointMass], sources: &[PointMass]) -> bool {
     let influencing = sources
         .iter()
-        .filter(|source| source.mass > 0.0)
+        .filter(|source| source.state().mass > 0.0)
         .collect::<Vec<_>>();
     influencing.len() == 2
-        && influencing.iter().all(|source| {
-            masses
-                .iter()
-                .any(|body| body.phenomenon == source.phenomenon)
-        })
+        && influencing
+            .iter()
+            .all(|source| masses.iter().any(|body| body.id() == source.id()))
 }
 
 fn differential_perturbation_ratio(
@@ -320,26 +314,37 @@ fn differential_perturbation_ratio(
     masses: &[PointMass],
     gravitational_constant: f64,
 ) -> f64 {
-    let Some(first) = masses.iter().find(|body| body.phenomenon == pair.first) else {
+    let Some(first) = masses.iter().find(|body| body.id() == pair.first) else {
         return f64::INFINITY;
     };
-    let Some(second) = masses.iter().find(|body| body.phenomenon == pair.second) else {
+    let Some(second) = masses.iter().find(|body| body.id() == pair.second) else {
         return f64::INFINITY;
     };
-    let separation = second.position.subtract(first.position).magnitude();
-    let reference = gravitational_constant * (first.mass + second.mass) / separation.powi(2);
+    let separation = second
+        .state()
+        .position
+        .subtract(first.state().position)
+        .magnitude();
+    let reference =
+        gravitational_constant * (first.state().mass + second.state().mass) / separation.powi(2);
     if !reference.is_finite() || reference <= f64::MIN_POSITIVE {
         return f64::INFINITY;
     }
     let external_sources = masses
         .iter()
-        .copied()
-        .filter(|body| body.phenomenon != pair.first && body.phenomenon != pair.second)
+        .filter(|body| body.id() != pair.first && body.id() != pair.second)
+        .cloned()
         .collect::<Vec<_>>();
-    let first_acceleration =
-        sample_unsoftened_field(&external_sources, gravitational_constant, first.position);
-    let second_acceleration =
-        sample_unsoftened_field(&external_sources, gravitational_constant, second.position);
+    let first_acceleration = sample_unsoftened_field(
+        &external_sources,
+        gravitational_constant,
+        first.state().position,
+    );
+    let second_acceleration = sample_unsoftened_field(
+        &external_sources,
+        gravitational_constant,
+        second.state().position,
+    );
     let (Ok(first_acceleration), Ok(second_acceleration)) =
         (first_acceleration, second_acceleration)
     else {

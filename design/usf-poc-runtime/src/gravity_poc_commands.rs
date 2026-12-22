@@ -9,7 +9,6 @@ use usf_runtime_api::{
 use super::GravityState;
 use crate::{
     gravity_definition_runtime::GravityTransitionState,
-    gravity_poc_phenomenon_integration::point_mass_phenomenon,
     orbital_inspection::{
         ARGUMENT_PERIAPSIS_PROPERTY_ID, ECCENTRICITY_PROPERTY_ID, INCLINATION_PROPERTY_ID,
         LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
@@ -44,7 +43,7 @@ pub(super) fn apply(
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             let body = candidate
                 .iter_mut()
-                .find(|body| body.phenomenon == phenomenon_id)
+                .find(|body| body.id() == phenomenon_id)
                 .expect("the PointMass was checked above");
             set_point_mass_property(body, &property_id, value)?;
             let field_relations = state.field_relations();
@@ -89,7 +88,7 @@ pub(super) fn apply(
                 .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0")
                 .into_iter()
-                .filter(|body| body.phenomenon != phenomenon_id)
+                .filter(|body| body.id() != phenomenon_id)
                 .collect();
             let mut field_relations = state.field_relations();
             field_relations.remove_phenomenon(phenomenon_id);
@@ -150,24 +149,18 @@ pub(super) fn apply(
                     "orbital Semantic State is not installed".into(),
                 ));
             }
-            state.universe.replace_phenomena::<PointMassState>(
-                POINT_MASS_SCALE,
-                prepared
-                    .masses
-                    .into_iter()
-                    .map(point_mass_phenomenon)
-                    .collect(),
-            );
+            state
+                .universe
+                .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, prepared.masses);
             state
                 .universe
                 .with_resource_mut::<GravityTransitionState, _>(|runtime| {
                     runtime.coordinator = prepared.coordinator;
                 });
             if let Err(error) = state.synchronize_field_instances() {
-                state.universe.replace_phenomena::<PointMassState>(
-                    POINT_MASS_SCALE,
-                    masses.into_iter().map(point_mass_phenomenon).collect(),
-                );
+                state
+                    .universe
+                    .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
                 assert!(state
                     .universe
                     .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state));
@@ -298,18 +291,22 @@ pub(super) fn parse_point_mass_properties(
     }
     let mass =
         parse_mass(mass.ok_or_else(|| RuntimeError("missing PointMass field `mass`".into()))?)?;
-    Ok(PointMass {
+    Ok(PointMass::new(
         phenomenon,
-        mass,
-        position: parse_vector(
-            "position",
-            position.ok_or_else(|| RuntimeError("missing PointMass field `position`".into()))?,
-        )?,
-        velocity: parse_vector(
-            "velocity",
-            velocity.ok_or_else(|| RuntimeError("missing PointMass field `velocity`".into()))?,
-        )?,
-    })
+        PointMassState {
+            mass,
+            position: parse_vector(
+                "position",
+                position
+                    .ok_or_else(|| RuntimeError("missing PointMass field `position`".into()))?,
+            )?,
+            velocity: parse_vector(
+                "velocity",
+                velocity
+                    .ok_or_else(|| RuntimeError("missing PointMass field `velocity`".into()))?,
+            )?,
+        },
+    ))
 }
 
 fn set_point_mass_property(
@@ -319,13 +316,13 @@ fn set_point_mass_property(
 ) -> Result<(), RuntimeError> {
     match (property_id, value) {
         (POINT_MASS_MASS_PROPERTY_ID, InspectableValue::Scalar(mass)) => {
-            body.mass = parse_mass(mass)?;
+            body.state_mut().mass = parse_mass(mass)?;
         }
         (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(position)) => {
-            body.position = parse_vector("position", position)?;
+            body.state_mut().position = parse_vector("position", position)?;
         }
         (POINT_MASS_VELOCITY_PROPERTY_ID, InspectableValue::Vector(velocity)) => {
-            body.velocity = parse_vector("velocity", velocity)?;
+            body.state_mut().velocity = parse_vector("velocity", velocity)?;
         }
         (POINT_MASS_MASS_PROPERTY_ID, _)
         | (POINT_MASS_POSITION_PROPERTY_ID, _)

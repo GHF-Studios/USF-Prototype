@@ -21,8 +21,8 @@ pub fn mass_field_sources(
     };
     masses
         .iter()
-        .filter(|mass| contributors.contains(&mass.phenomenon))
-        .copied()
+        .filter(|mass| contributors.contains(&mass.id()))
+        .cloned()
         .collect()
 }
 
@@ -33,8 +33,8 @@ pub fn mass_field_from_point_masses(
     let contributions = sources
         .iter()
         .map(|source| MassSource {
-            position: source.position,
-            mass: source.mass,
+            position: source.state().position,
+            mass: source.state().mass,
         })
         .collect();
     MassField::new(contributions)

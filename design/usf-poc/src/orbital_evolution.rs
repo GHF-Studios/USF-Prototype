@@ -2,7 +2,7 @@
 
 use crate::{
     gravity::{
-        GravitySettings, PointMass, Vec3, drift_targets, kick_targets, step_masses_from_sources,
+        drift_targets, kick_targets, step_masses_from_sources, GravitySettings, PointMass, Vec3,
     },
     gravity_field_integration::unsoftened_gravity_field_from_point_masses,
     orbit::{self, OrbitPair, OrbitalElements},
@@ -60,8 +60,8 @@ pub(crate) fn advance_kepler(
     };
     let spectators = masses
         .iter()
-        .copied()
-        .filter(|body| body.phenomenon != state.pair.first && body.phenomenon != state.pair.second)
+        .cloned()
+        .filter(|body| body.id() != state.pair.first && body.id() != state.pair.second)
         .collect::<Vec<_>>();
     if spectators.is_empty() {
         return Ok((propagated.to_vec(), next));
@@ -75,13 +75,13 @@ pub(crate) fn advance_kepler(
     let mut updates = propagated
         .into_iter()
         .chain(advanced_spectators)
-        .map(|body| (body.phenomenon, body))
+        .map(|body| (body.id(), body))
         .collect::<std::collections::BTreeMap<_, _>>();
     let next_masses = masses
         .iter()
         .map(|body| {
             updates
-                .remove(&body.phenomenon)
+                .remove(&body.id())
                 .ok_or(crate::orbit::OrbitError::MissingMember)
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -111,11 +111,11 @@ pub(crate) fn apply_elements(
     )?;
     let mut updates = propagated
         .into_iter()
-        .map(|body| (body.phenomenon, body))
+        .map(|body| (body.id(), body))
         .collect::<std::collections::BTreeMap<_, _>>();
     Ok(masses
         .iter()
-        .map(|body| updates.remove(&body.phenomenon).unwrap_or(*body))
+        .map(|body| updates.remove(&body.id()).unwrap_or_else(|| body.clone()))
         .collect())
 }
 
@@ -125,13 +125,13 @@ fn pair_members(
 ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
     let first = masses
         .iter()
-        .find(|body| body.phenomenon == pair.first)
-        .copied()
+        .find(|body| body.id() == pair.first)
+        .cloned()
         .ok_or(crate::orbit::OrbitError::MissingMember)?;
     let second = masses
         .iter()
-        .find(|body| body.phenomenon == pair.second)
-        .copied()
+        .find(|body| body.id() == pair.second)
+        .cloned()
         .ok_or(crate::orbit::OrbitError::MissingMember)?;
     Ok(vec![first, second])
 }
@@ -141,6 +141,6 @@ fn orbital_mean_motion(
     masses: &[PointMass],
     gravitational_constant: f64,
 ) -> f64 {
-    let mass_sum: f64 = masses.iter().map(|body| body.mass).sum();
+    let mass_sum: f64 = masses.iter().map(|body| body.state().mass).sum();
     (gravitational_constant * mass_sum / elements.semi_major_axis.powi(3)).sqrt()
 }
