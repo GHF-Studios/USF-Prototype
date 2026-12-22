@@ -1,6 +1,6 @@
 //! POC projection from orbital semantic state to the runtime inspection API.
 
-use crate::orbital::{ActiveModel, OrbitalSemanticStateInstance};
+use usf_poc::orbital::{ActiveModel, OrbitalSemanticStateInstance};
 use usf_runtime_api::InspectableValue;
 
 pub(crate) const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
@@ -15,6 +15,7 @@ pub(crate) const INCLINATION_PROPERTY_ID: &str = "inclination";
 pub(crate) const LONGITUDE_ASCENDING_NODE_PROPERTY_ID: &str = "longitude_ascending_node";
 pub(crate) const ARGUMENT_PERIAPSIS_PROPERTY_ID: &str = "argument_periapsis";
 pub(crate) const MEAN_ANOMALY_PROPERTY_ID: &str = "mean_anomaly";
+pub(crate) use usf_poc::orbital::ORBITAL_STATE_DEFINITION_ID;
 
 /// Project the POC semantic value to the shared runtime inspection contract.
 pub fn orbital_semantic_state_value(state: &OrbitalSemanticStateInstance) -> InspectableValue {

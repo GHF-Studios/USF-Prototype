@@ -12,10 +12,10 @@ use usf_poc::{
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     kernels::gravity::{GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs},
-    orbital::{orbital_semantic_state_value, OrbitalCoordinator},
+    orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
-    GravityPoc,
 };
+use usf_poc_runtime::{orbital_semantic_state_value, GravityPoc};
 use usf_runtime_api::{
     FieldProbe, InspectableValue, ObservationContext, RuntimeError, UniverseDefinition,
 };

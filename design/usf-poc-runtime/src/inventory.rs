@@ -1,17 +1,15 @@
 //! Explicit content declarations; Rust implementations remain authoritative.
 
-use super::GravityDefinition;
-use crate::orbital::ORBITAL_STATE_DEFINITION_ID;
-use crate::{
+use crate::orbital_inspection::{
+    ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID, BARYCENTER_VELOCITY_PROPERTY_ID,
+    ELEMENTS_PROPERTY_ID, ORBITAL_STATE_DEFINITION_ID, PAIR_PROPERTY_ID, SOURCE_FIELD_PROPERTY_ID,
+};
+use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField},
     gravity::Vec3,
     kernels::gravity::GravityKernel,
     orbit::{OrbitPair, OrbitalElements},
-    orbital::{
-        ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
-        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
-        SOURCE_FIELD_PROPERTY_ID,
-    },
+    orbital::{ActiveModel, OrbitalSemanticState},
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
         PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
@@ -22,9 +20,6 @@ use usf_runtime_api::definition::{
     ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
     FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
 };
-
-pub(crate) const MASS_ID: &str = MassField::DEFINITION_ID;
-pub(crate) const GRAVITY_ACCELERATION_ID: &str = GravitationalField::DEFINITION_ID;
 
 fn rust_type<T: 'static>() -> String {
     std::any::type_name::<T>().into()
@@ -38,9 +33,8 @@ fn property<T: 'static>(name: &str, description: &str) -> DefinitionProperty {
     }
 }
 
-impl GravityDefinition {
-    pub fn inventory(&self) -> DefinitionInventory {
-        DefinitionInventory {
+pub(crate) fn definition_inventory() -> DefinitionInventory {
+    DefinitionInventory {
             phenomenon_types: vec![PhenomenonTypeDefinition {
                 id: POINT_MASS_TYPE_ID.into(),
                 name: "Point mass".into(),
@@ -101,5 +95,4 @@ impl GravityDefinition {
                 ],
             }],
         }
-    }
 }

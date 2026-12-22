@@ -6,7 +6,7 @@ use usf::{
     semantic_state::{SemanticState, SemanticStateId},
 };
 
-pub(crate) const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
+pub const ORBITAL_STATE_DEFINITION_ID: &str = "orbital-semantics";
 pub(crate) const ORBITAL_STATE_INSTANCE_ID: &str = "orbital-state/primary";
 
 /// POC model used to advance the current quantitative Phenomenon state.

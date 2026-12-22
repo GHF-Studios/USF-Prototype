@@ -1,24 +1,15 @@
-pub(crate) mod gravity;
-mod inventory;
-pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, MASS_ID};
-
 use crate::fields::relations::FieldPhenomenonRelations;
-use crate::gravity_poc_phenomenon_integration::point_mass_phenomenon;
-use crate::phenomena::PointMassPhenomenon;
+use crate::phenomena::{PointMassPhenomenon, PointMassState};
 use std::collections::BTreeSet;
-use usf_bevy_runtime::{DefinitionContext, SpatialScale};
 
 use usf::{field::FieldId, phenomenon::PhenomenonId};
 
-/// The authored scale carrying the PointMass Phenomena in this gravity POC.
-pub(crate) const POINT_MASS_SCALE: SpatialScale = SpatialScale::new(0);
-
-/// Authored gravity content shared by inventory, instantiation, and reset.
+/// Authored gravity settings, initial Phenomenon state, and Field membership.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GravityDefinition {
     settings: crate::gravity::GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
-    pub(crate) field_relations: FieldPhenomenonRelations,
+    field_relations: FieldPhenomenonRelations,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +49,7 @@ impl GravityDefinition {
             }
         }
         let field_relations = FieldPhenomenonRelations::from_contributors(
-            FieldId::new(MASS_ID),
+            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
             initial_masses.iter().map(PointMassPhenomenon::id),
         );
         Ok(Self {
@@ -84,8 +75,8 @@ impl GravityDefinition {
     /// Replace the authored contributors to the POC's mass Field.
     ///
     /// The relation container is keyed by `FieldId`, but this gravity POC
-    /// currently evaluates only `MASS_ID`; other Field IDs have no runtime
-    /// effect here.
+    /// currently evaluates only the mass Field; other Field IDs have no
+    /// runtime effect here.
     pub fn with_mass_contributors(
         mut self,
         contributors: impl IntoIterator<Item = PhenomenonId>,
@@ -99,8 +90,10 @@ impl GravityDefinition {
         }) {
             return Err(GravityDefinitionError::UnknownContributor(*unknown));
         }
-        self.field_relations =
-            FieldPhenomenonRelations::from_contributors(FieldId::new(MASS_ID), contributors);
+        self.field_relations = FieldPhenomenonRelations::from_contributors(
+            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
+            contributors,
+        );
         Ok(self)
     }
 
@@ -117,9 +110,11 @@ impl GravityDefinition {
         {
             return Err(GravityDefinitionError::UnknownContributor(phenomenon));
         }
-        Ok(self
-            .field_relations
-            .set(FieldId::new(MASS_ID), phenomenon, contributes))
+        Ok(self.field_relations.set(
+            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
+            phenomenon,
+            contributes,
+        ))
     }
 
     /// Read authored contributors for a Field ID. Only the mass Field is
@@ -130,6 +125,11 @@ impl GravityDefinition {
     ) -> Option<&std::collections::BTreeSet<PhenomenonId>> {
         self.field_relations.contributors(field)
     }
+
+    /// Return the authored logical Field-to-Phenomenon membership relations.
+    pub fn field_relations(&self) -> &FieldPhenomenonRelations {
+        &self.field_relations
+    }
 }
 
 impl Default for GravityDefinition {
@@ -138,19 +138,18 @@ impl Default for GravityDefinition {
             crate::gravity::GravitySettings::default(),
             crate::gravity::initial_masses()
                 .into_iter()
-                .map(point_mass_phenomenon)
+                .map(|body| {
+                    PointMassPhenomenon::new(
+                        body.phenomenon,
+                        PointMassState {
+                            mass: body.mass,
+                            position: body.position,
+                            velocity: body.velocity,
+                        },
+                    )
+                })
                 .collect(),
         )
         .expect("the default gravity POC has unique Phenomenon identities")
     }
-}
-
-pub fn define(
-    definition: &mut DefinitionContext<'_>,
-    settings: crate::gravity::GravitySettings,
-    initial_masses: Vec<PointMassPhenomenon>,
-    field_relations: FieldPhenomenonRelations,
-) {
-    definition.set_spatial_scale_traversal((0..=35).rev().map(SpatialScale::new));
-    crate::composition::register(definition, settings, initial_masses, field_relations);
 }

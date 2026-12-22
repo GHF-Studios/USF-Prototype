@@ -1,6 +1,6 @@
 //! Projection between Core Phenomenon state and gravity solver snapshots.
 
-use crate::{
+use usf_poc::{
     gravity::PointMass,
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,

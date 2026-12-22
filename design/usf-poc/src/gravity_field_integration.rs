@@ -26,7 +26,8 @@ pub fn mass_field_sources(
         .collect()
 }
 
-pub(crate) fn mass_field_from_point_masses(
+/// Build the authored mass Field from the selected PointMass contributions.
+pub fn mass_field_from_point_masses(
     sources: &[PointMass],
 ) -> Result<FieldInstance<MassField>, GravityError> {
     let contributions = sources
@@ -41,7 +42,8 @@ pub(crate) fn mass_field_from_point_masses(
 }
 
 /// POC integration from PointMass Phenomena into the mass and gravity Fields.
-pub(crate) fn point_mass_gravity_field(
+/// Evaluate the gravity Kernel over the selected PointMass mass Field.
+pub fn point_mass_gravity_field(
     sources: &[PointMass],
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
@@ -53,7 +55,7 @@ pub(crate) fn point_mass_gravity_field(
 }
 
 /// Sample the exact pair model through the same typed Field/Kernel path.
-pub(crate) fn sample_unsoftened_field(
+pub fn sample_unsoftened_field(
     sources: &[PointMass],
     gravitational_constant: f64,
     position: Vec3,

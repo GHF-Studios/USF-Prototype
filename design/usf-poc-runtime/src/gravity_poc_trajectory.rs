@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use usf::phenomenon::PhenomenonId;
 use usf_runtime_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
-use crate::{
+use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::mass_field_sources,
@@ -85,7 +85,7 @@ fn prediction_snapshots(
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
-    let source_field = usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID);
+    let source_field = usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
         let sources = mass_field_sources(&prediction_state, field_relations);
@@ -148,7 +148,7 @@ fn ideal_orbit_snapshots(
     let mut paths = Vec::new();
     for index in 0..=ORBIT_GEOMETRY_SEGMENTS {
         let time = period * index as f64 / ORBIT_GEOMETRY_SEGMENTS as f64;
-        let Ok(state) = crate::orbit::pair_state_at(
+        let Ok(state) = usf_poc::orbit::pair_state_at(
             pair,
             current,
             elements,

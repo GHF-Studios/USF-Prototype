@@ -1,14 +1,16 @@
 use bevy_ecs::prelude::Resource;
-
-use crate::{
-    composition::Context,
-    definition::POINT_MASS_SCALE,
+use usf_poc::{
     fields::relations::FieldPhenomenonRelations,
     gravity_field_integration::mass_field_sources,
-    gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
     orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
+};
+
+use crate::{
+    composition::Context,
+    gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
+    POINT_MASS_SCALE,
 };
 
 #[derive(Clone, Resource)]
@@ -75,7 +77,7 @@ pub(crate) fn advance_point_masses(
                 let snapshots = masses.iter().map(point_mass_snapshot).collect::<Vec<_>>();
                 let sources = mass_field_sources(&snapshots, &transition.field_relations);
                 let source_field =
-                    usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID);
+                    usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
                 match transition.coordinator.prepare_step(
                     &snapshots,
                     &source_field,

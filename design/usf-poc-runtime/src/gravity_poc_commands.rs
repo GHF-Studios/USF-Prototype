@@ -8,22 +8,24 @@ use usf_runtime_api::{
 
 use super::{mass_field_sources, GravityState};
 use crate::{
-    definition,
-    definition::gravity::GravityTransitionState,
-    gravity::{PointMass, Vec3},
+    gravity_definition_runtime::GravityTransitionState,
     gravity_poc_phenomenon_integration::point_mass_phenomenon,
-    orbit::OrbitalElements,
-    orbital::{
+    orbital_inspection::{
         ARGUMENT_PERIAPSIS_PROPERTY_ID, ECCENTRICITY_PROPERTY_ID, INCLINATION_PROPERTY_ID,
         LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
         SEMI_MAJOR_AXIS_PROPERTY_ID,
     },
-    phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID,
-    },
+    POINT_MASS_SCALE,
 };
 use usf::field::FieldId;
+use usf_poc::{
+    gravity::{PointMass, Vec3},
+    orbit::OrbitalElements,
+    phenomena::{
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+    },
+};
 
 pub(super) fn apply(
     state: &mut GravityState,
@@ -37,7 +39,7 @@ pub(super) fn apply(
         } => {
             state.require_point_mass(phenomenon_id)?;
             let mut candidate = state
-                .point_masses(definition::POINT_MASS_SCALE)
+                .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             let body = candidate
                 .iter_mut()
@@ -52,34 +54,38 @@ pub(super) fn apply(
             type_id,
             properties,
         } => {
-            if type_id != crate::phenomena::POINT_MASS_TYPE_ID {
+            if type_id != POINT_MASS_TYPE_ID {
                 return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
             }
-            let id = crate::phenomena::PhenomenonId::new(state.next_phenomenon_id);
+            let id = usf::phenomenon::PhenomenonId::new(state.next_phenomenon_id);
             let next_id = state
                 .next_phenomenon_id
                 .checked_add(1)
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
             let body = parse_point_mass_properties(id, properties)?;
             let mut candidate = state
-                .point_masses(definition::POINT_MASS_SCALE)
+                .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             candidate.push(body);
             let mut field_relations = state.field_relations();
-            field_relations.set(FieldId::new(definition::MASS_ID), id, true);
+            field_relations.set(
+                FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
+                id,
+                true,
+            );
             state.validate_and_replace(candidate, field_relations)?;
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
             state.require_point_mass(phenomenon_id)?;
-            if crate::phenomena::is_permanent(phenomenon_id) {
+            if usf_poc::phenomena::is_permanent(phenomenon_id) {
                 return Err(RuntimeError(
                     "Mass A and Mass B are permanent Phenomena".into(),
                 ));
             }
             let candidate = state
-                .point_masses(definition::POINT_MASS_SCALE)
+                .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0")
                 .into_iter()
                 .filter(|body| body.phenomenon != phenomenon_id)
@@ -107,7 +113,7 @@ pub(super) fn apply(
             }
             let elements = parse_orbital_elements(value)?;
             let masses = state
-                .point_masses(definition::POINT_MASS_SCALE)
+                .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             let expected_subjects = semantic
                 .state
@@ -124,7 +130,7 @@ pub(super) fn apply(
             let prepared = semantic
                 .prepare_element_edit(
                     &masses,
-                    &usf::field::FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
+                    &usf::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
                     &sources,
                     state.settings,
                     elements,
@@ -154,7 +160,7 @@ pub(super) fn apply(
             contributes,
         } => {
             state.require_point_mass(phenomenon_id)?;
-            if field_id != definition::MASS_ID {
+            if field_id != usf_poc::fields::mass::MassField::DEFINITION_ID {
                 return Err(RuntimeError(format!(
                     "Field `{field_id}` does not accept PointMass contributors in this POC"
                 )));
@@ -186,7 +192,7 @@ pub(super) fn apply(
 }
 
 pub(super) fn parse_point_mass_properties(
-    phenomenon: crate::phenomena::PhenomenonId,
+    phenomenon: usf::phenomenon::PhenomenonId,
     properties: Vec<PhenomenonPropertyValue>,
 ) -> Result<PointMass, RuntimeError> {
     let mut mass = None;

@@ -6,8 +6,7 @@ use usf_runtime_api::{
     PhenomenonSnapshot,
 };
 
-use crate::{
-    definition,
+use usf_poc::{
     gravity::{GravitationalField, GravityError, PointMass, Vec3},
     gravity_field_integration::sample_unsoftened_field,
     phenomena::{
@@ -36,7 +35,7 @@ pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapsh
     .collect()
 }
 
-pub(super) fn point_mass_name(id: crate::phenomena::PhenomenonId) -> String {
+pub(super) fn point_mass_name(id: usf::phenomenon::PhenomenonId) -> String {
     match id {
         MASS_A_ID => "Mass A".into(),
         MASS_B_ID => "Mass B".into(),
@@ -112,11 +111,11 @@ pub(super) fn computed_field_sample(
     ComputedFieldSample {
         field_id: field
             .as_ref()
-            .map_or(definition::GRAVITY_ACCELERATION_ID, |field| {
+        .map_or(usf_poc::fields::gravity::GravitationalField::DEFINITION_ID, |field| {
                 field.id().as_str()
             })
             .into(),
-        source_field_id: Some(definition::MASS_ID.into()),
+        source_field_id: Some(usf_poc::fields::mass::MassField::DEFINITION_ID.into()),
         field_name: "Gravitational acceleration".into(),
         description: "Sampled from the computed 3D gravitational interaction field using the scalar mass Field derived from PointMass Phenomena at this scale.".into(),
         address: address.into(),

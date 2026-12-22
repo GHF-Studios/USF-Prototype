@@ -3136,6 +3136,13 @@ dependencies = [
 name = "usf-poc"
 version = "0.0.13"
 dependencies = [
+ "usf",
+]
+
+[[package]]
+name = "usf-poc-runtime"
+version = "0.0.1"
+dependencies = [
  "bevy_app",
  "bevy_ecs",
  "serde",
@@ -3143,6 +3150,7 @@ dependencies = [
  "usf",
  "usf-bevy-runtime",
  "usf-composition-graph",
+ "usf-poc",
  "usf-runtime-api",
 ]
 
@@ -3157,7 +3165,7 @@ dependencies = [
 name = "usf-runtime-workbench"
 version = "0.0.1"
 dependencies = [
- "usf-poc",
+ "usf-poc-runtime",
  "usf-runtime-api",
  "usf-runtime-workbench-ui",
 ]

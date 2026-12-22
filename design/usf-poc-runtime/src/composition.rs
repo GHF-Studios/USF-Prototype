@@ -1,6 +1,6 @@
 use usf_bevy_runtime::DefinitionContext;
 
-use crate::{
+use usf_poc::{
     fields::relations::FieldPhenomenonRelations, gravity::GravitySettings,
     phenomena::PointMassPhenomenon,
 };
@@ -36,12 +36,12 @@ pub struct CompiledFieldUse {
 
 pub(super) struct Context<'borrow, 'world> {
     pub(super) definition: &'borrow mut DefinitionContext<'world>,
-    pub(super) settings: GravitySettings,
-    pub(super) initial_masses: Vec<PointMassPhenomenon>,
-    pub(super) field_relations: FieldPhenomenonRelations,
+    pub(crate) settings: GravitySettings,
+    pub(crate) initial_masses: Vec<PointMassPhenomenon>,
+    pub(crate) field_relations: FieldPhenomenonRelations,
 }
 
-pub(super) fn register(
+pub(crate) fn register(
     definition: &mut DefinitionContext<'_>,
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
