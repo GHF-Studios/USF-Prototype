@@ -5,8 +5,8 @@ pub(crate) use inventory::{GRAVITY_ACCELERATION_ID, MASS_ID};
 use crate::fields::relations::FieldPhenomenonRelations;
 use crate::gravity_poc_phenomenon_integration::point_mass_phenomenon;
 use crate::phenomena::PointMassPhenomenon;
-use crate::runtime::{DefinitionContext, SpatialScale};
 use std::collections::BTreeSet;
+use usf_bevy_runtime::{DefinitionContext, SpatialScale};
 
 use usf::{field::FieldId, phenomenon::PhenomenonId};
 

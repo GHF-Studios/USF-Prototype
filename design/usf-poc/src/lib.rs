@@ -23,8 +23,6 @@ mod orbital_evolution;
 #[cfg(feature = "runtime")]
 pub mod phenomena;
 #[cfg(feature = "runtime")]
-pub mod runtime;
-#[cfg(feature = "runtime")]
 pub mod transition_error;
 
 #[cfg(feature = "runtime")]
@@ -33,7 +31,7 @@ pub fn compiled_composition() -> &'static [CompiledNode] {
 }
 
 #[cfg(feature = "runtime")]
-pub use gravity_poc::{GravityPoc, gravity_poc};
+pub use gravity_poc::{gravity_poc, GravityPoc};
 
 #[cfg(feature = "runtime")]
 pub mod fields;

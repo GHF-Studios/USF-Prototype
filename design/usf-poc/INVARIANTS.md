@@ -179,8 +179,9 @@ is rationale and an invariant inventory, not current verification.
   same concrete POC types. This does not make string IDs a compile-time type
   system or establish a general Kernel contract.
 - The POC installs PointMass Phenomenon state at its authored
-  `POINT_MASS_SCALE` before registering evolution. The Bevy host follows that
-  declared scale for access and updates instead of assuming Scale 0 internally;
+  `POINT_MASS_SCALE` before registering evolution through `usf-bevy-runtime`.
+  The Bevy host follows that declared scale for access and updates instead of
+  assuming Scale 0 internally;
   this gravity content currently selects Scale 0. Installation rejects scales
   outside the one-time configured traversal so a collection cannot become
   silently inert. The traversal is an explicit ordered list from coarser to

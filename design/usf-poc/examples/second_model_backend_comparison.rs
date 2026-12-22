@@ -2,7 +2,7 @@
 //! authored content model without changing the Universe implementation.
 
 use usf::phenomenon::{Phenomenon, PhenomenonId};
-use usf_poc::runtime::{SpatialScale, Universe, UniverseSeed};
+use usf_bevy_runtime::{SpatialScale, Universe, UniverseSeed};
 
 const SCALE: SpatialScale = SpatialScale::new(4);
 const TICKS: usize = 240;

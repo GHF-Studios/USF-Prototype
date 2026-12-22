@@ -2,16 +2,16 @@ use std::{collections::BTreeMap, convert::Infallible};
 
 use usf::field::FieldRead;
 
-/// Key contract for the POC runtime's ordered, addressable Field storage.
+/// Key contract for the host's ordered, addressable Field storage.
 ///
-/// This is one POC storage choice. Core Fields do not require ordered
+/// This is one backend storage choice. Core Fields do not require ordered
 /// addresses or this map representation.
 pub trait FieldKey {
     type Address: Ord;
     type Value;
 }
 
-/// A POC Field represented as values indexed by ordered addresses.
+/// A Field represented as values indexed by ordered addresses.
 pub struct Field<K: FieldKey> {
     values: BTreeMap<K::Address, K::Value>,
 }

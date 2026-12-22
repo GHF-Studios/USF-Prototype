@@ -1,4 +1,4 @@
-//! POC mapping between logical Phenomena and per-Phenomenon Bevy entities.
+//! Mapping between logical Phenomena and per-Phenomenon Bevy entities.
 //!
 //! Stable `PhenomenonId` values identify content actors. Bevy `Entity` values
 //! are private host handles and must not escape this adapter as USF identity.

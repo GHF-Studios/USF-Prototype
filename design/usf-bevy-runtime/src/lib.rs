@@ -1,3 +1,9 @@
+//! Bevy execution host for backend-neutral USF contracts.
+//!
+//! Stable USF IDs remain the content-facing identities. ECS entities and
+//! resource access stay inside this backend adapter; this crate has no
+//! inspection API or composition-graph dependency.
+
 use bevy_app::{App, TaskPoolPlugin, Update};
 use bevy_ecs::{prelude::*, schedule::ScheduleLabel};
 use std::collections::HashSet;
@@ -8,11 +14,11 @@ pub use field::{Field, FieldKey};
 
 mod phenomena;
 use phenomena::{
-    PhenomenonDomain, PhenomenonInstance, collect_phenomena, install_phenomena,
-    publish_existing_phenomena, replace_phenomena, validate_existing_phenomena,
+    collect_phenomena, install_phenomena, publish_existing_phenomena, replace_phenomena,
+    validate_existing_phenomena, PhenomenonDomain, PhenomenonInstance,
 };
 
-/// A POC-local spatial scale label; traversal order is authored separately.
+/// A host-local spatial scale label; traversal order is authored separately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SpatialScale(i32);
 
@@ -26,10 +32,10 @@ impl SpatialScale {
     }
 }
 
-/// Recorded run context. The POC does not use this seed to generate state.
+/// Recorded run context. The host passes no seed policy into content.
 pub struct UniverseSeed(pub u64);
 
-/// Bevy adapter for a core field. Thread-safety requirements apply only here.
+/// Bevy resource adapter for a typed Field representation.
 #[derive(Resource)]
 pub struct FieldResource<K: FieldKey + 'static>(pub Field<K>)
 where
@@ -77,10 +83,10 @@ impl DefinitionContext<'_> {
         install_phenomena::<T>(self.0.world_mut(), scale, values);
     }
 
-    pub(crate) fn insert_resource<R: Resource>(&mut self, resource: R) {
+    pub fn insert_resource<R: Resource>(&mut self, resource: R) {
         assert!(
             !self.0.world().contains_resource::<R>(),
-            "POC resource already installed"
+            "Runtime resource already installed"
         );
         self.0.insert_resource(resource);
     }
@@ -123,7 +129,7 @@ impl DefinitionContext<'_> {
     /// candidates. Both `T::clone` and `R::clone` must provide independent
     /// candidate state for failure-atomic publication; Rust's `Clone` trait
     /// alone does not ensure this for shared interior-mutability values.
-    pub(crate) fn add_phenomenon_system_with_resource<T, R>(
+    pub fn add_phenomenon_system_with_resource<T, R>(
         &mut self,
         mut run: impl FnMut(&mut [Phenomenon<T>], &mut R) + Send + Sync + 'static,
     ) where
@@ -266,7 +272,7 @@ impl Universe {
         (scale == domain.scale).then(|| collect_phenomena::<T>(self.app.world()))
     }
 
-    pub(crate) fn replace_phenomena<T>(&mut self, values: Vec<Phenomenon<T>>)
+    pub fn replace_phenomena<T>(&mut self, values: Vec<Phenomenon<T>>)
     where
         T: Clone + Send + Sync + 'static,
     {
@@ -277,14 +283,11 @@ impl Universe {
         replace_phenomena::<T>(self.app.world_mut(), values);
     }
 
-    pub(crate) fn with_resource<R: Resource, Output>(
-        &self,
-        read: impl FnOnce(&R) -> Output,
-    ) -> Output {
+    pub fn with_resource<R: Resource, Output>(&self, read: impl FnOnce(&R) -> Output) -> Output {
         read(self.app.world().resource::<R>())
     }
 
-    pub(crate) fn with_resource_mut<R: Resource, Output>(
+    pub fn with_resource_mut<R: Resource, Output>(
         &mut self,
         update: impl FnOnce(&mut R) -> Output,
     ) -> Output

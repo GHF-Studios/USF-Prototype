@@ -3106,6 +3106,15 @@ name = "usf"
 version = "0.0.13"
 
 [[package]]
+name = "usf-bevy-runtime"
+version = "0.1.0"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "usf",
+]
+
+[[package]]
 name = "usf-composition-graph"
 version = "0.1.0"
 dependencies = [
@@ -3132,6 +3141,7 @@ dependencies = [
  "serde",
  "toml",
  "usf",
+ "usf-bevy-runtime",
  "usf-composition-graph",
  "usf-runtime-api",
 ]
