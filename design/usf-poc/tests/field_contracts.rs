@@ -53,7 +53,7 @@ fn typed_kernel_reads_unique_positions_from_a_non_map_field() {
     let scalar = Scalar(std::cell::Cell::new(0));
     let output = GravityKernel::evaluate(
         &scalar,
-        &bodies(),
+        vec![Vec3([0.0; 3]), Vec3([0.0; 3])],
         GravitySettings {
             softening: 1.0,
             ..Default::default()
@@ -83,11 +83,19 @@ fn kernel_distinguishes_absent_mass_sample_from_failed_sample() {
         }
     }
     assert!(matches!(
-        GravityKernel::evaluate(&Scalar(true), &bodies(), GravitySettings::default()),
+        GravityKernel::evaluate(
+            &Scalar(true),
+            vec![Vec3([0.0; 3])],
+            GravitySettings::default()
+        ),
         Err(GravityError::MissingMassSample)
     ));
     assert!(matches!(
-        GravityKernel::evaluate(&Scalar(false), &bodies(), GravitySettings::default()),
+        GravityKernel::evaluate(
+            &Scalar(false),
+            vec![Vec3([0.0; 3])],
+            GravitySettings::default()
+        ),
         Err(GravityError::NumericalOverflow)
     ));
 }
@@ -339,7 +347,11 @@ fn mass_field_reports_overflow_and_kernel_propagates_it() {
         Err(GravityError::NumericalOverflow)
     );
     assert!(matches!(
-        GravityKernel::evaluate(&field, &bodies, GravitySettings::default()),
+        GravityKernel::evaluate(
+            &field,
+            bodies.iter().map(|body| body.position),
+            GravitySettings::default()
+        ),
         Err(GravityError::NumericalOverflow)
     ));
 }

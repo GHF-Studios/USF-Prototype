@@ -20,7 +20,9 @@ general policies imposed by the USF Core.
   requested world position and returns zero elsewhere. It is not a continuous
   density and does not imply a storage layout.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
-  Kernel from scalar mass samples and source locations. No canonical grid is
+  Kernel from scalar mass samples and a sequence of source locations. The
+  Kernel does not depend on PointMass or a Field storage representation; POC
+  content supplies locations from its Phenomena. No canonical grid is
   allocated. Missing input and failed input sampling remain distinct errors.
 - Orbital classification is Semantic State derived from Phenomenon state. It
   is observed separately from Phenomena and Field samples; a fallback to raw

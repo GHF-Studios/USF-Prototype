@@ -89,7 +89,7 @@ pub fn sample_unsoftened_field(
     let mass = crate::fields::mass::MassField::new(sources)?;
     crate::kernels::gravity::GravityKernel::evaluate_unsoftened(
         &mass,
-        sources,
+        sources.iter().map(|source| source.position),
         gravitational_constant,
     )?
     .sample(position)

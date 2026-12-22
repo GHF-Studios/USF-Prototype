@@ -15,7 +15,11 @@ pub struct GravitationalField {
 }
 impl GravitationalField {
     pub fn new(sources: &[PointMass], settings: GravitySettings) -> Result<Self, GravityError> {
-        GravityKernel::evaluate(&MassField::new(sources)?, sources, settings)
+        GravityKernel::evaluate(
+            &MassField::new(sources)?,
+            sources.iter().map(|source| source.position),
+            settings,
+        )
     }
     pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {

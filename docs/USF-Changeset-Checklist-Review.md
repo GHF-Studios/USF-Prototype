@@ -88,7 +88,7 @@ Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity
 | 3.6 | Required, optional, conditional, and dynamic dependencies | Missing | Gravity’s mass input is fixed and required; no general authored dependency policy exists. |
 | 3.7 | Field state/functionality beyond sampling/storage | Partial | Computed gravitational Field carries source/settings data and samples; there is no general Field participant contract. |
 | 3.8 | Field scale hierarchy | Missing | No Field parent/child hierarchy exists. |
-| 3.9 | Kernels avoid storage/source representation coupling | Partial | Kernel is generic over `FieldRead`, but still requires `&[PointMass]` for source locations. |
+| 3.9 | Kernels avoid storage/source representation coupling | **Met (gravity POC Kernel)** | `GravityKernel` consumes a generic `FieldRead` plus `IntoIterator<Item = Vec3>` source locations; it no longer accepts `PointMass` or a concrete Field. The POC adapter maps its PointMass Phenomena to positions. Its 3D location type and gravity output remain content-specific. |
 | 3.10 | Semantics for absent, zero, unavailable, invalid | Partial | `Ok(None)` and `Err` differ; mass sampling returns zero away from sources. “Unavailable” and missing scale behavior remain local/ad hoc. |
 
 ## 4. Kernels — Critical
