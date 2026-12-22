@@ -1,9 +1,27 @@
 use crate::{
     fields::mass::{MassField, MassSource},
+    fields::relations::FieldPhenomenonRelations,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::GravityKernel,
 };
 use usf::field::{FieldId, FieldInstance, FieldRead};
+
+/// Project the authored mass-Field membership relation onto live PointMasses.
+/// Non-members remain valid evolution targets; this only chooses Field sources.
+pub fn mass_field_sources(
+    masses: &[PointMass],
+    relations: &FieldPhenomenonRelations,
+) -> Vec<PointMass> {
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    let Some(contributors) = relations.contributors(&field_id) else {
+        return Vec::new();
+    };
+    masses
+        .iter()
+        .filter(|mass| contributors.contains(&mass.phenomenon))
+        .copied()
+        .collect()
+}
 
 pub(crate) fn mass_field_from_point_masses(
     sources: &[PointMass],
@@ -16,7 +34,7 @@ pub(crate) fn mass_field_from_point_masses(
         })
         .collect();
     MassField::new(contributions)
-        .map(|field| FieldInstance::new(FieldId::new(crate::definition::MASS_ID), field))
+        .map(|field| FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), field))
 }
 
 /// POC integration from PointMass Phenomena into the mass and gravity Fields.

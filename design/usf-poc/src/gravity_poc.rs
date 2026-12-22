@@ -14,7 +14,9 @@ mod observation;
 mod trajectory;
 
 use crate::fields::relations::FieldPhenomenonRelations;
-use crate::gravity_field_integration::{mass_field_from_point_masses, point_mass_gravity_field};
+use crate::gravity_field_integration::{
+    mass_field_from_point_masses, mass_field_sources, point_mass_gravity_field,
+};
 use crate::gravity_poc_phenomenon_integration::{point_mass_phenomenon, point_mass_snapshot};
 use crate::orbital::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value};
 use crate::{
@@ -26,7 +28,6 @@ use crate::{
 };
 use commands::apply as apply_command;
 use observation::{computed_field_sample, phenomenon_snapshots, probe_position, scale_address};
-use usf::field::FieldId;
 
 /// The gravity UniverseDefinition shipped by this POC.
 #[derive(Clone, Debug)]
@@ -381,21 +382,6 @@ impl GravityState {
         self.record_current_state();
         Ok(())
     }
-}
-
-fn mass_field_sources(
-    masses: &[PointMass],
-    relations: &FieldPhenomenonRelations,
-) -> Vec<PointMass> {
-    let field_id = FieldId::new(definition::MASS_ID);
-    let Some(contributors) = relations.contributors(&field_id) else {
-        return Vec::new();
-    };
-    masses
-        .iter()
-        .filter(|mass| contributors.contains(&mass.phenomenon))
-        .copied()
-        .collect()
 }
 
 fn influencing_mass_sources(

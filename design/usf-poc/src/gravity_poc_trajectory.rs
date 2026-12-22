@@ -10,9 +10,9 @@ use usf::phenomenon::PhenomenonId;
 use usf_runtime_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
-    definition::MASS_ID,
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitySettings, PointMass},
+    gravity_field_integration::mass_field_sources,
     orbital::OrbitalCoordinator,
 };
 
@@ -122,21 +122,6 @@ fn prediction_snapshots(
             kind: TrajectoryKind::Prediction,
             points,
         })
-        .collect()
-}
-
-fn mass_field_sources(
-    masses: &[PointMass],
-    relations: &FieldPhenomenonRelations,
-) -> Vec<PointMass> {
-    let field_id = usf::field::FieldId::new(MASS_ID);
-    let Some(contributors) = relations.contributors(&field_id) else {
-        return Vec::new();
-    };
-    masses
-        .iter()
-        .filter(|mass| contributors.contains(&mass.phenomenon))
-        .copied()
         .collect()
 }
 

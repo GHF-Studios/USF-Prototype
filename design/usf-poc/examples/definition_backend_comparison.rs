@@ -11,6 +11,7 @@ use usf_poc::{
     definition::GravityDefinition,
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass, Vec3},
+    gravity_field_integration::mass_field_sources,
     kernels::gravity::GravityKernel,
     orbital::{OrbitalCoordinator, orbital_semantic_state_value},
     phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
@@ -67,17 +68,7 @@ impl ReferenceRun {
     }
 
     fn sources(&self) -> Vec<PointMass> {
-        let Some(contributors) = self
-            .relations
-            .contributors(&FieldId::new(MassField::DEFINITION_ID))
-        else {
-            return Vec::new();
-        };
-        self.masses
-            .iter()
-            .filter(|mass| contributors.contains(&mass.phenomenon))
-            .copied()
-            .collect()
+        mass_field_sources(&self.masses, &self.relations)
     }
 
     fn field_samples(&self, probes: &[Vec3]) -> Result<Vec<Vec3>, String> {
