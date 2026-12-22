@@ -29,6 +29,12 @@ general policies imposed by the USF Core.
   position and returns zero elsewhere. A zero contribution is valid here;
   positive mass and identity uniqueness remain Phenomenon/physics validation.
   It is not a continuous density and does not imply a storage layout.
+- The POC mass Field reports each distinct position with a contribution once.
+  Gravity evaluation discovers its source positions from the same mass Field
+  instance it samples, so Field data and Kernel source locations cannot diverge
+  in the production adapter. This is a POC-specific discovery rule; it does
+  not define Field-to-Phenomenon membership, dynamic relation changes, or a
+  general contributor-enumeration contract in Core.
 - `gravity-acceleration` is evaluated at the requested position by the gravity
   Kernel from scalar mass samples and a sequence of source locations. The
   Kernel does not depend on PointMass or a Field storage representation; the

@@ -23,6 +23,18 @@ impl MassField {
         }
         Ok(Self { sources })
     }
+
+    /// Return the distinct addresses with authored contributions, preserving
+    /// the first occurrence order. Coincident contributions share one sample.
+    pub fn source_positions(&self) -> Vec<Vec3> {
+        let mut positions = Vec::new();
+        for source in &self.sources {
+            if !positions.contains(&source.position) {
+                positions.push(source.position);
+            }
+        }
+        positions
+    }
 }
 impl FieldRead for MassField {
     type Address = Vec3;
@@ -43,5 +55,34 @@ impl FieldRead for MassField {
         } else {
             Err(GravityError::NumericalOverflow)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MassField, MassSource};
+    use crate::gravity::Vec3;
+
+    #[test]
+    fn mass_field_discovers_each_contributing_position_once() {
+        let first = Vec3([1.0, 0.0, 0.0]);
+        let second = Vec3([0.0, 2.0, 0.0]);
+        let field = MassField::new(vec![
+            MassSource {
+                position: first,
+                mass: 2.0,
+            },
+            MassSource {
+                position: first,
+                mass: 3.0,
+            },
+            MassSource {
+                position: second,
+                mass: 5.0,
+            },
+        ])
+        .unwrap();
+
+        assert_eq!(field.source_positions(), vec![first, second]);
     }
 }
