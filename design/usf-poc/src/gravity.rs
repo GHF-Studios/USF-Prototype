@@ -112,15 +112,6 @@ pub fn initial_masses() -> Vec<PointMass> {
     ]
 }
 
-/// Former radial-fall start retained for classification and fallback tests.
-pub fn radial_fall_masses() -> Vec<PointMass> {
-    let mut masses = initial_masses();
-    for mass in &mut masses {
-        mass.state_mut().velocity = Vec3([0.0; 3]);
-    }
-    masses
-}
-
 pub fn step_masses(
     masses: &[PointMass],
     settings: GravitySettings,

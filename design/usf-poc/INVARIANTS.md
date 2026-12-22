@@ -1,9 +1,8 @@
 # USF POC invariants
 
 This file records intended behavioral claims for the POC implementation. These
-are POC choices, not general policies imposed by the USF Core. The automated
-regression tests that previously exercised some claims were removed; this prose
-is rationale and an invariant inventory, not current verification.
+are POC choices, not general policies imposed by the USF Core. The statements
+below explain design invariants; they do not claim independent verification.
 
 ## Phenomena, Fields, and Semantic State
 
@@ -261,7 +260,3 @@ is rationale and an invariant inventory, not current verification.
 - Accepted edits update physical state and the dependent orbital
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.
-
-## Verification status
-
-The regression tests previously listed here were removed in the December 2026 cleanup at the user's direction. The invariant statements above remain the intended behavioral contracts, but there is no automated test suite currently exercising them. Earlier test results in the Living Research Map and historical slice notes describe verification that existed at those checkpoints; they are not evidence of tests present in the current tree.
