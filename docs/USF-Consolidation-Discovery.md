@@ -4,7 +4,9 @@
 
 **Source requirements:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md).
 
-**Repository checkpoint:** `main` at `66d4c4f` on 22 December 2026. No source changes have been made for this workstream yet.
+**Repository checkpoint:** `main` at `66d4c4f` plus uncommitted checklist/review artifacts on 22 December 2026. No production Core or POC source has changed for this workstream; the removable ECS comparison example is experimental evidence only.
+
+**Requirement tracking:** [`USF-Changeset-Checklist-Review.md`](USF-Changeset-Checklist-Review.md) tracks all 82 checkboxes from the proposed changeset, the uncheckboxed domain/integration principles, the staged scenarios, and repeated cross-checks against this living research map. Revisit that checklist whenever source evidence changes; it is not a one-off summary or an instruction to create one abstraction per row.
 
 ## Framing
 
@@ -54,11 +56,15 @@ Primary sources: [Bevy ECS 0.20.1](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/), [
 
 ## Architecture paths still open
 
+### Living research-map constraint
+
+The latest living-map checkpoint contains an explicit user-endorsed principle: **P46 says the USF defines canonical reality and its topology, while Bevy/ECS is a computational backend, not the public ontology.** R28.5 further says canonical positions, topology, and representation selection must not depend on public Bevy Transform or ECS concepts. B08 additionally calls for a reference-backend/Bevy-adapter comparison and a non-Bevy consumer of the backend-neutral runtime API. Together these constrain, but do not settle, the changeset's foundational-ECS question: private Bevy substrate is still possible, but stable public USF contracts and a practical non-Bevy path must remain. “Bevy in Core” and “Bevy is the ontology” are not equivalent.
+
 ### A. Bevy is foundational in `usf`
 
-Core-facing contracts and domain participants use Bevy ECS types directly. One ECS basis could support Field, Phenomenon, and Semantic-State participants while preserving distinct domain meaning through typed components and relationships. This makes the dependency real and can support enforced integration through Bevy's typed access model.
+Bevy ECS participates in foundational implementation and integration, while the public Core still presents USF-defined identity, location, topology, and representation contracts rather than exposing Bevy ontology. One ECS basis could support Field, Phenomenon, and Semantic-State participants while preserving distinct domain meaning through typed components and relationships. This makes the dependency real and can support enforced integration through Bevy's typed access model.
 
-Costs to investigate: component bounds, World-scoped entity handles versus persistent logical identity, the difference between static system type wiring and dynamic authored relationships, multi-hierarchy semantics, and how Core avoids becoming a host/runtime application API.
+Costs to investigate: component bounds, World-scoped entity handles versus persistent logical identity, the difference between static system type wiring and dynamic authored relationships, multi-hierarchy semantics, how Core avoids becoming a host/runtime application API, and how backend ECS concepts remain absent from the public ontology.
 
 ### B. Core stays backend-neutral; the POC becomes entity-based
 
@@ -71,6 +77,22 @@ Costs to investigate: whether Core can provide meaningful, enforceable integrati
 Implement a deliberately small, reversible comparison: the existing Resource-based baseline, an entity/component/relationship variant under a backend-neutral Core, and only the minimal Core-facing Bevy contracts required by a foundational variant. Judge both against the same gravity scenario and explicit invariants, not LOC or general ECS preference. Then recommend the Core boundary from evidence.
 
 This is the current recommended investigation path because the user asked us to actively consider ECS but did not prescribe its placement. No architecture decision has been made yet.
+
+## Bounded ECS entity comparison — 22 December 2026
+
+An experimental POC example, `design/usf-poc/examples/ecs_entity_gravity.rs`, expresses the two-mass case with separate typed ECS components for stable Phenomenon identity and physical state. The mass Field has its own entity, stable example-local `FieldId`, and a typed Bevy relationship whose target maintains the contributing entity set. One scheduled system snapshots related participants into the existing POC `PointMass` input, calls the existing gravity stepping implementation, and commits the results by stable Phenomenon ID. One additional valid zero-mass body is intentionally left unconnected; it would accelerate under the gravity algorithm if it were admitted to the source snapshot. It remains unchanged, so the relationship now has an observable effect.
+
+This verifies a useful fact, not an architecture verdict: Bevy can represent a Field contribution relationship dynamically while the existing numerical Field/Kernel path remains untouched. It also makes several boundary costs concrete:
+
+- ECS identity is still distinct from a stable domain ID. The example uses an example-local `FieldId`; it does not establish a general Field identity contract.
+- The algorithm does not operate directly on ECS entities. It consumes an owned `Vec<PointMass>` snapshot and returns another, followed by a stable-ID join to commit results.
+- The relationship is one target per contributing entity for this relationship type. The single-mass-Field example does not validate general many-to-many Field contribution semantics.
+- The Bevy relationship stores the inverse contributor list as a maintained target component. That makes source discovery convenient, but does not decide whether a participant belongs to one shared ECS population or several domain-specific populations.
+- The example adds no Semantic State, classifier, competing Kernel, or authority policy. It therefore cannot validate the hardest cross-domain requirements in the changeset.
+
+The current Core remains unchanged and backend-neutral in this comparison. The POC still uses Bevy for app scheduling and ECS structure, while the domain algorithm receives ordinary Rust data. This supports keeping the public Core boundary open while comparing a second, more ECS-native POC variant only if it can avoid accidental identity and authority conflation. The living-map P46/R28.5 boundary rules out public Bevy ontology; B08 requires a broader portability comparison; whether Bevy should be a private Core implementation dependency remains open. This comparison does not demonstrate that the existing `FieldRead` seam is sufficient as the long-term integration contract.
+
+Validation used Vapor Rust 1.97.0 and Bevy ECS 0.20.1. The example ran one update, printed all three states before and after, and its executable assertions confirmed finite positions, inward x displacement for the two connected masses, and unchanged position and velocity for the off-axis unconnected body. Scoped formatting and whitespace checks passed. This is a removable comparison artifact, not production architecture.
 
 ## Research-map connections
 

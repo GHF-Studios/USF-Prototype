@@ -1,0 +1,276 @@
+# USF Proposed Changeset — checklist review
+
+**Review state:** first evidence pass, 22 December 2026. This is a working traceability record, not an approved architecture or a claim that every absent item should become a Core abstraction.
+
+**Checklist:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md)  
+**Research source and constraint:** [`USF-Living-Research-Map.md`](USF-Living-Research-Map.md), especially P46, R28.5, B08, and the proposed Stage 1 decisions.  
+**Source review:** current `design/usf`, `design/usf-poc`, and `design/usf-runtime-api`; experimental ECS example is identified separately from production code.
+
+## Status key
+
+- **Met:** current code satisfies the stated behavior at the scope claimed.
+- **Partial:** a meaningful part exists, but an explicit part of the requirement is not met or is only implicit.
+- **Missing:** current Core and POC do not provide the required behavior or contract.
+- **Staged:** the draft explicitly places this scenario in a later validation stage.
+
+“Met” is deliberately narrow. It does not imply a general USF solution when the evidence is only the gravity POC. A status describes the code today, not the priority or eventual home of the requirement.
+
+## Summary
+
+The Core has real but narrow contracts: stable Phenomenon identity and storage-independent Field sampling. The gravity POC has real Phenomena, computed mass and gravity Fields, executable Kernel code, orbital classification, and a fallback model. The gap is primarily how these pieces integrate: many relationships are hard-coded in one content path; inventory describes Rust types but does not bind or enforce them; state and hierarchy records are duplicated; and classification currently participates in evolution and model handoff.
+
+The living research map constrains the ECS question, but does not answer every part of it. P46 says Bevy/ECS is a computational backend, not the public ontology. R28.5 protects canonical position, topology, and representation selection from depending on public ECS/Transform concepts. B08 asks for both a reference backend and Bevy adapter, plus a consumer that uses the backend-neutral runtime API without Bevy. So Bevy as public ontology is out of bounds; a private foundational Bevy substrate is still an option to investigate, provided stable USF contracts and a backend-neutral path remain real and useful. A private Bevy `Entity` could internally back or map to a stable `PhenomenonId`; it must not become that public identity or define canonical topology.
+
+### ECS/Core comparison required by checklist item 1.3
+
+| Path | What it means | Evidence and advantages | Costs and unresolved checks | Current disposition |
+|---|---|---|---|---|
+| Bevy as public ontology | Bevy `Entity`, relationships, or transforms become the public meaning of USF identity/topology/representation. | Typed ECS relations and queries offer convenient runtime composition. | Conflicts with P46/R28.5. World-scoped handles do not by themselves establish persistent USF identity. | **Reject this interpretation** unless the research map is deliberately revised by the user. |
+| ECS as private foundational substrate | Core or a foundational Core layer uses Bevy storage/scheduling internally, while public USF identity, topology, and representation remain USF-defined. Private Bevy handles may back/map to stable USF IDs. | Could standardize integration and execution contracts; ECS components and relations may host domain-authored state and memberships. | `Component` payloads inherit `Send + Sync + 'static`; users may still need Bevy authoring APIs. Static system typing and dynamic runtime relations are different. ECS access conflicts do not define semantic authority. Multiple distinct domain hierarchies need more than `ChildOf`. Need prove independent backend-neutral contracts remain practical. | **Viable question, not proven.** The current spike demonstrates only one adapter shape and does not test this option. |
+| Backend-neutral Core plus Bevy adapter | Core defines USF contracts; POC/runtime maps authored state and relationships into Bevy. | Preserves unconstrained `FieldRead` values and stable backend-neutral `PhenomenonId`; current POC already uses Bevy as host. | Typed integration may remain POC-owned; the spike materializes a snapshot and joins results back by stable ID. A reusable contract must avoid turning into descriptive string metadata or repetitive adapter plumbing. | **Current baseline.** It also remains unproven against the full changeset. |
+
+The path of Bevy as public ontology is excluded by current research evidence. The real decision is between an internally ECS-backed Core and backend-neutral Core contracts plus an ECS adapter, or a deliberate split between the two. The same A/B gravity and orbit scenarios must compare integration quality, state authority, identity stability, and the cost of independently authored content. B08's non-Bevy consumer check is a guardrail, not an optional polish task. The first ECS example is not enough to decide this boundary.
+
+## 1. Core boundaries — Critical
+
+Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs,definition.rs}`; POC adapters in `design/usf-poc/src/{runtime.rs,composition.rs}`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | Partial | Graph and runtime APIs live outside Core; Core still exports descriptive inventory, and there is no broad simulation integration contract. |
+| 1.2 | Concepts independent of content/application | Partial | `FieldRead` and `PhenomenonId` are neutral; Kernel, Classifier, and Semantic State have no general Core behavior contracts. |
+| 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | POC already uses Bevy; the ECS example exercises entities and a relationship. Neither establishes that Bevy belongs in Core. Apply the P46/R28.5 constraint above. |
+| 1.4 | Remove needless coupling without blocking authored dependencies | Partial | Core Field and Phenomenon modules are independent; gravity interactions remain fixed to POC types and paths. |
+| 1.5 | Explicit integration boundaries | Partial | `FieldRead` is a real Field-to-consumer boundary; broader cross-concept interaction is POC-specific. |
+| 1.6 | No abstractions without behavioral/contract value | Partial | `FieldRead` has semantics; inventory string IDs and Rust type-name strings do not bind or validate implementations. |
+| 1.7 | Dynamically authored relations among all five concepts | Missing | Production relations are fixed functions and descriptive string references. The example has one POC-only Field relation, not a general integration model. |
+| 1.8 | No universal direction of information flow | Partial | Field sampling itself is producer-neutral; gravity and orbital evolution currently form one fixed direction of flow. |
+| 1.9 | Fields, Phenomena, and Semantic State may each carry state and functionality | Missing | POC point masses are data, Fields sample, and classifier behavior/state are separated; no shared or independently authored participant integration demonstrates the requirement. |
+
+The changeset also has an uncheckboxed but foundational block under §1. It is included here because it must shape the checklist answers above, rather than disappear between checkboxes:
+
+| ID | Foundational prose requirement | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 1.F1 | Fields, Phenomena, and Semantic State are three complementary constituent domains with their own descending scale hierarchies | Missing | Only a Phenomenon grouping tree exists; no three domain structures or semantics. |
+| 1.F2 | Domain entities are ordinarily separate and linked through authored relations; multiple domain/hierarchy memberships are not categorically forbidden | Missing | Production has no cross-domain relationship model. The spike has one relationship kind and one target per source, not a general membership contract. |
+| 1.F3 | Distinguish hierarchical, non-hierarchical intra-domain, and inter-domain relations; domain meaning does not imply isolation | Missing | Current tree and direct function inputs do not express these distinctions. |
+| 1.F4 | Kernels and Classifiers are mechanisms that can cross domains without belonging to them, and may themselves be stateful participants | Missing | Gravity Kernel is a Rust value; classifier is one POC-owned object. Neither has a general domain-independent integration contract. |
+| 1.F5 | What a participant/mechanism is, how it integrates, and how it works internally are separate questions; integration should be enforceable | Partial | Rust types provide some static boundaries, but inventory strings do not bind implementations and runtime relationships are fixed. No compile/composition/runtime validation contract spans independently authored pieces. |
+| 1.F6 | Interaction/influence is distinct from authority to perform state transitions | Partial | POC command validation and candidate publication form a local authority boundary; participant-to-participant requests and competing mechanisms are not modeled. |
+
+## 2. Phenomena — Critical
+
+Evidence: `design/usf/src/phenomenon.rs`; `design/usf-poc/src/phenomena.rs`; `design/usf-poc/src/gravity_poc.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 2.1 | One logical identity independent of other aspects | Partial | `PhenomenonId` exists and survives model switching, but hierarchy and physical state store separate ID-bearing records; no alternate representation/scale transition exists. |
+| 2.2 | No synchronized quantitative/descriptive collections | Missing | `GravityDefinition` stores both `initial_masses` and `phenomena`; live `GravityState` also owns hierarchy records beside Bevy `PointMassState`. |
+| 2.3 | Arbitrary authored types without editing Universe implementation | Missing | Creation/parsing paths accept only the POC `PointMass` type and fields. |
+| 2.4 | Separate identity, state, relationships, representation | Partial | Experimental example separates ID/state/Field relation; production still duplicates records and lacks representation relationships. |
+| 2.5 | Phenomena may encapsulate state and authored functionality | Missing | `PointMass` stores data; evolution is in POC functions/systems. |
+| 2.6 | Multiple independent interactions at once | Partial | Masses affect mass/gravity Fields and orbital classification, but only through fixed POC wiring. |
+| 2.7 | Authored dependencies, interactions, and responses | Missing | Kernel and classifier receive concrete slices; no production authored Phenomenon relation system exists. |
+| 2.8 | Phenomenon scale hierarchy with descending spatial meaning | Missing | Parent links are a POC presentation grouping; integer scale context is separate scheduling. |
+| 2.9 | Representation changes preserve identity | Partial | IDs are stable through the current model handoff, but no representation transition is implemented. |
+
+## 3. Fields — Critical
+
+Evidence: `design/usf/src/field.rs`; `design/usf-poc/src/fields/{mass.rs,gravity.rs}`; `design/usf-poc/src/kernels/gravity.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 3.1 | Preserve storage-independent sampling | **Met** | `FieldRead` supports stored or computed Fields; the POC Kernel is generic over that contract. |
+| 3.2 | Separate Field identity from representation | Partial | Inventory/example show ID/type distinctions, but live Field values have no logical identity. |
+| 3.3 | Discover Field domains and contributions | Partial | POC derives contributions from a supplied mass slice; no production domain/discovery API exists. ECS example demonstrates one relationship-driven snapshot only. |
+| 3.4 | Multiple independently authored sources contribute | Partial | MassField aggregates all supplied point masses, but source type and contribution integration are fixed. |
+| 3.5 | Derive Fields from any relevant participant combinations | Partial | Mass derives from point masses and gravity from mass plus source positions; other source combinations are absent. |
+| 3.6 | Required, optional, conditional, and dynamic dependencies | Missing | Gravity’s mass input is fixed and required; no general authored dependency policy exists. |
+| 3.7 | Field state/functionality beyond sampling/storage | Partial | Computed gravitational Field carries source/settings data and samples; there is no general Field participant contract. |
+| 3.8 | Field scale hierarchy | Missing | No Field parent/child hierarchy exists. |
+| 3.9 | Kernels avoid storage/source representation coupling | Partial | Kernel is generic over `FieldRead`, but still requires `&[PointMass]` for source locations. |
+| 3.10 | Semantics for absent, zero, unavailable, invalid | Partial | `Ok(None)` and `Err` differ; mass sampling returns zero away from sources. “Unavailable” and missing scale behavior remain local/ad hoc. |
+
+## 4. Kernels — Critical
+
+Evidence: `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.rs`; `design/usf-poc/src/orbital.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 4.1 | Kernel meaning beyond metadata | Partial | GravityKernel executes; Core’s Kernel definition is descriptive only, with no general behavioral contract. |
+| 4.2 | Express dependencies and effects | Partial | Rust signature and inventory express Field/Phenomenon inputs and Field output; authoritative state effects are untyped. |
+| 4.3 | Dynamic authored dependencies/applicability/interactions | Missing | Gravity wiring and applicability are fixed. |
+| 4.4 | Interact with Fields, Phenomena, Semantic State, others | Partial | Gravity uses Field and Phenomena; semantic state is handled elsewhere in the classifier. |
+| 4.5 | Multiple Kernels on overlapping domains | Missing | Softened/exact variants are methods, not independently composed overlapping Kernel participants. |
+| 4.6 | Evaluation separate from authoritative advancement | Partial | Gravity Field evaluation and integration are separate; orbital classifier combines recognition, selection, and advancement. |
+| 4.7 | Alternative Kernels for one physical process | Partial | Kepler and softened N-body alternatives exist; they are not independent Kernel implementations or selection contracts. |
+| 4.8 | Independent authoring, composition, substitution | Missing | POC behavior is fixed; no Kernel substitution contract exists. |
+| 4.9 | No exclusive Phenomenon ownership assumption | Partial | Gravity returns candidate state for its input set, but the wider authority/composition contract is absent. |
+
+## 5. Classifiers — High
+
+Evidence: `design/usf-poc/src/orbital.rs`; trajectory projection in `design/usf-poc/src/gravity_poc.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 5.1 | Separate classification, evolution, selection, trajectory management | Missing | `OrbitalClassifier::step` does all of these; runtime also predicts trajectories. |
+| 5.2 | Classify arbitrary relevant subsets | Partial | Takes a slice, but only recognizes exactly two bodies and has no authored subset selection. |
+| 5.3 | Consume/interact with arbitrary authored participants | Missing | Input is only point masses/settings. |
+| 5.4 | Persistent evidence and hysteresis | Partial | Three-tick entry evidence persists within runtime; no broader persistence policy. |
+| 5.5 | Coexisting classifications | Missing | One active pair/model state is represented. |
+| 5.6 | Make results available to other mechanisms | Partial | State is consumed by model stepping and projected to snapshots, but access is through one classifier object rather than general integration. |
+| 5.7 | Independently establish/invalidate/revise results | Missing | Classification is changed during stepping/handoff; no independent lifecycle contract. |
+
+## 6. Semantic State — High
+
+Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc/src/gravity_poc.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC data, but nested in classifier state and has no Core contract. |
+| 6.2 | Associate with actors, relations, collections, regions | Partial | Current snapshot associates one state with a pair; other scopes do not exist. |
+| 6.3 | Derive from quantitative state | **Met (POC case)** | Orbital elements/classification derive from the next physical state. |
+| 6.4 | Influence quantitative state | **Met (POC case)** | Active orbital/N-body model controls evolution; element edits update physical state. This is also a classifier/evolution coupling. |
+| 6.5 | Carry internal state and authored functionality | Partial | Semantic data exists; behavior is on the OrbitalClassifier rather than an independently authored semantic participant. |
+| 6.6 | Authored dependencies and responses | Missing | Classifier only consumes PointMass slice/settings. |
+| 6.7 | Semantic-state scale hierarchy | Missing | Snapshot subject IDs are not hierarchical semantic state. |
+| 6.8 | Validity/invalidation semantics | Partial | Clearing active orbit state on handoff encodes local invalidation; no explicit general validity lifecycle. |
+| 6.9 | Preserve relevant state through representation/regime changes | Partial | IDs/history persist, but orbit elements/pair are cleared on leaving that model; no general transfer policy. |
+| 6.10 | Distinguish authoritative state from diagnostics | Partial | Diagnostics/provenance are separate structs; active model is both semantic state and evolution control. |
+
+## 7. Authority and ownership — Critical
+
+Evidence: `design/usf-poc/src/definition/gravity.rs`; POC candidate validation/publication; Bevy backend usage.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 7.1 | Explicit state-evolution authority | Partial | One current update path owns the write; no general authority contract. |
+| 7.2 | Prevent conflicting state advances | Partial | Current commands and tick publish validated candidate state; no competing mechanism conflict policy. |
+| 7.3 | Multiple mechanisms contribute one transition | Missing | Gravity/orbit produce complete alternative next-state vectors, not coordinated contributions. |
+| 7.4 | Separate request/influence from authority | Partial | Runtime commands request edits and POC validates/applies them; this is app command policy, not participant authority. |
+| 7.5 | Communicate without unrestricted internal access | Missing | No general request/response/change communication contract; closures share classifier state. |
+| 7.6 | Investigate Bevy communication/systems as foundations | Partial / in progress | Systems/queries/resources are used and ECS APIs researched; Messages/Observers are not used. None alone defines semantic authority. |
+| 7.7 | Transfer authority between models | Partial | N-body↔Kepler handoff exists inside one classifier; no independent authority-transfer protocol. |
+| 7.8 | Preserve identity/state across handoff | Partial | IDs and some history survive; model-specific state is recalculated or cleared. No general guarantee. |
+| 7.9 | Consistent failed transition semantics | **Met (existing POC boundary)** | Candidate validation and focused documented invariants preserve state on rejected commands/failed steps. Scope is current POC transitions, not a general USF rule. |
+
+## 8. Scale — High
+
+Evidence: `design/usf-poc/src/runtime.rs`; `design/usf-poc/src/definition.rs`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 8.1 | Separate Scale from iteration/scheduling | Missing | Integer `SpatialScale` is traversed as schedule order. |
+| 8.2 | Remove generic Scale 0 assumptions | Missing | Point-mass update and access are pinned to zero; POC declares 0–35. |
+| 8.3 | Mechanisms declare applicable scale domains | Partial | Generic Field systems accept ranges; point-mass evolution is fixed at zero. |
+| 8.4 | Multi-scale Phenomenon and Field representations | Missing | No such representations exist. |
+| 8.5 | Three respective descending hierarchies | Missing | Only a grouping tree exists for Phenomena; no three domain hierarchies. |
+| 8.6 | Authored within/across-hierarchy relations | Missing | Neither hierarchy structure nor cross-hierarchy relations exist. |
+| 8.7 | Relate representations of the same reality | Missing | No alternate/coarse representations. |
+| 8.8 | Prevent contradictory scale realities | Missing | The current integer schedule is not multiple represented realities, so there is no mechanism to prevent contradictions if alternate representations are introduced. |
+| 8.9 | Do not restrict Scale prematurely to spatial magnitude | Missing | The current type is explicitly `SpatialScale(i32)`; non-spatial meaning is not modeled. |
+
+## 9. Composition and execution — High
+
+Evidence: `design/usf-poc/src/{composition.rs,definition.rs,runtime.rs}` and `design/usf-composition-graph`.
+
+| ID | Checklist item | Status | Evidence and remaining gap |
+|---|---|---|---|
+| 9.1 | Runtime independent of particular Phenomenon types | Missing | Runtime owns `PointMassState` and dedicated access/system methods. |
+| 9.2 | Compose behavior, not only initialization | Partial | Graph-generated Rust registers setup and evolution, but production behavior remains one hardcoded adapter. |
+| 9.3 | Separate data, execution, and state-access dependencies | Partial | Typed graph values and Field-use declarations exist; general effects/state authority are not represented. |
+| 9.4 | Explicit correctness-relevant ordering | Partial | Graph establishes installation before evolution registration; no general multi-system ordering contract. |
+| 9.5 | Common interaction mechanism for independent processes | Missing | Beyond FieldRead and typed graph glue, content is directly wired. |
+| 9.6 | Dynamic authored runtime interactions | Partial | Experimental relationship exists in one example; production runtime composition is statically authored. |
+| 9.7 | Use appropriate Bevy capabilities | Partial / in progress | App/schedule/resources and experimental entities/relationships are used; communication/lifecycle facilities lack a direct comparison. |
+| 9.8 | Avoid rebuilding Bevy infrastructure | Partial | Bevy supplies App/systems; custom scale traversal/host adapters remain and need justification. |
+| 9.9 | Reduce Rust/metadata duplication | Missing | Inventory type/property strings duplicate implementation and runtime property parsing/projection. |
+| 9.10 | Keep execution replaceable where meaningful | Partial | Pure numerical modules avoid Bevy; POC runtime and content registration depend on Bevy-specific context. |
+
+## 10. Progressive validation scenarios
+
+| Scenario | Status | Evidence and remaining gap |
+|---|---|---|
+| A — gravity interaction | Partial | Mass Field, gravity Field, Kernel, and two-body stepping exist. Phenomenon state remains the hardcoded PointMass input/ownership path; no general participant composition. The ECS example tests relation-derived input selection but the Field entity does not itself implement sampling. |
+| B — semantic optimization | Partial | Orbit and softened N-body alternatives preserve IDs, but classifier, selection, evolution, and trajectory provenance are coupled; authority is implicit. |
+| C — gravity plus electrostatics | Staged | Explicitly deferred until A/B architecture is coherent. |
+| D — meaningful coarse representation | Staged | Explicitly deferred as a more ambitious later test. |
+
+## Second-pass reflections before changing production architecture
+
+The checklist is not a request to add 82 Core types. Re-reading it against the current code produces several cross-cutting constraints that any implementation must respect:
+
+1. **Public ontology and private substrate are different decisions.** P46/R28.5 rule out Bevy Entity/Transform as public USF ontology for identity, topology, and representation. They do not categorically rule out an internal Bevy mapping or dependency. B08 requires that any such choice be tested against a backend-neutral consumer and reference backend.
+2. **Identity cannot be repaired by merging records blindly.** The duplicate point-mass and hierarchy records are a real defect, but one large Phenomenon struct would conflate domain identity, internal physical state, hierarchy, and representation. Domain records may live on different ECS entities while sharing a stable logical ID and authored links.
+3. **Sampling and contribution are separate contracts.** `FieldRead` is a strong, small sampling contract. Source discovery, contributions, and participant relationships are not sampling addresses and should not be crammed into it by default.
+4. **Classification is not model ownership.** The orbit path is the clearest concrete responsibility collision: classification evidence, active semantic state, model selection, stepping, and provenance meet in `OrbitalClassifier::step`. The checker/result should be consumable without requiring the classifier itself to commit physical state.
+5. **Bevy scheduling is not semantic authority.** Query access tracking and a single writer make a current transition safe; they do not decide whether overlapping Kernels may contribute, who commits, or how failed/competing transitions resolve.
+6. **Scale hierarchy is not a 36-step schedule.** Current scale integers neither represent nested reality nor establish relationships among Field, Phenomenon, and Semantic-State hierarchies. Avoid naming schedule refactors “multiscale.”
+7. **Inventory is not implementation binding.** Rust type-name strings and property names are duplicated declarations. Before adding a metadata generation/registry layer, prove which relationships must be inspected or validated and whether Rust types/traits can eliminate that duplication directly.
+8. **A/B are the immediate architecture tests.** The draft explicitly stages C/D. Use them as foresight constraints, not reasons to build electrostatics or coarse-graining infrastructure now.
+
+### Prose requirements that are not checkbox rows
+
+The checklist above accounts for every checkbox in §1–§9. The draft also makes important uncheckboxed claims; these remain live constraints and are not silently downgraded:
+
+- §2: a Phenomenon is an irreducible logical actor, not necessarily one Rust object or storage unit.
+- §3: a Field remains meaningful whether stored, computed, analytical, discretized, or aggregated.
+- §4: a gravity Kernel should not need to understand everything a mass-bearing Phenomenon is or does.
+- §5: recognizing an orbit and evolving it are distinct responsibilities even when integrated.
+- §6: Semantic State is not merely cached inspection metadata.
+- §7: ownership granularity is intentionally unresolved; the requirement is clear authority with broad authored interaction.
+- §8: integer traversal is not multiscale simulation; Scale must not be prematurely narrowed to spatial magnitude.
+- §9 and implementation approach: order/decomposition are open; avoid both speculative later-stage infrastructure and restrictions that block C/D; prioritize coherent code and integrated evidence over checkbox-counting.
+- §10: A/B consolidate existing content first; C electrostatics and D coarse representation are later validation stages, not immediate feature scope.
+- Overarching guidance: no abstraction count or LOC target; use Rust and Bevy where they provide genuine value; preserve internal implementation freedom behind enforceable integration.
+
+### Research-map cross-check
+
+This changeset is a USF Core/POC consolidation request, not approval to implement the living map's entire Stage 1 research roadmap. The map is a constraint and evidence ledger; its broader scenarios remain distinct from this POC's A–D validation sequence.
+
+| Research-map evidence | Consequence for this changeset | Current evidence / open work |
+|---|---|---|
+| P46; R28.5 | Canonical USF identity, topology, position, and representation selection cannot be public Bevy ontology. Private Bevy mapping remains open. | The spike uses stable `PhenomenonId` beside `Entity`; no canonical topology contract has been tried. |
+| B08 whole-system experiment | Compare a reference backend with a Bevy adapter through experimental interfaces that do not pass Bevy entities/components/transforms; add a second toy model through the same extension contracts. | Not done. The current example is only the Bevy side and only one gravity scenario. |
+| B08 portability check | A consumer without Bevy must still use typed Fields and the backend-neutral runtime API; inspect dependency graph and API, not just successful execution. | Existing Core Field API has neutral types, but this spike does not exercise the complete host API or prove the intended extension contract. |
+| R24 / Stage 0 | Choose bounded integrated scenarios, oracle/invariants, resource assumptions, and unresolved blockers before claiming broad architectural validation. | The current executable assertions cover only relation-based source selection and this gravity step. They do not validate semantic authority or backend equivalence. |
+| B01–B07 | Broader research scenarios concern generation, propagation, feedback, responsibility, continuity, fallback/conflicts, and bounded evolution. They must not be conflated with the changeset's staged scenarios A–D. | Most are outside this consolidation slice; identity continuity, responsibility/authority, semantic feedback, and execution limits remain pressure points rather than newly approved features. |
+
+This cross-check changes the ECS question materially: `usf` being backend-neutral today is useful evidence toward B08, not proof that the current contracts are sufficient. Conversely, making Bevy foundational is not automatically inconsistent with P46; it becomes inconsistent if public canonical meaning depends on ECS handles/components/transforms, or if B08's genuinely non-Bevy consumer path is lost.
+
+### Re-read log
+
+Use this as a deliberate repeated review, not a one-time checklist transcription. Each pass should change the evidence or narrow a decision; merely repeating the same conclusion is not progress.
+
+1. **Coverage pass:** all 82 checkboxes across §§1–9 are represented exactly once; the §10 scenarios are tracked separately because they are a progressive catalogue, not checkboxes. The uncheckboxed §1 domain/integration foundation is now explicitly represented as 1.F1–1.F6.
+2. **Ontology pass:** trace each concept/domain/mechanism statement across the checklist. The key distinction is three constituent domains versus two kinds of mechanism; shared ECS infrastructure must not erase domain meaning or imply that Kernels/Classifiers are constituents.
+3. **Map pass:** apply P46/R28.5 and B08 together. This excludes public ECS ontology while leaving a private Bevy substrate possible only with a real neutral contract and portability comparison.
+4. **Responsibility pass:** repeatedly trace data, behavior, representation, relationship, classification, and authority. Existing overlaps point to concrete seams, but do not by themselves justify a universal participant trait, global registry, or central scheduler.
+5. **Scope pass:** use A/B to improve existing gravity/orbit content. Keep C/D staged; use them to detect restrictions, not as justification for speculative infrastructure.
+6. **Evidence pass:** distinguish current POC behavior, prototype-only evidence, research-map scenarios, and missing contracts. A passing example cannot promote an untested requirement to “Met.”
+
+The next review pass should begin from the actual source for each proposed implementation slice and recheck all rows it could affect, plus the relevant map constraints. Any changed status should cite new code evidence or a deliberately revised requirement; no row should be marked met merely because a type with the right name exists.
+
+### Current implementation checkpoint
+
+The experimental `design/usf-poc/examples/ecs_entity_gravity.rs` remains a narrow, removable spike. It separates `PhenomenonId`, physical state, a stable example-local `FieldId`, and a Bevy relationship. Two connected masses advance through the existing pure Rust POC algorithm. An off-axis, valid, unconnected body remains unchanged, so relation membership affects the input set. This shows ECS-owned relations can select sources for an adapter. It does **not** make the Field entity itself an executable Field, demonstrate multi-membership, or settle Core/ECS placement. Read it alongside living-map B08: this is one Bevy-side experiment, not yet the whole-system/reference-backend portability comparison.
+
+Run with Vapor Rust 1.97.0:
+
+```text
+cargo +1.97.0 run --locked -p usf-poc --example ecs_entity_gravity
+```
+
+The example has run successfully; formatter and whitespace checks pass. No production Core or POC source has changed in this checkpoint.
+
+## Next pass
+
+Before a production refactor, revisit every `Partial`, `Missing`, and `Staged` row and make an explicit scope decision:
+
+- which contracts genuinely belong in the USF language/Core;
+- which behaviors belong in gravity POC content;
+- which are execution-host/integration responsibilities;
+- which are explicitly later-stage validation only;
+- and what smallest integrated code slice can close a coherent critical cluster while preserving all cross-cutting constraints above.
+
+The first production implementation slice should be selected only after that second pass. Its acceptance criteria should cite checklist IDs and explain the invariants that any focused tests protect.
