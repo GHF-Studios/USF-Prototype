@@ -74,8 +74,11 @@ is rationale and an invariant inventory, not current verification.
   at each body's current and candidate next position. Both acceleration stages
   therefore use the same MassField-to-Kernel path as direct field observation;
   the integrator publishes candidate Phenomenon state only after both field
-  evaluations succeed. The exact isolated two-body semantic regime may instead
-  use its separately authored Kepler evolution.
+  evaluations succeed. The drifted target and its initial acceleration travel
+  together as one candidate, so force data cannot become misaligned with
+  Phenomenon state. Passive targets in the exact isolated two-body regime reuse
+  this Field-sampling integration path while the pair uses its separately
+  authored Kepler evolution.
 - Orbital Semantic State is derived from Phenomenon state through POC logic
   that consumes classification evidence. It is observed separately from
   Phenomena, Field samples, and the classifier's transient recognition result;

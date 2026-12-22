@@ -70,9 +70,8 @@ pub(crate) fn advance_kepler(
         unsoftened_gravity_field_from_point_masses(&pair_masses, settings.gravitational_constant)?;
     let next_field =
         unsoftened_gravity_field_from_point_masses(&propagated, settings.gravitational_constant)?;
-    let (drifted, initial_acceleration) = drift_targets(&spectators, &initial_field, settings.dt)?;
-    let advanced_spectators =
-        kick_targets(drifted, initial_acceleration, &next_field, settings.dt)?;
+    let drifted = drift_targets(&spectators, &initial_field, settings.dt)?;
+    let advanced_spectators = kick_targets(drifted, &next_field, settings.dt)?;
     let mut updates = propagated
         .into_iter()
         .chain(advanced_spectators)

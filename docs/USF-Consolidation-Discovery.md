@@ -4,7 +4,7 @@
 
 **Source requirements:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md).
 
-**Repository checkpoint:** `main` at `0b0803e` on 22 December 2026. Production Core and POC source have changed substantially during consolidation. This checkpoint reflects the current implementation; the bounded ECS example below remains a separate historical experiment and is not the only evidence for the current host structure.
+**Repository checkpoint:** `main`, 22 December 2026. Production Core and POC source have changed substantially during consolidation. This note describes the current implementation; the bounded ECS example below remains a separate historical experiment and is not the only evidence for the current host structure.
 
 **Requirement tracking:** [`USF-Changeset-Checklist-Review.md`](USF-Changeset-Checklist-Review.md) tracks all 82 checkboxes from the proposed changeset, the uncheckboxed domain/integration principles, the staged scenarios, and repeated cross-checks against this living research map. Revisit that checklist whenever source evidence changes; it is not a one-off summary or an instruction to create one abstraction per row.
 

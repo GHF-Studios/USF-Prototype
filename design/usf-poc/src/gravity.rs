@@ -44,6 +44,11 @@ pub struct PointMass {
     pub velocity: Vec3,
 }
 
+pub(crate) struct DriftedTarget {
+    body: PointMass,
+    initial_acceleration: Vec3,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GravityError {
     InvalidSettings,
@@ -139,10 +144,10 @@ pub fn step_masses_from_sources(
     validate_bodies(masses)?;
     validate_bodies(sources)?;
     let initial_field = point_mass_gravity_field(sources, settings)?;
-    let (moved, initial_acceleration) = drift_targets(masses, &initial_field, settings.dt)?;
-    let moved_by_id = moved
+    let drifted = drift_targets(masses, &initial_field, settings.dt)?;
+    let moved_by_id = drifted
         .iter()
-        .map(|body| (body.phenomenon, body))
+        .map(|target| (target.body.phenomenon, &target.body))
         .collect::<std::collections::BTreeMap<_, _>>();
     let moved_sources = sources
         .iter()
@@ -155,7 +160,7 @@ pub fn step_masses_from_sources(
         .map(|source| source.copied())
         .collect::<Result<Vec<_>, _>>()?;
     let next_field = point_mass_gravity_field(&moved_sources, settings)?;
-    kick_targets(moved, initial_acceleration, &next_field, settings.dt)
+    kick_targets(drifted, &next_field, settings.dt)
 }
 
 /// Apply the position half of velocity-Verlet using one computed gravity Field.
@@ -163,7 +168,7 @@ pub(crate) fn drift_targets<F>(
     targets: &[PointMass],
     field: &F,
     dt: f64,
-) -> Result<(Vec<PointMass>, Vec<Vec3>), GravityError>
+) -> Result<Vec<DriftedTarget>, GravityError>
 where
     F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
 {
@@ -180,51 +185,59 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
     let half_dt_squared = 0.5 * dt * dt;
-    let moved = targets
+    let drifted = targets
         .iter()
         .zip(&acceleration)
-        .map(|(body, acceleration)| PointMass {
-            position: body
-                .position
-                .add(body.velocity.scale(dt))
-                .add(acceleration.scale(half_dt_squared)),
-            ..*body
+        .map(|(body, initial_acceleration)| DriftedTarget {
+            body: PointMass {
+                position: body
+                    .position
+                    .add(body.velocity.scale(dt))
+                    .add(initial_acceleration.scale(half_dt_squared)),
+                ..*body
+            },
+            initial_acceleration: *initial_acceleration,
         })
         .collect::<Vec<_>>();
-    if moved.iter().any(|body| !body.position.is_finite()) {
+    if drifted
+        .iter()
+        .any(|target| !target.body.position.is_finite())
+    {
         return Err(GravityError::NumericalOverflow);
     }
-    Ok((moved, acceleration))
+    Ok(drifted)
 }
 
 /// Apply the velocity half of velocity-Verlet using the final gravity Field.
 pub(crate) fn kick_targets<F>(
-    moved: Vec<PointMass>,
-    initial_acceleration: Vec<Vec3>,
+    drifted: Vec<DriftedTarget>,
     field: &F,
     dt: f64,
 ) -> Result<Vec<PointMass>, GravityError>
 where
     F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
 {
-    if moved.len() != initial_acceleration.len() || !dt.is_finite() || dt <= 0.0 {
+    if !dt.is_finite() || dt <= 0.0 {
         return Err(GravityError::InvalidSettings);
     }
-    let next_acceleration = moved
+    let next_acceleration = drifted
         .iter()
-        .map(|body| {
+        .map(|target| {
             field
-                .sample(&body.position)?
+                .sample(&target.body.position)?
                 .ok_or(GravityError::MissingMassSample)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    moved
+    drifted
         .into_iter()
-        .zip(initial_acceleration.into_iter().zip(next_acceleration))
-        .map(|(body, (before, after))| {
+        .zip(next_acceleration)
+        .map(|(target, after)| {
             let updated = PointMass {
-                velocity: body.velocity.add(before.add(after).scale(0.5 * dt)),
-                ..body
+                velocity: target
+                    .body
+                    .velocity
+                    .add(target.initial_acceleration.add(after).scale(0.5 * dt)),
+                ..target.body
             };
             updated
                 .velocity
