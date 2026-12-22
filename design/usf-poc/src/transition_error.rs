@@ -7,6 +7,7 @@ pub enum OrbitalTransitionError {
     Gravity(GravityError),
     Orbit(OrbitError),
     InvalidCoordinatorState(TransitionStateError),
+    CandidatePhenomenonSetChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +24,9 @@ impl std::fmt::Display for OrbitalTransitionError {
             Self::Orbit(error) => write!(formatter, "orbital evolution failed: {error:?}"),
             Self::InvalidCoordinatorState(error) => {
                 write!(formatter, "invalid orbital transition state: {error:?}")
+            }
+            Self::CandidatePhenomenonSetChanged => {
+                formatter.write_str("candidate Phenomenon identities do not match live state")
             }
         }
     }

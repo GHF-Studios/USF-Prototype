@@ -5,7 +5,7 @@ use crate::{
     definition::POINT_MASS_SCALE,
     fields::relations::FieldPhenomenonRelations,
     gravity_field_integration::mass_field_sources,
-    gravity_poc_phenomenon_integration::point_mass_snapshot,
+    gravity_poc_phenomenon_integration::{point_mass_candidate_states, point_mass_snapshot},
     orbital::OrbitalCoordinator,
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
@@ -83,20 +83,15 @@ pub(crate) fn advance_point_masses(
                     settings,
                 ) {
                     Ok(prepared) => {
-                        let mut next = prepared
-                            .masses
-                            .into_iter()
-                            .map(|body| (body.phenomenon, body))
-                            .collect::<std::collections::BTreeMap<_, _>>();
-                        for phenomenon in masses {
-                            let body = next
-                                .remove(&phenomenon.id())
-                                .expect("the gravity step preserves Phenomenon identity");
-                            *phenomenon.state_mut() = PointMassState {
-                                mass: body.mass,
-                                position: body.position,
-                                velocity: body.velocity,
-                            };
+                        let updates = match point_mass_candidate_states(masses, prepared.masses) {
+                            Ok(updates) => updates,
+                            Err(error) => {
+                                transition.step_error = Some(error);
+                                return;
+                            }
+                        };
+                        for (phenomenon, state) in masses.iter_mut().zip(updates) {
+                            *phenomenon.state_mut() = state;
                         }
                         transition.coordinator = prepared.coordinator;
                     }

@@ -119,8 +119,10 @@ is rationale and an invariant inventory, not current verification.
   inconsistent. Conversion to display text occurs only at the runtime snapshot
   and command-error boundary. A scheduled evolution
   system receives mutable ECS access to both that resource and the selected
-  Phenomenon collection. It prepares the full physical/semantic candidate
-  before publishing either value; a failed preparation preserves both. This
+  Phenomenon collection. It prepares the full physical/semantic candidate,
+  checks that the candidate Phenomenon identity set exactly matches the live
+  set, and only then publishes both. Preparation or identity validation failure
+  preserves physical and coordinator state and reports a typed error. This
   resource and registration helper are POC integration details, not Core
   contracts or a general communication/authority protocol.
 - The standalone `ecs_entity_gravity` example computes the full relationship-
