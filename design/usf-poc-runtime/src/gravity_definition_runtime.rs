@@ -6,7 +6,7 @@ use usf_poc::{
     },
     orbital::{
         ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
-        initial_orbital_semantic_state,
+        PreparedOrbitalStep, initial_orbital_semantic_state,
     },
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
@@ -22,6 +22,7 @@ pub(crate) struct GravityTransitionState {
     pub(crate) coordinator: OrbitalCoordinator,
     pub(crate) step_error: Option<OrbitalTransitionError>,
     pub(crate) field_relations: FieldPhenomenonRelations,
+    pub(crate) pending_step: Option<PreparedOrbitalStep>,
 }
 
 impl GravityTransitionState {
@@ -33,6 +34,7 @@ impl GravityTransitionState {
             coordinator: OrbitalCoordinator::new(classifier_definition),
             step_error: None,
             field_relations,
+            pending_step: None,
         }
     }
 }
@@ -131,21 +133,19 @@ pub(crate) fn advance_point_masses(
                     settings,
                 ) {
                     Ok(prepared) => {
-                        let updates = match point_mass_candidate_states(masses, prepared.masses) {
-                            Ok(updates) => updates,
+                        match point_mass_candidate_states(masses, prepared.masses.clone()) {
+                            Ok(_) => {}
                             Err(error) => {
                                 transition.step_error = Some(error);
+                                transition.pending_step = None;
                                 return;
                             }
-                        };
-                        for (phenomenon, state) in masses.iter_mut().zip(updates) {
-                            *phenomenon.state_mut() = state;
                         }
-                        transition.coordinator = prepared.coordinator;
-                        *semantic_state = prepared.semantic_state;
+                        transition.pending_step = Some(prepared);
                     }
                     Err(error) => {
                         transition.step_error = Some(error);
+                        transition.pending_step = None;
                     }
                 }
             },

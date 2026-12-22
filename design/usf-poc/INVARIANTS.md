@@ -260,3 +260,13 @@ below explain design invariants; they do not claim independent verification.
 - Accepted edits update physical state and the dependent orbital
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.
+- The Gravity POC runtime stages scheduled evolution as candidate PointMass
+  Phenomena, Semantic State, and orbital coordination data. Before publication,
+  it validates the candidate PointMass values and Semantic-State identity,
+  constructs replacement Mass and Gravity Field instances for every installed
+  scale, and checks that each replacement is compatible with the installed
+  Field representation. Only then does one synchronous host call replace the
+  Phenomena, Semantic State, coordinator/relation data, and Fields. Runtime
+  edits use the same path. A preparation or compatibility error occurs before
+  any of those authoritative values change. This is the POC's concrete
+  publication boundary, not a general USF Core authority contract.

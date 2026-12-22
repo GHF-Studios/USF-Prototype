@@ -1,7 +1,7 @@
 //! Runtime integration from the authored Field membership into hosted Fields.
 
-use usf::field::FieldId;
-use usf_bevy_runtime::Universe;
+use usf::field::{FieldId, FieldInstance};
+use usf_bevy_runtime::{SpatialScale, Universe};
 use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass},
@@ -27,24 +27,41 @@ pub(crate) fn influencing_mass_sources(
         .collect()
 }
 
-/// Rebuild every hosted scale representation from current Phenomena and the
-/// authored membership relation. Preflight every replacement before publishing
-/// any representation, so a type/scale mismatch cannot leave a partial update.
-pub(crate) fn synchronize_fields(
-    universe: &mut Universe,
+/// A complete replacement set for the POC's hosted mass and gravity Fields.
+/// Constructing it performs all domain evaluation without mutating the host.
+pub(crate) struct PreparedFieldInstances(
+    Vec<(
+        SpatialScale,
+        FieldInstance<MassField>,
+        FieldInstance<GravitationalField>,
+    )>,
+);
+
+/// Prepare Fields against either the current Phenomena or a candidate set at
+/// the POC's PointMass scale. All other scales use their currently hosted
+/// PointMass values.
+pub(crate) fn prepare_field_instances(
+    universe: &Universe,
+    candidate_masses: Option<&[PointMass]>,
     relations: &FieldPhenomenonRelations,
     settings: GravitySettings,
     active_model: ActiveModel,
-) -> Result<(), RuntimeError> {
+) -> Result<PreparedFieldInstances, RuntimeError> {
     let scales = universe.spatial_scales().to_vec();
     let mut next_fields = Vec::with_capacity(scales.len());
     for scale in scales {
-        let masses = universe
-            .phenomena::<PointMassState>(scale)
-            .unwrap_or_default()
-            .iter()
-            .cloned()
-            .collect::<Vec<_>>();
+        let candidate = (scale == POINT_MASS_SCALE)
+            .then_some(candidate_masses)
+            .flatten();
+        let masses = match candidate {
+            Some(masses) => masses.to_vec(),
+            None => universe
+                .phenomena::<PointMassState>(scale)
+                .unwrap_or_default()
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>(),
+        };
         let sources = mass_field_sources(&masses, relations);
         let mass_field = mass_field_from_point_masses(&sources)
             .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
@@ -58,7 +75,14 @@ pub(crate) fn synchronize_fields(
         next_fields.push((scale, mass_field, gravity_field));
     }
 
-    for (scale, _, _) in &next_fields {
+    Ok(PreparedFieldInstances(next_fields))
+}
+
+pub(crate) fn validate_field_publication(
+    universe: &Universe,
+    prepared: &PreparedFieldInstances,
+) -> Result<(), RuntimeError> {
+    for (scale, _, _) in &prepared.0 {
         if !universe
             .can_upsert_field_instance::<MassField>(&FieldId::new(MassField::DEFINITION_ID), *scale)
             || !universe.can_upsert_field_instance::<GravitationalField>(
@@ -72,10 +96,12 @@ pub(crate) fn synchronize_fields(
             )));
         }
     }
+    Ok(())
+}
 
-    for (scale, mass_field, gravity_field) in next_fields {
+pub(crate) fn publish_field_instances(universe: &mut Universe, prepared: PreparedFieldInstances) {
+    for (scale, mass_field, gravity_field) in prepared.0 {
         assert!(universe.upsert_field_instance(scale, mass_field));
         assert!(universe.upsert_field_instance(scale, gravity_field));
     }
-    Ok(())
 }

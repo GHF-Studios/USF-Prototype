@@ -100,8 +100,6 @@ pub(super) fn apply(
             let semantic_state = state
                 .semantic_state()
                 .expect("the Gravity POC installs its orbital Semantic State");
-            let previous_semantic_state = semantic_state.clone();
-            let previous_coordinator = coordinator.clone();
             if semantic_state_id != *semantic_state.id() {
                 return Err(RuntimeError(format!(
                     "semantic state instance `{}` is not editable",
@@ -133,38 +131,12 @@ pub(super) fn apply(
                     elements,
                 )
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            if !state
-                .universe
-                .replace_semantic_state(POINT_MASS_SCALE, prepared.semantic_state)
-            {
-                return Err(RuntimeError(
-                    "orbital Semantic State is not installed".into(),
-                ));
-            }
-            state
-                .universe
-                .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, prepared.masses);
-            state
-                .universe
-                .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                    runtime.coordinator = prepared.coordinator;
-                });
-            if let Err(error) = state.synchronize_field_instances() {
-                state
-                    .universe
-                    .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
-                assert!(
-                    state
-                        .universe
-                        .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state)
-                );
-                state
-                    .universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        runtime.coordinator = previous_coordinator;
-                    });
-                return Err(error);
-            }
+            state.publish_transition(
+                prepared.masses,
+                prepared.semantic_state,
+                prepared.coordinator,
+                field_relations,
+            )?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -182,7 +154,7 @@ pub(super) fn apply(
                     "Field `{field_id}` does not accept PointMass contributors in this POC"
                 )));
             }
-            let (previous_relations, previous_coordinator) = state
+            let (previous_relations, mut next_coordinator) = state
                 .universe
                 .with_resource::<GravityTransitionState, _>(|runtime| {
                     (runtime.field_relations.clone(), runtime.coordinator.clone())
@@ -190,41 +162,22 @@ pub(super) fn apply(
             let mut next_relations = previous_relations.clone();
             let changed = next_relations.set(FieldId::new(field_id), phenomenon_id, contributes);
             if changed {
-                let mut next_coordinator = previous_coordinator.clone();
                 let mut next_semantic_state = state
                     .semantic_state()
                     .expect("the Gravity POC installs its orbital Semantic State");
-                let previous_semantic_state = next_semantic_state.clone();
                 next_coordinator.reset_for_discontinuity(
                     &mut next_semantic_state,
                     "Mass Field contributors changed",
                 );
-                if !state
-                    .universe
-                    .replace_semantic_state(POINT_MASS_SCALE, next_semantic_state)
-                {
-                    return Err(RuntimeError(
-                        "orbital Semantic State is not installed".into(),
-                    ));
-                }
-                state
-                    .universe
-                    .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                        runtime.field_relations = next_relations;
-                        runtime.coordinator = next_coordinator;
-                    });
-                if let Err(error) = state.synchronize_field_instances() {
-                    state
-                        .universe
-                        .replace_semantic_state(POINT_MASS_SCALE, previous_semantic_state);
-                    state
-                        .universe
-                        .with_resource_mut::<GravityTransitionState, _>(|runtime| {
-                            runtime.field_relations = previous_relations;
-                            runtime.coordinator = previous_coordinator;
-                        });
-                    return Err(error);
-                }
+                let masses = state
+                    .point_masses(POINT_MASS_SCALE)
+                    .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+                state.publish_transition(
+                    masses,
+                    next_semantic_state,
+                    next_coordinator,
+                    next_relations,
+                )?;
                 state.record_current_state();
             }
             Ok(RuntimeCommandOutcome::Applied)

@@ -1,5 +1,5 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
+use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf::field::FieldRead;
 
@@ -128,8 +128,8 @@ pub fn step_masses_from_sources(
     settings: GravitySettings,
 ) -> Result<Vec<PointMass>, GravityError> {
     validate_settings(settings)?;
-    validate_bodies(masses)?;
-    validate_bodies(sources)?;
+    validate_point_masses(masses)?;
+    validate_point_masses(sources)?;
     let initial_field = point_mass_gravity_field(sources, settings)?;
     let drifted = drift_targets(masses, &initial_field, settings.dt)?;
     let moved_by_id = drifted
@@ -162,7 +162,7 @@ where
     if !dt.is_finite() || dt <= 0.0 {
         return Err(GravityError::InvalidSettings);
     }
-    validate_bodies(targets)?;
+    validate_point_masses(targets)?;
     let acceleration = targets
         .iter()
         .map(|body| {
@@ -243,7 +243,8 @@ pub(crate) fn validate_settings(settings: GravitySettings) -> Result<(), Gravity
         .ok_or(GravityError::InvalidSettings)
 }
 
-pub(crate) fn validate_bodies(bodies: &[PointMass]) -> Result<(), GravityError> {
+/// Validate identity and finite physical state without advancing the Phenomena.
+pub fn validate_point_masses(bodies: &[PointMass]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
         if body.id() == UNIVERSE_ID
