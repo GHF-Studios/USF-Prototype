@@ -1265,3 +1265,9 @@ This raises the quality of the local Bevy adapter evidence for checklist 1.3 and
 Core's existing `FieldRead` documentation now makes the present/absent/failure contract explicit: `Some(value)` includes numeric zero, `None` means no value at the address, and `Err` means a sample could not be provided. A concrete error type may distinguish invalid requests, unavailable data, or other failures; Core does not impose a universal failure taxonomy.
 
 This clarifies existing behavior without adding a type or changing the contract. Checklist 3.10 remains **Partial** because the runtime observation API serializes failed samples as strings and missing-scale policy is still local to the POC. The existing Core and POC sample regressions continue to cover the behavior; no new test was added for documentation alone.
+
+#### Thirteenth consolidation slice — separate POC runtime adapter responsibilities
+
+The 1,440-line `gravity_poc.rs` had mixed production runtime integration with its large regression module, command payload decoding, and snapshot projection. Runtime lifecycle and orchestration remain in `gravity_poc.rs`; the tests now live in `gravity_poc_tests.rs`, POC command decoding in `gravity_poc_commands.rs`, and snapshot projection in `gravity_poc_observation.rs`. These are internal POC integration boundaries; the gravity model, Fields, Kernel, orbital code, and Core contracts did not move.
+
+This is a behavior-preserving organization pass to make the executable POC and its responsibilities easier to review. The POC unit and Field contract integration suites pass after extraction. It introduces no framework-level registry or new Core API.
