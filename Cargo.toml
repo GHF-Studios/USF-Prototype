@@ -6,7 +6,7 @@ members = [
     "crates/integrations/usf-bevy-host",
     "crates/integrations/usf-runtime-workbench-api",
     "crates/integrations/usf-gravity-runtime-adapter",
-    "crates/apps/usf-runtime-workbench-ui",
+    "crates/ui/usf-runtime-workbench-ui",
     "crates/apps/usf-runtime-workbench",
     "crates/apps/usf-comptime-workbench",
 ]

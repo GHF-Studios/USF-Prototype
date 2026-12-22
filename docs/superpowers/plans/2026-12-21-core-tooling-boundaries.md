@@ -52,7 +52,7 @@
 
 ### Task 3: Separate runtime UI from its POC composition root
 
-**Files:** move UI modules to `crates/apps/usf-runtime-workbench-ui`; keep `crates/apps/usf-runtime-workbench` as the binary package and launch adapter.
+**Files:** move UI modules to `crates/ui/usf-runtime-workbench-ui`; keep `crates/apps/usf-runtime-workbench` as the binary package and launch adapter.
 
 - [x] Make `usf-runtime-workbench-ui` a library depending on Core/runtime API; put its POC dependency under dev-dependencies only.
 - [x] Change UI session construction to accept an opaque runtime state supplied by the caller.
