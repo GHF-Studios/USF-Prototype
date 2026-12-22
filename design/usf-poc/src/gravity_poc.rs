@@ -36,7 +36,7 @@ pub const fn gravity_poc() -> GravityPoc {
 }
 
 impl UniverseDefinition for GravityPoc {
-    fn inventory(&self) -> usf::definition::DefinitionInventory {
+    fn inventory(&self) -> usf_runtime_api::definition::DefinitionInventory {
         definition::GravityDefinition::default().inventory()
     }
 

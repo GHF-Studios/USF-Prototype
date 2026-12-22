@@ -13,7 +13,7 @@ fn equal_masses() -> Vec<PointMass> {
 #[test]
 fn inventory_declares_exact_content_categories_and_resolves_all_references() {
     use std::collections::BTreeSet;
-    use usf::definition::FieldDefinitionKind;
+    use usf_runtime_api::definition::FieldDefinitionKind;
     use usf_runtime_api::UniverseDefinition;
 
     let inventory = crate::gravity_poc().inventory();
@@ -204,7 +204,7 @@ fn authored_definition_drives_initial_state_and_survives_runtime_edits_and_reset
     assert!(inventory
         .fields
         .iter()
-        .all(|field| field.kind == usf::definition::FieldDefinitionKind::Computed));
+        .all(|field| field.kind == usf_runtime_api::definition::FieldDefinitionKind::Computed));
     assert!(initial
         .computed_field_samples
         .iter()

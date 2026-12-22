@@ -21,20 +21,17 @@ in `usf-composition-graph`.
 These are worth testing because conflating absence with failure or making the
 map adapter's bounds universal would silently rule out useful computed Fields.
 
-## Definition inventory
-
-- Inventory is authored content description. Reading it must not instantiate,
-  step, observe, or mutate live state.
-
 Runtime snapshot/command invariants are documented at
 `design/usf-runtime-api/INVARIANTS.md`; they are integration contracts rather
-than Core language contracts. Struct construction, enum round-trips, and
-snapshot fields that merely mirror their declared Rust shape are intentionally
-not tested on their own.
+than Core language contracts. Descriptive content inventory is also owned by
+`usf-runtime-api`, because it exists for inspection and does not define the
+behavioral Field or Phenomenon contracts. Struct construction, enum
+round-trips, and snapshot fields that merely mirror their declared Rust shape
+are intentionally not tested on their own.
 
 ## Scope
 
-These are small semantic vocabulary and inventory contracts, not a universal
+These are small semantic vocabulary contracts, not a universal
 ontology for Field storage, Phenomenon recognition, or Semantic State.
 Serialization policy belongs to consumers/adapters; the Core package currently
 has no serialization dependency.

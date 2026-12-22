@@ -1,0 +1,88 @@
+//! Descriptive content declarations exposed to runtime inspection tools.
+//!
+//! These records describe authored Rust content. They do not register,
+//! execute, validate, or reflect over the implementations they name.
+
+/// Explicit authored descriptions exposed by one Universe Definition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefinitionInventory {
+    pub phenomenon_types: Vec<PhenomenonTypeDefinition>,
+    pub fields: Vec<FieldDefinition>,
+    pub kernels: Vec<KernelDefinition>,
+    pub classifiers: Vec<ClassifierDefinition>,
+    pub semantic_states: Vec<SemanticStateDefinition>,
+}
+
+/// A content-defined kind of Phenomenon, distinct from its runtime instances.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhenomenonTypeDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+    pub properties: Vec<DefinitionProperty>,
+    pub manifested_by_fields: Vec<String>,
+}
+
+/// A stored or computed Field declared by the content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub address_type: String,
+    pub value_type: String,
+    pub description: String,
+    pub kind: FieldDefinitionKind,
+    pub source_field_ids: Vec<String>,
+}
+
+/// Whether a Field stores values or computes them from declared source Fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldDefinitionKind {
+    Stored,
+    Computed,
+}
+
+/// A typed Rust Kernel and the content dependencies it actually reads or produces.
+/// This is descriptive inventory, with execution left to the content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KernelDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+    pub input_field_ids: Vec<String>,
+    pub input_phenomenon_type_ids: Vec<String>,
+    pub output_field_ids: Vec<String>,
+}
+
+/// A classifier declaration and the semantic-state schema it produces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClassifierDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+    pub input_field_ids: Vec<String>,
+    pub input_phenomenon_type_ids: Vec<String>,
+    pub output_semantic_state_id: String,
+}
+
+/// A declared schema for content-defined semantic state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SemanticStateDefinition {
+    pub id: String,
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+    pub properties: Vec<DefinitionProperty>,
+}
+
+/// One explicitly described named property in a Phenomenon or semantic state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefinitionProperty {
+    pub name: String,
+    pub rust_type: String,
+    pub description: String,
+}

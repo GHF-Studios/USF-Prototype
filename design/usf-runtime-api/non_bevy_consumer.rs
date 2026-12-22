@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
-use usf::{definition::DefinitionInventory, field::FieldRead};
+use usf::field::FieldRead;
 use usf_runtime_api::{
-    ObservationContext, RuntimeCommand, RuntimeCommandOutcome, RuntimeError, UniverseDefinition,
-    UniverseSnapshot, UniverseState,
+    definition::DefinitionInventory, ObservationContext, RuntimeCommand, RuntimeCommandOutcome,
+    RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
 };
 
 struct AnalyticField(Rc<Cell<f64>>);

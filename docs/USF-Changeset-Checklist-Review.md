@@ -17,7 +17,7 @@
 
 ## Summary
 
-The Core has real but narrow contracts: stable Phenomenon identity and storage-independent Field sampling. The gravity POC has real Phenomena, computed mass and gravity Fields, executable Kernel code, orbital classification, and a fallback model. The gap is primarily how these pieces integrate: many relationships are hard-coded in one content path; inventory describes Rust types but does not bind or enforce them; state and hierarchy records are duplicated; and classification currently participates in evolution and model handoff.
+The Core has real but narrow contracts: stable Phenomenon identity and storage-independent Field sampling. The gravity POC has real Phenomena, computed mass and gravity Fields, executable Kernel code, orbital classification, and a fallback model. The gap is primarily how these pieces integrate: many relationships are hard-coded in one content path; runtime-API inventory describes Rust types but does not bind or enforce them; state and hierarchy records are duplicated; and classification currently participates in evolution and model handoff.
 
 The living research map constrains the ECS question, but does not answer every part of it. P46 says Bevy/ECS is a computational backend, not the public ontology. R28.5 protects canonical position, topology, and representation selection from depending on public ECS/Transform concepts. B08 asks for both a reference backend and Bevy adapter, plus a consumer that uses the backend-neutral runtime API without Bevy. So Bevy as public ontology is out of bounds; a private foundational Bevy substrate is still an option to investigate, provided stable USF contracts and a backend-neutral path remain real and useful. A private Bevy `Entity` could internally back or map to a stable `PhenomenonId`; it must not become that public identity or define canonical topology.
 
@@ -33,11 +33,11 @@ The path of Bevy as public ontology is excluded by current research evidence. Th
 
 ## 1. Core boundaries — Critical
 
-Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs,definition.rs}`; POC adapters in `design/usf-poc/src/{runtime.rs,composition.rs}`.
+Evidence: `design/usf/src/{lib.rs,field.rs,phenomenon.rs}`; inspection contract in `design/usf-runtime-api/src/definition.rs`; POC adapters in `design/usf-poc/src/{runtime.rs,composition.rs}`.
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | Partial | Graph and runtime APIs live outside Core, and `usf` has no Serde dependency. Core still exports descriptive inventory, and no broad simulation integration contract exists. |
+| 1.1 | Separate simulation from composition, inspection, serialization, and workbench contracts | **Met (package boundary)** | Descriptive content inventory and runtime inspection/exchange contracts live in `usf-runtime-api`; Rust graph composition lives in `usf-composition-graph`; Core retains Field sampling and Phenomenon identity contracts and has no Serde dependency. This does not claim that cross-concept simulation integration is already broad or enforceable. |
 | 1.2 | Concepts independent of content/application | Partial | `FieldRead` and `PhenomenonId` are neutral; Kernel, Classifier, and Semantic State have no general Core behavior contracts. |
 | 1.3 | Investigate Bevy as a possible Core foundation | Partial / open | POC already uses Bevy; the ECS example exercises entities and a relationship, and now checks that its one-step adapter result matches the direct pure gravity step for every included body. This validates one adapter mapping, not Bevy as a Core foundation or an alternative runtime. Apply the P46/R28.5 constraint above. |
 | 1.4 | Remove needless coupling without blocking authored dependencies | Partial | Core Field and Phenomenon modules are independent; gravity interactions remain fixed to POC types and paths. |
@@ -97,8 +97,8 @@ Evidence: `design/usf-poc/src/kernels/gravity.rs`; `design/usf-poc/src/gravity.r
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 4.1 | Kernel meaning beyond metadata | Partial | GravityKernel executes; Core’s Kernel definition is descriptive only, with no general behavioral contract. |
-| 4.2 | Express dependencies and effects | Partial | Rust signature and inventory express Field/Phenomenon inputs and Field output; authoritative state effects are untyped. |
+| 4.1 | Kernel meaning beyond metadata | Partial | `GravityKernel` executes; the runtime-API Kernel description is descriptive only, with no general behavioral contract. |
+| 4.2 | Express dependencies and effects | Partial | Rust signature and runtime-API inventory express Field/Phenomenon inputs and Field output; authoritative state effects are untyped. |
 | 4.3 | Dynamic authored dependencies/applicability/interactions | Missing | Gravity wiring and applicability are fixed. |
 | 4.4 | Interact with Fields, Phenomena, Semantic State, others | Partial | Gravity uses Field and Phenomena; semantic state is handled elsewhere in the classifier. |
 | 4.5 | Multiple Kernels on overlapping domains | Missing | Softened/exact variants are methods, not independently composed overlapping Kernel participants. |
@@ -127,11 +127,11 @@ Evidence: `design/usf-poc/src/orbital.rs`; semantic snapshots in `design/usf-poc
 
 | ID | Checklist item | Status | Evidence and remaining gap |
 |---|---|---|---|
-| 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC data, but nested in classifier state and has no Core contract. |
+| 6.1 | First-class simulation state | Partial | `OrbitalSemanticState` is real POC state and affects the active evolution model; it is carried by the content-specific `OrbitalCoordinator`, not the classifier's recognition evidence. It has no general Core or runtime participant contract. |
 | 6.2 | Associate with actors, relations, collections, regions | Partial | Current snapshot associates one state with a pair; other scopes do not exist. |
 | 6.3 | Derive from quantitative state | **Met (POC case)** | Orbital elements/classification derive from the next physical state. |
 | 6.4 | Influence quantitative state | **Met (POC case)** | Active orbital/N-body model controls evolution; typed `SetSemanticStateValue` requests update physical state through POC validation and a prepared transition. This is local content behavior, not a Core authority contract. |
-| 6.5 | Carry internal state and authored functionality | Partial | Semantic data exists; behavior is on the OrbitalClassifier rather than an independently authored semantic participant. |
+| 6.5 | Carry internal state and authored functionality | Partial | Semantic data exists; transition behavior is on the `OrbitalCoordinator` rather than an independently authored semantic participant. |
 | 6.6 | Authored dependencies and responses | Missing | Classifier only consumes PointMass slice/settings. |
 | 6.7 | Semantic-state scale hierarchy | Missing | Snapshot subject IDs are not hierarchical semantic state. |
 | 6.8 | Validity/invalidation semantics | Partial | Clearing active orbit state on handoff encodes local invalidation; no explicit general validity lifecycle. |

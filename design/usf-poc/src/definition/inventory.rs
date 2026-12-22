@@ -10,7 +10,7 @@ use crate::{
     orbital_classifier::OrbitalClassifier,
     phenomena::{PointMass, POINT_MASS_TYPE_ID},
 };
-use usf::definition::{
+use usf_runtime_api::definition::{
     ClassifierDefinition, DefinitionInventory, DefinitionProperty, FieldDefinition,
     FieldDefinitionKind, KernelDefinition, PhenomenonTypeDefinition, SemanticStateDefinition,
 };

@@ -2,7 +2,10 @@
 //! runtime tools. Kept outside USF Core because its snapshots and commands are
 //! an integration protocol, not the USF semantic vocabulary.
 
-use usf::{definition::DefinitionInventory, phenomenon::PhenomenonId};
+use usf::phenomenon::PhenomenonId;
+
+pub mod definition;
+pub use definition::DefinitionInventory;
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -170,7 +173,7 @@ mod tests {
         use super::{
             RuntimeCommand, RuntimeError, UniverseDefinition, UniverseSnapshot, UniverseState,
         };
-        use usf::definition::DefinitionInventory;
+        use crate::definition::DefinitionInventory;
 
         struct Definition;
         struct State;
