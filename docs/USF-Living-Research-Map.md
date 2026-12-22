@@ -1125,6 +1125,41 @@ These decisions remain open for the integrated experiments. They do not block ru
 - Decide whether baseline scale interfaces require numeric scale context or only a bounded opaque context; specify what an ordinary observation change means for the first two stages without claiming to have solved general physical zoom (Q04/Q05/Q55/Q56/Q61/Q71/Q75).
 - Ratify the revised POC boundary (P36/R24.2/R24.4/Q59): all baseline responsibilities integrated, exotic capabilities deferred with explicit foresight; no claim that the first slice proves the full architecture.
 
+### B08 whole-system comparison — experiment design, 22 December 2026
+
+This is a bounded evidence plan, not an architecture selection. It follows B08/P46/R28.5 and changeset items 1.3, 7.1–7.8, and 9.1–9.10. It does not declare Bevy foundational or require a general USF participant framework.
+
+#### What the repository currently proves
+
+- `design/usf-poc/src/kernels/gravity.rs` is a pure Rust gravity Kernel over the backend-neutral `FieldRead` contract and source positions.
+- `design/usf-poc/src/fields/{mass.rs,gravity.rs}` keep PointMass Phenomena, the exact scalar mass Field, and the computed vector gravity Field separate.
+- `design/usf-poc/src/runtime.rs` currently hosts one typed collection per Phenomenon Rust type in Bevy resources. The current two-mass evolution and orbit coordinator are scheduled through that host.
+- `design/usf-poc/examples/ecs_entity_gravity.rs` stores stable IDs and physical state on separate Bevy entities, discovers Mass Field contributors through an ECS relationship, and matches one step to the pure solver. It proves one adapter mapping only.
+- `GravityDefinition` still registers POC content directly into the Bevy `Universe`; the current runtime API does not provide one authored Definition that both an independent reference executor and Bevy can run. This is the concrete composition seam the experiment must probe, not something already solved by the example.
+
+#### Candidate execution arrangements to compare
+
+| Arrangement | What it tests | What it must not be mistaken for |
+|---|---|---|
+| Pure-Rust reference runner | A minimal direct executor for one selected Universe Definition, using the same domain algorithms and stable IDs but no Bevy types. | A fully independent physics implementation; numerical code should be shared so the comparison isolates host mapping. |
+| Bevy typed-collection host | The existing resource-per-Phenomenon-type arrangement, with POC-defined schedule and system access. | Evidence that the host provides dynamic authored participant relations or general authority. |
+| Bevy entity/relationship host | The example's separate entity/component state and authored Field membership, expanded to the same multi-tick oracle. | Evidence that one Entity equals one USF concept, that `ChildOf` supplies scale/domain semantics, or that Bevy Entity is public identity. |
+
+A neutral content boundary is a candidate only if both hosts can consume the same authored initial state, Field/Kernel/model declarations, and transition requests without passing Bevy types. The experiment must report the adapter code needed to make that true; do not silently make a new runtime API trait the answer before the comparison.
+
+#### Small acceptance run
+
+1. Run the existing 3D two-mass case in both hosts for multiple ticks, sampling the same computed gravity Field at the same world positions. Compare identities, positions, velocities, field values, and the orbit classifier/coordinator's observable state after each tick with explicit numerical tolerances.
+2. Add one unconnected Phenomenon and one relationship-selected Field contribution case. Check that the selected source set matches, while unrelated Phenomena remain unchanged. Preserve the existing failure-atomicity behavior if one host rejects an update.
+3. Run a small second authored model with materially different state/evolution (for example a scalar oscillator) through the same candidate neutral boundary. This is specifically an extensibility probe; it does not add a simulation domain to the POC.
+4. Exercise a non-Bevy consumer of the published Core/runtime integration path and inspect its dependency tree. This remains a separate portability gate from whole-system equivalence.
+
+#### Evidence and decision criteria
+
+Record, for each host, the public/content-facing contracts, adapter-only code, identity mapping, relation representation, state-access/evolution ordering, failed-transition behavior, model-authoring changes, and use of Bevy Systems, Queries, Relationships, Messages, Observers, and lifecycle APIs where each is relevant. Compare correctness and clarity rather than LOC alone. Treat ECS access conflicts as execution-safety evidence, not proof of semantic authority. Treat typed Rust composition as compile-time evidence, not proof of dynamically established runtime relations.
+
+The result can support any of three outcomes: keep backend-neutral Core with a Bevy POC host; use Bevy privately beneath neutral public contracts; or retain distinct runtime integration paths where one abstraction is not justified. A viable result must preserve stable Phenomenon identity independently of ECS handles and keep public topology/representation meaning outside Bevy primitives. No outcome is selected until the comparison includes the second model and the neutral consumer gate. Until then, changeset 1.3 stays Partial/open and B08 whole-system comparison stays not done.
+
 ### Repository evidence review — 20 December 2026 (historical checkpoint)
 
 The implementation ownership described in this checkpoint predates the 21 December extraction documented in “Current implementation evidence” at the top of this map. Its runtime/graph placement claims are superseded; retain the entries below as historical behavior and research evidence only.
