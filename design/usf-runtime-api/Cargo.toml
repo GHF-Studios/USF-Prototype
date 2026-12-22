@@ -5,3 +5,7 @@ edition = "2021"
 
 [dependencies]
 usf = { path = "../usf" }
+
+[[test]]
+name = "non_bevy_consumer"
+path = "non_bevy_consumer.rs"

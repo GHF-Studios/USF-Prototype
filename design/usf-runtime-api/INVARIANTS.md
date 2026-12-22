@@ -14,7 +14,11 @@ define POC simulation policy or UI rendering behavior.
   evaluation error, regardless of response order.
 - Reset, stepping, and command validation remain content responsibilities;
   this crate transports intent and reports outcomes.
+- A downstream consumer can implement `UniverseDefinition` and `UniverseState`
+  without Bevy while using a computed `FieldRead` whose addresses are unordered
+  and whose values are local, non-thread-safe values. Bevy-specific storage
+  bounds belong to an adapter, not these contracts.
 
-The focused tests protect those host/content boundary behaviors. DTO variants,
-trajectory record construction, or enum round-trips are not tested merely
-because a type exists.
+The focused tests protect those host/content boundary behaviors and one
+non-Bevy downstream consumer path. DTO variants, trajectory record
+construction, or enum round-trips are not tested merely because a type exists.
