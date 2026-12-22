@@ -1287,3 +1287,11 @@ The runtime definition inventory had listed `phenomenon` as a PointMass property
 This makes changeset 2.1/2.4's identity/state distinction more concrete and removes one real inventory/runtime mismatch. It does not separate identity storage from the POC's Rust `PointMass` record, establish alternate representations, or make metadata self-validating. Item 9.9 remains **Partial**: PointMass property IDs cannot drift independently, while semantic-state IDs, descriptions, type conversions, and dependency references are still authored in multiple places. Existing inventory and malformed-command regressions cover the property set and identity rejection; no Core API was added.
 
 Focused validation: the inventory declaration test, malformed actor-command test, and runtime property/create/remove/reset contract test passed after the change.
+
+#### Sixteenth production consolidation slice — share Semantic State property IDs at the POC boundary
+
+Orbital Semantic State keys were repeated between the descriptive inventory, runtime snapshot projection, and edit decoder. The POC now defines the top-level Semantic State IDs once for inventory/projection and the nested `OrbitalElements` IDs once for projection/edit decoding. The existing Semantic State observation regression now compares the inventory's top-level property list against the record actually emitted by the POC, while retaining the exact expected inventory shape in the definition integrity check.
+
+This advances checklist item 9.9 without adding a Core contract or registry. It makes a concrete POC description agree with its top-level runtime projection and removes drift opportunities for the keys used by orbit editing. It does not declare the nested `OrbitalElements` schema in `DefinitionInventory`, bind descriptions or dependencies to Rust behavior, or generically derive typed conversion/projection code. The placement of those IDs beside POC orbital semantic behavior is an explicit content-level choice, not a general USF schema rule.
+
+The focused validation is the existing inventory integrity check plus the Semantic State observation regression, whose invariant documentation now records the inventory/projection parity it protects.

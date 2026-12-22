@@ -7,6 +7,11 @@ use usf_runtime_api::{InspectableValue, PhenomenonPropertyValue, RuntimeError};
 use crate::{
     gravity::{PointMass, Vec3},
     orbit::OrbitalElements,
+    orbital::{
+        ARGUMENT_PERIAPSIS_PROPERTY_ID, ECCENTRICITY_PROPERTY_ID, INCLINATION_PROPERTY_ID,
+        LONGITUDE_ASCENDING_NODE_PROPERTY_ID, MEAN_ANOMALY_PROPERTY_ID,
+        SEMI_MAJOR_AXIS_PROPERTY_ID,
+    },
     phenomena::{
         POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_VELOCITY_PROPERTY_ID,
@@ -120,12 +125,12 @@ pub(super) fn parse_orbital_elements(
             .ok_or_else(|| RuntimeError(format!("missing orbital element `{name}`")))
     };
     let elements = OrbitalElements {
-        semi_major_axis: take("semi_major_axis")?,
-        eccentricity: take("eccentricity")?,
-        inclination: take("inclination")?,
-        longitude_ascending_node: take("longitude_ascending_node")?,
-        argument_periapsis: take("argument_periapsis")?,
-        mean_anomaly: take("mean_anomaly")?,
+        semi_major_axis: take(SEMI_MAJOR_AXIS_PROPERTY_ID)?,
+        eccentricity: take(ECCENTRICITY_PROPERTY_ID)?,
+        inclination: take(INCLINATION_PROPERTY_ID)?,
+        longitude_ascending_node: take(LONGITUDE_ASCENDING_NODE_PROPERTY_ID)?,
+        argument_periapsis: take(ARGUMENT_PERIAPSIS_PROPERTY_ID)?,
+        mean_anomaly: take(MEAN_ANOMALY_PROPERTY_ID)?,
     };
     if !values.is_empty() {
         return Err(RuntimeError("unknown orbital element field".into()));

@@ -7,6 +7,18 @@ use crate::{
 };
 use usf_runtime_api::InspectableValue;
 
+pub(crate) const ACTIVE_MODEL_PROPERTY_ID: &str = "active_model";
+pub(crate) const PAIR_PROPERTY_ID: &str = "pair";
+pub(crate) const ELEMENTS_PROPERTY_ID: &str = "elements";
+pub(crate) const BARYCENTER_PROPERTY_ID: &str = "barycenter";
+pub(crate) const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
+pub(crate) const SEMI_MAJOR_AXIS_PROPERTY_ID: &str = "semi_major_axis";
+pub(crate) const ECCENTRICITY_PROPERTY_ID: &str = "eccentricity";
+pub(crate) const INCLINATION_PROPERTY_ID: &str = "inclination";
+pub(crate) const LONGITUDE_ASCENDING_NODE_PROPERTY_ID: &str = "longitude_ascending_node";
+pub(crate) const ARGUMENT_PERIAPSIS_PROPERTY_ID: &str = "argument_periapsis";
+pub(crate) const MEAN_ANOMALY_PROPERTY_ID: &str = "mean_anomaly";
+
 pub use crate::orbital_classifier::{
     ClassificationObservation, EllipticPairClassification, OrbitalClassifier,
 };
@@ -414,27 +426,27 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> Inspectable
             type_name: "OrbitalElements".into(),
             fields: vec![
                 (
-                    "semi_major_axis".into(),
+                    SEMI_MAJOR_AXIS_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.semi_major_axis),
                 ),
                 (
-                    "eccentricity".into(),
+                    ECCENTRICITY_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.eccentricity),
                 ),
                 (
-                    "inclination".into(),
+                    INCLINATION_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.inclination),
                 ),
                 (
-                    "longitude_ascending_node".into(),
+                    LONGITUDE_ASCENDING_NODE_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.longitude_ascending_node),
                 ),
                 (
-                    "argument_periapsis".into(),
+                    ARGUMENT_PERIAPSIS_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.argument_periapsis),
                 ),
                 (
-                    "mean_anomaly".into(),
+                    MEAN_ANOMALY_PROPERTY_ID.into(),
                     InspectableValue::Scalar(elements.mean_anomaly),
                 ),
             ],
@@ -447,7 +459,7 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> Inspectable
         type_name: "OrbitalSemanticState".into(),
         fields: vec![
             (
-                "active_model".into(),
+                ACTIVE_MODEL_PROPERTY_ID.into(),
                 InspectableValue::Text(
                     match state.active_model {
                         ActiveModel::SoftenedNBody => "softened-n-body",
@@ -457,7 +469,7 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> Inspectable
                 ),
             ),
             (
-                "pair".into(),
+                PAIR_PROPERTY_ID.into(),
                 InspectableValue::Sequence(
                     state
                         .pair
@@ -470,13 +482,13 @@ pub fn orbital_semantic_state_value(state: &OrbitalSemanticState) -> Inspectable
                         .unwrap_or_default(),
                 ),
             ),
-            ("elements".into(), elements),
+            (ELEMENTS_PROPERTY_ID.into(), elements),
             (
-                "barycenter".into(),
+                BARYCENTER_PROPERTY_ID.into(),
                 InspectableValue::Vector(state.barycenter.0.to_vec()),
             ),
             (
-                "barycenter_velocity".into(),
+                BARYCENTER_VELOCITY_PROPERTY_ID.into(),
                 InspectableValue::Vector(state.barycenter_velocity.0.to_vec()),
             ),
         ],

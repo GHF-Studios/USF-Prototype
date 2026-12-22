@@ -20,6 +20,10 @@ general policies imposed by the USF Core.
   editable PointMass property. The inventory, observation projection, and
   command parser share the same authored IDs for mass, position, and velocity;
   a create command cannot choose or replace its identity.
+- Orbital Semantic State's top-level property IDs are shared by its inventory
+  declaration and snapshot projection. The nested `OrbitalElements` record's
+  IDs are shared by projection and edit decoding; that nested schema is not
+  separately represented in `DefinitionInventory`.
 - The `mass` Field is an exact point-source measure: it sums masses at the
   requested world position and returns zero elsewhere. It is not a continuous
   density and does not imply a storage layout.
@@ -97,6 +101,9 @@ general policies imposed by the USF Core.
 - `definition::tests::inventory_declares_exact_content_categories_and_resolves_all_references`
   checks concrete Rust types, Kernel wiring, and Phenomenon/Field/classifier
   relationships in one place, and fixes the inspected PointMass property set.
+- `gravity_poc::tests::observation_separates_semantic_state_from_stored_and_computed_fields`
+  checks that the top-level Semantic State inventory matches the fields actually
+  emitted by the POC observation projection.
 - `definition::tests::host_update_moves_bodies_only_at_scale_zero` and
   `composition::tests::generated_composition_installs_phenomena_before_registering_evolution`
   protect scale-local evolution and ensure generated setup installs initial

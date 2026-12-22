@@ -6,7 +6,10 @@ use crate::{
     gravity::Vec3,
     kernels::gravity::GravityKernel,
     orbit::{OrbitPair, OrbitalElements},
-    orbital::{ActiveModel, OrbitalSemanticState},
+    orbital::{
+        ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
+        BARYCENTER_VELOCITY_PROPERTY_ID, ELEMENTS_PROPERTY_ID, PAIR_PROPERTY_ID,
+    },
     orbital_classifier::OrbitalClassifier,
     phenomena::{
         PointMass, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
@@ -87,11 +90,11 @@ impl GravityDefinition {
                 rust_type: rust_type::<OrbitalSemanticState>(),
                 description: "Derived current-run POC classification and values driving evolution. Entry evidence, diagnostics, and trajectory provenance are separate; no general authority or persistence policy is implied.".into(),
                 properties: vec![
-                    property::<ActiveModel>("active_model", "Active motion classification and evolution model."),
-                    property::<Option<OrbitPair>>("pair", "Recognized pair; absent in trajectory mode."),
-                    property::<Option<OrbitalElements>>("elements", "Active elliptic elements; absent without a valid orbit."),
-                    property::<Vec3>("barycenter", "Active pair barycenter in world coordinates."),
-                    property::<Vec3>("barycenter_velocity", "Active pair barycenter velocity."),
+                    property::<ActiveModel>(ACTIVE_MODEL_PROPERTY_ID, "Active motion classification and evolution model."),
+                    property::<Option<OrbitPair>>(PAIR_PROPERTY_ID, "Recognized pair; absent in trajectory mode."),
+                    property::<Option<OrbitalElements>>(ELEMENTS_PROPERTY_ID, "Active elliptic elements; absent without a valid orbit."),
+                    property::<Vec3>(BARYCENTER_PROPERTY_ID, "Active pair barycenter in world coordinates."),
+                    property::<Vec3>(BARYCENTER_VELOCITY_PROPERTY_ID, "Active pair barycenter velocity."),
                 ],
             }],
         }

@@ -107,7 +107,9 @@ fn failed_step_status_takes_precedence_over_classifier_diagnostics_until_reset()
 
 #[test]
 fn observation_separates_semantic_state_from_stored_and_computed_fields() {
-    let state = gravity_poc().instantiate(73);
+    let definition = gravity_poc();
+    let inventory = definition.inventory();
+    let state = definition.instantiate(73);
     let snapshot = state.observe(&ObservationContext {
         location: vec![0.0, 0.0, 0.0],
         ..ObservationContext::default()
@@ -133,13 +135,12 @@ fn observation_separates_semantic_state_from_stored_and_computed_fields() {
             .iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>(),
-        [
-            "active_model",
-            "pair",
-            "elements",
-            "barycenter",
-            "barycenter_velocity"
-        ]
+        inventory.semantic_states[0]
+            .properties
+            .iter()
+            .map(|property| property.name.as_str())
+            .collect::<Vec<_>>(),
+        "Semantic State inventory must describe the fields the POC actually projects"
     );
     assert!(fields.iter().any(|(name, value)| name == "active_model"
         && value == &InspectableValue::Text("softened-n-body".into())));
