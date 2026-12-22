@@ -1,10 +1,14 @@
 # Spacetime Engine / USF — Living Research Map
 
-Checkpoint 10 research inventory · implementation addendum 22 December 2026
+Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
 ## Current implementation evidence — 22 December 2026 (not research closure; test outcomes below are historical)
+
+### Ninety-fourth consolidation slice — keep the POC at Scale 0
+
+The previous app traversal visited labels 35→0 even though the POC only defines Scale 0 content. The runtime now traverses Scale 0 alone. This removes unused scale setup from the executable path and makes the implementation match the intended content scope: one PointMass Phenomenon type, mass and gravity Fields, the gravity Kernel, and the existing classification/semantic experiment, all at one scale. This does not resolve what Scale means in USF or generalize the POC's content definitions. No tests were added or run; verification is compilation and formatting only.
 
 The POC now represents each live point mass as a Phenomenon owning identity, mass, position and velocity; each instance has a private ECS entity, while stable `PhenomenonId` remains logical identity. The public POC host API is generic over Phenomenon state types, though there is no surviving independent external consumer. Separate POC-authored scalar mass and vector gravitational-acceleration Fields are sampled through a typed Rust gravity Kernel. The mass Field uses an exact point-source measure over `MassSource { position, mass }` contributions: coincident contributions sum at their shared position and other positions return zero. A POC-local `FieldPhenomenonRelations` collection selects which stable Phenomenon IDs contribute to each Field ID; `GravityDefinition` authors initial membership, and runtime commands can change the live relation. The active mass Field selection drives observation, Kernel input, N-body evolution, orbit eligibility, and trajectory prediction; all live Phenomena remain evolution targets even when excluded as sources. The POC `MassSourceField` contract pairs scalar sampling with discovery of distinct source addresses, which the gravity Kernel reads from the same Field representation it samples. This keeps the Kernel independent of PointMass and concrete storage. Only the exact isolated-pair regime uses the separate Kepler evolution. No canonical grid is allocated. Orbital Semantic State remains separate from Phenomenon properties and Field samples. These relationships and transition rules remain POC-specific; Core has no general cross-domain relation or authority contract.
 
@@ -1104,7 +1108,7 @@ The following obligations retain their whole-system research meaning. They const
 
 ### Proposed Stage 1 minimum integrated scenario catalogue
 
-Use one finite ordinary spatial region, one shared history, fixed representational scale, a fixed computational cadence, and simplified authored rules. No particular graph, storage, field grid, ECS or scheduler schema is committed. A second domain should be added through the same experimental interfaces; it need not be an elaborate physical model. Use explicit expected values/tolerances after choosing the toy rules. These are whole-system scenario outlines, not executable tests or guarantees of the minimal core. The existing gravity POC keeps its configured Scale 0–35 traversal with mass data only at Scale 0; that behavior does not prove these broader scenarios.
+Use one finite ordinary spatial region, one shared history, fixed representational scale, a fixed computational cadence, and simplified authored rules. No particular graph, storage, field grid, ECS or scheduler schema is committed. A second domain should be added through the same experimental interfaces; it need not be an elaborate physical model. Use explicit expected values/tolerances after choosing the toy rules. These are whole-system scenario outlines, not executable tests or guarantees of the minimal core. The gravity POC currently traverses Scale 0 only; that behavior does not prove these broader scenarios.
 
 | ID | Scenario and initial acceptance oracle | Anchors |
 |---|---|---|

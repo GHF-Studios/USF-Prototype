@@ -562,7 +562,9 @@ fn create_universe(
 ) -> Universe {
     Universe::create(
         move |definition| {
-            definition.set_spatial_scale_traversal((0..=35).rev().map(SpatialScale::new));
+            // This content currently models one scale: Scale 0. Higher-scale
+            // traversal would imply content the POC does not yet define.
+            definition.set_spatial_scale_traversal([POINT_MASS_SCALE]);
             crate::composition::register(
                 definition,
                 settings,

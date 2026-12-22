@@ -275,7 +275,8 @@ below explain design invariants; they do not claim independent verification.
   evaluation does not grant authority to publish the output into Universe
   state.
 - The POC installs PointMass Phenomenon state at its authored
-  `POINT_MASS_SCALE` before registering evolution through `usf-bevy-host`.
+  `POINT_MASS_SCALE` (currently Scale 0) before registering evolution through
+  `usf-bevy-host`; its runtime traversal currently contains only Scale 0.
   The Bevy host follows that declared scale for access and updates instead of
   assuming Scale 0 internally;
   this gravity content currently selects Scale 0. Installation rejects scales
