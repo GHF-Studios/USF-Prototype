@@ -14,7 +14,7 @@ use crate::{
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
     },
-    ui::workspace_layout::WorkspaceLayoutState,
+    ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +48,7 @@ impl PhenomenaPage {
         self.ensure_view(snapshot);
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 self.draw_hierarchy(
                     ui,
                     inventory,
@@ -59,7 +59,7 @@ impl PhenomenaPage {
                 );
             });
         }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+        workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
@@ -70,7 +70,7 @@ impl PhenomenaPage {
             self.draw_spatial(ui, snapshot, observation, selection);
         });
         if let Some(rect) = panes.inspector {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 if let Some(view) = &mut self.view {
                     draw_details(
                         ui,

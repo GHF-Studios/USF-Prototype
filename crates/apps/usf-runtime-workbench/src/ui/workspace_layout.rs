@@ -42,6 +42,17 @@ pub struct WorkspacePaneRects {
     pub inspect_splitter: Option<Rect>,
 }
 
+/// Draw an absolutely positioned workspace pane without allocating that pane
+/// again in the parent's normal layout flow.
+pub fn show_pane<R>(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let mut pane = ui.new_child(UiBuilder::new().max_rect(rect));
+    add_contents(&mut pane)
+}
+
 impl Default for WorkspacePaneRects {
     fn default() -> Self {
         Self {

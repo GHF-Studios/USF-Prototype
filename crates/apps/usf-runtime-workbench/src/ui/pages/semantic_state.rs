@@ -8,7 +8,7 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::representations::{canvas, controls, default_world_instances},
-    ui::workspace_layout::WorkspaceLayoutState,
+    ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui;
 use usf_core::SemanticStateId;
@@ -32,11 +32,11 @@ impl SemanticStatePage {
         self.ensure_view(snapshot);
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 draw_state_list(ui, inventory, snapshot, &mut self.selected);
             });
         }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+        workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
@@ -82,7 +82,7 @@ impl SemanticStatePage {
             })
             .or_else(|| snapshot.semantic_states.first());
         if let Some(rect) = panes.inspector {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 ui.heading("Semantic value");
                 ui.separator();
                 egui::ScrollArea::vertical()
@@ -111,7 +111,6 @@ impl SemanticStatePage {
                     })
                     .inner
             })
-            .inner
         } else {
             None
         }

@@ -1,6 +1,6 @@
 //! Scale browsing and the observation's current scale context.
 use crate::runtime_api::{FieldEntrySnapshot, FieldSnapshot, ObservationContext, UniverseSnapshot};
-use crate::ui::workspace_layout::WorkspaceLayoutState;
+use crate::ui::workspace_layout::{self, WorkspaceLayoutState};
 use eframe::egui;
 
 #[derive(Default)]
@@ -16,7 +16,7 @@ impl ScalesPage {
     ) {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 ui.heading("Scales");
                 ui.label("Choose the scale used by the shared observation context.");
                 egui::ScrollArea::vertical()
@@ -40,7 +40,7 @@ impl ScalesPage {
                     });
             });
         }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+        workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
@@ -76,7 +76,7 @@ impl ScalesPage {
             }
         });
         if let Some(rect) = panes.inspector {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 ui.heading("Scale context");
                 ui.separator();
                 ui.strong(format!("Scale {}", selected_scale(snapshot, observation)));

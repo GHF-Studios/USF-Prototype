@@ -15,7 +15,7 @@ use crate::{
             MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
         },
     },
-    ui::workspace_layout::vertical_scroll,
+    ui::workspace_layout::{self, vertical_scroll},
 };
 use eframe::egui;
 
@@ -149,11 +149,11 @@ impl FieldsPage {
         self.ensure_selection(snapshot);
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 self.draw_navigator(ui, inventory, snapshot, observation, &mut pending);
             });
         }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+        workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
@@ -174,7 +174,7 @@ impl FieldsPage {
             self.draw_visualization(ui, snapshot, observation);
         });
         if let Some(rect) = panes.inspector {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            workspace_layout::show_pane(ui, rect, |ui| {
                 ui.heading("Field inspector");
                 ui.separator();
                 vertical_scroll(ui, "fields_inspector", |ui| {

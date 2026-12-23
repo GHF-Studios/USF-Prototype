@@ -10,7 +10,7 @@ use crate::{
     ui::viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
     ui::viewport_ui::{self, ViewportUiState},
     ui::visualization::providers::ProviderId,
-    ui::workspace_layout::WorkspaceLayoutState,
+    ui::workspace_layout::{self as workspace_layout, WorkspaceLayoutState},
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -208,7 +208,7 @@ impl WorkbenchApp {
             Page::Universe => {
                 let panes = self.workspace_layout.begin(ui);
                 if let Some(rect) = panes.browse {
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    workspace_layout::show_pane(ui, rect, |ui| {
                         draw_universe_browse(
                             &snapshot,
                             self.session.context_mut(),
@@ -217,7 +217,7 @@ impl WorkbenchApp {
                         );
                     });
                 }
-                ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
+                workspace_layout::show_pane(ui, panes.view, |ui| {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
                         self.workspace_layout.draw_menu(ui);
@@ -238,7 +238,7 @@ impl WorkbenchApp {
                     );
                 });
                 if let Some(rect) = panes.inspector {
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    workspace_layout::show_pane(ui, rect, |ui| {
                         egui::ScrollArea::vertical()
                             .id_salt("universe_inspector")
                             .max_height(ui.available_height())
