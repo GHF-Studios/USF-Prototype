@@ -8,6 +8,10 @@ pub enum OrbitalTransitionError {
     Orbit(OrbitError),
     InvalidCoordinatorState(TransitionStateError),
     CandidatePhenomenonSetChanged,
+    SemanticStateNotInstalled,
+    IncoherentSemanticState,
+    FieldRepresentationChanged,
+    MissingPreparedStep,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +32,18 @@ impl std::fmt::Display for OrbitalTransitionError {
             }
             Self::CandidatePhenomenonSetChanged => {
                 formatter.write_str("candidate Phenomenon identities do not match live state")
+            }
+            Self::SemanticStateNotInstalled => {
+                formatter.write_str("orbital Semantic State is not installed")
+            }
+            Self::IncoherentSemanticState => {
+                formatter.write_str("orbital Semantic State is incoherent")
+            }
+            Self::FieldRepresentationChanged => {
+                formatter.write_str("Field representation type changed at the active scale")
+            }
+            Self::MissingPreparedStep => {
+                formatter.write_str("gravity evolution did not prepare a transition")
             }
         }
     }

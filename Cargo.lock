@@ -3129,6 +3129,7 @@ dependencies = [
 name = "usf-poc"
 version = "0.0.13"
 dependencies = [
+ "bevy_ecs",
  "usf-core",
 ]
 

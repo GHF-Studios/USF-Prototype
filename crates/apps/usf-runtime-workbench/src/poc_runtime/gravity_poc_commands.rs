@@ -6,8 +6,8 @@ use crate::runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::super::{gravity_definition_runtime::GravityTransitionState, POINT_MASS_SCALE};
-use super::GravityState;
+use super::super::POINT_MASS_SCALE;
+use super::{GravityState, PreparedGravityTransition};
 use usf_poc::{
     gravity::{PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
@@ -35,7 +35,8 @@ pub(super) fn apply(
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
                 let contributors = state.mass_contributors();
-                state.validate_and_replace(candidate, contributors, None)?;
+                state.replace_masses(candidate, contributors, None)?;
+                state.record_current_state();
             } else {
                 return Err(RuntimeError(format!(
                     "unknown Phenomenon {}",
@@ -68,7 +69,8 @@ pub(super) fn apply(
             }
             let mut contributors = state.mass_contributors();
             contributors.set(id, true);
-            state.validate_and_replace(candidate, contributors, None)?;
+            state.replace_masses(candidate, contributors, None)?;
+            state.record_current_state();
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
@@ -87,7 +89,8 @@ pub(super) fn apply(
                 .collect();
             let mut contributors = state.mass_contributors();
             contributors.set(phenomenon_id, false);
-            state.validate_and_replace(candidate, contributors, None)?;
+            state.replace_masses(candidate, contributors, None)?;
+            state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::SetSemanticStateValue {
@@ -95,14 +98,9 @@ pub(super) fn apply(
             subject_ids,
             value,
         } => {
-            let (coordinator, contributors) = state
-                .universe
-                .with_resource::<GravityTransitionState, _>(|runtime| {
-                    (
-                        runtime.coordinator.clone(),
-                        runtime.mass_contributors.clone(),
-                    )
-                });
+            let runtime = state.gravity_runtime();
+            let coordinator = runtime.coordinator().clone();
+            let contributors = runtime.mass_contributors().clone();
             let semantic_state = state
                 .semantic_state()
                 .expect("the Gravity POC installs its orbital Semantic State");
@@ -140,12 +138,12 @@ pub(super) fn apply(
                     elements,
                 )
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            state.publish_transition(
-                prepared.masses,
-                prepared.semantic_state,
-                prepared.coordinator,
-                contributors,
-            )?;
+            state.publish_transition(PreparedGravityTransition {
+                masses: prepared.masses,
+                semantic_state: prepared.semantic_state,
+                coordinator: prepared.coordinator,
+                mass_contributors: contributors,
+            })?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -169,11 +167,12 @@ pub(super) fn apply(
                 let masses = state
                     .point_masses(POINT_MASS_SCALE)
                     .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-                state.validate_and_replace(
+                state.replace_masses(
                     masses,
                     next_contributors,
                     Some("Mass Field contributors changed"),
                 )?;
+                state.record_current_state();
             }
             Ok(RuntimeCommandOutcome::Applied)
         }

@@ -9,17 +9,22 @@ use usf_core::{
     kernel::Kernel,
 };
 
+fn contributing_masses<'a>(
+    masses: &'a [PointMass],
+    contributors: &'a MassFieldContributors,
+) -> impl Iterator<Item = &'a PointMass> + 'a {
+    masses
+        .iter()
+        .filter(|mass| contributors.contains(mass.id()))
+}
+
 /// Project the mass Field's contributor set onto live PointMass Phenomena.
 /// Non-members remain valid evolution targets; this only chooses Field sources.
 pub fn mass_field_sources(
     masses: &[PointMass],
     contributors: &MassFieldContributors,
 ) -> Vec<PointMass> {
-    masses
-        .iter()
-        .filter(|mass| contributors.contains(mass.id()))
-        .cloned()
-        .collect()
+    contributing_masses(masses, contributors).cloned().collect()
 }
 
 /// Project selected PointMass Phenomena into the mass Field input.
@@ -27,9 +32,7 @@ pub fn mass_field_contributions(
     masses: &[PointMass],
     contributors: &MassFieldContributors,
 ) -> Vec<MassSource> {
-    masses
-        .iter()
-        .filter(|mass| contributors.contains(mass.id()))
+    contributing_masses(masses, contributors)
         .map(|mass| MassSource {
             position: mass.state().position,
             mass: mass.state().mass,

@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 usf-core = { path = "../../usf-core" }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std"] }

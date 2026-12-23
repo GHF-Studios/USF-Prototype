@@ -86,96 +86,105 @@ impl OrbitalCoordinator {
         sources: &[PointMass],
         settings: GravitySettings,
     ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
-        let next = match semantic_state.state().active_model {
-            ActiveModel::SoftenedNBody => {
-                orbital_evolution::advance_n_body(masses, sources, settings)?
+        if semantic_state.state().active_model == ActiveModel::KeplerTwoBody {
+            return self.advance_kepler(semantic_state, masses, source_field, sources, settings);
+        }
+
+        let next = orbital_evolution::advance_n_body(masses, sources, settings)?;
+        self.provenance.simulation_time += settings.dt;
+        self.classify_n_body_step(semantic_state, source_field, sources, settings, &next);
+        Ok(next)
+    }
+
+    fn advance_kepler(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+        let pair = semantic_state.subject().pair().ok_or(
+            OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
+        )?;
+        match model_selection::during_kepler(
+            pair,
+            semantic_state.subject().source_field(),
+            source_field,
+            masses,
+            sources,
+        ) {
+            KeplerSelection::ReturnToNBody(pair) => {
+                // Build the replacement first: failure leaves the orbit active.
+                let next = orbital_evolution::advance_n_body(masses, sources, settings)?;
+                self.diagnostics.perturbation_ratio =
+                    differential_perturbation_ratio(pair, sources, settings.gravitational_constant);
+                self.leave_orbit(
+                    semantic_state,
+                    "external Phenomena require full N-body trajectories; differential influence recorded",
+                );
+                self.provenance.simulation_time += settings.dt;
+                Ok(next)
             }
-            ActiveModel::KeplerTwoBody => {
-                let pair = semantic_state.subject().pair().ok_or(
+            KeplerSelection::Continue(pair) => {
+                let elements = semantic_state.state().elements.ok_or(
                     OrbitalTransitionError::InvalidCoordinatorState(
-                        TransitionStateError::NoActivePair,
+                        TransitionStateError::NoActiveElements,
                     ),
                 )?;
-                match model_selection::during_kepler(
-                    pair,
-                    semantic_state.subject().source_field(),
-                    source_field,
+                let (next, evolved) = orbital_evolution::advance_kepler(
+                    KeplerState {
+                        pair,
+                        elements,
+                        barycenter: semantic_state.state().barycenter,
+                        barycenter_velocity: semantic_state.state().barycenter_velocity,
+                    },
                     masses,
-                    sources,
-                ) {
-                    KeplerSelection::ReturnToNBody(pair) => {
-                        // Prepare the replacement before changing the visible
-                        // regime so a failed candidate leaves the old orbit.
-                        let next = orbital_evolution::advance_n_body(masses, sources, settings)?;
-                        let ratio = differential_perturbation_ratio(
-                            pair,
-                            sources,
-                            settings.gravitational_constant,
-                        );
-                        self.diagnostics.perturbation_ratio = ratio;
-                        self.leave_orbit(
-                            semantic_state,
-                            "external Phenomena require full N-body trajectories; differential influence recorded",
-                        );
-                        self.provenance.simulation_time += settings.dt;
-                        return Ok(next);
-                    }
-                    KeplerSelection::Continue(pair) => {
-                        let elements = semantic_state.state().elements.ok_or(
-                            OrbitalTransitionError::InvalidCoordinatorState(
-                                TransitionStateError::NoActiveElements,
-                            ),
-                        )?;
-                        let (next, evolved) = orbital_evolution::advance_kepler(
-                            KeplerState {
-                                pair,
-                                elements,
-                                barycenter: semantic_state.state().barycenter,
-                                barycenter_velocity: semantic_state.state().barycenter_velocity,
-                            },
-                            masses,
-                            settings,
-                        )?;
-                        semantic_state.state_mut().barycenter = evolved.barycenter;
-                        semantic_state.state_mut().elements = Some(evolved.elements);
-                        next
-                    }
-                }
+                    settings,
+                )?;
+                semantic_state.state_mut().barycenter = evolved.barycenter;
+                semantic_state.state_mut().elements = Some(evolved.elements);
+                self.provenance.simulation_time += settings.dt;
+                Ok(next)
+            }
+        }
+    }
+
+    fn classify_n_body_step(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+        next: &[PointMass],
+    ) {
+        let observation = if model_selection::has_isolated_two_body_sources(next, sources) {
+            let classified = sources
+                .iter()
+                .filter(|source| source.state().mass > 0.0)
+                .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
+                .collect::<Vec<_>>();
+            self.classifier.classify(&OrbitalClassificationInputs {
+                source_field: source_field.clone(),
+                masses: &classified,
+                gravitational_constant: settings.gravitational_constant,
+            })
+        } else {
+            self.classifier.reset();
+            ClassificationObservation::NoCandidate {
+                reason: "Trajectory mode: the mass Field is not an isolated two-body source set"
+                    .into(),
             }
         };
 
-        self.provenance.simulation_time += settings.dt;
-        if semantic_state.state().active_model == ActiveModel::SoftenedNBody {
-            let observation = if model_selection::has_isolated_two_body_sources(&next, sources) {
-                let classified = sources
-                    .iter()
-                    .filter(|source| source.state().mass > 0.0)
-                    .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
-                    .collect::<Vec<_>>();
-                self.classifier.classify(&OrbitalClassificationInputs {
-                    source_field: source_field.clone(),
-                    masses: &classified,
-                    gravitational_constant: settings.gravitational_constant,
-                })
-            } else {
-                self.classifier.reset();
-                ClassificationObservation::NoCandidate {
-                    reason:
-                        "Trajectory mode: the mass Field is not an isolated two-body source set"
-                            .into(),
-                }
-            };
-            self.diagnostics.perturbation_ratio = 0.0;
-            let selection = model_selection::after_n_body(&observation);
-            self.diagnostics.reason = observation.reason().to_owned();
-            match selection {
-                NBodySelection::Continue => {}
-                NBodySelection::EnterKepler(classification) => {
-                    self.enter_orbit(semantic_state, classification);
-                }
+        self.diagnostics.perturbation_ratio = 0.0;
+        self.diagnostics.reason = observation.reason().to_owned();
+        match model_selection::after_n_body(&observation) {
+            NBodySelection::Continue => {}
+            NBodySelection::EnterKepler(classification) => {
+                self.enter_orbit(semantic_state, classification);
             }
         }
-        Ok(next)
     }
 
     pub fn prepare_element_edit(

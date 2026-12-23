@@ -2,6 +2,7 @@ pub mod definition;
 pub mod fields;
 pub mod gravity;
 pub mod gravity_field_integration;
+pub mod gravity_runtime;
 pub mod kernels;
 pub mod orbit;
 pub mod orbital;

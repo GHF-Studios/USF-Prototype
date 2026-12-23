@@ -35,14 +35,10 @@ pub(crate) fn after_n_body(observation: &ClassificationObservation) -> NBodySele
 }
 
 pub(crate) fn has_isolated_two_body_sources(masses: &[PointMass], sources: &[PointMass]) -> bool {
-    let influencing = sources
-        .iter()
-        .filter(|source| source.state().mass > 0.0)
-        .collect::<Vec<_>>();
-    influencing.len() == 2
-        && influencing
-            .iter()
-            .all(|source| masses.iter().any(|body| body.id() == source.id()))
+    exactly_two_influencing_sources(sources).is_some_and(|ids| {
+        ids.into_iter()
+            .all(|id| masses.iter().any(|body| body.id() == id))
+    })
 }
 
 pub(crate) fn during_kepler(
@@ -63,13 +59,19 @@ pub(crate) fn during_kepler(
 }
 
 pub(crate) fn is_pair_sources(pair: OrbitPair, sources: &[PointMass]) -> bool {
-    let pair_sources = sources
+    exactly_two_influencing_sources(sources)
+        .is_some_and(|ids| ids.contains(&pair.first) && ids.contains(&pair.second))
+}
+
+fn exactly_two_influencing_sources(
+    sources: &[PointMass],
+) -> Option<[usf_core::phenomenon::PhenomenonId; 2]> {
+    let mut ids = sources
         .iter()
         .filter(|source| source.state().mass > 0.0)
-        .collect::<Vec<_>>();
-    pair_sources.len() == 2
-        && pair_sources.iter().any(|source| source.id() == pair.first)
-        && pair_sources.iter().any(|source| source.id() == pair.second)
+        .map(PointMass::id);
+    let pair = [ids.next()?, ids.next()?];
+    ids.next().is_none().then_some(pair)
 }
 
 pub(crate) fn contains_pair(pair: OrbitPair, bodies: &[PointMass]) -> bool {

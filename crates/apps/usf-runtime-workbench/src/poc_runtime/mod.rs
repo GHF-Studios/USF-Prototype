@@ -2,10 +2,10 @@
 
 mod gravity_definition_runtime;
 mod gravity_poc;
-mod gravity_poc_phenomenon_integration;
+#[path = "gravity_poc_field_integration.rs"]
+mod gravity_poc_field_integration;
 mod orbital_inspection;
 
-use crate::composition;
 use usf_bevy_host::SpatialScale;
 
 pub use gravity_poc::{gravity_poc, GravityPoc};

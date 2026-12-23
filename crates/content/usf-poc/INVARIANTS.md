@@ -300,13 +300,13 @@ below explain design invariants; they do not claim independent verification.
 - Accepted edits update physical state and the dependent orbital
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.
-- The Gravity POC runtime stages scheduled evolution as candidate PointMass
-  Phenomena, Semantic State, and orbital coordination data. Before publication,
-  it validates candidate PointMass values and Semantic-State identity,
-  constructs replacement Mass and Gravity Field instances for Scale 0, and
-  checks that each replacement is compatible with the installed
-  Field representation. Only then does one synchronous host call replace the
-  Phenomena, Semantic State, coordinator/relation data, and Fields. Runtime
-  PointMass edits use the same path. A preparation or compatibility error
-  occurs before any of those authoritative values change. This is the POC's concrete
-  publication boundary, not a general USF Core authority contract.
+- The Bevy host owns the `World` and schedule and hosts `GravityRuntime` as a
+  resource. Scheduled evolution stages candidate PointMass Phenomena,
+  Semantic State, and GravityRuntime together through the host's candidate
+  system. The workbench adapter then rebuilds the Mass and Gravity Field
+  representations from the accepted state. Runtime Phenomenon and Semantic
+  State edits use POC transition preparation and host publication APIs; the
+  POC does not own a second `World` or schedule. Field publication is a
+  separate host operation after scheduled evolution, so this is not a general
+  atomic transaction across arbitrary domains. It remains a concrete POC
+  boundary, not a general USF Core authority contract.
