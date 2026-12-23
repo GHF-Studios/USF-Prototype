@@ -75,7 +75,6 @@ impl UniverseDefinition for GravityPoc {
 
 struct GravityState {
     seed: u64,
-    settings: GravitySettings,
     definition: GravityDefinition,
     universe: Universe,
     update_count: u64,
@@ -85,7 +84,6 @@ struct GravityState {
 
 impl GravityState {
     fn new(seed: u64, definition: GravityDefinition) -> Self {
-        let settings = definition.settings();
         let initial_masses = definition.initial_masses().to_vec();
         let next_phenomenon_id = initial_masses
             .iter()
@@ -95,14 +93,13 @@ impl GravityState {
             .saturating_add(1);
         let universe = create_universe(
             seed,
-            settings,
+            definition.settings(),
             initial_masses.clone(),
             definition.mass_contributors().clone(),
             definition.orbital_classifier(),
         );
         Self {
             seed,
-            settings,
             definition,
             universe,
             update_count: 0,
@@ -114,7 +111,7 @@ impl GravityState {
     fn restart(&mut self) {
         self.universe = create_universe(
             self.seed,
-            self.settings,
+            self.definition.settings(),
             self.definition.initial_masses().to_vec(),
             self.definition.mass_contributors().clone(),
             self.definition.orbital_classifier(),
@@ -285,7 +282,7 @@ impl UniverseState for GravityState {
         let trajectories = trajectory::snapshots(
             &self.history,
             &current_masses,
-            self.settings,
+            self.definition.settings(),
             &semantic,
             &semantic_state,
             &mass_contributors,
@@ -427,7 +424,7 @@ impl GravityState {
         let fields = field_integration::prepare_field_instances(
             &masses,
             &mass_contributors,
-            self.settings,
+            self.definition.settings(),
             semantic_state.state().active_model.clone(),
         )?;
         field_integration::validate_field_publication(&self.universe)?;
@@ -489,7 +486,7 @@ impl GravityState {
             coordinator.note_external_bodies_added(
                 &mut semantic_state,
                 &next_sources,
-                self.settings.gravitational_constant,
+                self.definition.settings().gravitational_constant,
             );
         } else {
             coordinator

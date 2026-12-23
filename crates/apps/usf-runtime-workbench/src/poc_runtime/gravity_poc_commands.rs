@@ -136,7 +136,7 @@ pub(super) fn apply(
                     &masses,
                     &usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
                     &sources,
-                    state.settings,
+                    state.definition.settings(),
                     elements,
                 )
                 .map_err(|error| RuntimeError(error.to_string()))?;
