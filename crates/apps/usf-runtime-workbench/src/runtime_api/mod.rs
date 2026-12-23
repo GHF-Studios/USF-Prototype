@@ -35,6 +35,10 @@ pub trait UniverseDefinition {
     /// Return the explicit content inventory for this definition.
     fn inventory(&self) -> DefinitionInventory;
 
+    /// Scale labels this definition uses, ordered from coarser to finer.
+    /// An empty list means the definition has no scale-indexed state.
+    fn spatial_scale_traversal(&self) -> Vec<i32>;
+
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState>;
 }
 

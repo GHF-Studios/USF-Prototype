@@ -26,10 +26,10 @@ use usf_poc::{
 use super::gravity_poc_field_integration as field_integration;
 use super::POINT_MASS_SCALE;
 
-fn create_universe(seed: u64, definition: GravityDefinition) -> Universe {
+fn create_universe(seed: u64, definition: GravityDefinition, scales: &[SpatialScale]) -> Universe {
     Universe::create(
         |context| {
-            context.set_spatial_scale_traversal([POINT_MASS_SCALE]);
+            context.set_spatial_scale_traversal(scales.iter().copied());
             crate::composition::register(
                 context,
                 definition.settings(),
@@ -74,14 +74,24 @@ impl UniverseDefinition for GravityPoc {
         GravityDefinition::inventory()
     }
 
+    fn spatial_scale_traversal(&self) -> Vec<i32> {
+        vec![POINT_MASS_SCALE.label()]
+    }
+
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState> {
-        Box::new(GravityState::new(seed, self.definition.clone()))
+        let scales = self
+            .spatial_scale_traversal()
+            .into_iter()
+            .map(SpatialScale::new)
+            .collect();
+        Box::new(GravityState::new(seed, self.definition.clone(), scales))
     }
 }
 
 struct GravityState {
     seed: u64,
     definition: GravityDefinition,
+    scales: Vec<SpatialScale>,
     universe: Universe,
     update_count: u64,
     next_phenomenon_id: u64,
@@ -89,7 +99,7 @@ struct GravityState {
 }
 
 impl GravityState {
-    fn new(seed: u64, definition: GravityDefinition) -> Self {
+    fn new(seed: u64, definition: GravityDefinition, scales: Vec<SpatialScale>) -> Self {
         let initial_masses = definition.initial_masses().to_vec();
         let next_phenomenon_id = initial_masses
             .iter()
@@ -97,10 +107,11 @@ impl GravityState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
-        let universe = create_universe(seed, definition.clone());
+        let universe = create_universe(seed, definition.clone(), &scales);
         Self {
             seed,
             definition,
+            scales,
             universe,
             update_count: 0,
             next_phenomenon_id,
@@ -109,7 +120,7 @@ impl GravityState {
     }
 
     fn restart(&mut self) {
-        self.universe = create_universe(self.seed, self.definition.clone());
+        self.universe = create_universe(self.seed, self.definition.clone(), &self.scales);
         self.update_count = 0;
         self.history.clear();
     }

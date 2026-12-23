@@ -37,6 +37,10 @@ impl UniverseDefinition for Definition {
         }
     }
 
+    fn spatial_scale_traversal(&self) -> Vec<i32> {
+        Vec::new()
+    }
+
     fn instantiate(&self, seed: u64) -> Box<dyn UniverseState> {
         Box::new(State { seed, updates: 0 })
     }
