@@ -9,7 +9,7 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
-        providers::{self, ProviderId, ProviderRequest},
+        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, SourceIdentity,
     },
@@ -38,8 +38,13 @@ impl SourceChoice {
                 provider,
                 field_id,
                 address,
-                ..
-            } => ProviderRequest::computed(*provider, field_id, address),
+                probe_id,
+            } => {
+                let mut request = ProviderRequest::computed(*provider, field_id, address);
+                request.probe_selection =
+                    Some(probe_id.map_or(ProbeSelection::Center, ProbeSelection::Probe));
+                request
+            }
         }
     }
 
@@ -170,10 +175,6 @@ impl FieldsPage {
         self.apply_feedback.record(results);
     }
 
-    fn observe_source_result(&mut self, error: Option<String>) {
-        self.source_error = error;
-    }
-
     fn ensure_selection(&mut self, snapshot: &UniverseSnapshot) {
         if self
             .selected
@@ -200,7 +201,10 @@ impl FieldsPage {
             let method = match provider {
                 ProviderId::ComputedVectors => MethodId::Vectors,
                 ProviderId::ComputedScalars | ProviderId::ComputedMagnitude => MethodId::Scalars,
-                _ => return self.assign_empty_view(view),
+                _ => {
+                    self.view = Some(view);
+                    return;
+                }
             };
             if let Ok(instance) = ViewInstance::new(
                 ProviderRequest::computed(*provider, field_id, address),
@@ -209,10 +213,6 @@ impl FieldsPage {
                 view.instances.push(instance);
             }
         }
-        self.view = Some(view);
-    }
-
-    fn assign_empty_view(&mut self, view: ViewState) {
         self.view = Some(view);
     }
 
@@ -388,9 +388,8 @@ impl FieldsPage {
                 }
             }
         }
-        let source_snapshot = snapshot_for_choice(snapshot, &choice, false);
-        let provided = providers::provide(&source_snapshot, observation, &request);
-        self.observe_source_result(provided.as_ref().err().cloned());
+        let provided = providers::provide(snapshot, observation, &request);
+        self.source_error = provided.as_ref().err().cloned();
         match provided {
             Err(_) => {}
             Ok(data) => {
@@ -632,64 +631,6 @@ fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
     choices
 }
 
-fn snapshot_for_choice(
-    snapshot: &UniverseSnapshot,
-    choice: &SourceChoice,
-    show_all_probes: bool,
-) -> UniverseSnapshot {
-    let mut scoped = snapshot.clone();
-    if let SourceChoice::Computed {
-        field_id,
-        address,
-        probe_id,
-        ..
-    } = choice
-    {
-        scoped.computed_field_samples.retain(|sample| {
-            sample.field_id == *field_id
-                && sample.address == *address
-                && (show_all_probes || sample.probe_id == *probe_id)
-        });
-    }
-    scoped
-}
-
-fn snapshot_for_instance(
-    snapshot: &UniverseSnapshot,
-    request: &ProviderRequest,
-    observation: &ObservationContext,
-    selected: Option<&SourceChoice>,
-    show_all_probes: bool,
-) -> UniverseSnapshot {
-    let Some(SourceChoice::Computed {
-        field_id, address, ..
-    }) = selected
-    else {
-        return snapshot.clone();
-    };
-    let is_computed_provider = matches!(
-        request.id,
-        ProviderId::ComputedVectors | ProviderId::ComputedScalars | ProviderId::ComputedMagnitude
-    );
-    let request_address = request
-        .address
-        .as_deref()
-        .or(observation.scale.as_deref())
-        .unwrap_or("0");
-    if is_computed_provider
-        && request.field_id.as_deref() == Some(field_id.as_str())
-        && request_address == address
-    {
-        snapshot_for_choice(
-            snapshot,
-            selected.expect("matched selected source"),
-            show_all_probes,
-        )
-    } else {
-        snapshot.clone()
-    }
-}
-
 fn draw_field_instances(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -699,21 +640,35 @@ fn draw_field_instances(
     selected: Option<&SourceChoice>,
     show_all_probes: bool,
 ) -> Vec<String> {
-    let mut errors = Vec::new();
-    for instance in &view.instances {
-        let scoped = snapshot_for_instance(
-            snapshot,
-            &instance.provider,
-            observation,
-            selected,
-            show_all_probes,
-        );
-        let mut single_instance = view.clone();
-        single_instance.instances = vec![instance.clone()];
-        let output = canvas::draw_instances(painter, rect, &single_instance, &scoped, observation);
-        errors.extend(output.errors);
+    let mut configured_view = view.clone();
+    if let Some(SourceChoice::Computed {
+        field_id,
+        address,
+        probe_id,
+        ..
+    }) = selected
+    {
+        for instance in &mut configured_view.instances {
+            let request = &mut instance.provider;
+            let request_address = request
+                .address
+                .as_deref()
+                .or(observation.scale.as_deref())
+                .unwrap_or("0");
+            if matches!(
+                request.id,
+                ProviderId::ComputedVectors
+                    | ProviderId::ComputedScalars
+                    | ProviderId::ComputedMagnitude
+            ) && request.field_id.as_deref() == Some(field_id.as_str())
+                && request_address == address
+            {
+                request.probe_selection = (!show_all_probes)
+                    .then(|| probe_id.map_or(ProbeSelection::Center, ProbeSelection::Probe));
+            }
+        }
     }
-    errors
+    canvas::draw_instances(painter, rect, &configured_view, snapshot, observation).errors
 }
 
 fn draw_view_configuration(ui: &mut egui::Ui, view: &mut ViewState) {
