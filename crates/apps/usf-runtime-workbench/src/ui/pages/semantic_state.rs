@@ -29,7 +29,7 @@ impl SemanticStatePage {
         observation: &mut ObservationContext,
         layout: &mut WorkspaceLayoutState,
     ) -> Option<RuntimeCommand> {
-        self.ensure_view();
+        self.ensure_view(snapshot);
         let panes = layout.allocate(ui.available_rect_before_wrap());
         layout.interact(ui, &panes);
         if let Some(rect) = panes.browse {
@@ -136,12 +136,12 @@ impl SemanticStatePage {
         });
     }
 
-    fn ensure_view(&mut self) {
+    fn ensure_view(&mut self, snapshot: &UniverseSnapshot) {
         if self.view.is_some() {
             return;
         }
         let mut view = ViewState::default();
-        view.instances = default_world_instances();
+        view.instances = default_world_instances(snapshot);
         self.view = Some(view);
     }
 }

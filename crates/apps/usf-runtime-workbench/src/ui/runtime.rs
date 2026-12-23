@@ -56,13 +56,17 @@ pub struct WorkbenchApp {
 
 impl WorkbenchApp {
     pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
+        let initial_snapshot = session.observe();
+        let mut viewport = ViewState::default();
+        viewport.instances =
+            crate::ui::visualization::representations::default_world_instances(&initial_snapshot);
         Self {
             inventory,
             session,
             page: Page::Universe,
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
-            viewport: ViewState::default(),
+            viewport,
             probe_grid: ProbeGridConfig::default(),
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),

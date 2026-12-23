@@ -7,7 +7,8 @@ pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
+use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
+use crate::runtime_api::{InspectableValue, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -156,70 +157,106 @@ impl ViewInstance {
 }
 
 /// Defaults are workbench presentation choices, separate from provider data.
-pub fn default_world_instances() -> Vec<ViewInstance> {
+pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
     use super::providers::ProviderId;
-    [
-        (
-            ProviderRequest::new(ProviderId::CoordinateFrame),
-            MethodId::Grid,
-            true,
-        ),
-        (
+    let mut defaults = vec![(
+        ProviderRequest::new(ProviderId::CoordinateFrame),
+        MethodId::Grid,
+        true,
+    )];
+
+    // Core snapshots expose value types, not spatial roles. The first observed
+    // 3D vector is a display default, not an asserted position contract.
+    let mut vector_properties = Vec::new();
+    for property in snapshot
+        .phenomena
+        .iter()
+        .flat_map(|phenomenon| &phenomenon.properties)
+    {
+        if matches!(&property.value, InspectableValue::Vector(values) if values.len() == 3 && values.iter().all(|value| value.is_finite()))
+            && !vector_properties.contains(&property.id)
+        {
+            vector_properties.push(property.id.clone());
+        }
+    }
+    if let Some(position_property) = vector_properties.first() {
+        defaults.push((
             ProviderRequest {
                 id: ProviderId::PhenomenonPoints,
-                property_id: Some("position".into()),
+                property_id: Some(position_property.clone()),
                 ..ProviderRequest::new(ProviderId::PhenomenonPoints)
             },
             MethodId::Points,
             true,
-        ),
-        (
-            ProviderRequest {
-                id: ProviderId::ComputedVectors,
-                field_id: Some("gravity-acceleration".into()),
-                address: None,
-                property_id: None,
-                position_property_id: None,
-                phenomenon_id: None,
-            },
-            MethodId::Vectors,
-            true,
-        ),
-        (
+        ));
+        if let Some(vector_property) = vector_properties.get(1) {
+            defaults.push((
+                ProviderRequest {
+                    id: ProviderId::PhenomenonVectors,
+                    property_id: Some(vector_property.clone()),
+                    position_property_id: Some(position_property.clone()),
+                    ..ProviderRequest::new(ProviderId::PhenomenonVectors)
+                },
+                MethodId::Vectors,
+                false,
+            ));
+        }
+    }
+
+    let vector_field = snapshot.computed_field_samples.iter().find(|sample| {
+        matches!(sample.result.as_ref().ok(), Some(InspectableValue::Vector(values)) if values.len() == 3)
+    });
+    if let Some(sample) = vector_field {
+        let provider = ProviderRequest {
+            id: ProviderId::ComputedVectors,
+            field_id: Some(sample.field_id.clone()),
+            address: None,
+            property_id: None,
+            position_property_id: None,
+            phenomenon_id: None,
+        };
+        defaults.push((provider.clone(), MethodId::Vectors, true));
+        defaults.push((
             ProviderRequest {
                 id: ProviderId::ComputedMagnitude,
-                field_id: Some("gravity-acceleration".into()),
+                ..provider
+            },
+            MethodId::Scalars,
+            false,
+        ));
+    } else if let Some(sample) = snapshot
+        .computed_field_samples
+        .iter()
+        .find(|sample| matches!(&sample.result, Ok(InspectableValue::Scalar(_))))
+    {
+        defaults.push((
+            ProviderRequest {
+                id: ProviderId::ComputedScalars,
+                field_id: Some(sample.field_id.clone()),
                 address: None,
                 property_id: None,
                 position_property_id: None,
                 phenomenon_id: None,
             },
             MethodId::Scalars,
-            false,
-        ),
-        (
-            ProviderRequest {
-                id: ProviderId::PhenomenonVectors,
-                property_id: Some("velocity".into()),
-                position_property_id: Some("position".into()),
-                ..ProviderRequest::new(ProviderId::PhenomenonVectors)
-            },
-            MethodId::Vectors,
-            false,
-        ),
-        (
-            ProviderRequest::new(ProviderId::Trajectories),
-            MethodId::Paths,
             true,
-        ),
-    ]
-    .into_iter()
-    .map(|(provider, method, visible)| {
-        let mut instance = ViewInstance::new(provider, method).expect("compatible static defaults");
-        instance.visible = visible;
-        instance
-    })
-    .collect()
+        ));
+    }
+    defaults.push((
+        ProviderRequest::new(ProviderId::Trajectories),
+        MethodId::Paths,
+        true,
+    ));
+
+    defaults
+        .into_iter()
+        .map(|(provider, method, visible)| {
+            let mut instance = ViewInstance::new(provider, method)
+                .expect("default layer pairs a compatible provider and representation");
+            instance.visible = visible;
+            instance
+        })
+        .collect()
 }
 
 pub(crate) fn draw_single(

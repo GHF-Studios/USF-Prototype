@@ -1,7 +1,7 @@
 use crate::runtime_api::FieldProbe;
+use crate::ui::visualization::representations::ViewInstance;
 pub use crate::ui::visualization::WorldGridLine;
-use crate::ui::visualization::representations::{ViewInstance, default_world_instances};
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
@@ -44,7 +44,7 @@ impl Default for ViewState {
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
             distance: 18.0,
-            instances: default_world_instances(),
+            instances: Vec::new(),
         }
     }
 }
