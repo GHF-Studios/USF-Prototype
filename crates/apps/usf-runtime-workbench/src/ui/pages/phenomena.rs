@@ -5,6 +5,7 @@ use crate::runtime_api::{
     PhenomenonSnapshot, RuntimeCommand, UniverseSnapshot,
 };
 use crate::{
+    ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
     ui::viewport::{ViewMode, ViewState},
@@ -30,7 +31,7 @@ struct DisplayRow {
 pub struct PhenomenaPage {
     view: Option<ViewState>,
     filter: String,
-    apply_feedback: Option<(bool, String)>,
+    apply_feedback: ActionFeedback,
 }
 
 impl PhenomenaPage {
@@ -90,31 +91,13 @@ impl PhenomenaPage {
             });
         }
         if !pending.is_empty() {
-            self.apply_feedback = None;
+            self.apply_feedback.clear();
         }
         pending
     }
 
     pub fn record_apply_results(&mut self, results: impl IntoIterator<Item = Result<(), String>>) {
-        let mut applied = 0;
-        let mut errors = Vec::new();
-        for result in results {
-            match result {
-                Ok(()) => applied += 1,
-                Err(error) => errors.push(error),
-            }
-        }
-        if applied == 0 && errors.is_empty() {
-            return;
-        }
-        let mut message = Vec::new();
-        if applied > 0 {
-            let noun = if applied == 1 { "change" } else { "changes" };
-            message.push(format!("{applied} {noun} applied"));
-        }
-        let success = errors.is_empty();
-        message.extend(errors);
-        self.apply_feedback = Some((success, message.join(" · ")));
+        self.apply_feedback.record(results);
     }
 
     fn draw_hierarchy(
@@ -132,16 +115,7 @@ impl PhenomenaPage {
                 ui.set_min_width(ui.available_width().min(270.0));
                 ui.heading("Phenomena");
                 draw_selection_toolbar(ui, snapshot, observation, selection, pending);
-                if let Some((success, message)) = &self.apply_feedback {
-                    ui.colored_label(
-                        if *success {
-                            egui::Color32::LIGHT_GREEN
-                        } else {
-                            egui::Color32::LIGHT_RED
-                        },
-                        message,
-                    );
-                }
+                self.apply_feedback.draw(ui, "change");
                 ui.label("Display associations supplied by this POC. They do not assert generative parentage.");
                 ui.horizontal(|ui| { ui.label("Filter"); ui.text_edit_singleline(&mut self.filter); });
                 egui::ScrollArea::vertical().id_salt("phenomena_hierarchy").show(ui, |ui| {

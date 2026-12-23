@@ -1,11 +1,12 @@
+mod action_feedback;
 mod canvas_navigation;
 mod pages;
 mod runtime;
 mod selection;
 mod session;
+mod value_view;
 mod viewport;
 mod viewport_ui;
-mod value_view;
 mod visualization;
 mod workspace_layout;
 

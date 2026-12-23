@@ -5,6 +5,7 @@ use crate::runtime_api::{
     DefinitionInventory, InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot,
 };
 use crate::{
+    ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
@@ -83,7 +84,7 @@ pub struct FieldsPage {
     view: Option<ViewState>,
     show_all_probes: bool,
     source_error: Option<String>,
-    apply_feedback: Option<(bool, String)>,
+    apply_feedback: ActionFeedback,
 }
 
 impl FieldsPage {
@@ -166,20 +167,7 @@ impl FieldsPage {
     }
 
     pub fn record_apply_results(&mut self, results: impl IntoIterator<Item = Result<(), String>>) {
-        let messages: Vec<_> = results
-            .into_iter()
-            .map(|result| match result {
-                Ok(()) => "Edit applied".to_owned(),
-                Err(error) => format!("Edit rejected: {error}"),
-            })
-            .collect();
-        if messages.is_empty() {
-            return;
-        }
-        let failed = messages
-            .iter()
-            .any(|message| message.starts_with("Edit rejected:"));
-        self.apply_feedback = Some((!failed, messages.join(" · ")));
+        self.apply_feedback.record(results);
     }
 
     fn observe_source_result(&mut self, error: Option<String>) {
@@ -368,7 +356,7 @@ impl FieldsPage {
         if self.selected.as_ref() != Some(&choice) {
             self.selected = Some(choice);
             self.source_error = None;
-            self.apply_feedback = None;
+            self.apply_feedback.clear();
             self.show_all_probes = false;
             self.reset_view();
         }
@@ -490,14 +478,7 @@ impl FieldsPage {
                 format!("Source unavailable: {error}"),
             );
         }
-        if let Some((success, message)) = &self.apply_feedback {
-            let color = if *success {
-                egui::Color32::LIGHT_GREEN
-            } else {
-                egui::Color32::LIGHT_RED
-            };
-            ui.colored_label(color, message);
-        }
+        self.apply_feedback.draw(ui, "edit");
         pending
     }
 
