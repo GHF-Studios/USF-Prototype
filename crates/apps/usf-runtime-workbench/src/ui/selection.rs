@@ -2,11 +2,6 @@
 use std::collections::BTreeSet;
 use usf_core::phenomenon::PhenomenonId;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SelectionKey {
-    Phenomenon(PhenomenonId),
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SelectionState {
     selected: BTreeSet<PhenomenonId>,
@@ -16,19 +11,14 @@ pub struct SelectionState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionSummary {
-    pub selected: Vec<SelectionKey>,
+    pub selected: Vec<PhenomenonId>,
     pub focused: Option<PhenomenonId>,
     pub count: usize,
 }
 
 impl SelectionState {
     pub fn summary(&self) -> SelectionSummary {
-        let selected = self
-            .selected
-            .iter()
-            .copied()
-            .map(SelectionKey::Phenomenon)
-            .collect::<Vec<_>>();
+        let selected = self.selected.iter().copied().collect::<Vec<_>>();
         SelectionSummary {
             count: selected.len(),
             selected,

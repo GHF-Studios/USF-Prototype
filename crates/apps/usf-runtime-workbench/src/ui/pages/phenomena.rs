@@ -30,6 +30,7 @@ struct DisplayRow {
 pub struct PhenomenaPage {
     view: Option<ViewState>,
     filter: String,
+    apply_feedback: Option<(bool, String)>,
 }
 
 impl PhenomenaPage {
@@ -48,7 +49,14 @@ impl PhenomenaPage {
         layout.interact(ui, &panes);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                self.draw_hierarchy(ui, inventory, snapshot, observation, selection);
+                self.draw_hierarchy(
+                    ui,
+                    inventory,
+                    snapshot,
+                    observation,
+                    selection,
+                    &mut pending,
+                );
             });
         }
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
@@ -81,7 +89,32 @@ impl PhenomenaPage {
                 }
             });
         }
+        if !pending.is_empty() {
+            self.apply_feedback = None;
+        }
         pending
+    }
+
+    pub fn record_apply_results(&mut self, results: impl IntoIterator<Item = Result<(), String>>) {
+        let mut applied = 0;
+        let mut errors = Vec::new();
+        for result in results {
+            match result {
+                Ok(()) => applied += 1,
+                Err(error) => errors.push(error),
+            }
+        }
+        if applied == 0 && errors.is_empty() {
+            return;
+        }
+        let mut message = Vec::new();
+        if applied > 0 {
+            let noun = if applied == 1 { "change" } else { "changes" };
+            message.push(format!("{applied} {noun} applied"));
+        }
+        let success = errors.is_empty();
+        message.extend(errors);
+        self.apply_feedback = Some((success, message.join(" · ")));
     }
 
     fn draw_hierarchy(
@@ -91,13 +124,24 @@ impl PhenomenaPage {
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
+        pending: &mut Vec<RuntimeCommand>,
     ) {
         let rows = hierarchy_rows(&snapshot.phenomena);
         ui.vertical(|ui| {
             ui.vertical(|ui| {
                 ui.set_min_width(ui.available_width().min(270.0));
                 ui.heading("Phenomena");
-                draw_selection_toolbar(ui, observation, selection);
+                draw_selection_toolbar(ui, snapshot, observation, selection, pending);
+                if let Some((success, message)) = &self.apply_feedback {
+                    ui.colored_label(
+                        if *success {
+                            egui::Color32::LIGHT_GREEN
+                        } else {
+                            egui::Color32::LIGHT_RED
+                        },
+                        message,
+                    );
+                }
                 ui.label("Display associations supplied by this POC. They do not assert generative parentage.");
                 ui.horizontal(|ui| { ui.label("Filter"); ui.text_edit_singleline(&mut self.filter); });
                 egui::ScrollArea::vertical().id_salt("phenomena_hierarchy").show(ui, |ui| {
@@ -178,14 +222,7 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             draw_view_modes(ui, view);
-            let selected_ids = selection
-                .summary()
-                .selected
-                .into_iter()
-                .map(|key| match key {
-                    crate::ui::selection::SelectionKey::Phenomenon(id) => id,
-                })
-                .collect::<Vec<_>>();
+            let selected_ids = selection.summary().selected;
             controls::draw(ui, &mut view.instances, snapshot, observation);
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(
@@ -329,10 +366,23 @@ fn draw_view_modes(ui: &mut egui::Ui, view: &mut ViewState) {
 
 fn draw_selection_toolbar(
     ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
     observation: &mut ObservationContext,
     selection: &mut SelectionState,
+    pending: &mut Vec<RuntimeCommand>,
 ) {
     let summary = selection.summary();
+    let removable = summary
+        .selected
+        .iter()
+        .filter(|id| {
+            snapshot
+                .phenomena
+                .iter()
+                .any(|item| item.id == **id && item.type_id.is_some())
+        })
+        .copied()
+        .collect::<Vec<_>>();
     ui.horizontal(|ui| {
         ui.label(format!("{} selected", summary.count));
         ui.add_enabled_ui(summary.count > 0, |ui| {
@@ -341,6 +391,17 @@ fn draw_selection_toolbar(
                 observation.selected_phenomenon = None;
             }
         });
+        if !removable.is_empty()
+            && ui
+                .button(format!("Remove {} selected", removable.len()))
+                .clicked()
+        {
+            pending.extend(
+                removable
+                    .into_iter()
+                    .map(|phenomenon_id| RuntimeCommand::RemovePhenomenon { phenomenon_id }),
+            );
+        }
         if summary.count > 1 {
             ui.weak("Ctrl/Cmd-click toggles · Shift-click extends the visible range");
         }
@@ -452,14 +513,7 @@ fn draw_details(
     egui::ScrollArea::vertical()
         .id_salt("phenomena_details")
         .show(ui, |ui| {
-            let selected_ids = selection
-                .summary()
-                .selected
-                .into_iter()
-                .map(|key| match key {
-                    crate::ui::selection::SelectionKey::Phenomenon(id) => id,
-                })
-                .collect::<Vec<_>>();
+            let selected_ids = selection.summary().selected;
             let point_property = view
                 .instances
                 .iter()

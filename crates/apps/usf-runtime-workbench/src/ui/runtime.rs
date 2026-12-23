@@ -304,7 +304,10 @@ impl WorkbenchApp {
                 .collect::<Vec<_>>();
             if self.page == Page::Fields {
                 self.fields_page.record_apply_results(results);
+            } else if self.page == Page::Phenomena {
+                self.phenomena_page.record_apply_results(results);
             }
+            context.request_repaint();
         }
 
         if let Some(edit) = pending_edit {
