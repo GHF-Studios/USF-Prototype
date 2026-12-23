@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{ViewMode, ViewState},
+    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
     ui::visualization::{
-        Dataset,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
+        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -195,6 +195,7 @@ impl PhenomenaPage {
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             canvas_navigation::handle_canvas(ui, &response, rect, view);
+            observation.location = view.position.to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
             let output = canvas::draw_instances(
@@ -408,7 +409,7 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
             maximum[axis] = maximum[axis].max(position[axis]);
         }
     }
-    view.center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+    let target = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
     let extent = std::array::from_fn::<_, 3, _>(|axis| maximum[axis] - minimum[axis]);
     let aspect = f64::from(aspect).max(0.1);
     match view.mode {
@@ -419,11 +420,16 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
             let radius = (extent[0] * extent[0] + extent[1] * extent[1] + extent[2] * extent[2])
                 .sqrt()
                 * 0.5;
-            let vertical_half_fov = std::f64::consts::FRAC_PI_6;
+            let vertical_half_fov = vertical_fov_radians(view) * 0.5;
             let horizontal_half_fov = (vertical_half_fov.tan() * aspect).atan();
             let limiting_half_fov = vertical_half_fov.min(horizontal_half_fov);
-            view.distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
+            let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
+            let (_, _, forward) = camera_basis(view);
+            view.position = std::array::from_fn(|axis| target[axis] - forward[axis] * distance);
         }
+    }
+    if view.mode != ViewMode::Perspective {
+        view.position = target;
     }
 }
 

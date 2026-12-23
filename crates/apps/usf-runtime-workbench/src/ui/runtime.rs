@@ -61,6 +61,8 @@ impl WorkbenchApp {
         let mut viewport = ViewState::default();
         viewport.instances =
             crate::ui::visualization::representations::default_world_instances(&initial_snapshot);
+        let mut session = session;
+        session.context_mut().location = viewport.position.to_vec();
         Self {
             inventory,
             session,
@@ -129,8 +131,16 @@ impl WorkbenchApp {
                 .collect::<Vec<_>>(),
         );
         self.session.context_mut().selected_phenomenon = self.selection.focused();
+        let observer_position = std::array::from_fn(|axis| {
+            self.session
+                .context()
+                .location
+                .get(axis)
+                .copied()
+                .unwrap_or(0.0)
+        });
         self.session.context_mut().field_probes = if previous_probe_demand {
-            self.probe_grid.probes()
+            self.probe_grid.probes(observer_position)
         } else {
             Vec::new()
         };
@@ -227,9 +237,6 @@ impl WorkbenchApp {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
                         self.workspace_layout.draw_menu(ui);
-                        crate::ui::menu::persistent(ui, "Observation", |ui| {
-                            draw_observation_location_controls(self.session.context_mut(), ui);
-                        });
                         crate::ui::menu::persistent(ui, "Field samples", |ui| {
                             draw_probe_controls(&mut self.probe_grid, ui)
                         });
@@ -276,7 +283,7 @@ impl WorkbenchApp {
                     ui,
                     &self.inventory,
                     &snapshot,
-                    &previous_observation,
+                    self.session.context_mut(),
                     &mut self.workspace_layout,
                 );
             }
@@ -459,24 +466,6 @@ fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &Fie
     }
 }
 
-fn draw_observation_location_controls(observation: &mut ObservationContext, ui: &mut egui::Ui) {
-    ui.strong("World-space sample location");
-    ui.label("World coordinates, separate from the camera and probe lattice.");
-    for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-        if observation.location.len() <= index {
-            observation.location.resize(index + 1, 0.0);
-        }
-        ui.horizontal(|ui| {
-            ui.label(axis);
-            ui.add(
-                egui::DragValue::new(&mut observation.location[index])
-                    .speed(0.05)
-                    .max_decimals(4),
-            );
-        });
-    }
-}
-
 fn draw_universe_browse(
     snapshot: &UniverseSnapshot,
     observation: &mut ObservationContext,
@@ -535,7 +524,9 @@ fn draw_universe_browse(
 
 fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
     ui.collapsing("Field sample locations", |ui| {
-        ui.label("World-space probe locations. Camera movement and panel size do not change them.");
+        ui.label(
+            "Probe locations follow the active observer. Adjust their offset and extent here.",
+        );
         egui::ComboBox::from_id_salt("probe_layout")
             .selected_text(match config.layout {
                 ProbeLayout::Volume => "3D volume",
@@ -566,9 +557,9 @@ fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
                 ui.label(axis);
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label("center");
+                        ui.label("observer offset");
                         ui.add(
-                            egui::DragValue::new(&mut config.center[index])
+                            egui::DragValue::new(&mut config.observer_offset[index])
                                 .speed(0.05)
                                 .max_decimals(4),
                         );
@@ -600,7 +591,7 @@ fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
                 });
             });
         }
-        let count = config.probes().len();
+        let count = config.probes([0.0; 3]).len();
         ui.weak(format!("{count} stable probe locations"));
     });
 }

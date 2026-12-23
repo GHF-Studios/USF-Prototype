@@ -265,7 +265,15 @@ pub fn provide(
     let mut description = String::new();
     let data = match request.id {
         ProviderId::CoordinateFrame => {
-            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines())
+            let origin = std::array::from_fn(|axis| {
+                context
+                    .location
+                    .get(axis)
+                    .copied()
+                    .filter(|value| value.is_finite())
+                    .unwrap_or(0.0)
+            });
+            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(origin))
         }
         ProviderId::StoredField => {
             let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;

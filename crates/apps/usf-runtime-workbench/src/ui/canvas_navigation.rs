@@ -1,5 +1,5 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
-use crate::ui::viewport::{ViewMode, ViewState, camera_basis, screen_delta_to_world};
+use crate::ui::viewport::{camera_basis, screen_delta_to_world, ViewMode, ViewState};
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
 const ORBIT_RADIANS_PER_PIXEL: f64 = 0.01;
@@ -11,7 +11,7 @@ const FLY_LOOK_RADIANS_PER_PIXEL: f64 = 0.003;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraDrag {
     Pan,
-    Orbit,
+    Look,
 }
 
 /// Apply pointer navigation to the viewport camera only. Data providers,
@@ -24,13 +24,13 @@ pub fn apply_camera_input(
     scroll_y: f32,
 ) {
     if drag.x.is_finite() && drag.y.is_finite() {
-        if operation == CameraDrag::Orbit && view.mode == ViewMode::Perspective {
+        if operation == CameraDrag::Look && view.mode == ViewMode::Perspective {
             view.yaw -= drag.x as f64 * ORBIT_RADIANS_PER_PIXEL;
             view.pitch = (view.pitch + drag.y as f64 * ORBIT_RADIANS_PER_PIXEL).clamp(-1.5, 1.5);
         } else {
             let world_delta = screen_delta_to_world(drag, view, rect);
-            for (center, delta) in view.center.iter_mut().zip(world_delta) {
-                *center -= delta;
+            for (position, delta) in view.position.iter_mut().zip(world_delta) {
+                *position -= delta;
             }
         }
     }
@@ -39,7 +39,7 @@ pub fn apply_camera_input(
         let zoom = (-scroll_y as f64 * ZOOM_PER_SCROLL_POINT).exp();
         match view.mode {
             ViewMode::Perspective => {
-                view.distance = (view.distance * zoom).clamp(MIN_ZOOM, MAX_ZOOM)
+                view.vertical_fov_degrees = (view.vertical_fov_degrees * zoom).clamp(15.0, 110.0)
             }
             ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
                 view.range = (view.range * zoom).clamp(MIN_ZOOM, MAX_ZOOM)
@@ -48,7 +48,7 @@ pub fn apply_camera_input(
     }
 }
 
-/// Bind conventional canvas gestures: left-drag pans a 2D view or orbits 3D;
+/// Bind conventional canvas gestures: left-drag pans 2D or looks around in 3D;
 /// right/middle-drag pans; wheel zooms while the pointer is over the canvas.
 pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
     handle_cursor_navigation(ui, response, view);
@@ -56,7 +56,7 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         return;
     }
     response.clone().on_hover_text(
-        "Left drag pans a 2D view or orbits 3D · right/middle drag pans · Ctrl/Command + wheel zooms",
+        "Left drag pans 2D or looks around in 3D · right/middle drag pans · Ctrl/Command + wheel zooms",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
@@ -64,7 +64,7 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         (response.drag_delta(), CameraDrag::Pan)
     } else if response.dragged_by(PointerButton::Primary) {
         let operation = if view.mode == ViewMode::Perspective {
-            CameraDrag::Orbit
+            CameraDrag::Look
         } else {
             CameraDrag::Pan
         };
@@ -144,9 +144,9 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
         .sum::<f64>()
         .sqrt();
     if length > 0.0 && dt > 0.0 {
-        let speed = view.distance.abs().clamp(1.0, 1000.0) * 0.8;
-        for (center, direction) in view.center.iter_mut().zip(movement) {
-            *center += direction / length * speed * dt;
+        let speed = view.movement_speed.abs().clamp(0.1, 100.0);
+        for (position, direction) in view.position.iter_mut().zip(movement) {
+            *position += direction / length * speed * dt;
         }
     }
     ui.ctx().request_repaint();

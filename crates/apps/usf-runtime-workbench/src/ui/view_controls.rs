@@ -19,12 +19,12 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             }
         });
         ui.separator();
-        ui.label("World center");
+        ui.label("Observer position");
         for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(axis);
                 ui.add(
-                    egui::DragValue::new(&mut view.center[index])
+                    egui::DragValue::new(&mut view.position[index])
                         .speed(0.05)
                         .max_decimals(5),
                 );
@@ -32,16 +32,15 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
         }
         if view.mode == ViewMode::Perspective {
             ui.add(
+                egui::Slider::new(&mut view.vertical_fov_degrees, 15.0..=110.0)
+                    .text("Field of view"),
+            );
+            ui.add(egui::Slider::new(&mut view.movement_speed, 0.1..=100.0).text("Fly speed"));
+            ui.add(
                 egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
                     .text("Yaw"),
             );
             ui.add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
-            ui.add(
-                egui::DragValue::new(&mut view.distance)
-                    .speed(0.1)
-                    .range(0.1..=1.0e6)
-                    .prefix("Distance "),
-            );
         } else {
             ui.add(
                 egui::DragValue::new(&mut view.range)

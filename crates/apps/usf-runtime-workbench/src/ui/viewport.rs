@@ -1,16 +1,18 @@
 use crate::runtime_api::FieldProbe;
-pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewInstance;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
 const WORLD_GRID_STEPS: usize = 5;
 const WORLD_GRID_HALF_EXTENT: f64 = 8.0;
+const WORLD_GRID_CHUNK_SIZE: f64 = 16.0;
 const MIN_RANGE: f64 = 1.0e-3;
 const MIN_DISTANCE: f64 = 5.0e-2;
 const MIN_VIEWPORT_SIZE: f32 = 1.0e-3;
-const VERTICAL_FOV_RADIANS: f64 = std::f64::consts::FRAC_PI_3;
+const MIN_VERTICAL_FOV_DEGREES: f64 = 15.0;
+const MAX_VERTICAL_FOV_DEGREES: f64 = 110.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ViewMode {
@@ -21,18 +23,18 @@ pub enum ViewMode {
     Perspective,
 }
 
-/// State local to one viewport, so a later multi-pane layout can give each pane
-/// its own projection and camera without changing simulation state.
+/// A viewport's projection and the world-space origin of its observer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
     pub cursor_locked: bool,
-    pub center: [f64; 3],
+    pub position: [f64; 3],
     /// Vertical half-span for orthographic views.
     pub range: f64,
     pub yaw: f64,
     pub pitch: f64,
-    pub distance: f64,
+    pub vertical_fov_degrees: f64,
+    pub movement_speed: f64,
     pub instances: Vec<ViewInstance>,
 }
 
@@ -41,11 +43,12 @@ impl Default for ViewState {
         Self {
             mode: ViewMode::Perspective,
             cursor_locked: false,
-            center: [0.0; 3],
+            position: [12.0, -12.0, 6.0],
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
-            distance: 18.0,
+            vertical_fov_degrees: 60.0,
+            movement_speed: 14.4,
             instances: Vec::new(),
         }
     }
@@ -57,7 +60,8 @@ impl Default for ViewState {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProbeGridConfig {
     pub layout: ProbeLayout,
-    pub center: [f64; 3],
+    /// Offset from the active observer position.
+    pub observer_offset: [f64; 3],
     pub half_extent: [f64; 3],
     pub counts: [usize; 3],
 }
@@ -81,7 +85,7 @@ impl Default for ProbeGridConfig {
     fn default() -> Self {
         Self {
             layout: ProbeLayout::Volume,
-            center: [0.0; 3],
+            observer_offset: [0.0; 3],
             half_extent: [8.0; 3],
             counts: [5; 3],
         }
@@ -89,11 +93,13 @@ impl Default for ProbeGridConfig {
 }
 
 impl ProbeGridConfig {
-    pub fn probes(&self) -> Vec<FieldProbe> {
+    pub fn probes(&self, observer_position: [f64; 3]) -> Vec<FieldProbe> {
         let counts = self
             .counts
             .map(|count| count.clamp(1, MAX_PROBE_COUNT_PER_AXIS));
-        let center = finite_center(self.center);
+        let observer = finite_center(observer_position);
+        let offset = finite_center(self.observer_offset);
+        let center: [f64; 3] = std::array::from_fn(|axis| observer[axis] + offset[axis]);
         let extents = self.half_extent.map(|extent| {
             if extent.is_finite() {
                 extent.abs().min(MAX_PROBE_HALF_EXTENT)
@@ -152,19 +158,19 @@ impl ProbeGridConfig {
     }
 }
 
-/// A bounded, world-axis-aligned wire grid shared with the 3D field probes.
-/// Its vertices and extent are independent of camera position and projection.
-pub fn world_grid_lines() -> Vec<WorldGridLine> {
-    let coordinates = world_grid_coordinates();
+/// A bounded, world-axis-aligned grid chunk around the active observer.
+pub fn world_grid_lines(observer_position: [f64; 3]) -> Vec<WorldGridLine> {
+    let coordinates = world_grid_coordinates(observer_position);
+    let center = coordinates.map(|axis| axis[WORLD_GRID_STEPS / 2]);
     let mut lines = Vec::with_capacity(3 * WORLD_GRID_STEPS * WORLD_GRID_STEPS);
     for axis in 0..3 {
         let other_axes: Vec<_> = (0..3).filter(|other| *other != axis).collect();
-        for &first in &coordinates {
-            for &second in &coordinates {
+        for &first in &coordinates[other_axes[0]] {
+            for &second in &coordinates[other_axes[1]] {
                 let mut start = [0.0; 3];
                 let mut end = [0.0; 3];
-                start[axis] = coordinates[0];
-                end[axis] = coordinates[WORLD_GRID_STEPS - 1];
+                start[axis] = coordinates[axis][0];
+                end[axis] = coordinates[axis][WORLD_GRID_STEPS - 1];
                 start[other_axes[0]] = first;
                 end[other_axes[0]] = first;
                 start[other_axes[1]] = second;
@@ -173,7 +179,7 @@ pub fn world_grid_lines() -> Vec<WorldGridLine> {
                     start,
                     end,
                     axis,
-                    major: first == 0.0 && second == 0.0,
+                    major: first == center[other_axes[0]] && second == center[other_axes[1]],
                 });
             }
         }
@@ -181,9 +187,16 @@ pub fn world_grid_lines() -> Vec<WorldGridLine> {
     lines
 }
 
-fn world_grid_coordinates() -> [f64; WORLD_GRID_STEPS] {
+fn world_grid_coordinates(observer_position: [f64; 3]) -> [[f64; WORLD_GRID_STEPS]; 3] {
     let step = (WORLD_GRID_HALF_EXTENT * 2.0) / (WORLD_GRID_STEPS - 1) as f64;
-    std::array::from_fn(|index| -WORLD_GRID_HALF_EXTENT + index as f64 * step)
+    let observer = finite_center(observer_position);
+    let chunk_center = observer
+        .map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).round() * WORLD_GRID_CHUNK_SIZE);
+    std::array::from_fn(|axis| {
+        std::array::from_fn(|index| {
+            chunk_center[axis] - WORLD_GRID_HALF_EXTENT + index as f64 * step
+        })
+    })
 }
 
 /// Project a world point through this viewport. Returns `None` for unusable
@@ -192,19 +205,19 @@ pub fn project_world(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<Po
     if !usable_rect(rect) || !point.iter().all(|v| v.is_finite()) {
         return None;
     }
-    let center = finite_center(view.center);
-    let relative = subtract(point, center);
+    let position = finite_center(view.position);
+    let relative = subtract(point, position);
     let (screen_x, screen_y) = match view.mode {
         ViewMode::Xy => orthographic_screen(relative[0], relative[1], view, rect),
         ViewMode::Xz => orthographic_screen(relative[0], relative[2], view, rect),
         ViewMode::Yz => orthographic_screen(relative[1], relative[2], view, rect),
         ViewMode::Perspective => {
             let (right, up, forward) = camera_basis(view);
-            let depth = safe_distance(view.distance) + dot(relative, forward);
+            let depth = dot(relative, forward);
             if !depth.is_finite() || depth <= MIN_DISTANCE * 0.25 {
                 return None;
             }
-            let focal = rect.height() as f64 / (2.0 * (VERTICAL_FOV_RADIANS / 2.0).tan());
+            let focal = rect.height() as f64 / (2.0 * (vertical_fov_radians(view) / 2.0).tan());
             let x = dot(relative, right) * focal / depth;
             let y = dot(relative, up) * focal / depth;
             (rect.center().x as f64 + x, rect.center().y as f64 - y)
@@ -236,7 +249,8 @@ pub fn screen_delta_to_world(delta: Vec2, view: &ViewState, rect: Rect) -> [f64;
             }
         }
         ViewMode::Perspective => {
-            let units_per_pixel = perspective_half_height(view) * 2.0 / rect.height() as f64;
+            let units_per_pixel =
+                safe_movement_speed(view.movement_speed) * 2.0 / rect.height() as f64;
             let (right, up, _) = camera_basis(view);
             add(
                 scale(right, delta.x as f64 * units_per_pixel),
@@ -255,8 +269,14 @@ fn orthographic_screen(x: f64, y: f64, view: &ViewState, rect: Rect) -> (f64, f6
     )
 }
 
-fn perspective_half_height(view: &ViewState) -> f64 {
-    safe_distance(view.distance) * (VERTICAL_FOV_RADIANS / 2.0).tan()
+pub(crate) fn vertical_fov_radians(view: &ViewState) -> f64 {
+    let degrees = if view.vertical_fov_degrees.is_finite() {
+        view.vertical_fov_degrees
+            .clamp(MIN_VERTICAL_FOV_DEGREES, MAX_VERTICAL_FOV_DEGREES)
+    } else {
+        60.0
+    };
+    degrees.to_radians()
 }
 
 pub(crate) fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
@@ -300,11 +320,11 @@ fn safe_range(range: f64) -> f64 {
     }
 }
 
-fn safe_distance(distance: f64) -> f64 {
-    if distance.is_finite() {
-        distance.abs().max(MIN_DISTANCE)
+fn safe_movement_speed(speed: f64) -> f64 {
+    if speed.is_finite() {
+        speed.abs().clamp(0.1, 1.0e6)
     } else {
-        MIN_DISTANCE
+        10.0
     }
 }
 

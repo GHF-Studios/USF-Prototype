@@ -51,6 +51,7 @@ impl SemanticStatePage {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 canvas_navigation::handle_canvas(ui, &response, rect, view);
+                observation.location = view.position.to_vec();
                 let output =
                     canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
                 for error in output.errors {

@@ -1,6 +1,6 @@
 //! World coordinate grid representation and its per-instance settings.
 use super::{DrawContext, GridSettings, MethodDescriptor, MethodId, MethodSettings};
-use crate::ui::viewport::{ViewMode, project_world};
+use crate::ui::viewport::{project_world, ViewMode};
 use crate::ui::visualization::{Dataset, DatasetKind, WorldGridLine};
 use eframe::egui::{self, Color32, Stroke, Vec2};
 
@@ -82,14 +82,14 @@ fn draw_grid(
     let half_height = view.range.abs().max(1.0e-3);
     let half_width = half_height * (rect.width() as f64 / rect.height().max(1.0) as f64);
     let spacing = grid_spacing(half_height * 2.0);
-    let h_min = view.center[horizontal] - half_width;
-    let h_max = view.center[horizontal] + half_width;
-    let v_min = view.center[vertical] - half_height;
-    let v_max = view.center[vertical] + half_height;
+    let h_min = view.position[horizontal] - half_width;
+    let h_max = view.position[horizontal] + half_width;
+    let v_min = view.position[vertical] - half_height;
+    let v_max = view.position[vertical] + half_height;
     for index in (h_min / spacing).floor() as i64..=(h_max / spacing).ceil() as i64 {
         let value = index as f64 * spacing;
-        let mut a = view.center;
-        let mut b = view.center;
+        let mut a = view.position;
+        let mut b = view.position;
         a[horizontal] = value;
         b[horizontal] = value;
         a[vertical] = v_min;
@@ -103,8 +103,8 @@ fn draw_grid(
     }
     for index in (v_min / spacing).floor() as i64..=(v_max / spacing).ceil() as i64 {
         let value = index as f64 * spacing;
-        let mut a = view.center;
-        let mut b = view.center;
+        let mut a = view.position;
+        let mut b = view.position;
         a[vertical] = value;
         b[vertical] = value;
         a[horizontal] = h_min;

@@ -9,11 +9,11 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
+            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
         },
+        Dataset, SourceIdentity,
     },
     ui::workspace_layout::{self, vertical_scroll},
 };
@@ -142,7 +142,7 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
-        observation: &ObservationContext,
+        observation: &mut ObservationContext,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
@@ -524,7 +524,7 @@ impl FieldsPage {
         &mut self,
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
-        observation: &ObservationContext,
+        observation: &mut ObservationContext,
     ) {
         let Some(view) = &mut self.view else {
             ui.label("No view configured.");
@@ -535,6 +535,7 @@ impl FieldsPage {
         let available = ui.available_size();
         let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
         canvas_navigation::handle_canvas(ui, &response, response.rect, view);
+        observation.location = view.position.to_vec();
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
         let errors = draw_field_instances(
             &painter,

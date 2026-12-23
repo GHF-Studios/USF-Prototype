@@ -2,7 +2,7 @@ use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, U
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{ViewMode, ViewState, project_world, screen_delta_to_world};
+use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
 
 const POINT_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -11,9 +11,9 @@ const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::canvas_navigation;
 use crate::ui::visualization::{
-    SourceIdentity,
     providers::ProviderId,
     representations::{canvas, controls},
+    SourceIdentity,
 };
 
 #[derive(Clone, Debug)]
@@ -39,10 +39,10 @@ enum ActiveGesture {
     Translate(TranslationDrag),
     Pan {
         start_pointer: Pos2,
-        initial_center: [f64; 3],
+        initial_position: [f64; 3],
         button: egui::PointerButton,
     },
-    Orbit {
+    Look {
         start_pointer: Pos2,
         yaw: f64,
         pitch: f64,
@@ -73,6 +73,7 @@ pub fn draw(
     interaction: &mut ViewportUiState,
     running: &mut bool,
 ) -> Option<PendingEdit> {
+    observation.location = view.position.to_vec();
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
     ui.set_min_size(ui.available_size());
     draw_toolbar(ui, view, snapshot, observation);
@@ -83,6 +84,7 @@ pub fn draw(
         ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
     let rect = response.rect;
     canvas_navigation::handle_cursor_navigation(ui, &response, view);
+    observation.location = view.position.to_vec();
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
         rect,
@@ -131,6 +133,7 @@ pub fn draw(
         running,
         &points,
     );
+    observation.location = view.position.to_vec();
 
     if let Some(ActiveGesture::Translate(drag)) = interaction.active.as_ref() {
         if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
@@ -292,14 +295,14 @@ fn handle_input(
             }
             if interaction.active.is_none() {
                 interaction.active = Some(match view.mode {
-                    ViewMode::Perspective => ActiveGesture::Orbit {
+                    ViewMode::Perspective => ActiveGesture::Look {
                         start_pointer: pointer,
                         yaw: view.yaw,
                         pitch: view.pitch,
                     },
                     _ => ActiveGesture::Pan {
                         start_pointer: pointer,
-                        initial_center: view.center,
+                        initial_position: view.position,
                         button: egui::PointerButton::Primary,
                     },
                 });
@@ -311,7 +314,7 @@ fn handle_input(
         if let Some(start_pointer) = pointer {
             interaction.active = Some(ActiveGesture::Pan {
                 start_pointer,
-                initial_center: view.center,
+                initial_position: view.position,
                 button: egui::PointerButton::Secondary,
             });
         }
@@ -362,7 +365,7 @@ fn handle_input(
             }
             ActiveGesture::Pan {
                 start_pointer,
-                initial_center,
+                initial_position,
                 button,
             } => {
                 let (cancelled, button_down) = ui.input(|input| {
@@ -373,15 +376,15 @@ fn handle_input(
                 });
                 let released = response.drag_stopped_by(button);
                 if cancelled {
-                    view.center = initial_center;
+                    view.position = initial_position;
                     interaction.active = None;
                 } else {
                     if button_down || released {
                         if let Some(pointer_now) = pointer_now {
                             let delta = pointer_now - start_pointer;
                             let world = screen_delta_to_world(delta, view, rect);
-                            view.center =
-                                std::array::from_fn(|axis| initial_center[axis] - world[axis]);
+                            view.position =
+                                std::array::from_fn(|axis| initial_position[axis] - world[axis]);
                         }
                     }
                     if released || !button_down {
@@ -389,7 +392,7 @@ fn handle_input(
                     }
                 }
             }
-            ActiveGesture::Orbit {
+            ActiveGesture::Look {
                 start_pointer,
                 yaw,
                 pitch,
@@ -414,8 +417,8 @@ fn handle_input(
                                 view.pitch = (pitch + delta.y as f64 * 0.008).clamp(-1.5, 1.5);
                             } else {
                                 let world = screen_delta_to_world(delta, view, rect);
-                                view.center =
-                                    std::array::from_fn(|axis| view.center[axis] - world[axis]);
+                                view.position =
+                                    std::array::from_fn(|axis| view.position[axis] - world[axis]);
                             }
                         }
                     }
@@ -432,7 +435,7 @@ fn handle_input(
         if scroll != 0.0 {
             let factor = (-scroll as f64 * 0.0015).exp().clamp(0.5, 2.0);
             if view.mode == ViewMode::Perspective {
-                view.distance = (view.distance * factor).clamp(0.1, 1.0e6);
+                view.vertical_fov_degrees = (view.vertical_fov_degrees * factor).clamp(15.0, 110.0);
             } else {
                 view.range = (view.range * factor).clamp(0.01, 1.0e6);
             }
