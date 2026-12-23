@@ -163,35 +163,17 @@ pub(super) fn apply(
                     "Field `{field_id}` does not accept mass contributors in this POC"
                 )));
             }
-            let (previous_contributors, mut next_coordinator) =
-                state
-                    .universe
-                    .with_resource::<GravityTransitionState, _>(|runtime| {
-                        (
-                            runtime.mass_contributors.clone(),
-                            runtime.coordinator.clone(),
-                        )
-                    });
-            let mut next_contributors = previous_contributors.clone();
+            let mut next_contributors = state.mass_contributors();
             let changed = next_contributors.set(phenomenon_id, contributes);
             if changed {
-                let mut next_semantic_state = state
-                    .semantic_state()
-                    .expect("the Gravity POC installs its orbital Semantic State");
-                next_coordinator.reset_for_discontinuity(
-                    &mut next_semantic_state,
-                    "Mass Field contributors changed",
-                );
                 let masses = state
                     .point_masses(POINT_MASS_SCALE)
                     .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-                state.publish_transition(
+                state.validate_and_replace(
                     masses,
-                    next_semantic_state,
-                    next_coordinator,
                     next_contributors,
+                    Some("Mass Field contributors changed"),
                 )?;
-                state.record_current_state();
             }
             Ok(RuntimeCommandOutcome::Applied)
         }
