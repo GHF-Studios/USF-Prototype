@@ -1,16 +1,12 @@
 use crate::{
-    fields::relations::FieldPhenomenonRelations,
+    fields::mass_contributors::MassFieldContributors,
     gravity::{validate_anchored_masses, validate_point_masses, GravityError, GravitySettings},
     orbital_classifier::OrbitalClassifierDefinition,
     phenomena::{AnchoredMassPhenomenon, PointMassPhenomenon},
 };
 use std::collections::BTreeSet;
 
-use usf_core::{
-    definition::DefinitionInventory,
-    field::{FieldId, FieldRead},
-    phenomenon::PhenomenonId,
-};
+use usf_core::{definition::DefinitionInventory, field::FieldRead, phenomenon::PhenomenonId};
 
 mod inventory;
 
@@ -21,7 +17,7 @@ pub struct GravityDefinition {
     settings: crate::gravity::GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
     initial_anchored_masses: Vec<AnchoredMassPhenomenon>,
-    field_relations: FieldPhenomenonRelations,
+    mass_contributors: MassFieldContributors,
     orbital_classifier: OrbitalClassifierDefinition,
 }
 
@@ -89,8 +85,7 @@ impl GravityDefinition {
         initial_masses: Vec<PointMassPhenomenon>,
         initial_anchored_masses: Vec<AnchoredMassPhenomenon>,
     ) -> Result<Self, GravityDefinitionError> {
-        let field_relations = FieldPhenomenonRelations::from_contributors(
-            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
+        let mass_contributors = MassFieldContributors::new(
             initial_masses.iter().map(PointMassPhenomenon::id).chain(
                 initial_anchored_masses
                     .iter()
@@ -101,13 +96,13 @@ impl GravityDefinition {
             settings,
             &initial_masses,
             &initial_anchored_masses,
-            &field_relations,
+            &mass_contributors,
         )?;
         Ok(Self {
             settings,
             initial_masses,
             initial_anchored_masses,
-            field_relations,
+            mass_contributors,
             orbital_classifier: OrbitalClassifierDefinition::default(),
         })
     }
@@ -139,7 +134,7 @@ impl GravityDefinition {
             settings,
             &self.initial_masses,
             &self.initial_anchored_masses,
-            &self.field_relations,
+            &self.mass_contributors,
         )?;
         self.settings = settings;
         Ok(self)
@@ -151,12 +146,7 @@ impl GravityDefinition {
         self
     }
 
-    /// Replace the authored contributors to the POC's mass Field, accepting
-    /// identities from either initial Phenomenon collection.
-    ///
-    /// The relation container is keyed by `FieldId`, but this gravity POC
-    /// currently evaluates only the mass Field; other Field IDs have no
-    /// runtime effect here.
+    /// Replace the selected contributors of the POC's mass Field.
     pub fn with_mass_contributors(
         mut self,
         contributors: impl IntoIterator<Item = PhenomenonId>,
@@ -174,17 +164,14 @@ impl GravityDefinition {
         }) {
             return Err(GravityDefinitionError::UnknownContributor(*unknown));
         }
-        let next_relations = FieldPhenomenonRelations::from_contributors(
-            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
-            contributors,
-        );
+        let next_contributors = MassFieldContributors::new(contributors);
         validate_initial_configuration(
             self.settings,
             &self.initial_masses,
             &self.initial_anchored_masses,
-            &next_relations,
+            &next_contributors,
         )?;
-        self.field_relations = next_relations;
+        self.mass_contributors = next_contributors;
         Ok(self)
     }
 
@@ -208,36 +195,23 @@ impl GravityDefinition {
         {
             return Err(GravityDefinitionError::UnknownContributor(phenomenon));
         }
-        let mut next_relations = self.field_relations.clone();
-        let changed = next_relations.set(
-            FieldId::new(crate::fields::mass::MassField::DEFINITION_ID),
-            phenomenon,
-            contributes,
-        );
+        let mut next_contributors = self.mass_contributors.clone();
+        let changed = next_contributors.set(phenomenon, contributes);
         if changed {
             validate_initial_configuration(
                 self.settings,
                 &self.initial_masses,
                 &self.initial_anchored_masses,
-                &next_relations,
+                &next_contributors,
             )?;
-            self.field_relations = next_relations;
+            self.mass_contributors = next_contributors;
         }
         Ok(changed)
     }
 
-    /// Read authored contributors for a Field ID. Only the mass Field is
-    /// currently consumed by this gravity POC.
-    pub fn field_contributors(
-        &self,
-        field: &FieldId,
-    ) -> Option<&std::collections::BTreeSet<PhenomenonId>> {
-        self.field_relations.contributors(field)
-    }
-
-    /// Return the authored logical Field-to-Phenomenon membership relations.
-    pub fn field_relations(&self) -> &FieldPhenomenonRelations {
-        &self.field_relations
+    /// Return the Phenomena that contribute to the POC's mass Field.
+    pub fn mass_contributors(&self) -> &MassFieldContributors {
+        &self.mass_contributors
     }
 }
 
@@ -245,7 +219,7 @@ fn validate_initial_configuration(
     settings: GravitySettings,
     initial_masses: &[PointMassPhenomenon],
     initial_anchored_masses: &[AnchoredMassPhenomenon],
-    field_relations: &FieldPhenomenonRelations,
+    mass_contributors: &MassFieldContributors,
 ) -> Result<(), GravityDefinitionError> {
     if !settings.is_valid() {
         return Err(GravityDefinitionError::InvalidGravitySettings);
@@ -282,7 +256,7 @@ fn validate_initial_configuration(
     let sources = crate::gravity_field_integration::mass_field_contributions(
         initial_masses,
         initial_anchored_masses,
-        field_relations,
+        mass_contributors,
     );
     crate::gravity_field_integration::mass_field_from_sources(sources.iter().copied())
         .map_err(GravityDefinitionError::InvalidFieldConfiguration)?;

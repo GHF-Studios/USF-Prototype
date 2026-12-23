@@ -1,6 +1,6 @@
 use crate::{
     fields::mass::{MassField, MassSource},
-    fields::relations::FieldPhenomenonRelations,
+    fields::mass_contributors::MassFieldContributors,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::{GravityFieldInputs, GravityKernel},
     phenomena::AnchoredMassPhenomenon,
@@ -10,19 +10,15 @@ use usf_core::{
     kernel::Kernel,
 };
 
-/// Project the authored mass-Field membership relation onto live PointMasses.
+/// Project the mass Field's contributor set onto live PointMass Phenomena.
 /// Non-members remain valid evolution targets; this only chooses Field sources.
 pub fn mass_field_sources(
     masses: &[PointMass],
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
 ) -> Vec<PointMass> {
-    let field_id = FieldId::new(MassField::DEFINITION_ID);
-    let Some(contributors) = relations.contributors(&field_id) else {
-        return Vec::new();
-    };
     masses
         .iter()
-        .filter(|mass| contributors.contains(&mass.id()))
+        .filter(|mass| contributors.contains(mass.id()))
         .cloned()
         .collect()
 }
@@ -33,27 +29,24 @@ pub fn mass_field_sources(
 pub fn mass_field_point_mass_sources(
     moving: &[PointMass],
     anchored: &[AnchoredMassPhenomenon],
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
 ) -> Vec<PointMass> {
-    let mut sources = mass_field_sources(moving, relations);
-    let field_id = FieldId::new(MassField::DEFINITION_ID);
-    if let Some(contributors) = relations.contributors(&field_id) {
-        sources.extend(
-            anchored
-                .iter()
-                .filter(|mass| contributors.contains(&mass.id()))
-                .map(|mass| {
-                    PointMass::new(
-                        mass.id(),
-                        crate::phenomena::PointMassState {
-                            mass: mass.state().mass,
-                            position: mass.state().position,
-                            velocity: Vec3([0.0; 3]),
-                        },
-                    )
-                }),
-        );
-    }
+    let mut sources = mass_field_sources(moving, contributors);
+    sources.extend(
+        anchored
+            .iter()
+            .filter(|mass| contributors.contains(mass.id()))
+            .map(|mass| {
+                PointMass::new(
+                    mass.id(),
+                    crate::phenomena::PointMassState {
+                        mass: mass.state().mass,
+                        position: mass.state().position,
+                        velocity: Vec3([0.0; 3]),
+                    },
+                )
+            }),
+    );
     sources
 }
 
@@ -63,15 +56,11 @@ pub fn mass_field_point_mass_sources(
 pub fn mass_field_contributions(
     moving: &[PointMass],
     anchored: &[AnchoredMassPhenomenon],
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
 ) -> Vec<MassSource> {
-    let field_id = FieldId::new(MassField::DEFINITION_ID);
-    let Some(contributors) = relations.contributors(&field_id) else {
-        return Vec::new();
-    };
     moving
         .iter()
-        .filter(|mass| contributors.contains(&mass.id()))
+        .filter(|mass| contributors.contains(mass.id()))
         .map(|mass| MassSource {
             position: mass.state().position,
             mass: mass.state().mass,
@@ -79,7 +68,7 @@ pub fn mass_field_contributions(
         .chain(
             anchored
                 .iter()
-                .filter(|mass| contributors.contains(&mass.id()))
+                .filter(|mass| contributors.contains(mass.id()))
                 .map(|mass| MassSource {
                     position: mass.state().position,
                     mass: mass.state().mass,

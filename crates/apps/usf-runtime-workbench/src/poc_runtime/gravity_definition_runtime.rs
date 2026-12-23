@@ -1,6 +1,6 @@
 use bevy_ecs::prelude::Resource;
 use usf_poc::{
-    fields::relations::FieldPhenomenonRelations,
+    fields::mass_contributors::MassFieldContributors,
     gravity_field_integration::{
         mass_field_contributions, mass_field_from_sources, mass_field_point_mass_sources,
     },
@@ -21,19 +21,19 @@ use super::{
 pub(crate) struct GravityTransitionState {
     pub(crate) coordinator: OrbitalCoordinator,
     pub(crate) step_error: Option<OrbitalTransitionError>,
-    pub(crate) field_relations: FieldPhenomenonRelations,
+    pub(crate) mass_contributors: MassFieldContributors,
     pub(crate) pending_step: Option<PreparedOrbitalStep>,
 }
 
 impl GravityTransitionState {
     fn new(
-        field_relations: FieldPhenomenonRelations,
+        mass_contributors: MassFieldContributors,
         classifier_definition: OrbitalClassifierDefinition,
     ) -> Self {
         Self {
             coordinator: OrbitalCoordinator::new(classifier_definition),
             step_error: None,
-            field_relations,
+            mass_contributors,
             pending_step: None,
         }
     }
@@ -46,10 +46,15 @@ pub(crate) fn initialize_point_masses(
     context: &mut Context<'_, '_>,
     initial_masses: Vec<PointMassPhenomenon>,
 ) -> PointMassesInstalled {
-    let field_relations = take_field_relations(context);
+    let mass_contributors = take_mass_contributors(context);
     let classifier_definition = context.orbital_classifier;
     let anchored_masses = take_initial_anchored_masses(context);
-    install_fields(context, &initial_masses, &anchored_masses, &field_relations);
+    install_fields(
+        context,
+        &initial_masses,
+        &anchored_masses,
+        &mass_contributors,
+    );
     context
         .definition
         .install_semantic_state(POINT_MASS_SCALE, initial_orbital_semantic_state());
@@ -62,7 +67,7 @@ pub(crate) fn initialize_point_masses(
     context
         .definition
         .insert_resource(GravityTransitionState::new(
-            field_relations,
+            mass_contributors,
             classifier_definition,
         ));
     PointMassesInstalled
@@ -72,7 +77,7 @@ fn install_fields(
     context: &mut Context<'_, '_>,
     initial_masses: &[PointMassPhenomenon],
     initial_anchored_masses: &[AnchoredMassPhenomenon],
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
 ) {
     let masses = initial_masses.iter().cloned().collect::<Vec<_>>();
     for scale in context.definition.spatial_scales().to_vec() {
@@ -86,7 +91,7 @@ fn install_fields(
         } else {
             &[]
         };
-        let contributions = mass_field_contributions(at_scale, anchored, relations);
+        let contributions = mass_field_contributions(at_scale, anchored, contributors);
         let mass_field = mass_field_from_sources(contributions.iter().copied())
             .expect("GravityDefinition validates its initial Mass Field before installation");
         let gravity_field = usf_poc::gravity_field_integration::gravity_field_from_sources(
@@ -107,8 +112,8 @@ pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMas
     std::mem::take(&mut context.initial_masses)
 }
 
-pub(crate) fn take_field_relations(context: &mut Context<'_, '_>) -> FieldPhenomenonRelations {
-    std::mem::take(&mut context.field_relations)
+pub(crate) fn take_mass_contributors(context: &mut Context<'_, '_>) -> MassFieldContributors {
+    std::mem::take(&mut context.mass_contributors)
 }
 
 // The checked-in POC graph selects `scene`; this adapter is an alternate authored graph variant.
@@ -143,7 +148,7 @@ pub(crate) fn advance_point_masses(
                 let sources = mass_field_point_mass_sources(
                     &snapshots,
                     anchored_masses,
-                    &transition.field_relations,
+                    &transition.mass_contributors,
                 );
                 let source_field =
                     usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);

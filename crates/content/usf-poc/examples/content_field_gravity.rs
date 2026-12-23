@@ -9,9 +9,7 @@ use usf_poc::{
 fn main() -> Result<(), String> {
     let definition = GravityDefinition::default();
     let mass_field_id = FieldId::new(MassField::DEFINITION_ID);
-    let contributors = definition
-        .field_contributors(&mass_field_id)
-        .ok_or("the authored mass Field has no Phenomenon contributors")?;
+    let contributors = definition.mass_contributors().ids();
 
     let masses = definition.initial_masses().to_vec();
     let sources = masses

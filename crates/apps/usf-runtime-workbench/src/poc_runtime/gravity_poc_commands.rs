@@ -8,7 +8,6 @@ use crate::runtime_api::{
 
 use super::super::{gravity_definition_runtime::GravityTransitionState, POINT_MASS_SCALE};
 use super::GravityState;
-use usf_core::field::FieldId;
 use usf_poc::{
     gravity::AnchoredMass,
     gravity::{PointMass, Vec3},
@@ -35,11 +34,11 @@ pub(super) fn apply(
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
-                let field_relations = state.field_relations();
+                let contributors = state.mass_contributors();
                 let anchored = state
                     .anchored_masses(POINT_MASS_SCALE)
                     .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
-                state.validate_and_replace(candidate, anchored, field_relations, None)?;
+                state.validate_and_replace(candidate, anchored, contributors, None)?;
             } else {
                 let mut anchored = state
                     .anchored_masses(POINT_MASS_SCALE)
@@ -51,8 +50,8 @@ pub(super) fn apply(
                         RuntimeError(format!("unknown Phenomenon {}", phenomenon_id.get()))
                     })?;
                 set_anchored_mass_property(mass, &property_id, value)?;
-                let field_relations = state.field_relations();
-                state.validate_and_replace(candidate, anchored, field_relations, None)?;
+                let contributors = state.mass_contributors();
+                state.validate_and_replace(candidate, anchored, contributors, None)?;
             }
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -92,11 +91,11 @@ pub(super) fn apply(
             } else {
                 return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
             }
-            let field_relations = state.field_relations();
+            let contributors = state.mass_contributors();
             state.validate_and_replace(
                 moving,
                 anchored,
-                field_relations,
+                contributors,
                 Some("Phenomenon representation changed"),
             )?;
             Ok(RuntimeCommandOutcome::PhenomenonRepresentationChanged(
@@ -125,13 +124,9 @@ pub(super) fn apply(
                 }
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
             }
-            let mut field_relations = state.field_relations();
-            field_relations.set(
-                FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID),
-                id,
-                true,
-            );
-            state.validate_and_replace(candidate, anchored, field_relations, None)?;
+            let mut contributors = state.mass_contributors();
+            contributors.set(id, true);
+            state.validate_and_replace(candidate, anchored, contributors, None)?;
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
@@ -154,9 +149,9 @@ pub(super) fn apply(
                 .into_iter()
                 .filter(|mass| mass.id() != phenomenon_id)
                 .collect();
-            let mut field_relations = state.field_relations();
-            field_relations.remove_phenomenon(phenomenon_id);
-            state.validate_and_replace(candidate, anchored, field_relations, None)?;
+            let mut contributors = state.mass_contributors();
+            contributors.set(phenomenon_id, false);
+            state.validate_and_replace(candidate, anchored, contributors, None)?;
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::SetSemanticStateValue {
@@ -164,10 +159,13 @@ pub(super) fn apply(
             subject_ids,
             value,
         } => {
-            let (coordinator, field_relations) = state
+            let (coordinator, contributors) = state
                 .universe
                 .with_resource::<GravityTransitionState, _>(|runtime| {
-                    (runtime.coordinator.clone(), runtime.field_relations.clone())
+                    (
+                        runtime.coordinator.clone(),
+                        runtime.mass_contributors.clone(),
+                    )
                 });
             let semantic_state = state
                 .semantic_state()
@@ -192,7 +190,7 @@ pub(super) fn apply(
                     "orbital semantic state edit subjects do not match the active pair".into(),
                 ));
             }
-            let sources = mass_field_sources(&masses, &field_relations);
+            let sources = mass_field_sources(&masses, &contributors);
             let prepared = coordinator
                 .prepare_element_edit(
                     &semantic_state,
@@ -210,7 +208,7 @@ pub(super) fn apply(
                     .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0"),
                 prepared.semantic_state,
                 prepared.coordinator,
-                field_relations,
+                contributors,
             )?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
@@ -229,13 +227,17 @@ pub(super) fn apply(
                     "Field `{field_id}` does not accept mass contributors in this POC"
                 )));
             }
-            let (previous_relations, mut next_coordinator) = state
-                .universe
-                .with_resource::<GravityTransitionState, _>(|runtime| {
-                    (runtime.field_relations.clone(), runtime.coordinator.clone())
-                });
-            let mut next_relations = previous_relations.clone();
-            let changed = next_relations.set(FieldId::new(field_id), phenomenon_id, contributes);
+            let (previous_contributors, mut next_coordinator) =
+                state
+                    .universe
+                    .with_resource::<GravityTransitionState, _>(|runtime| {
+                        (
+                            runtime.mass_contributors.clone(),
+                            runtime.coordinator.clone(),
+                        )
+                    });
+            let mut next_contributors = previous_contributors.clone();
+            let changed = next_contributors.set(phenomenon_id, contributes);
             if changed {
                 let mut next_semantic_state = state
                     .semantic_state()
@@ -255,7 +257,7 @@ pub(super) fn apply(
                     anchored,
                     next_semantic_state,
                     next_coordinator,
-                    next_relations,
+                    next_contributors,
                 )?;
                 state.record_current_state();
             }

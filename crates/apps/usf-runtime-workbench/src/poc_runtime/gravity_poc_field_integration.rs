@@ -4,7 +4,9 @@ use crate::runtime_api::RuntimeError;
 use usf_bevy_host::{SpatialScale, Universe};
 use usf_core::field::{FieldId, FieldInstance};
 use usf_poc::{
-    fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
+    fields::{
+        gravity::GravitationalField, mass::MassField, mass_contributors::MassFieldContributors,
+    },
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::{
         gravity_field_from_sources, mass_field_contributions, mass_field_from_sources,
@@ -20,9 +22,9 @@ use super::POINT_MASS_SCALE;
 pub(crate) fn influencing_mass_sources(
     masses: &[PointMass],
     anchored: &[usf_poc::gravity::AnchoredMass],
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
 ) -> Vec<PointMass> {
-    mass_field_point_mass_sources(masses, anchored, relations)
+    mass_field_point_mass_sources(masses, anchored, contributors)
         .into_iter()
         .filter(|mass| mass.state().mass > 0.0)
         .collect()
@@ -45,7 +47,7 @@ pub(crate) fn prepare_field_instances(
     universe: &Universe,
     candidate_masses: Option<&[PointMass]>,
     candidate_anchored: Option<&[usf_poc::gravity::AnchoredMass]>,
-    relations: &FieldPhenomenonRelations,
+    contributors: &MassFieldContributors,
     settings: GravitySettings,
     active_model: ActiveModel,
 ) -> Result<PreparedFieldInstances, RuntimeError> {
@@ -64,7 +66,7 @@ pub(crate) fn prepare_field_instances(
                 .cloned()
                 .collect::<Vec<_>>(),
         };
-        let sources = mass_field_sources(&masses, relations);
+        let sources = mass_field_sources(&masses, contributors);
         let anchored = match (scale == POINT_MASS_SCALE)
             .then_some(candidate_anchored)
             .flatten()
@@ -74,14 +76,10 @@ pub(crate) fn prepare_field_instances(
                 .phenomena::<AnchoredMassState>(scale)
                 .unwrap_or_default(),
         };
-        let contributions = mass_field_contributions(&masses, &anchored, relations);
-        let anchored_is_a_source = relations
-            .contributors(&FieldId::new(MassField::DEFINITION_ID))
-            .is_some_and(|ids| {
-                anchored
-                    .iter()
-                    .any(|mass| mass.state().mass > 0.0 && ids.contains(&mass.id()))
-            });
+        let contributions = mass_field_contributions(&masses, &anchored, contributors);
+        let anchored_is_a_source = anchored
+            .iter()
+            .any(|mass| mass.state().mass > 0.0 && contributors.contains(mass.id()));
         let mass_field = mass_field_from_sources(contributions.iter().copied())
             .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
         let gravity_field = if scale == POINT_MASS_SCALE

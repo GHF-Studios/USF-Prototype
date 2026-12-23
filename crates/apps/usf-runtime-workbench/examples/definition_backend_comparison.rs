@@ -8,7 +8,9 @@ use usf_core::field::{FieldInstance, FieldRead};
 use usf_core::{field::FieldId, kernel::Kernel, phenomenon::PhenomenonId};
 use usf_poc::{
     definition::GravityDefinition,
-    fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
+    fields::{
+        gravity::GravitationalField, mass::MassField, mass_contributors::MassFieldContributors,
+    },
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     kernels::gravity::{GravityFieldInputs, GravityKernel},
@@ -28,7 +30,7 @@ struct ReferenceRun {
     coordinator: OrbitalCoordinator,
     semantic_state: OrbitalSemanticStateInstance,
     settings: GravitySettings,
-    relations: FieldPhenomenonRelations,
+    mass_contributors: MassFieldContributors,
 }
 
 impl ReferenceRun {
@@ -38,14 +40,7 @@ impl ReferenceRun {
             coordinator: OrbitalCoordinator::new(definition.orbital_classifier()),
             semantic_state: initial_orbital_semantic_state(),
             settings: definition.settings(),
-            relations: FieldPhenomenonRelations::from_contributors(
-                FieldId::new(MassField::DEFINITION_ID),
-                definition
-                    .field_contributors(&FieldId::new(MassField::DEFINITION_ID))
-                    .into_iter()
-                    .flatten()
-                    .copied(),
-            ),
+            mass_contributors: definition.mass_contributors().clone(),
         }
     }
 
@@ -69,7 +64,7 @@ impl ReferenceRun {
     }
 
     fn sources(&self) -> Vec<PointMass> {
-        mass_field_sources(&self.masses, &self.relations)
+        mass_field_sources(&self.masses, &self.mass_contributors)
     }
 
     fn field_samples(&self, probes: &[Vec3]) -> Result<Vec<Vec3>, String> {

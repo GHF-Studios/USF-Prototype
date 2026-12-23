@@ -10,7 +10,7 @@ use crate::runtime_api::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 use usf_core::phenomenon::PhenomenonId;
 
 use usf_poc::{
-    fields::relations::FieldPhenomenonRelations,
+    fields::mass_contributors::MassFieldContributors,
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::mass_field_sources,
     orbital::{OrbitalCoordinator, OrbitalSemanticStateInstance},
@@ -34,7 +34,7 @@ pub(super) fn snapshots(
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
-    field_relations: &FieldPhenomenonRelations,
+    mass_contributors: &MassFieldContributors,
 ) -> Vec<TrajectorySnapshot> {
     let mut output = history_snapshots(history);
     output.extend(prediction_snapshots(
@@ -42,7 +42,7 @@ pub(super) fn snapshots(
         settings,
         semantic,
         semantic_state,
-        field_relations,
+        mass_contributors,
     ));
     output.extend(ideal_orbit_snapshots(
         current,
@@ -86,7 +86,7 @@ fn prediction_snapshots(
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
-    field_relations: &FieldPhenomenonRelations,
+    mass_contributors: &MassFieldContributors,
 ) -> Vec<TrajectorySnapshot> {
     let mut simulation = semantic.clone();
     let mut prediction_semantic_state = semantic_state.clone();
@@ -98,7 +98,7 @@ fn prediction_snapshots(
         usf_core::field::FieldId::new(usf_poc::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
-        let sources = mass_field_sources(&prediction_state, field_relations);
+        let sources = mass_field_sources(&prediction_state, mass_contributors);
         let Ok(prepared) = simulation.prepare_step(
             &prediction_semantic_state,
             &prediction_state,

@@ -226,13 +226,14 @@ below explain design invariants; they do not claim independent verification.
 - Orbital Semantic State inspection includes the source Field identity in its
   typed value projection. The Phenomenon pair remains a separate subject list;
   the Field is a domain relation, not another Phenomenon subject.
-- `SetFieldContributor` mutates one Field-to-Phenomenon relation in live
-  Universe State. The POC validates the Field and Phenomenon identities and
-  resets orbital semantics when the mass Field relation changes. The authored
-  `GravityDefinition` remains unchanged, so reset restores its original
-  membership. The runtime snapshot does not yet expose relation membership.
+- `SetFieldContributor` mutates the POC's `MassFieldContributors` set in live
+  Universe State. The adapter checks the requested Field ID and Phenomenon
+  identity; the POC-owned set stores only Phenomenon IDs because this content
+  has one contributing Field. An empty set means no mass sources. Changing the
+  set resets orbital semantics, while reset restores the authored Definition.
+  The runtime snapshot exposes the set as mass-Field membership.
 - Phenomenon create, removal, and property edits prepare a candidate together
-  with the next Field-to-Phenomenon relation before replacing the live ECS
+  with the next mass-contributor set before replacing the live ECS
   manifestations. Orbital continuity is evaluated from the actual mass Field
   sources and active pair: changing a non-contributing Phenomenon preserves an
   unchanged isolated pair and its classifier evidence in either regime, while
