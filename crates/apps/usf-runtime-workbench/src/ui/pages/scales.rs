@@ -1,7 +1,5 @@
 //! Scale browsing and the observation's current scale context.
-use crate::runtime_api::{
-    FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot,
-};
+use crate::runtime_api::{FieldEntrySnapshot, FieldSnapshot, ObservationContext, UniverseSnapshot};
 use crate::ui::workspace_layout::WorkspaceLayoutState;
 use eframe::egui;
 
@@ -71,7 +69,7 @@ impl ScalesPage {
                                 for entry in entries {
                                     ui.horizontal(|ui| {
                                         ui.monospace(&entry.address);
-                                        draw_value(ui, &entry.value);
+                                        crate::ui::value_view::draw_read_only(ui, &entry.value, 9);
                                     });
                                 }
                             });
@@ -108,40 +106,6 @@ fn selected_scale<'a>(
         .as_deref()
         .or_else(|| snapshot.scales.first().map(String::as_str))
         .unwrap_or("none")
-}
-
-fn draw_value(ui: &mut egui::Ui, value: &InspectableValue) {
-    match value {
-        InspectableValue::Scalar(value) => {
-            ui.monospace(format!("{value:.9}"));
-        }
-        InspectableValue::Vector(values) => {
-            ui.monospace(format!("{values:?}"));
-        }
-        InspectableValue::Text(value) => {
-            ui.label(value);
-        }
-        InspectableValue::PhenomenonRef(id) => {
-            ui.label(format!("Phenomenon #{}", id.get()));
-        }
-        InspectableValue::Opaque { type_name, summary } => {
-            ui.label(format!("{type_name}: {summary}"));
-        }
-        InspectableValue::Record { type_name, fields } => {
-            ui.strong(type_name);
-            for (name, value) in fields {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{name}:"));
-                    draw_value(ui, value);
-                });
-            }
-        }
-        InspectableValue::Sequence(values) => {
-            for (index, value) in values.iter().enumerate() {
-                ui.collapsing(format!("[{index}]"), |ui| draw_value(ui, value));
-            }
-        }
-    }
 }
 
 fn select_scale(observation: &mut ObservationContext, scale: &str, snapshot: &UniverseSnapshot) {

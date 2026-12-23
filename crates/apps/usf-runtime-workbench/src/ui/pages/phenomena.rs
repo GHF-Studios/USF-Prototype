@@ -547,7 +547,7 @@ fn draw_details(
                     if contains_ref(&entry.value, id) {
                         found = true;
                         ui.collapsing(format!("{} · {}", field.name, entry.address), |ui| {
-                            draw_value(&entry.value, ui)
+                            crate::ui::value_view::draw_read_only(ui, &entry.value, 8)
                         });
                     }
                 }
@@ -613,7 +613,7 @@ pub(crate) fn draw_property_controls(
                         }
                     });
                 }
-                _ => draw_value(&value, ui),
+                _ => crate::ui::value_view::draw_read_only(ui, &value, 8),
             }
             if changed {
                 pending.push(RuntimeCommand::SetPhenomenonProperty {
@@ -657,40 +657,6 @@ fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
             })
             .collect(),
     })
-}
-
-fn draw_value(value: &InspectableValue, ui: &mut egui::Ui) {
-    match value {
-        InspectableValue::Scalar(value) => {
-            ui.monospace(format!("{value:.8}"));
-        }
-        InspectableValue::Vector(value) => {
-            ui.monospace(format!("{value:?}"));
-        }
-        InspectableValue::Text(value) => {
-            ui.label(value);
-        }
-        InspectableValue::PhenomenonRef(id) => {
-            ui.label(format!("Phenomenon #{}", id.get()));
-        }
-        InspectableValue::Opaque { type_name, summary } => {
-            ui.label(format!("{type_name}: {summary}"));
-        }
-        InspectableValue::Record { type_name, fields } => {
-            ui.strong(type_name);
-            for (name, value) in fields {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{name}:"));
-                    draw_value(value, ui);
-                });
-            }
-        }
-        InspectableValue::Sequence(values) => {
-            for (index, value) in values.iter().enumerate() {
-                ui.collapsing(format!("[{index}]"), |ui| draw_value(value, ui));
-            }
-        }
-    }
 }
 
 fn contains_ref(value: &InspectableValue, id: PhenomenonId) -> bool {

@@ -67,6 +67,7 @@
 - [x] Remove dead alternate graph plumbing and POC adapter scale loops for uninstalled scales.
 - [x] Route Mass Field membership changes through the shared POC transition validation/publication path.
 - [x] Remove unused generated runtime composition-inspection metadata while preserving build-time graph validation and Rust registration generation.
+- [x] Share the duplicated read-only `InspectableValue` rendering while retaining the distinct editable Semantic State and Field paths.
 - [ ] Keep orbit classification, model handoff, trajectory generation, and gravity evolution authored in the POC.
 - [x] Update the living map and changeset checklist with actual contracts, remaining gaps, and current LOC.
 - [x] Run workspace/example compilation and the existing 240-tick gravity comparison; no tests were run.

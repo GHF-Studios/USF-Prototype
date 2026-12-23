@@ -5,6 +5,7 @@ mod selection;
 mod session;
 mod viewport;
 mod viewport_ui;
+mod value_view;
 mod visualization;
 mod workspace_layout;
 

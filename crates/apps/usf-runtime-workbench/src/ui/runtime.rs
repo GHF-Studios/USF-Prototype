@@ -616,43 +616,9 @@ fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
     }
 }
 
-fn draw_value(value: &InspectableValue, ui: &mut egui::Ui) {
-    match value {
-        InspectableValue::Scalar(value) => {
-            ui.monospace(format!("{value:.9}"));
-        }
-        InspectableValue::Vector(values) => {
-            ui.monospace(format!("{values:?}"));
-        }
-        InspectableValue::Text(value) => {
-            ui.label(value);
-        }
-        InspectableValue::PhenomenonRef(id) => {
-            ui.label(format!("Phenomenon #{}", id.get()));
-        }
-        InspectableValue::Opaque { type_name, summary } => {
-            ui.label(format!("{type_name}: {summary}"));
-        }
-        InspectableValue::Record { type_name, fields } => {
-            ui.strong(type_name);
-            for (name, value) in fields {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{name}:"));
-                    draw_value(value, ui);
-                });
-            }
-        }
-        InspectableValue::Sequence(values) => {
-            for (index, value) in values.iter().enumerate() {
-                ui.collapsing(format!("[{index}]"), |ui| draw_value(value, ui));
-            }
-        }
-    }
-}
-
 fn draw_sample_result(result: &Result<InspectableValue, String>, ui: &mut egui::Ui) {
     match result {
-        Ok(value) => draw_value(value, ui),
+        Ok(value) => super::value_view::draw_read_only(ui, value, 9),
         Err(error) => {
             ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}"));
         }
