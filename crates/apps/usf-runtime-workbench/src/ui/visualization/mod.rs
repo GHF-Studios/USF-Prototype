@@ -55,7 +55,12 @@ pub struct WorldPoint {
     pub weight: Option<f64>,
 }
 
-/// Errors remain sample-local and retain their probe/source identity.
+/// One positioned observation, independent of how its source stores the field.
+///
+/// Dense grids, tree leaves, analytical functions, and aggregated sources can
+/// all feed point-based renderers by exposing their sample positions and values.
+/// This contract does not carry cell bounds or connectivity, so the current
+/// frontend cannot draw raw voxel/cell geometry without a richer dataset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorldSample<T> {
     pub source: SourceIdentity,

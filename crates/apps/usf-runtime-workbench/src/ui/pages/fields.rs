@@ -9,11 +9,11 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
+            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
         },
+        Dataset, SourceIdentity,
     },
 };
 use eframe::egui;
@@ -41,7 +41,7 @@ impl SourceChoice {
                 address,
             } => {
                 let mut request = ProviderRequest::computed(*provider, field_id, address);
-                request.probe_selection = Some(ProbeSelection::Center);
+                request.probe_selection = ProbeSelection::Center;
                 request
             }
         }
@@ -137,8 +137,7 @@ impl FieldsPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_selection(snapshot);
-        let panes = layout.allocate(ui.available_rect_before_wrap());
-        layout.interact(ui, &panes);
+        let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 self.draw_navigator(ui, inventory, snapshot, observation, &mut pending);
@@ -147,10 +146,7 @@ impl FieldsPage {
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
-                ui.menu_button("Workspace panes", |ui| {
-                    ui.checkbox(&mut layout.browse_visible, "Browse");
-                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
-                });
+                layout.draw_menu(ui);
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
                 }
@@ -518,7 +514,7 @@ impl FieldsPage {
             ui.label("No view configured.");
             return;
         };
-        ui.label("Spatial methods use source coordinates and the shared world canvas.");
+        ui.label("Point-sampled Field values · source storage is owned by content.");
         controls::draw(ui, &mut view.instances, snapshot, observation);
         let available = ui.available_size();
         let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
@@ -680,8 +676,11 @@ fn draw_field_instances(
             ) && request.field_id.as_deref() == Some(field_id.as_str())
                 && request_address == address
             {
-                request.probe_selection =
-                    (!sample_across_probe_grid).then_some(ProbeSelection::Center);
+                request.probe_selection = if sample_across_probe_grid {
+                    ProbeSelection::All
+                } else {
+                    ProbeSelection::Center
+                };
             }
         }
     }

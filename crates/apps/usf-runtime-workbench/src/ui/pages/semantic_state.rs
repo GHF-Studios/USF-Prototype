@@ -30,8 +30,7 @@ impl SemanticStatePage {
         layout: &mut WorkspaceLayoutState,
     ) -> Option<RuntimeCommand> {
         self.ensure_view(snapshot);
-        let panes = layout.allocate(ui.available_rect_before_wrap());
-        layout.interact(ui, &panes);
+        let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 draw_state_list(ui, inventory, snapshot, &mut self.selected);
@@ -40,57 +39,36 @@ impl SemanticStatePage {
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
-                ui.menu_button("Workspace panes", |ui| {
-                    ui.checkbox(&mut layout.browse_visible, "Browse");
-                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
-                });
+                layout.draw_menu(ui);
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
                 }
                 ui.heading("Universe view");
             });
-            egui::ScrollArea::vertical()
-                .id_salt("semantic_state_universe_view")
-                .show(ui, |ui| {
-                    ui.label("Content-provided trajectories and spatial representations.");
-                    if let Some(view) = &mut self.view {
-                        controls::draw(ui, &mut view.instances, snapshot, observation);
-                        let (rect, response) = ui.allocate_exact_size(
-                            egui::vec2(
-                                ui.available_width().max(250.0),
-                                ui.available_height().max(300.0),
-                            ),
-                            egui::Sense::click_and_drag(),
-                        );
-                        canvas_navigation::handle_canvas(ui, &response, rect, view);
-                        let output = canvas::draw_instances(
-                            &ui.painter_at(rect),
-                            rect,
-                            view,
-                            snapshot,
-                            observation,
-                        );
-                        for error in output.errors {
-                            ui.colored_label(egui::Color32::LIGHT_RED, error);
-                        }
-                        if response.clicked() {
-                            if let Some(pointer) = response.interact_pointer_pos() {
-                                if let Some(hit) = output.points.iter().rev().find(|item| {
-                                    crate::ui::viewport::project_world(
-                                        item.point.position,
-                                        view,
-                                        rect,
-                                    )
-                                    .is_some_and(|position| {
-                                        position.distance(pointer) <= item.radius_pixels + 4.0
-                                    })
-                                }) {
-                                    observation.selected_phenomenon = hit.point.phenomenon_id;
-                                }
-                            }
+            ui.label("Content-provided trajectories and spatial representations.");
+            if let Some(view) = &mut self.view {
+                controls::draw(ui, &mut view.instances, snapshot, observation);
+                let (rect, response) =
+                    ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+                canvas_navigation::handle_canvas(ui, &response, rect, view);
+                let output =
+                    canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
+                for error in output.errors {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                }
+                if response.clicked() {
+                    if let Some(pointer) = response.interact_pointer_pos() {
+                        if let Some(hit) = output.points.iter().rev().find(|item| {
+                            crate::ui::viewport::project_world(item.point.position, view, rect)
+                                .is_some_and(|position| {
+                                    position.distance(pointer) <= item.radius_pixels + 4.0
+                                })
+                        }) {
+                            observation.selected_phenomenon = hit.point.phenomenon_id;
                         }
                     }
-                });
+                }
+            }
         });
 
         let state = self

@@ -21,6 +21,7 @@ pub struct ProviderDescriptor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbeSelection {
+    All,
     Center,
 }
 pub const PROVIDERS: &[ProviderDescriptor] = &[
@@ -93,8 +94,8 @@ pub struct ProviderRequest {
     pub id: ProviderId,
     pub field_id: Option<String>,
     pub address: Option<String>,
-    /// Restrict computed samples to one center/probe response; `None` includes all.
-    pub probe_selection: Option<ProbeSelection>,
+    /// Which observations of a computed Field should be returned.
+    pub probe_selection: ProbeSelection,
     /// Property selected for content-defined Phenomenon vector projection.
     pub property_id: Option<String>,
     /// Vector base property selected for content-defined vector projection.
@@ -108,7 +109,7 @@ impl ProviderRequest {
             id,
             field_id: None,
             address: None,
-            probe_selection: None,
+            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -119,7 +120,7 @@ impl ProviderRequest {
             id: ProviderId::StoredField,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
-            probe_selection: None,
+            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -134,7 +135,7 @@ impl ProviderRequest {
             id,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
-            probe_selection: None,
+            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -334,9 +335,10 @@ pub fn provide(
                             .address
                             .as_deref()
                             .is_none_or(|address| sample.address == address)
-                        && request
-                            .probe_selection
-                            .is_none_or(|_| sample.probe_id.is_none())
+                        && match request.probe_selection {
+                            ProbeSelection::All => true,
+                            ProbeSelection::Center => sample.probe_id.is_none(),
+                        }
                 })
                 .collect();
             if let Some(sample) = samples.first() {

@@ -1,7 +1,7 @@
 //! Shared controls for configured world representations, independent of pages.
-use super::{ViewInstance, compatible_methods, method, observed_vector_properties};
+use super::{compatible_methods, method, observed_vector_properties, ViewInstance};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
-use crate::ui::visualization::providers::{PROVIDERS, ProviderId, ProviderRequest};
+use crate::ui::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
 use eframe::egui;
 
 pub fn draw(
@@ -154,7 +154,7 @@ fn draw_controls(
                 });
             });
         }
-        ui.menu_button("Add provider", |ui| {
+        ui.menu_button("Add layer", |ui| {
             for provider in PROVIDERS {
                 let Some(method) = compatible_methods(provider.kind).next() else {
                     continue;

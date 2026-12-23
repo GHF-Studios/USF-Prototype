@@ -57,6 +57,21 @@ impl Default for WorkspacePaneRects {
 }
 
 impl WorkspaceLayoutState {
+    /// Allocate the active page's shared Browse / View / Inspect workspace.
+    pub fn begin(&mut self, ui: &mut egui::Ui) -> WorkspacePaneRects {
+        let panes = self.allocate(ui.available_rect_before_wrap());
+        self.interact(ui, &panes);
+        panes
+    }
+
+    /// Show the one shared control for changing Browse and Inspect visibility.
+    pub fn draw_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("Panes", |ui| {
+            ui.checkbox(&mut self.browse_visible, "Browse");
+            ui.checkbox(&mut self.inspect_visible, "Inspect");
+        });
+    }
+
     /// Allocate panes while keeping the main view at least 500×350 whenever
     /// the workbench itself offers that much space.
     pub fn allocate(&self, available: Rect) -> WorkspacePaneRects {

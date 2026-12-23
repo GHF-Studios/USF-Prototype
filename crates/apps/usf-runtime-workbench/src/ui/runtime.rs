@@ -204,10 +204,7 @@ impl WorkbenchApp {
 
         egui::CentralPanel::default().show(ui, |ui| match self.page {
             Page::Universe => {
-                let panes = self
-                    .workspace_layout
-                    .allocate(ui.available_rect_before_wrap());
-                self.workspace_layout.interact(ui, &panes);
+                let panes = self.workspace_layout.begin(ui);
                 if let Some(rect) = panes.browse {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                         draw_universe_browse(
@@ -221,10 +218,7 @@ impl WorkbenchApp {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
-                        ui.menu_button("Workspace panes", |ui| {
-                            ui.checkbox(&mut self.workspace_layout.browse_visible, "Browse");
-                            ui.checkbox(&mut self.workspace_layout.inspect_visible, "Inspect");
-                        });
+                        self.workspace_layout.draw_menu(ui);
                         ui.menu_button("Observation", |ui| {
                             draw_observation_location_controls(self.session.context_mut(), ui);
                         });

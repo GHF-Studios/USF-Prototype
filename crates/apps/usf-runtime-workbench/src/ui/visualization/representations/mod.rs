@@ -8,7 +8,10 @@ pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
+use super::{
+    providers::{ProbeSelection, ProviderRequest},
+    DatasetKind, VisualizationData,
+};
 use crate::runtime_api::{InspectableValue, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
@@ -224,7 +227,7 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
             id: ProviderId::ComputedVectors,
             field_id: Some(sample.field_id.clone()),
             address: None,
-            probe_selection: None,
+            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -242,7 +245,7 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
                 id: ProviderId::ComputedScalars,
                 field_id: Some(sample.field_id.clone()),
                 address: None,
-                probe_selection: None,
+                probe_selection: ProbeSelection::All,
                 property_id: None,
                 position_property_id: None,
                 phenomenon_id: None,

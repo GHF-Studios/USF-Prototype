@@ -10,9 +10,9 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
-        Dataset,
-        providers::{self, ProviderId, ProviderRequest},
+        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
+        Dataset,
     },
     ui::workspace_layout::WorkspaceLayoutState,
 };
@@ -46,8 +46,7 @@ impl PhenomenaPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_view(snapshot);
-        let panes = layout.allocate(ui.available_rect_before_wrap());
-        layout.interact(ui, &panes);
+        let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 self.draw_hierarchy(
@@ -63,16 +62,12 @@ impl PhenomenaPage {
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
-                ui.menu_button("Workspace panes", |ui| {
-                    ui.checkbox(&mut layout.browse_visible, "Browse");
-                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
-                });
+                layout.draw_menu(ui);
+                if let Some(view) = &mut self.view {
+                    crate::ui::view_controls::draw_menu(ui, view);
+                }
             });
-            egui::ScrollArea::vertical()
-                .id_salt("phenomena_view")
-                .show(ui, |ui| {
-                    self.draw_spatial(ui, snapshot, observation, selection);
-                });
+            self.draw_spatial(ui, snapshot, observation, selection);
         });
         if let Some(rect) = panes.inspector {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
@@ -195,16 +190,10 @@ impl PhenomenaPage {
                 .for_each(|instance| {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
-            crate::ui::view_controls::draw_menu(ui, view);
             let selected_ids = selection.summary().selected;
             controls::draw(ui, &mut view.instances, snapshot, observation);
-            let (rect, response) = ui.allocate_exact_size(
-                egui::vec2(
-                    ui.available_width().max(250.0),
-                    ui.available_height().max(300.0),
-                ),
-                egui::Sense::click_and_drag(),
-            );
+            let (rect, response) =
+                ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             canvas_navigation::handle_canvas(ui, &response, rect, view);
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
@@ -377,7 +366,7 @@ fn selected_positions(
                     id: ProviderId::PhenomenonPoints,
                     field_id: None,
                     address: None,
-                    probe_selection: None,
+                    probe_selection: ProbeSelection::All,
                     property_id: Some(property_id.into()),
                     position_property_id: None,
                     phenomenon_id: Some(*id),
@@ -687,7 +676,7 @@ fn snapshot_has_spatial_point(
             id: ProviderId::PhenomenonPoints,
             field_id: None,
             address: None,
-            probe_selection: None,
+            probe_selection: ProbeSelection::All,
             property_id: Some(property_id.into()),
             position_property_id: None,
             phenomenon_id: selected,

@@ -14,8 +14,7 @@ impl ScalesPage {
         observation: &mut ObservationContext,
         layout: &mut WorkspaceLayoutState,
     ) {
-        let panes = layout.allocate(ui.available_rect_before_wrap());
-        layout.interact(ui, &panes);
+        let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.heading("Scales");
@@ -43,10 +42,7 @@ impl ScalesPage {
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
-                ui.menu_button("Workspace panes", |ui| {
-                    ui.checkbox(&mut layout.browse_visible, "Browse");
-                    ui.checkbox(&mut layout.inspect_visible, "Inspect");
-                });
+                layout.draw_menu(ui);
                 ui.heading(format!("Scale {}", selected_scale(snapshot, observation)));
             });
             ui.separator();
