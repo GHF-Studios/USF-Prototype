@@ -12,7 +12,6 @@ pub enum ProviderId {
     ComputedScalars,
     ComputedMagnitude,
     Trajectories,
-    OrbitalSemantics,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderDescriptor {
@@ -61,11 +60,6 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         label: "Content trajectories",
         kind: DatasetKind::Trajectories,
     },
-    ProviderDescriptor {
-        id: ProviderId::OrbitalSemantics,
-        label: "POC orbital semantics adapter",
-        kind: DatasetKind::OrbitalSemantics,
-    },
 ];
 impl ProviderId {
     pub fn kind(self) -> DatasetKind {
@@ -77,7 +71,6 @@ impl ProviderId {
             Self::ComputedVectors => DatasetKind::WorldVectors,
             Self::ComputedScalars | Self::ComputedMagnitude => DatasetKind::WorldScalars,
             Self::Trajectories => DatasetKind::Trajectories,
-            Self::OrbitalSemantics => DatasetKind::OrbitalSemantics,
         }
     }
 }
@@ -145,16 +138,6 @@ fn field_value<'a>(
         .map(|entry| &entry.value)
         .ok_or_else(|| format!("No stored value at {field}/{address}"))
 }
-fn member<'a>(value: &'a InspectableValue, name: &str) -> Result<&'a InspectableValue, String> {
-    if let InspectableValue::Record { fields, .. } = value {
-        return fields
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value)
-            .ok_or_else(|| format!("Missing {name}"));
-    }
-    Err("Expected record".into())
-}
 fn number(value: &InspectableValue) -> Result<f64, String> {
     match value {
         InspectableValue::Scalar(value) if value.is_finite() => Ok(*value),
@@ -172,12 +155,6 @@ fn vec3(value: &InspectableValue) -> Result<[f64; 3], String> {
     match value {
         InspectableValue::Vector(values) => vector(values),
         _ => Err("Expected 3D vector".into()),
-    }
-}
-fn text(value: &InspectableValue) -> Result<String, String> {
-    match value {
-        InspectableValue::Text(value) => Ok(value.clone()),
-        _ => Err("Expected text".into()),
     }
 }
 fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoint>, String> {
@@ -255,48 +232,6 @@ fn trajectories(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> 
             snapshot: item.clone(),
         })
         .collect()
-}
-fn orbital(snapshot: &UniverseSnapshot) -> Result<super::OrbitalSemantics, String> {
-    let state = snapshot
-        .semantic_states
-        .iter()
-        .find(|state| state.definition_id == "orbital-semantics")
-        .ok_or("No orbital semantic state observation")?;
-    let value = &state.value;
-    let elements = member(value, "elements")?;
-    let elements = match elements {
-        InspectableValue::Record { fields, .. } if fields.is_empty() => None,
-        _ => Some(OrbitalElements {
-            semi_major_axis: number(member(elements, "semi_major_axis")?)?,
-            eccentricity: number(member(elements, "eccentricity")?)?,
-            inclination: number(member(elements, "inclination")?)?,
-            longitude_ascending_node: number(member(elements, "longitude_ascending_node")?)?,
-            argument_periapsis: number(member(elements, "argument_periapsis")?)?,
-            mean_anomaly: number(member(elements, "mean_anomaly")?)?,
-        }),
-    };
-    let InspectableValue::Sequence(pair) = member(value, "pair")? else {
-        return Err("Expected orbital pair".into());
-    };
-    let pair = pair
-        .iter()
-        .map(|item| match item {
-            InspectableValue::PhenomenonRef(id) => Ok(*id),
-            _ => Err("Expected pair Phenomenon reference".to_owned()),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(super::OrbitalSemantics {
-        source: SourceIdentity::OrbitalSemantics {
-            semantic_state_id: state.id.clone(),
-            definition_id: state.definition_id.clone(),
-            subject_ids: state.subject_ids.clone(),
-        },
-        active_model: text(member(value, "active_model")?)?,
-        pair,
-        barycenter: vec3(member(value, "barycenter")?)?,
-        barycenter_velocity: vec3(member(value, "barycenter_velocity")?)?,
-        elements,
-    })
 }
 
 pub fn provide(
@@ -437,10 +372,6 @@ pub fn provide(
             snapshot,
             request.phenomenon_id.or(context.selected_phenomenon),
         )),
-        ProviderId::OrbitalSemantics => {
-            description = "Adapter over the POC orbital semantic state observation".into();
-            Dataset::OrbitalSemantics(orbital(snapshot)?)
-        }
     };
     Ok(VisualizationData {
         provider: request.clone(),

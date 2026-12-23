@@ -8,9 +8,9 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{MethodId, ViewInstance, canvas, controls},
+        representations::{canvas, controls, MethodId, ViewInstance},
+        Dataset, SourceIdentity,
     },
 };
 use eframe::egui;
@@ -478,7 +478,6 @@ impl FieldsPage {
                     }
                     Dataset::CoordinateFrame(_)
                     | Dataset::Trajectories(_)
-                    | Dataset::OrbitalSemantics(_)
                     | Dataset::WorldPoints(_) => {
                         ui.label("This provider does not expose a stored or computed field value.");
                     }

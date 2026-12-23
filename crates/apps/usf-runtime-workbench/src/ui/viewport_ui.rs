@@ -2,7 +2,7 @@ use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, U
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{ViewMode, ViewState, project_world, screen_delta_to_world};
+use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
 
 const MASS_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -10,9 +10,9 @@ const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::visualization::{
-    Dataset, SourceIdentity,
-    providers::{ProviderId, ProviderRequest, provide},
+    providers::ProviderId,
     representations::{canvas, controls},
+    SourceIdentity,
 };
 
 #[derive(Clone, Debug)]
@@ -195,7 +195,6 @@ pub fn draw(
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
-    draw_map_status(&painter, rect, view, snapshot, observation);
     if !canvas.errors.is_empty() {
         let text = painter.layout(
             canvas.errors.join(" · "),
@@ -234,124 +233,6 @@ pub fn draw(
         errors: canvas.errors,
         empty_state,
     }
-}
-
-fn draw_map_status(
-    painter: &egui::Painter,
-    rect: Rect,
-    view: &ViewState,
-    snapshot: &UniverseSnapshot,
-    observation: &ObservationContext,
-) {
-    let Ok(data) = provide(
-        snapshot,
-        observation,
-        &ProviderRequest::new(ProviderId::OrbitalSemantics),
-    ) else {
-        return;
-    };
-    let Dataset::OrbitalSemantics(orbit) = data.data else {
-        return;
-    };
-    if orbit.active_model == "kepler-two-body" {
-        if let Some(position) = project_world(orbit.barycenter, view, rect) {
-            let color = Color32::from_rgb(255, 230, 125);
-            painter.circle_stroke(position, 8.0, Stroke::new(1.7, color));
-            for delta in [Vec2::new(11.0, 0.0), Vec2::new(0.0, 11.0)] {
-                painter.line_segment(
-                    [position - delta, position + delta],
-                    Stroke::new(1.4, color),
-                );
-            }
-            painter.text(
-                position + Vec2::new(12.0, -9.0),
-                egui::Align2::LEFT_CENTER,
-                "Barycenter",
-                egui::FontId::proportional(11.0),
-                color,
-            );
-        }
-    }
-    painter.text(
-        rect.left_top() + Vec2::new(12.0, 29.0),
-        egui::Align2::LEFT_TOP,
-        &orbit.active_model,
-        egui::FontId::proportional(12.0),
-        Color32::from_rgb(225, 233, 241),
-    );
-    let positions = provide(
-        snapshot,
-        observation,
-        &ProviderRequest {
-            id: ProviderId::PhenomenonPoints,
-            property_id: Some("position".into()),
-            ..ProviderRequest::new(ProviderId::PhenomenonPoints)
-        },
-    );
-    let velocities = provide(
-        snapshot,
-        observation,
-        &ProviderRequest {
-            id: ProviderId::PhenomenonVectors,
-            property_id: Some("velocity".into()),
-            position_property_id: Some("position".into()),
-            ..ProviderRequest::new(ProviderId::PhenomenonVectors)
-        },
-    );
-    if let (Ok(positions), Ok(velocities)) = (positions, velocities) {
-        if let (Dataset::WorldPoints(points), Dataset::WorldVectors(velocities)) =
-            (positions.data, velocities.data)
-        {
-            if points.len() == 2 && orbit.active_model == "kepler-two-body" {
-                let first = observation
-                    .selected_phenomenon
-                    .and_then(|id| points.iter().find(|point| point.phenomenon_id == Some(id)))
-                    .unwrap_or(&points[0]);
-                let second = points
-                    .iter()
-                    .find(|point| point.phenomenon_id != first.phenomenon_id)
-                    .unwrap_or(&points[1]);
-                let velocity = |id| {
-                    velocities
-                        .iter()
-                        .find(|sample| sample.phenomenon_id == id)
-                        .and_then(|sample| sample.value.as_ref().ok())
-                        .copied()
-                };
-                if let (Some(first_velocity), Some(second_velocity)) = (
-                    velocity(first.phenomenon_id),
-                    velocity(second.phenomenon_id),
-                ) {
-                    let position: [f64; 3] =
-                        std::array::from_fn(|axis| second.position[axis] - first.position[axis]);
-                    let velocity: [f64; 3] =
-                        std::array::from_fn(|axis| second_velocity[axis] - first_velocity[axis]);
-                    painter.text(
-                        rect.left_top() + Vec2::new(12.0, 47.0),
-                        egui::Align2::LEFT_TOP,
-                        format!(
-                            "Relative state · Δr ({:.3}, {:.3}, {:.3}) · Δv ({:.3}, {:.3}, {:.3})",
-                            position[0],
-                            position[1],
-                            position[2],
-                            velocity[0],
-                            velocity[1],
-                            velocity[2]
-                        ),
-                        egui::FontId::proportional(11.0),
-                        Color32::from_rgb(195, 207, 220),
-                    );
-                }
-            }
-        }
-    }
-    painter.text(
-        rect.left_bottom() + Vec2::new(12.0, -10.0),
-        egui::Align2::LEFT_BOTTOM,
-        "Recent history  —  Short prediction  ···  One-period geometry  ━",
-        egui::FontId::proportional(11.0),
-        Color32::from_rgb(211, 218, 227),
-    );
 }
 
 fn draw_toolbar(

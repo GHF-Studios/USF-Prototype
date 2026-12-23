@@ -42,7 +42,7 @@
 **Files:** `ui/visualization/providers.rs`, `ui/visualization/mod.rs`, `ui/visualization/representations/mod.rs`, and focused caller updates.
 
 - [x] Replace PointMass-specific provider decoding with property-driven world-point/vector projection from `PhenomenonSnapshot` values.
-- [ ] Replace OrbitalElements-specific record decoding with generic record-field projection; preserve trajectory/geometry display using existing trajectory snapshots.
+- [x] Remove the viewport's OrbitalElements-specific record decoder; preserve trajectory/geometry display through existing trajectory snapshots.
 - [ ] Generate provider choices from observed fields, Phenomenon properties, computed samples, and trajectories rather than a fixed POC menu.
 - [x] Remove the unused Phenomena dataset variant and duplicate PointMass decoding branch.
 - [x] Compile the workbench and inspect the existing gravity comparison output; generic UI rendering still needs a launched-window review.
