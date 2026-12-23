@@ -5,6 +5,8 @@ use eframe::egui;
 pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
     ui.menu_button(format!("View · {}", mode_label(view.mode)), |ui| {
         ui.set_min_width(220.0);
+        ui.weak("Perspective: hover the canvas and press Z for mouse look and WASD/QE movement.");
+        ui.separator();
         ui.label("Projection");
         ui.horizontal(|ui| {
             for (mode, label) in [

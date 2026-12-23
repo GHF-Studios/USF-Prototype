@@ -11,7 +11,9 @@ use crate::{
     ui::visualization::{
         Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
-        representations::{MethodId, ViewInstance, canvas, controls},
+        representations::{
+            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
+        },
     },
 };
 use eframe::egui;
@@ -26,7 +28,6 @@ enum SourceChoice {
         provider: ProviderId,
         field_id: String,
         address: String,
-        probe_id: Option<u64>,
     },
 }
 
@@ -38,11 +39,9 @@ impl SourceChoice {
                 provider,
                 field_id,
                 address,
-                probe_id,
             } => {
                 let mut request = ProviderRequest::computed(*provider, field_id, address);
-                request.probe_selection =
-                    Some(probe_id.map_or(ProbeSelection::Center, ProbeSelection::Probe));
+                request.probe_selection = Some(ProbeSelection::Center);
                 request
             }
         }
@@ -60,7 +59,6 @@ impl SourceChoice {
                 provider,
                 field_id,
                 address,
-                probe_id,
             } => {
                 let field_name = snapshot
                     .computed_field_samples
@@ -73,27 +71,41 @@ impl SourceChoice {
                     ProviderId::ComputedScalars => "scalar samples",
                     _ => "computed samples",
                 };
-                format!(
-                    "{field_name} · {address} · probe {} · {representation}",
-                    probe_id.map_or_else(|| "center".to_owned(), |id| id.to_string())
-                )
+                format!("{field_name} · scale {address} · {representation}")
             }
         }
     }
 }
 
-#[derive(Default)]
 pub struct FieldsPage {
     selected: Option<SourceChoice>,
     view: Option<ViewState>,
-    show_all_probes: bool,
+    sample_across_probe_grid: bool,
     source_error: Option<String>,
     apply_feedback: ActionFeedback,
 }
 
+impl Default for FieldsPage {
+    fn default() -> Self {
+        Self {
+            selected: None,
+            view: None,
+            sample_across_probe_grid: true,
+            source_error: None,
+            apply_feedback: ActionFeedback::default(),
+        }
+    }
+}
+
 impl FieldsPage {
+    pub fn release_cursor(&mut self, context: &egui::Context) {
+        if let Some(view) = &mut self.view {
+            canvas_navigation::release_cursor(context, view);
+        }
+    }
+
     pub fn needs_probe_lattice(&self) -> bool {
-        if !self.show_all_probes {
+        if !self.sample_across_probe_grid {
             return false;
         }
         let Some(SourceChoice::Computed {
@@ -144,17 +156,16 @@ impl FieldsPage {
                 }
                 ui.menu_button("Sampling", |ui| {
                     if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-                        ui.checkbox(&mut self.show_all_probes, "Show all probes at this address");
+                        ui.checkbox(
+                            &mut self.sample_across_probe_grid,
+                            "Sample across probe grid",
+                        );
                     } else {
                         ui.weak("Select a computed source to configure probes.");
                     }
                 });
             });
-            egui::ScrollArea::vertical()
-                .id_salt("fields_view_controls")
-                .show(ui, |ui| {
-                    self.draw_visualization(ui, snapshot, observation);
-                });
+            self.draw_visualization(ui, snapshot, observation);
         });
         if let Some(rect) = panes.inspector {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
@@ -187,8 +198,16 @@ impl FieldsPage {
     }
 
     fn reset_view(&mut self) {
+        let cursor_locked = self.view.as_ref().is_some_and(|view| view.cursor_locked);
         let mut view = ViewState::default();
+        view.cursor_locked = cursor_locked;
         view.instances.clear();
+        if let Ok(grid) = ViewInstance::new(
+            ProviderRequest::new(ProviderId::CoordinateFrame),
+            MethodId::Grid,
+        ) {
+            view.instances.push(grid);
+        }
         if let Some(SourceChoice::Computed {
             provider,
             field_id,
@@ -204,10 +223,21 @@ impl FieldsPage {
                     return;
                 }
             };
-            if let Ok(instance) = ViewInstance::new(
+            if let Ok(mut instance) = ViewInstance::new(
                 ProviderRequest::computed(*provider, field_id, address),
                 method,
             ) {
+                if provider == &ProviderId::ComputedVectors {
+                    instance.settings =
+                        crate::ui::visualization::representations::MethodSettings::Vectors(
+                            VectorSettings {
+                                length_mode: VectorLengthMode::DirectionOnly,
+                                scale: 1.0,
+                                max_world_length: 1.4,
+                                direction_world_length: 1.4,
+                            },
+                        );
+                }
                 view.instances.push(instance);
             }
         }
@@ -355,7 +385,6 @@ impl FieldsPage {
             self.selected = Some(choice);
             self.source_error = None;
             self.apply_feedback.clear();
-            self.show_all_probes = false;
             self.reset_view();
         }
     }
@@ -491,13 +520,8 @@ impl FieldsPage {
         };
         ui.label("Spatial methods use source coordinates and the shared world canvas.");
         controls::draw(ui, &mut view.instances, snapshot, observation);
-        let (response, painter) = ui.allocate_painter(
-            egui::vec2(
-                ui.available_width().max(280.0),
-                ui.available_height().max(250.0),
-            ),
-            egui::Sense::click_and_drag(),
-        );
+        let available = ui.available_size();
+        let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
         canvas_navigation::handle_canvas(ui, &response, response.rect, view);
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
         let errors = draw_field_instances(
@@ -507,15 +531,28 @@ impl FieldsPage {
             snapshot,
             observation,
             self.selected.as_ref(),
-            self.show_all_probes,
+            self.sample_across_probe_grid,
         );
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
-        if view.instances.is_empty() {
-            ui.centered_and_justified(|ui| {
-                ui.label("This stored field has no spatial representation method.")
-            });
+        if matches!(self.selected, Some(SourceChoice::Stored { .. })) {
+            painter.text(
+                response.rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "Stored Field value · no spatial representation method",
+                egui::FontId::proportional(14.0),
+                egui::Color32::LIGHT_GRAY,
+            );
+        }
+        if view.cursor_locked {
+            painter.text(
+                response.rect.left_bottom() + egui::vec2(12.0, -12.0),
+                egui::Align2::LEFT_BOTTOM,
+                "FLY · Z or Esc to release · WASD + Q/E move · mouse to look",
+                egui::FontId::proportional(12.0),
+                egui::Color32::WHITE,
+            );
         }
     }
 }
@@ -579,16 +616,14 @@ fn short_value(value: &InspectableValue) -> String {
 }
 
 fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
-    snapshot
-        .fields
-        .iter()
-        .flat_map(|field| {
+    computed_choices(snapshot)
+        .into_iter()
+        .chain(snapshot.fields.iter().flat_map(|field| {
             field.entries.iter().map(move |entry| SourceChoice::Stored {
                 field_id: field.id.clone(),
                 address: entry.address.clone(),
             })
-        })
-        .chain(computed_choices(snapshot))
+        }))
         .collect()
 }
 
@@ -610,7 +645,6 @@ fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
             provider,
             field_id: sample.field_id.clone(),
             address: sample.address.clone(),
-            probe_id: sample.probe_id,
         };
         if !choices.contains(&choice) {
             choices.push(choice);
@@ -626,14 +660,11 @@ fn draw_field_instances(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     selected: Option<&SourceChoice>,
-    show_all_probes: bool,
+    sample_across_probe_grid: bool,
 ) -> Vec<String> {
     let mut configured_view = view.clone();
     if let Some(SourceChoice::Computed {
-        field_id,
-        address,
-        probe_id,
-        ..
+        field_id, address, ..
     }) = selected
     {
         for instance in &mut configured_view.instances {
@@ -649,8 +680,8 @@ fn draw_field_instances(
             ) && request.field_id.as_deref() == Some(field_id.as_str())
                 && request_address == address
             {
-                request.probe_selection = (!show_all_probes)
-                    .then(|| probe_id.map_or(ProbeSelection::Center, ProbeSelection::Probe));
+                request.probe_selection =
+                    (!sample_across_probe_grid).then_some(ProbeSelection::Center);
             }
         }
     }
@@ -663,14 +694,10 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
             field.id == *field_id && field.entries.iter().any(|entry| entry.address == *address)
         }),
         SourceChoice::Computed {
-            field_id,
-            address,
-            probe_id,
-            ..
-        } => snapshot.computed_field_samples.iter().any(|sample| {
-            sample.field_id == *field_id
-                && sample.address == *address
-                && sample.probe_id == *probe_id
-        }),
+            field_id, address, ..
+        } => snapshot
+            .computed_field_samples
+            .iter()
+            .any(|sample| sample.field_id == *field_id && sample.address == *address),
     }
 }

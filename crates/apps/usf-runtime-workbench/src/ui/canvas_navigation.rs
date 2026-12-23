@@ -1,11 +1,12 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
-use crate::ui::viewport::{ViewMode, ViewState, screen_delta_to_world};
-use eframe::egui::{PointerButton, Rect, Response, Ui, Vec2};
+use crate::ui::viewport::{ViewMode, ViewState, camera_basis, screen_delta_to_world};
+use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
 const ORBIT_RADIANS_PER_PIXEL: f64 = 0.01;
 const ZOOM_PER_SCROLL_POINT: f64 = 0.0015;
 const MIN_ZOOM: f64 = 0.01;
 const MAX_ZOOM: f64 = 1.0e6;
+const FLY_LOOK_RADIANS_PER_PIXEL: f64 = 0.003;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraDrag {
@@ -50,6 +51,10 @@ pub fn apply_camera_input(
 /// Bind conventional canvas gestures: left-drag pans a 2D view or orbits 3D;
 /// right/middle-drag pans; wheel zooms while the pointer is over the canvas.
 pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
+    handle_cursor_navigation(ui, response, view);
+    if view.cursor_locked {
+        return;
+    }
     response.clone().on_hover_text(
         "Left drag pans a 2D view or orbits 3D · right/middle drag pans · Ctrl/Command + wheel zooms",
     );
@@ -79,4 +84,86 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         0.0
     };
     apply_camera_input(view, rect, drag, operation, scroll_y);
+}
+
+/// Z over a viewport toggles native cursor lock and fly navigation. Escape or
+/// losing window focus releases the cursor so it cannot remain trapped.
+pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewState) {
+    let (toggle, escape, focused, mouse_delta, keys, dt) = ui.input(|input| {
+        let mouse_delta = input.raw.events.iter().fold(Vec2::ZERO, |sum, event| {
+            if let egui::Event::MouseMoved(delta) = event {
+                sum + *delta
+            } else {
+                sum
+            }
+        });
+        (
+            (view.cursor_locked || response.hovered())
+                && view.mode == ViewMode::Perspective
+                && input.key_pressed(Key::Z),
+            input.key_pressed(Key::Escape),
+            input.viewport().focused,
+            mouse_delta,
+            [
+                input.key_down(Key::W),
+                input.key_down(Key::S),
+                input.key_down(Key::A),
+                input.key_down(Key::D),
+                input.key_down(Key::Q),
+                input.key_down(Key::E),
+            ],
+            input.stable_dt.min(0.05) as f64,
+        )
+    });
+
+    if view.cursor_locked && (escape || focused == Some(false)) {
+        release_cursor(ui.ctx(), view);
+    } else if toggle {
+        set_cursor_locked(ui.ctx(), view, !view.cursor_locked);
+    }
+    if !view.cursor_locked {
+        return;
+    }
+
+    if mouse_delta != Vec2::ZERO {
+        view.yaw -= mouse_delta.x as f64 * FLY_LOOK_RADIANS_PER_PIXEL;
+        view.pitch =
+            (view.pitch + mouse_delta.y as f64 * FLY_LOOK_RADIANS_PER_PIXEL).clamp(-1.5, 1.5);
+    }
+
+    let (right, _, forward) = camera_basis(view);
+    let mut movement = [0.0; 3];
+    for axis in 0..3 {
+        movement[axis] += (keys[0] as i8 - keys[1] as i8) as f64 * forward[axis];
+        movement[axis] += (keys[3] as i8 - keys[2] as i8) as f64 * right[axis];
+    }
+    movement[2] += keys[5] as i8 as f64 - keys[4] as i8 as f64;
+    let length = movement
+        .iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt();
+    if length > 0.0 && dt > 0.0 {
+        let speed = view.distance.abs().clamp(1.0, 1000.0) * 0.8;
+        for (center, direction) in view.center.iter_mut().zip(movement) {
+            *center += direction / length * speed * dt;
+        }
+    }
+    ui.ctx().request_repaint();
+}
+
+pub fn release_cursor(context: &Context, view: &mut ViewState) {
+    if view.cursor_locked {
+        set_cursor_locked(context, view, false);
+    }
+}
+
+fn set_cursor_locked(context: &Context, view: &mut ViewState, locked: bool) {
+    view.cursor_locked = locked;
+    context.send_viewport_cmd(egui::ViewportCommand::CursorGrab(if locked {
+        egui::viewport::CursorGrab::Locked
+    } else {
+        egui::viewport::CursorGrab::None
+    }));
+    context.send_viewport_cmd(egui::ViewportCommand::CursorVisible(!locked));
 }

@@ -1,7 +1,7 @@
 use crate::runtime_api::FieldProbe;
-use crate::ui::visualization::representations::ViewInstance;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewInstance;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
@@ -26,6 +26,7 @@ pub enum ViewMode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
+    pub cursor_locked: bool,
     pub center: [f64; 3],
     /// Vertical half-span for orthographic views.
     pub range: f64,
@@ -39,6 +40,7 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             mode: ViewMode::Perspective,
+            cursor_locked: false,
             center: [0.0; 3],
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
@@ -257,7 +259,7 @@ fn perspective_half_height(view: &ViewState) -> f64 {
     safe_distance(view.distance) * (VERTICAL_FOV_RADIANS / 2.0).tan()
 }
 
-fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
+pub(crate) fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
     let yaw = if view.yaw.is_finite() { view.yaw } else { 0.0 };
     let pitch = if view.pitch.is_finite() {
         view.pitch.clamp(-1.55, 1.55)

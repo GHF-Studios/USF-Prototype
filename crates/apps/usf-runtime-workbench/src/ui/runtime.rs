@@ -2,6 +2,7 @@ use crate::runtime_api::{
     DefinitionInventory, InspectableValue, ObservationContext, UniverseSnapshot,
 };
 use crate::{
+    ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
     ui::pages::{phenomena::PhenomenaPage, scales::ScalesPage, semantic_state::SemanticStatePage},
     ui::selection::SelectionState,
@@ -107,6 +108,12 @@ impl eframe::App for WorkbenchApp {
 impl WorkbenchApp {
     fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
+        if self.page != Page::Universe {
+            canvas_navigation::release_cursor(&context, &mut self.viewport);
+        }
+        if self.page != Page::Fields {
+            self.fields_page.release_cursor(&context);
+        }
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
         if context_wants_clear(&context) {

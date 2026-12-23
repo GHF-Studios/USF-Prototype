@@ -22,7 +22,6 @@ pub struct ProviderDescriptor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbeSelection {
     Center,
-    Probe(u64),
 }
 pub const PROVIDERS: &[ProviderDescriptor] = &[
     ProviderDescriptor {
@@ -337,10 +336,7 @@ pub fn provide(
                             .is_none_or(|address| sample.address == address)
                         && request
                             .probe_selection
-                            .is_none_or(|selection| match selection {
-                                ProbeSelection::Center => sample.probe_id.is_none(),
-                                ProbeSelection::Probe(id) => sample.probe_id == Some(id),
-                            })
+                            .is_none_or(|_| sample.probe_id.is_none())
                 })
                 .collect();
             if let Some(sample) = samples.first() {

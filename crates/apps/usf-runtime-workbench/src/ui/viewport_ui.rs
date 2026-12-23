@@ -9,6 +9,7 @@ const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
+use crate::ui::canvas_navigation;
 use crate::ui::visualization::{
     SourceIdentity,
     providers::ProviderId,
@@ -81,6 +82,7 @@ pub fn draw(
     let (response, painter) =
         ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
     let rect = response.rect;
+    canvas_navigation::handle_cursor_navigation(ui, &response, view);
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
         rect,
@@ -173,9 +175,14 @@ pub fn draw(
         rect.left_top() + Vec2::new(12.0, 10.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "{} · {} probes",
+            "{} · {} probes{}",
             mode_label(view.mode),
-            observation.field_probes.len()
+            observation.field_probes.len(),
+            if view.cursor_locked {
+                " · FLY: Z/Esc unlock · WASD/QE move"
+            } else {
+                " · Z: fly"
+            }
         ),
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
@@ -242,6 +249,9 @@ fn handle_input(
     running: &mut bool,
     points: &[PointView],
 ) -> Option<PendingEdit> {
+    if view.cursor_locked {
+        return None;
+    }
     let mut pending_edit = None;
     let point_property = view
         .instances
