@@ -4,7 +4,7 @@ use usf_core::phenomenon::PhenomenonId;
 
 use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
 
-const MASS_RADIUS: f32 = 8.0;
+const POINT_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
@@ -26,6 +26,7 @@ struct PointView {
 #[derive(Clone, Debug)]
 struct TranslationDrag {
     id: PhenomenonId,
+    property_id: String,
     axis: usize,
     origin: [f64; 3],
     start_pointer: Pos2,
@@ -126,7 +127,7 @@ pub fn draw(
                 instance.visible && instance.provider.id == ProviderId::PhenomenonPoints
             })
         {
-            Some("No masses to display for this observation.".to_owned())
+            Some("No Phenomena to display for this observation.".to_owned())
         } else {
             None
         }
@@ -166,7 +167,7 @@ pub fn draw(
                 );
                 painter.circle_filled(
                     candidate_screen,
-                    MASS_RADIUS,
+                    POINT_RADIUS,
                     Color32::from_rgba_unmultiplied(250, 200, 93, 140),
                 );
             }
@@ -276,6 +277,11 @@ fn handle_input(
     points: &[PointView],
 ) -> Option<PendingEdit> {
     let mut pending_edit = None;
+    let point_property = view
+        .instances
+        .iter()
+        .find(|instance| instance.visible && instance.provider.id == ProviderId::PhenomenonPoints)
+        .and_then(|instance| instance.provider.property_id.clone());
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
@@ -292,10 +298,13 @@ fn handle_input(
             if let Some(mass) = selected_mass {
                 if let Some(axis) = hit_gizmo(pointer, mass.position, view, rect) {
                     if matches!(&mass.source, SourceIdentity::PhenomenonProperty { phenomenon_id, property_id }
-                        if *phenomenon_id == mass.id && property_id == "position")
+                        if *phenomenon_id == mass.id && Some(property_id) == point_property.as_ref())
                     {
                         interaction.active = Some(ActiveGesture::Translate(TranslationDrag {
                             id: mass.id,
+                            property_id: point_property
+                                .clone()
+                                .expect("a matching point source has a configured property"),
                             axis,
                             origin: mass.position,
                             start_pointer: pointer,
@@ -362,7 +371,7 @@ fn handle_input(
                             pending_edit = Some(PendingEdit {
                                 command: RuntimeCommand::SetPhenomenonProperty {
                                     phenomenon_id: drag.id,
-                                    property_id: "position".into(),
+                                    property_id: drag.property_id,
                                     value: InspectableValue::Vector(candidate.to_vec()),
                                 },
                                 resume_after_success: drag.was_running,

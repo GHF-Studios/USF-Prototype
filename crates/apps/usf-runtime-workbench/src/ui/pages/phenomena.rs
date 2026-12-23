@@ -230,7 +230,12 @@ impl PhenomenaPage {
                     }
                 }
             }
-            let has_point = snapshot_has_spatial_point(snapshot, None);
+            let point_property = view
+                .instances
+                .iter()
+                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
+                .and_then(|instance| instance.provider.property_id.as_deref());
+            let has_point = snapshot_has_spatial_point(snapshot, None, point_property);
             let selected_present = snapshot
                 .phenomena
                 .iter()
@@ -238,7 +243,11 @@ impl PhenomenaPage {
             if !has_point
                 || (observation.selected_phenomenon.is_some()
                     && selected_present
-                    && !snapshot_has_spatial_point(snapshot, observation.selected_phenomenon))
+                    && !snapshot_has_spatial_point(
+                        snapshot,
+                        observation.selected_phenomenon,
+                        point_property,
+                    ))
             {
                 ui.weak("No spatial point is exposed for this Phenomenon at the selected scale. Selection remains available.");
             }
@@ -591,7 +600,12 @@ fn draw_details(
                 .filter(|path| path.phenomenon_id == id)
                 .count();
             ui.label(format!("Available path segments: {paths}"));
-            if !snapshot_has_spatial_point(snapshot, Some(id)) {
+            let point_property = view
+                .instances
+                .iter()
+                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
+                .and_then(|instance| instance.provider.property_id.as_deref());
+            if !snapshot_has_spatial_point(snapshot, Some(id), point_property) {
                 ui.weak(
                     "No world-space point is available for this Phenomenon at the selected scale.",
                 );
@@ -698,7 +712,14 @@ fn contains_ref(value: &InspectableValue, id: PhenomenonId) -> bool {
     }
 }
 
-fn snapshot_has_spatial_point(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> bool {
+fn snapshot_has_spatial_point(
+    snapshot: &UniverseSnapshot,
+    selected: Option<PhenomenonId>,
+    property_id: Option<&str>,
+) -> bool {
+    let Some(property_id) = property_id else {
+        return false;
+    };
     let context = ObservationContext {
         selected_phenomenon: selected,
         ..Default::default()
@@ -710,7 +731,7 @@ fn snapshot_has_spatial_point(snapshot: &UniverseSnapshot, selected: Option<Phen
             id: ProviderId::PhenomenonPoints,
             field_id: None,
             address: None,
-            property_id: Some("position".into()),
+            property_id: Some(property_id.into()),
             position_property_id: None,
             phenomenon_id: selected,
         },

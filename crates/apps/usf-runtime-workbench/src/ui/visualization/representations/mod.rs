@@ -156,6 +156,22 @@ impl ViewInstance {
     }
 }
 
+pub(super) fn observed_vector_properties(snapshot: &UniverseSnapshot) -> Vec<String> {
+    let mut properties = Vec::new();
+    for property in snapshot
+        .phenomena
+        .iter()
+        .flat_map(|phenomenon| &phenomenon.properties)
+    {
+        if matches!(&property.value, InspectableValue::Vector(values) if values.len() == 3 && values.iter().all(|value| value.is_finite()))
+            && !properties.contains(&property.id)
+        {
+            properties.push(property.id.clone());
+        }
+    }
+    properties
+}
+
 /// Defaults are workbench presentation choices, separate from provider data.
 pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
     use super::providers::ProviderId;
@@ -167,18 +183,7 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
 
     // Core snapshots expose value types, not spatial roles. The first observed
     // 3D vector is a display default, not an asserted position contract.
-    let mut vector_properties = Vec::new();
-    for property in snapshot
-        .phenomena
-        .iter()
-        .flat_map(|phenomenon| &phenomenon.properties)
-    {
-        if matches!(&property.value, InspectableValue::Vector(values) if values.len() == 3 && values.iter().all(|value| value.is_finite()))
-            && !vector_properties.contains(&property.id)
-        {
-            vector_properties.push(property.id.clone());
-        }
-    }
+    let vector_properties = observed_vector_properties(snapshot);
     if let Some(position_property) = vector_properties.first() {
         defaults.push((
             ProviderRequest {

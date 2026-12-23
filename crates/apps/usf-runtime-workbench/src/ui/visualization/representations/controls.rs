@@ -1,7 +1,7 @@
 //! Shared controls for configured world representations, independent of pages.
-use super::{ViewInstance, compatible_methods, method};
-use crate::runtime_api::{InspectableValue, ObservationContext, UniverseSnapshot};
-use crate::ui::visualization::providers::{PROVIDERS, ProviderId, ProviderRequest};
+use super::{compatible_methods, method, observed_vector_properties, ViewInstance};
+use crate::runtime_api::{ObservationContext, UniverseSnapshot};
+use crate::ui::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
 use eframe::egui;
 
 pub fn draw(
@@ -92,25 +92,36 @@ fn draw_controls(
                             });
                         ui.text_edit_singleline(field);
                     }
-                    let vector_properties = vector_properties(snapshot);
+                    let vector_properties = observed_vector_properties(snapshot);
                     if matches!(
                         instance.provider.id,
                         ProviderId::PhenomenonPoints | ProviderId::PhenomenonVectors
                     ) {
-                        choose_property(
-                            ui,
-                            "Vector property",
-                            &vector_properties,
-                            &mut instance.provider.property_id,
-                            "vector_property",
-                        );
-                        if instance.provider.id == ProviderId::PhenomenonVectors {
+                        if instance.provider.id == ProviderId::PhenomenonPoints {
                             choose_property(
                                 ui,
-                                "Position property",
+                                "Point property",
                                 &vector_properties,
+                                0,
+                                &mut instance.provider.property_id,
+                                "point_property",
+                            );
+                        } else {
+                            choose_property(
+                                ui,
+                                "Vector property",
+                                &vector_properties,
+                                0,
                                 &mut instance.provider.position_property_id,
-                                "position_property",
+                                "vector_base_property",
+                            );
+                            choose_property(
+                                ui,
+                                "Value property",
+                                &vector_properties,
+                                1,
+                                &mut instance.provider.property_id,
+                                "vector_value_property",
                             );
                         }
                     }
@@ -133,7 +144,7 @@ fn draw_controls(
                     ui.separator();
                     let descriptor = method(instance.settings.method());
                     (descriptor.show_settings)(ui, &mut instance.settings);
-                    ui.label("POC values are unitless unless the source declares units.");
+                    ui.label("Values are unitless unless the source declares units.");
                     if ui.button("Remove view").clicked() {
                         remove = Some(index);
                         ui.close();
@@ -148,13 +159,12 @@ fn draw_controls(
                 };
                 if ui.button(provider.label).clicked() {
                     let mut request = ProviderRequest::new(provider.id);
-                    let vector_properties = vector_properties(snapshot);
+                    let vector_properties = observed_vector_properties(snapshot);
                     if provider.id == ProviderId::PhenomenonPoints {
-                        request.property_id = preferred_property(&vector_properties, "position");
+                        request.property_id = vector_properties.first().cloned();
                     } else if provider.id == ProviderId::PhenomenonVectors {
-                        request.property_id = preferred_property(&vector_properties, "velocity");
-                        request.position_property_id =
-                            preferred_property(&vector_properties, "position");
+                        request.property_id = vector_properties.get(1).cloned();
+                        request.position_property_id = vector_properties.first().cloned();
                     }
                     if matches!(
                         provider.id,
@@ -185,31 +195,11 @@ fn draw_controls(
     }
 }
 
-fn vector_properties(snapshot: &UniverseSnapshot) -> Vec<String> {
-    let mut properties = std::collections::BTreeSet::new();
-    for phenomenon in &snapshot.phenomena {
-        for property in &phenomenon.properties {
-            if matches!(&property.value, InspectableValue::Vector(values) if values.len() == 3 && values.iter().all(|value| value.is_finite()))
-            {
-                properties.insert(property.id.clone());
-            }
-        }
-    }
-    properties.into_iter().collect()
-}
-
-fn preferred_property(properties: &[String], preferred: &str) -> Option<String> {
-    properties
-        .iter()
-        .find(|property| property.as_str() == preferred)
-        .or_else(|| properties.first())
-        .cloned()
-}
-
 fn choose_property(
     ui: &mut egui::Ui,
     label: &str,
     properties: &[String],
+    default_index: usize,
     selected: &mut Option<String>,
     id: &str,
 ) {
@@ -217,7 +207,16 @@ fn choose_property(
         ui.weak(format!("No 3D vector properties are observed for {label}."));
         return;
     }
-    let fallback = properties[0].clone();
+    let Some(fallback) = properties
+        .get(default_index)
+        .or_else(|| properties.first())
+        .cloned()
+    else {
+        ui.weak(format!(
+            "No observed vector property is available for {label}."
+        ));
+        return;
+    };
     let value = selected.get_or_insert(fallback);
     egui::ComboBox::from_id_salt(id)
         .selected_text(value.as_str())
