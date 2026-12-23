@@ -90,7 +90,7 @@ pub fn sample_unsoftened_field(
     gravitational_constant: f64,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
-    unsoftened_gravity_field_from_point_masses(sources, gravitational_constant)?
+    unsoftened_point_mass_gravity_field(sources, gravitational_constant)?
         .sample(&position)
         .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
 }
@@ -98,13 +98,6 @@ pub fn sample_unsoftened_field(
 /// Evaluate the exact two-body gravity representation from its authored mass
 /// Field. The resulting Field can be retained or sampled independently.
 pub fn unsoftened_point_mass_gravity_field(
-    sources: &[PointMass],
-    gravitational_constant: f64,
-) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    unsoftened_gravity_field_from_point_masses(sources, gravitational_constant)
-}
-
-pub(crate) fn unsoftened_gravity_field_from_point_masses(
     sources: &[PointMass],
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {

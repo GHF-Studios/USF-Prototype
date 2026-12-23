@@ -2,9 +2,9 @@
 
 use crate::{
     gravity::{
-        drift_targets, kick_targets, step_masses_from_sources, GravitySettings, PointMass, Vec3,
+        GravitySettings, PointMass, Vec3, drift_targets, kick_targets, step_masses_from_sources,
     },
-    gravity_field_integration::unsoftened_gravity_field_from_point_masses,
+    gravity_field_integration::unsoftened_point_mass_gravity_field,
     orbit::{self, OrbitPair, OrbitalElements},
     transition_error::OrbitalTransitionError,
 };
@@ -67,9 +67,9 @@ pub(crate) fn advance_kepler(
         return Ok((propagated.to_vec(), next));
     }
     let initial_field =
-        unsoftened_gravity_field_from_point_masses(&pair_masses, settings.gravitational_constant)?;
+        unsoftened_point_mass_gravity_field(&pair_masses, settings.gravitational_constant)?;
     let next_field =
-        unsoftened_gravity_field_from_point_masses(&propagated, settings.gravitational_constant)?;
+        unsoftened_point_mass_gravity_field(&propagated, settings.gravitational_constant)?;
     let drifted = drift_targets(&spectators, &initial_field, settings.dt)?;
     let advanced_spectators = kick_targets(drifted, &next_field, settings.dt)?;
     let mut updates = propagated
