@@ -8,7 +8,6 @@ mod orbital_inspection;
 use crate::composition;
 use usf_bevy_host::SpatialScale;
 
-pub use composition::{CompiledFieldUse, CompiledInput, CompiledNode};
 pub use gravity_poc::{gravity_poc, GravityPoc};
 pub use orbital_inspection::orbital_semantic_state_value;
 
@@ -18,8 +17,4 @@ pub(crate) mod definition {
     pub(crate) mod gravity {
         pub(crate) use super::super::gravity_definition_runtime::*;
     }
-}
-
-pub fn compiled_composition() -> &'static [CompiledNode] {
-    composition::compiled_graph()
 }

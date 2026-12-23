@@ -30,19 +30,3 @@ rust_path = "crate::poc_runtime::definition::gravity::take_initial_masses"
 [[units.variants.outputs]]
 id = "masses"
 value_type = "Vec<PointMass>"
-
-[[units.variants]]
-id = "provided"
-rust_path = "crate::poc_runtime::definition::gravity::use_provided_masses"
-
-[[units.variants.inputs]]
-id = "masses"
-value_type = "Vec<PointMass>"
-
-[[units.variants.outputs]]
-id = "masses"
-value_type = "Vec<PointMass>"
-
-[[units.variants.outputs]]
-id = "count"
-value_type = "usize"

@@ -5,35 +5,6 @@ use usf_poc::{
     orbital::OrbitalClassifierDefinition, phenomena::PointMassPhenomenon,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompiledNode {
-    pub id: &'static str,
-    pub unit: &'static str,
-    pub variant: Option<&'static str>,
-    pub callable: &'static str,
-    pub inputs: &'static [CompiledInput],
-    pub fields: &'static [CompiledFieldUse],
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompiledInput {
-    pub port: &'static str,
-    pub value_type: &'static str,
-    pub source_node: &'static str,
-    pub source_port: &'static str,
-    pub transfer: &'static str,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompiledFieldUse {
-    pub binding_id: &'static str,
-    pub port: &'static str,
-    pub value_type: &'static str,
-    pub address_type: &'static str,
-    pub rust_key_type: &'static str,
-    pub access: &'static str,
-}
-
 pub(super) struct Context<'borrow, 'world> {
     pub(super) definition: &'borrow mut DefinitionContext<'world>,
     pub(crate) settings: GravitySettings,
@@ -60,7 +31,3 @@ pub(crate) fn register(
 }
 
 include!(concat!(env!("OUT_DIR"), "/gravity_graph.rs"));
-
-pub(crate) fn compiled_graph() -> &'static [CompiledNode] {
-    COMPILED_GRAPH
-}
