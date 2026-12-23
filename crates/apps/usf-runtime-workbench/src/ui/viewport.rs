@@ -2,12 +2,14 @@ use crate::runtime_api::FieldProbe;
 use crate::ui::visualization::representations::ViewInstance;
 pub use crate::ui::visualization::WorldGridLine;
 use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use std::collections::BTreeMap;
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
-const WORLD_GRID_STEPS: usize = 5;
-const WORLD_GRID_HALF_EXTENT: f64 = 8.0;
-const WORLD_GRID_CHUNK_SIZE: f64 = 16.0;
+const WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
+const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
+/// Hard radius in chunk centers: at most 343 candidates, fewer after spherical culling.
+const WORLD_GRID_CHUNK_RADIUS: i64 = 3;
 const MIN_RANGE: f64 = 1.0e-3;
 const MIN_DISTANCE: f64 = 5.0e-2;
 const MIN_VIEWPORT_SIZE: f32 = 1.0e-3;
@@ -23,12 +25,17 @@ pub enum ViewMode {
     Perspective,
 }
 
-/// A viewport's projection and the world-space origin of its observer.
+/// A viewport's camera pose, perspective boom, and projection.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
     pub cursor_locked: bool,
+    /// Camera's world-space origin and observation location.
     pub position: [f64; 3],
+    /// Persistent world point the perspective camera orbits around.
+    pub focus_point: [f64; 3],
+    /// Distance from the focus point to the camera, changed by perspective zoom.
+    pub boom_length: f64,
     /// Vertical half-span for orthographic views.
     pub range: f64,
     pub yaw: f64,
@@ -43,7 +50,9 @@ impl Default for ViewState {
         Self {
             mode: ViewMode::Perspective,
             cursor_locked: false,
-            position: [12.0, -12.0, 6.0],
+            position: [11.956_262, -11.956_262, 6.172_16],
+            focus_point: [0.0; 3],
+            boom_length: 18.0,
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
@@ -158,45 +167,79 @@ impl ProbeGridConfig {
     }
 }
 
-/// A bounded, world-axis-aligned grid chunk around the active observer.
+/// A bounded neighborhood of small, world-aligned cube chunks around the observer.
 pub fn world_grid_lines(observer_position: [f64; 3]) -> Vec<WorldGridLine> {
-    let coordinates = world_grid_coordinates(observer_position);
-    let center = coordinates.map(|axis| axis[WORLD_GRID_STEPS / 2]);
-    let mut lines = Vec::with_capacity(3 * WORLD_GRID_STEPS * WORLD_GRID_STEPS);
-    for axis in 0..3 {
-        let other_axes: Vec<_> = (0..3).filter(|other| *other != axis).collect();
-        for &first in &coordinates[other_axes[0]] {
-            for &second in &coordinates[other_axes[1]] {
-                let mut start = [0.0; 3];
-                let mut end = [0.0; 3];
-                start[axis] = coordinates[axis][0];
-                end[axis] = coordinates[axis][WORLD_GRID_STEPS - 1];
-                start[other_axes[0]] = first;
-                end[other_axes[0]] = first;
-                start[other_axes[1]] = second;
-                end[other_axes[1]] = second;
-                lines.push(WorldGridLine {
-                    start,
-                    end,
-                    axis,
-                    major: first == center[other_axes[0]] && second == center[other_axes[1]],
-                });
+    let observer = finite_center(observer_position)
+        .map(|coordinate| coordinate.clamp(-MAX_GRID_WORLD_COORDINATE, MAX_GRID_WORLD_COORDINATE));
+    let base = observer.map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).floor() as i64);
+    let mut edges = BTreeMap::<(usize, i64, i64, i64), f32>::new();
+    let load_radius = WORLD_GRID_CHUNK_SIZE * WORLD_GRID_CHUNK_RADIUS as f64;
+    let fade_start = WORLD_GRID_CHUNK_SIZE * 1.25;
+
+    for z in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
+        for y in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
+            for x in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
+                let cell = [base[0] + x, base[1] + y, base[2] + z];
+                let center = cell.map(|index| (index as f64 + 0.5) * WORLD_GRID_CHUNK_SIZE);
+                let distance = length(subtract(center, observer));
+                if distance > load_radius {
+                    continue;
+                }
+                let fade = grid_chunk_fade(distance, fade_start, load_radius);
+                for axis in 0..3 {
+                    let (first_axis, second_axis) = grid_other_axes(axis);
+                    for first_side in 0..=1 {
+                        for second_side in 0..=1 {
+                            let mut start = cell;
+                            start[first_axis] += first_side;
+                            start[second_axis] += second_side;
+                            edges
+                                .entry((axis, start[0], start[1], start[2]))
+                                .and_modify(|existing| *existing = existing.max(fade))
+                                .or_insert(fade);
+                        }
+                    }
+                }
             }
         }
     }
-    lines
+
+    let nearest = observer.map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).round() as i64);
+    edges
+        .into_iter()
+        .map(|((axis, x, y, z), opacity)| {
+            let indices = [x, y, z];
+            let start = indices.map(|index| index as f64 * WORLD_GRID_CHUNK_SIZE);
+            let mut end = start;
+            end[axis] += WORLD_GRID_CHUNK_SIZE;
+            let (first_axis, second_axis) = grid_other_axes(axis);
+            let major = indices[first_axis] == nearest[first_axis]
+                && indices[second_axis] == nearest[second_axis];
+            WorldGridLine {
+                start,
+                end,
+                axis,
+                major,
+                opacity,
+            }
+        })
+        .collect()
 }
 
-fn world_grid_coordinates(observer_position: [f64; 3]) -> [[f64; WORLD_GRID_STEPS]; 3] {
-    let step = (WORLD_GRID_HALF_EXTENT * 2.0) / (WORLD_GRID_STEPS - 1) as f64;
-    let observer = finite_center(observer_position);
-    let chunk_center = observer
-        .map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).round() * WORLD_GRID_CHUNK_SIZE);
-    std::array::from_fn(|axis| {
-        std::array::from_fn(|index| {
-            chunk_center[axis] - WORLD_GRID_HALF_EXTENT + index as f64 * step
-        })
-    })
+fn grid_other_axes(axis: usize) -> (usize, usize) {
+    match axis {
+        0 => (1, 2),
+        1 => (0, 2),
+        _ => (0, 1),
+    }
+}
+
+fn grid_chunk_fade(distance: f64, fade_start: f64, load_radius: f64) -> f32 {
+    if distance <= fade_start {
+        return 1.0;
+    }
+    let t = ((distance - fade_start) / (load_radius - fade_start)).clamp(0.0, 1.0);
+    (1.0 - t * t * (3.0 - 2.0 * t)) as f32
 }
 
 /// Project a world point through this viewport. Returns `None` for unusable
@@ -297,6 +340,32 @@ pub(crate) fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
     }
     let up = normalize(cross(right, forward));
     (right, up, forward)
+}
+
+pub(crate) fn place_camera_on_boom(view: &mut ViewState) {
+    let (_, _, forward) = camera_basis(view);
+    let boom = if view.boom_length.is_finite() {
+        view.boom_length.abs().clamp(MIN_DISTANCE, 1.0e6)
+    } else {
+        18.0
+    };
+    view.boom_length = boom;
+    view.position = std::array::from_fn(|axis| view.focus_point[axis] - forward[axis] * boom);
+}
+
+pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
+    for (position, delta) in view.position.iter_mut().zip(delta) {
+        *position += delta;
+    }
+    for (focus, delta) in view.focus_point.iter_mut().zip(delta) {
+        *focus += delta;
+    }
+}
+
+pub(crate) fn keep_focus_on_heading(view: &mut ViewState) {
+    let (_, _, forward) = camera_basis(view);
+    view.focus_point =
+        std::array::from_fn(|axis| view.position[axis] + forward[axis] * view.boom_length);
 }
 
 fn finite_center(center: [f64; 3]) -> [f64; 3] {

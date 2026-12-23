@@ -66,7 +66,7 @@ fn draw_grid(
                 [start, end],
                 Stroke::new(
                     width,
-                    axis_color(line.axis, alpha / 255.0 * settings.opacity),
+                    axis_color(line.axis, alpha / 255.0 * settings.opacity * line.opacity),
                 ),
             );
         }

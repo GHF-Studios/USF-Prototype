@@ -425,11 +425,14 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
             let limiting_half_fov = vertical_half_fov.min(horizontal_half_fov);
             let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
             let (_, _, forward) = camera_basis(view);
+            view.focus_point = target;
+            view.boom_length = distance;
             view.position = std::array::from_fn(|axis| target[axis] - forward[axis] * distance);
         }
     }
     if view.mode != ViewMode::Perspective {
         view.position = target;
+        view.focus_point = target;
     }
 }
 

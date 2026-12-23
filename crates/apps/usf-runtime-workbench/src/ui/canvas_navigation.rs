@@ -1,5 +1,8 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
-use crate::ui::viewport::{camera_basis, screen_delta_to_world, ViewMode, ViewState};
+use crate::ui::viewport::{
+    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
+    translate_camera_rig, ViewMode, ViewState,
+};
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
 const ORBIT_RADIANS_PER_PIXEL: f64 = 0.01;
@@ -11,7 +14,7 @@ const FLY_LOOK_RADIANS_PER_PIXEL: f64 = 0.003;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraDrag {
     Pan,
-    Look,
+    Orbit,
 }
 
 /// Apply pointer navigation to the viewport camera only. Data providers,
@@ -24,14 +27,13 @@ pub fn apply_camera_input(
     scroll_y: f32,
 ) {
     if drag.x.is_finite() && drag.y.is_finite() {
-        if operation == CameraDrag::Look && view.mode == ViewMode::Perspective {
+        if operation == CameraDrag::Orbit && view.mode == ViewMode::Perspective {
             view.yaw -= drag.x as f64 * ORBIT_RADIANS_PER_PIXEL;
             view.pitch = (view.pitch + drag.y as f64 * ORBIT_RADIANS_PER_PIXEL).clamp(-1.5, 1.5);
+            place_camera_on_boom(view);
         } else {
             let world_delta = screen_delta_to_world(drag, view, rect);
-            for (position, delta) in view.position.iter_mut().zip(world_delta) {
-                *position -= delta;
-            }
+            translate_camera_rig(view, world_delta.map(|delta| -delta));
         }
     }
 
@@ -39,7 +41,8 @@ pub fn apply_camera_input(
         let zoom = (-scroll_y as f64 * ZOOM_PER_SCROLL_POINT).exp();
         match view.mode {
             ViewMode::Perspective => {
-                view.vertical_fov_degrees = (view.vertical_fov_degrees * zoom).clamp(15.0, 110.0)
+                view.boom_length = (view.boom_length * zoom).clamp(MIN_ZOOM, MAX_ZOOM);
+                place_camera_on_boom(view);
             }
             ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
                 view.range = (view.range * zoom).clamp(MIN_ZOOM, MAX_ZOOM)
@@ -48,7 +51,7 @@ pub fn apply_camera_input(
     }
 }
 
-/// Bind conventional canvas gestures: left-drag pans 2D or looks around in 3D;
+/// Bind conventional canvas gestures: left-drag pans 2D or orbits the 3D boom;
 /// right/middle-drag pans; wheel zooms while the pointer is over the canvas.
 pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
     handle_cursor_navigation(ui, response, view);
@@ -56,7 +59,7 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         return;
     }
     response.clone().on_hover_text(
-        "Left drag pans 2D or looks around in 3D · right/middle drag pans · Ctrl/Command + wheel zooms",
+        "Left drag pans 2D or orbits the 3D camera · right/middle drag pans · Ctrl/Command + wheel zooms",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
@@ -64,7 +67,7 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         (response.drag_delta(), CameraDrag::Pan)
     } else if response.dragged_by(PointerButton::Primary) {
         let operation = if view.mode == ViewMode::Perspective {
-            CameraDrag::Look
+            CameraDrag::Orbit
         } else {
             CameraDrag::Pan
         };
@@ -129,6 +132,7 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
         view.yaw -= mouse_delta.x as f64 * FLY_LOOK_RADIANS_PER_PIXEL;
         view.pitch =
             (view.pitch + mouse_delta.y as f64 * FLY_LOOK_RADIANS_PER_PIXEL).clamp(-1.5, 1.5);
+        keep_focus_on_heading(view);
     }
 
     let (right, _, forward) = camera_basis(view);
@@ -145,9 +149,8 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
         .sqrt();
     if length > 0.0 && dt > 0.0 {
         let speed = view.movement_speed.abs().clamp(0.1, 100.0);
-        for (position, direction) in view.position.iter_mut().zip(movement) {
-            *position += direction / length * speed * dt;
-        }
+        let delta = movement.map(|direction| direction / length * speed * dt);
+        translate_camera_rig(view, delta);
     }
     ui.ctx().request_repaint();
 }

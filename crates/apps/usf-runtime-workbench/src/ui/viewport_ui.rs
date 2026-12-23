@@ -2,7 +2,10 @@ use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, U
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
+use crate::ui::viewport::{
+    place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
+    ViewState,
+};
 
 const POINT_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -42,7 +45,7 @@ enum ActiveGesture {
         initial_position: [f64; 3],
         button: egui::PointerButton,
     },
-    Look {
+    Orbit {
         start_pointer: Pos2,
         yaw: f64,
         pitch: f64,
@@ -295,7 +298,7 @@ fn handle_input(
             }
             if interaction.active.is_none() {
                 interaction.active = Some(match view.mode {
-                    ViewMode::Perspective => ActiveGesture::Look {
+                    ViewMode::Perspective => ActiveGesture::Orbit {
                         start_pointer: pointer,
                         yaw: view.yaw,
                         pitch: view.pitch,
@@ -376,15 +379,20 @@ fn handle_input(
                 });
                 let released = response.drag_stopped_by(button);
                 if cancelled {
-                    view.position = initial_position;
+                    let delta =
+                        std::array::from_fn(|axis| initial_position[axis] - view.position[axis]);
+                    translate_camera_rig(view, delta);
                     interaction.active = None;
                 } else {
                     if button_down || released {
                         if let Some(pointer_now) = pointer_now {
                             let delta = pointer_now - start_pointer;
                             let world = screen_delta_to_world(delta, view, rect);
-                            view.position =
+                            let position: [f64; 3] =
                                 std::array::from_fn(|axis| initial_position[axis] - world[axis]);
+                            let delta =
+                                std::array::from_fn(|axis| position[axis] - view.position[axis]);
+                            translate_camera_rig(view, delta);
                         }
                     }
                     if released || !button_down {
@@ -392,7 +400,7 @@ fn handle_input(
                     }
                 }
             }
-            ActiveGesture::Look {
+            ActiveGesture::Orbit {
                 start_pointer,
                 yaw,
                 pitch,
@@ -407,6 +415,7 @@ fn handle_input(
                 if cancelled {
                     view.yaw = yaw;
                     view.pitch = pitch;
+                    place_camera_on_boom(view);
                     interaction.active = None;
                 } else {
                     if primary_down || released {
@@ -415,10 +424,10 @@ fn handle_input(
                             if view.mode == ViewMode::Perspective {
                                 view.yaw = yaw - delta.x as f64 * 0.008;
                                 view.pitch = (pitch + delta.y as f64 * 0.008).clamp(-1.5, 1.5);
+                                place_camera_on_boom(view);
                             } else {
                                 let world = screen_delta_to_world(delta, view, rect);
-                                view.position =
-                                    std::array::from_fn(|axis| view.position[axis] - world[axis]);
+                                translate_camera_rig(view, world.map(|value| -value));
                             }
                         }
                     }
@@ -435,7 +444,8 @@ fn handle_input(
         if scroll != 0.0 {
             let factor = (-scroll as f64 * 0.0015).exp().clamp(0.5, 2.0);
             if view.mode == ViewMode::Perspective {
-                view.vertical_fov_degrees = (view.vertical_fov_degrees * factor).clamp(15.0, 110.0);
+                view.boom_length = (view.boom_length * factor).clamp(0.01, 1.0e6);
+                place_camera_on_boom(view);
             } else {
                 view.range = (view.range * factor).clamp(0.01, 1.0e6);
             }

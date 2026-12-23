@@ -81,6 +81,8 @@ pub struct WorldGridLine {
     pub end: [f64; 3],
     pub axis: usize,
     pub major: bool,
+    /// Distance fade applied by the chunk loader.
+    pub opacity: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
