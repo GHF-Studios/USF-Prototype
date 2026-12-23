@@ -179,23 +179,25 @@ impl WorkbenchApp {
             });
 
         egui::Panel::left("workbench_navigator")
-            .default_size(190.0)
-            .resizable(true)
+            .default_size(54.0)
+            .min_size(48.0)
+            .resizable(false)
             .show(ui, |ui| {
-                ui.heading("Navigate");
-                ui.separator();
-                ui.add_enabled_ui(!self.viewport_ui.is_translating(), |ui| {
-                    for page in [
-                        Page::Universe,
-                        Page::Scales,
-                        Page::Fields,
-                        Page::Phenomena,
-                        Page::SemanticState,
+                ui.vertical_centered(|ui| {
+                    ui.add_space(4.0);
+                    for (page, icon) in [
+                        (Page::Universe, "◉"),
+                        (Page::Scales, "≋"),
+                        (Page::Fields, "▦"),
+                        (Page::Phenomena, "◆"),
+                        (Page::SemanticState, "◇"),
                     ] {
-                        if ui
-                            .selectable_label(self.page == page, page.label())
-                            .clicked()
-                        {
+                        let response = ui.add_enabled(
+                            !self.viewport_ui.is_translating(),
+                            egui::Button::selectable(self.page == page, icon)
+                                .min_size(egui::vec2(34.0, 34.0)),
+                        );
+                        if response.on_hover_text(page.label()).clicked() {
                             self.page = page;
                         }
                     }
@@ -237,18 +239,20 @@ impl WorkbenchApp {
                 });
                 if let Some(rect) = panes.inspector {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                        egui::ScrollArea::vertical().show(ui, |ui| {
-                            let selected = self.session.context().selected_phenomenon;
-                            draw_selected_phenomenon_inspector(
-                                &self.inventory,
-                                &snapshot,
-                                selected,
-                                &mut self.session,
-                                ui,
-                            );
-                            ui.separator();
-                            draw_sample_inspector(&snapshot, ui);
-                        });
+                        egui::ScrollArea::vertical()
+                            .max_height(ui.available_height())
+                            .show(ui, |ui| {
+                                let selected = self.session.context().selected_phenomenon;
+                                draw_selected_phenomenon_inspector(
+                                    &self.inventory,
+                                    &snapshot,
+                                    selected,
+                                    &mut self.session,
+                                    ui,
+                                );
+                                ui.separator();
+                                draw_sample_inspector(&snapshot, ui);
+                            });
                     });
                 }
             }
@@ -396,51 +400,53 @@ fn draw_universe_browse(
     selection: &mut SelectionState,
     ui: &mut egui::Ui,
 ) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.heading("Universe");
-        ui.separator();
-        ui.label("Scale");
-        egui::ComboBox::from_id_salt("universe_scale")
-            .selected_text(observation.scale.as_deref().unwrap_or("0"))
-            .show_ui(ui, |ui| {
-                for scale in &snapshot.scales {
-                    ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
+    egui::ScrollArea::vertical()
+        .max_height(ui.available_height())
+        .show(ui, |ui| {
+            ui.heading("Universe");
+            ui.separator();
+            ui.label("Scale");
+            egui::ComboBox::from_id_salt("universe_scale")
+                .selected_text(observation.scale.as_deref().unwrap_or("0"))
+                .show_ui(ui, |ui| {
+                    for scale in &snapshot.scales {
+                        ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
+                    }
+                });
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.heading("Phenomena");
+                ui.label(format!("{} selected", selection.summary().count));
+                if ui.small_button("Clear").clicked() {
+                    selection.clear();
+                    observation.selected_phenomenon = None;
                 }
             });
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.heading("Phenomena");
-            ui.label(format!("{} selected", selection.summary().count));
-            if ui.small_button("Clear").clicked() {
-                selection.clear();
-                observation.selected_phenomenon = None;
+            let displayed = snapshot
+                .phenomena
+                .iter()
+                .map(|phenomenon| phenomenon.id)
+                .collect::<Vec<_>>();
+            for phenomenon in &snapshot.phenomena {
+                if ui
+                    .selectable_label(
+                        selection.contains(phenomenon.id),
+                        format!("{} · {}", phenomenon.name, phenomenon.kind),
+                    )
+                    .clicked()
+                {
+                    let modifiers = ui.input(|input| input.modifiers);
+                    if modifiers.shift {
+                        selection.extend_range(phenomenon.id, &displayed);
+                    } else if modifiers.command || modifiers.ctrl {
+                        selection.toggle(phenomenon.id);
+                    } else {
+                        selection.select_only(phenomenon.id);
+                    }
+                    observation.selected_phenomenon = selection.focused();
+                }
             }
         });
-        let displayed = snapshot
-            .phenomena
-            .iter()
-            .map(|phenomenon| phenomenon.id)
-            .collect::<Vec<_>>();
-        for phenomenon in &snapshot.phenomena {
-            if ui
-                .selectable_label(
-                    selection.contains(phenomenon.id),
-                    format!("{} · {}", phenomenon.name, phenomenon.kind),
-                )
-                .clicked()
-            {
-                let modifiers = ui.input(|input| input.modifiers);
-                if modifiers.shift {
-                    selection.extend_range(phenomenon.id, &displayed);
-                } else if modifiers.command || modifiers.ctrl {
-                    selection.toggle(phenomenon.id);
-                } else {
-                    selection.select_only(phenomenon.id);
-                }
-                observation.selected_phenomenon = selection.focused();
-            }
-        }
-    });
 }
 
 fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {

@@ -10,9 +10,9 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
+        Dataset,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
-        Dataset,
     },
     ui::workspace_layout::WorkspaceLayoutState,
 };
@@ -113,7 +113,7 @@ impl PhenomenaPage {
                 self.apply_feedback.draw(ui, "change");
                 ui.label("Display associations supplied by this POC. They do not assert generative parentage.");
                 ui.horizontal(|ui| { ui.label("Filter"); ui.text_edit_singleline(&mut self.filter); });
-                egui::ScrollArea::vertical().id_salt("phenomena_hierarchy").show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("phenomena_hierarchy").max_height(ui.available_height()).show(ui, |ui| {
                     let mut duplicate_ids = BTreeMap::<PhenomenonId, usize>::new();
                     let mut showed_unattached_group = false;
                     for item in &snapshot.phenomena { *duplicate_ids.entry(item.id).or_default() += 1; }
@@ -440,6 +440,7 @@ fn draw_details(
     ui.heading("Selected Phenomenon");
     egui::ScrollArea::vertical()
         .id_salt("phenomena_details")
+        .max_height(ui.available_height())
         .show(ui, |ui| {
             let selected_ids = selection.summary().selected;
             let point_property = view

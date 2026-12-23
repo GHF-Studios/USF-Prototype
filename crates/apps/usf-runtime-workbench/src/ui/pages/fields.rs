@@ -9,14 +9,22 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
+        Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{
-            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
+            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
         },
-        Dataset, SourceIdentity,
     },
+    ui::workspace_layout::vertical_scroll,
 };
 use eframe::egui;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum FieldBrowserSection {
+    #[default]
+    Samples,
+    Contributors,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum SourceChoice {
@@ -79,6 +87,7 @@ impl SourceChoice {
 
 pub struct FieldsPage {
     selected: Option<SourceChoice>,
+    browser_section: FieldBrowserSection,
     view: Option<ViewState>,
     sample_across_probe_grid: bool,
     source_error: Option<String>,
@@ -89,6 +98,7 @@ impl Default for FieldsPage {
     fn default() -> Self {
         Self {
             selected: None,
+            browser_section: FieldBrowserSection::Samples,
             view: None,
             sample_across_probe_grid: true,
             source_error: None,
@@ -167,11 +177,9 @@ impl FieldsPage {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.heading("Field inspector");
                 ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt("fields_inspector")
-                    .show(ui, |ui| {
-                        pending.extend(self.draw_inspector(ui, inventory, snapshot, observation));
-                    });
+                vertical_scroll(ui, "fields_inspector", |ui| {
+                    pending.extend(self.draw_inspector(ui, inventory, snapshot, observation));
+                });
             });
         }
         pending
@@ -248,51 +256,74 @@ impl FieldsPage {
         observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
-        ui.heading("Sources");
-        ui.weak(format!("{} Field definitions", inventory.fields.len()));
-        egui::ScrollArea::vertical()
-            .id_salt("fields_source_list")
-            .show(ui, |ui| {
-                ui.strong("Field representations");
+        ui.heading("Fields");
+        ui.horizontal(|ui| {
+            ui.selectable_value(
+                &mut self.browser_section,
+                FieldBrowserSection::Samples,
+                "Samples",
+            );
+            ui.selectable_value(
+                &mut self.browser_section,
+                FieldBrowserSection::Contributors,
+                "Contributors",
+            );
+        });
+        ui.separator();
+        let section = self.browser_section;
+        vertical_scroll(ui, "fields_browser", |ui| match section {
+            FieldBrowserSection::Samples => {
+                ui.weak(format!("{} definitions", inventory.fields.len()));
                 let physical_fields = snapshot.fields.iter();
-                if !physical_fields.clone().next().is_some() {
-                    ui.label("No Field representations exposed at this scale.");
+                if physical_fields.clone().next().is_none() {
+                    ui.label("No stored Field representations at this scale.");
                 }
                 for field in physical_fields {
                     ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
-                        ui.label(format!("Scale {} · {}", field.scale, field.representation));
-                        ui.monospace(field.id.as_str());
-                        if let Some(definition) =
-                            inventory.fields.iter().find(|item| item.id == field.id)
-                        {
-                            if !definition.description.is_empty() {
-                                ui.weak(&definition.description);
+                            ui.label(format!("Scale {} · {}", field.scale, field.representation));
+                            if let Some(definition) = inventory.fields.iter().find(|item| item.id == field.id) {
+                                if !definition.description.is_empty() {
+                                    ui.add(egui::Label::new(&definition.description).truncate())
+                                        .on_hover_text(&definition.description);
+                                }
                             }
-                        }
-                        if field.entries.is_empty() {
-                            ui.weak("This representation has no enumerable address/value entries; sample it through the computed field view.");
-                        }
-                        for entry in &field.entries {
-                            let choice = SourceChoice::Stored {
-                                field_id: field.id.clone(),
-                                address: entry.address.clone(),
-                            };
-                            if ui
-                                .selectable_label(
+                            if field.entries.is_empty() {
+                                ui.weak("No enumerable entries; choose a computed sample to visualize this Field.");
+                            }
+                            for entry in &field.entries {
+                                let choice = SourceChoice::Stored {
+                                    field_id: field.id.clone(),
+                                    address: entry.address.clone(),
+                                };
+                                if ui.selectable_label(
                                     self.selected.as_ref() == Some(&choice),
-                                    format!("{}  ·  {}", entry.address, short_value(&entry.value)),
-                                )
-                                .clicked()
-                            {
-                                self.select(choice);
+                                    format!("{} · {}", entry.address, short_value(&entry.value)),
+                                ).clicked() {
+                                    self.select(choice);
+                                }
                             }
-                        }
-                    });
+                        });
                 }
                 ui.separator();
-                ui.strong("Logical Field membership");
+                ui.strong("Computed samples");
+                let choices = computed_choices(snapshot);
+                if choices.is_empty() {
+                    ui.weak("No computed samples at this observation.");
+                }
+                for choice in choices {
+                    let label = choice.label(snapshot);
+                    if ui
+                        .selectable_label(self.selected.as_ref() == Some(&choice), label)
+                        .clicked()
+                    {
+                        self.select(choice);
+                    }
+                }
+            }
+            FieldBrowserSection::Contributors => {
+                ui.strong("Field contributors");
                 if snapshot.field_phenomenon_memberships.is_empty() {
-                    ui.weak("This runtime has not exposed a Field–Phenomenon membership relation.");
+                    ui.weak("This runtime has not exposed Field–Phenomenon membership.");
                 }
                 for membership in &snapshot.field_phenomenon_memberships {
                     let field_name = snapshot
@@ -300,7 +331,7 @@ impl FieldsPage {
                         .iter()
                         .find(|field| field.id == membership.field_id)
                         .map_or_else(|| membership.field_id.clone(), |field| field.name.clone());
-                    ui.collapsing(format!("{field_name} · {}", membership.field_id), |ui| {
+                    ui.collapsing(field_name, |ui| {
                         if membership.phenomenon_ids.is_empty() {
                             ui.weak("No Phenomena currently contribute.");
                         }
@@ -309,9 +340,10 @@ impl FieldsPage {
                                 .phenomena
                                 .iter()
                                 .find(|phenomenon| phenomenon.id == *id)
-                                .map_or_else(|| format!("Phenomenon #{}", id.get()), |item| {
-                                    format!("{} · #{}", item.name, id.get())
-                                });
+                                .map_or_else(
+                                    || format!("Phenomenon #{}", id.get()),
+                                    |item| format!("{} · #{}", item.name, id.get()),
+                                );
                             ui.horizontal(|ui| {
                                 ui.label(name);
                                 if membership.editable_phenomenon_type_ids.is_empty() {
@@ -338,42 +370,26 @@ impl FieldsPage {
                                 .is_some_and(|type_id| {
                                     membership.editable_phenomenon_type_ids.contains(type_id)
                                 });
-                            if compatible {
-                                let contributes = membership.phenomenon_ids.contains(&id);
-                                if contributes {
-                                    ui.weak("The selected Phenomenon is already a member.");
-                                } else if ui.button("Add selected Phenomenon").clicked() {
+                            if compatible && !membership.phenomenon_ids.contains(&id) {
+                                if ui.button("Add selected Phenomenon").clicked() {
                                     pending.push(RuntimeCommand::SetFieldContributor {
                                         field_id: membership.field_id.clone(),
                                         phenomenon_id: id,
                                         contributes: true,
                                     });
                                 }
+                            } else if compatible {
+                                ui.weak("Selected Phenomenon is already a member.");
                             } else {
                                 ui.weak("Select a compatible Phenomenon to edit membership.");
                             }
                         } else {
-                            ui.weak("Select a Phenomenon to add or remove it as a contributor.");
+                            ui.weak("Select a Phenomenon to change contributors.");
                         }
                     });
                 }
-                ui.separator();
-                ui.strong("Computed fields");
-                if snapshot.computed_field_samples.is_empty() {
-                    ui.weak("No computed samples in this observation.");
-                }
-                for choice in computed_choices(snapshot) {
-                    let label = choice.label(snapshot);
-                    if ui
-                        .selectable_label(self.selected.as_ref() == Some(&choice), label)
-                        .clicked()
-                    {
-                        self.select(choice);
-                    }
-                }
-            });
-        ui.separator();
-        ui.weak("Orbital semantics are inspected in Semantic State; they are not physical fields.");
+            }
+        });
     }
 
     fn select(&mut self, choice: SourceChoice) {

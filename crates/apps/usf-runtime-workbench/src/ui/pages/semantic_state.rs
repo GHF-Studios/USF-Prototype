@@ -138,6 +138,7 @@ fn draw_state_list(
     ui.separator();
     egui::ScrollArea::vertical()
         .id_salt("semantic_state_list")
+        .max_height(ui.available_height())
         .show(ui, |ui| {
             for state in &snapshot.semantic_states {
                 let name = inventory

@@ -236,3 +236,17 @@ impl WorkspaceLayoutState {
         }
     }
 }
+
+/// A pane-owned vertical list with a viewport bound to the space left by its header.
+/// Keeping that bound in one place prevents overflowing lists from taking the
+/// wheel while leaving no visible scroll viewport.
+pub fn vertical_scroll(
+    ui: &mut egui::Ui,
+    id_salt: &'static str,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    egui::ScrollArea::vertical()
+        .id_salt(id_salt)
+        .max_height(ui.available_height())
+        .show(ui, add_contents);
+}

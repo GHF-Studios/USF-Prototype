@@ -21,6 +21,7 @@ impl ScalesPage {
                 ui.label("Choose the scale used by the shared observation context.");
                 egui::ScrollArea::vertical()
                     .id_salt("scale_list")
+                    .max_height(ui.available_height())
                     .show(ui, |ui| {
                         if snapshot.scales.is_empty() {
                             ui.weak("This snapshot exposes no scales.");
@@ -54,6 +55,7 @@ impl ScalesPage {
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt("scale_values")
+                    .max_height(ui.available_height())
                     .show(ui, |ui| {
                         for field in fields {
                             ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
