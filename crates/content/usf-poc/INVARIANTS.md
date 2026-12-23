@@ -266,12 +266,11 @@ below explain design invariants; they do not claim independent verification.
   logical ID is the authored mass Field ID. Successful evaluation returns a
   `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
   callers cannot accidentally label this Kernel's result as another Field.
-  `UnsoftenedGravityKernel` is a separate implementation and definition for
-  the unsoftened inverse-square law; both consume the mass Field and can
-  produce the same logical gravity Field. They share only the source sampling
-  helper. Inventory dependencies are projected from each concrete POC type.
-  The Core `Kernel<Inputs>` contract makes typed evaluation and its
-  output/error explicit, but ID validation remains runtime validation and
+  Its input selects positive softening or the exact inverse-square law. These
+  are configurations of one authored POC Kernel and one output Field, not
+  separate Kernel definitions. Inventory dependencies are projected from the
+  concrete POC type. The Core `Kernel<Inputs>` contract makes typed
+  evaluation and its output/error explicit, but ID validation remains runtime validation and
   evaluation does not grant authority to publish the output into Universe
   state.
 - The POC installs PointMass Phenomenon state at its authored

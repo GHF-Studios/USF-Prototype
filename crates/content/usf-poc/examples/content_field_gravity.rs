@@ -37,7 +37,8 @@ fn main() -> Result<(), String> {
     let gravity = kernel
         .evaluate(&GravityFieldInputs {
             mass: &mass,
-            settings: definition.settings(),
+            gravitational_constant: definition.settings().gravitational_constant,
+            softening: Some(definition.settings().softening),
         })
         .map_err(|error| format!("gravity Kernel evaluation failed: {error:?}"))?;
 

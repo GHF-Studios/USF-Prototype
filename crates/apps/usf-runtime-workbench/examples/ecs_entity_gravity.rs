@@ -281,7 +281,8 @@ fn main() {
             let gravity = GravityKernel
                 .evaluate(&GravityFieldInputs {
                     mass: &mass,
-                    settings,
+                    gravitational_constant: settings.gravitational_constant,
+                    softening: Some(settings.softening),
                 })
                 .expect("the computed gravity Field should be valid");
             probes.map(|probe| {

@@ -11,9 +11,7 @@ use usf_poc::{
     fields::{gravity::GravitationalField, mass::MassField, relations::FieldPhenomenonRelations},
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
-    kernels::gravity::{
-        GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs, UnsoftenedGravityKernel,
-    },
+    kernels::gravity::{GravityFieldInputs, GravityKernel},
     orbital::{initial_orbital_semantic_state, OrbitalCoordinator, OrbitalSemanticStateInstance},
     phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
 };
@@ -87,18 +85,15 @@ impl ReferenceRun {
         )
         .map_err(|error| format!("mass Field: {error:?}"))?;
         let mass = FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), mass_field);
-        let gravity = if self.coordinator.model_label(&self.semantic_state) == "kepler-two-body" {
-            UnsoftenedGravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+        let softening = (self.coordinator.model_label(&self.semantic_state) != "kepler-two-body")
+            .then_some(self.settings.softening);
+        let gravity = GravityKernel
+            .evaluate(&GravityFieldInputs {
                 mass: &mass,
                 gravitational_constant: self.settings.gravitational_constant,
+                softening,
             })
-        } else {
-            GravityKernel.evaluate(&GravityFieldInputs {
-                mass: &mass,
-                settings: self.settings,
-            })
-        }
-        .map_err(|error| format!("gravity Field: {error:?}"))?;
+            .map_err(|error| format!("gravity Field: {error:?}"))?;
         probes
             .iter()
             .map(|probe| {

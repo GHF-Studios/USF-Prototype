@@ -3,7 +3,7 @@
 use crate::{
     fields::{gravity::GravitationalField, mass::MassField},
     gravity::Vec3,
-    kernels::gravity::{GravityKernel, UnsoftenedGravityKernel},
+    kernels::gravity::GravityKernel,
     orbit::{OrbitPair, OrbitalElements},
     orbital::{
         ActiveModel, OrbitalSemanticState, ACTIVE_MODEL_PROPERTY_ID, BARYCENTER_PROPERTY_ID,
@@ -89,30 +89,15 @@ pub(super) fn build() -> DefinitionInventory {
         kernels: vec![
             KernelDefinition {
                 id: GravityKernel::DEFINITION_ID.into(),
-                name: "Gravity interaction (softened)".into(),
+                name: "Gravity interaction".into(),
                 rust_type: rust_type::<GravityKernel>(),
-                description: "Samples the scalar mass Field at each source address it exposes, then evaluates the softened vector acceleration Field.".into(),
+                description: "Samples the scalar mass Field at each source address it exposes, then evaluates the vector acceleration Field with the configured point-source law.".into(),
                 input_field_ids: GravityKernel::INPUT_FIELD_IDS
                     .iter()
                     .map(|id| (*id).into())
                     .collect(),
                 input_phenomenon_type_ids: vec![],
                 output_field_ids: GravityKernel::OUTPUT_FIELD_IDS
-                    .iter()
-                    .map(|id| (*id).into())
-                    .collect(),
-            },
-            KernelDefinition {
-                id: UnsoftenedGravityKernel::DEFINITION_ID.into(),
-                name: "Gravity interaction (unsoftened)".into(),
-                rust_type: rust_type::<UnsoftenedGravityKernel>(),
-                description: "Samples the scalar mass Field at each source address it exposes, then evaluates the unsoftened inverse-square acceleration Field.".into(),
-                input_field_ids: UnsoftenedGravityKernel::INPUT_FIELD_IDS
-                    .iter()
-                    .map(|id| (*id).into())
-                    .collect(),
-                input_phenomenon_type_ids: vec![],
-                output_field_ids: UnsoftenedGravityKernel::OUTPUT_FIELD_IDS
                     .iter()
                     .map(|id| (*id).into())
                     .collect(),

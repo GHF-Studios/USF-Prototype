@@ -6,6 +6,10 @@ A cumulative research inventory, not an approved architecture or exhaustive hist
 
 ## Current implementation evidence — 22 December 2026 (not research closure; test outcomes below are historical)
 
+### Ninety-fifth consolidation slice — keep one authored gravity Kernel
+
+The POC had separate `GravityKernel` and `UnsoftenedGravityKernel` types even though both read the same mass Field and produce the same gravity Field. There is now one authored `GravityKernel`; its typed input selects positive softening or exact inverse-square evaluation. The numerical behavior and the orbital coordinator's model choice remain unchanged. The POC inventory now describes one gravity Kernel, matching the deliberately small content surface. No tests were added or run; verification is compilation and formatting only.
+
 ### Ninety-fourth consolidation slice — keep the POC at Scale 0
 
 The previous app traversal visited labels 35→0 even though the POC only defines Scale 0 content. The runtime now traverses Scale 0 alone. This removes unused scale setup from the executable path and makes the implementation match the intended content scope: one PointMass Phenomenon type, mass and gravity Fields, the gravity Kernel, and the existing classification/semantic experiment, all at one scale. This does not resolve what Scale means in USF or generalize the POC's content definitions. No tests were added or run; verification is compilation and formatting only.

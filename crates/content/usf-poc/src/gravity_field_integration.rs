@@ -2,9 +2,7 @@ use crate::{
     fields::mass::{MassField, MassSource},
     fields::relations::FieldPhenomenonRelations,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
-    kernels::gravity::{
-        GravityFieldInputs, GravityKernel, UnsoftenedGravityFieldInputs, UnsoftenedGravityKernel,
-    },
+    kernels::gravity::{GravityFieldInputs, GravityKernel},
     phenomena::AnchoredMassPhenomenon,
 };
 use usf_core::{
@@ -118,7 +116,8 @@ pub fn gravity_field_from_sources(
     let mass_field = mass_field_from_sources(sources.iter().copied())?;
     GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass_field,
-        settings,
+        gravitational_constant: settings.gravitational_constant,
+        softening: Some(settings.softening),
     })
 }
 
@@ -131,7 +130,8 @@ pub fn point_mass_gravity_field(
     let mass_field = mass_field_from_point_masses(sources)?;
     GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass_field,
-        settings,
+        gravitational_constant: settings.gravitational_constant,
+        softening: Some(settings.softening),
     })
 }
 
@@ -160,8 +160,9 @@ pub(crate) fn unsoftened_gravity_field_from_point_masses(
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    UnsoftenedGravityKernel.evaluate(&UnsoftenedGravityFieldInputs {
+    GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass,
         gravitational_constant,
+        softening: None,
     })
 }

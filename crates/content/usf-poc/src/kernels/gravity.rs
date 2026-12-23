@@ -1,15 +1,16 @@
 use crate::{
     fields::gravity::GravitationalField,
     fields::mass::{MassField, MassSourceField},
-    gravity::{validate_settings, GravityError, GravitySettings, Vec3},
+    gravity::{GravityError, Vec3},
 };
 use usf_core::{
     field::{FieldId, FieldInstance},
     kernel::Kernel,
 };
 
-/// Ordinary typed Rust Kernel over the mass Field's sampling and source-domain
+/// Typed Rust Kernel over the mass Field's sampling and source-domain
 /// contract. It does not depend on PointMass or a storage representation.
+/// `softening: None` selects the exact inverse-square law.
 pub struct GravityKernel;
 impl GravityKernel {
     /// Stable content identity shared with the authored definition inventory.
@@ -21,28 +22,14 @@ impl GravityKernel {
     pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
 }
 
-/// Independently selectable inverse-square gravity Kernel with no softening.
-/// The POC uses it for the isolated two-body model; it still evaluates a
-/// regular point-source Field and reports the singular source location when
-/// sampled there.
-pub struct UnsoftenedGravityKernel;
-impl UnsoftenedGravityKernel {
-    pub const DEFINITION_ID: &'static str = "gravity-unsoftened";
-    pub const INPUT_FIELD_IDS: &'static [&'static str] =
-        &[crate::fields::mass::MassField::DEFINITION_ID];
-    pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
-}
-
-/// Explicit input contract for the POC's softened/ordinary gravity evaluation.
+/// Inputs for either softened or exact inverse-square evaluation.
 pub struct GravityFieldInputs<'a, F> {
     pub mass: &'a FieldInstance<F>,
-    pub settings: GravitySettings,
-}
-
-/// Explicit input contract for the POC's exact two-body gravity Field.
-pub struct UnsoftenedGravityFieldInputs<'a, F> {
-    pub mass: &'a FieldInstance<F>,
+    /// Newton's gravitational constant; finite and nonnegative.
     pub gravitational_constant: f64,
+    /// `Some(value)` uses positive finite softening; `None` uses the exact
+    /// inverse-square law and reports an error at a source position.
+    pub softening: Option<f64>,
 }
 
 impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
@@ -59,38 +46,19 @@ where
         if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
             return Err(GravityError::UnexpectedMassFieldId);
         }
-        validate_settings(inputs.settings)?;
-        evaluate_sources(
-            inputs.mass.representation(),
-            inputs.mass.representation().source_positions(),
-            inputs.settings.gravitational_constant,
-            Some(inputs.settings.softening),
-        )
-    }
-}
-
-impl<'a, F> Kernel<UnsoftenedGravityFieldInputs<'a, F>> for UnsoftenedGravityKernel
-where
-    F: MassSourceField,
-{
-    type Output = FieldInstance<GravitationalField>;
-    type Error = GravityError;
-
-    fn evaluate(
-        &mut self,
-        inputs: &UnsoftenedGravityFieldInputs<'a, F>,
-    ) -> Result<Self::Output, Self::Error> {
-        if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
-            return Err(GravityError::UnexpectedMassFieldId);
-        }
         if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
             return Err(GravityError::InvalidGravitationalConstant);
+        }
+        if let Some(softening) = inputs.softening {
+            if !softening.is_finite() || softening <= 0.0 {
+                return Err(GravityError::InvalidSettings);
+            }
         }
         evaluate_sources(
             inputs.mass.representation(),
             inputs.mass.representation().source_positions(),
             inputs.gravitational_constant,
-            None,
+            inputs.softening,
         )
     }
 }
