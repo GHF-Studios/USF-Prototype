@@ -221,10 +221,10 @@ impl WorkbenchApp {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
                         self.workspace_layout.draw_menu(ui);
-                        ui.menu_button("Observation", |ui| {
+                        crate::ui::menu::persistent(ui, "Observation", |ui| {
                             draw_observation_location_controls(self.session.context_mut(), ui);
                         });
-                        ui.menu_button("Field samples", |ui| {
+                        crate::ui::menu::persistent(ui, "Field samples", |ui| {
                             draw_probe_controls(&mut self.probe_grid, ui)
                         });
                     });
@@ -240,6 +240,7 @@ impl WorkbenchApp {
                 if let Some(rect) = panes.inspector {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                         egui::ScrollArea::vertical()
+                            .id_salt("universe_inspector")
                             .max_height(ui.available_height())
                             .show(ui, |ui| {
                                 let selected = self.session.context().selected_phenomenon;
@@ -401,6 +402,7 @@ fn draw_universe_browse(
     ui: &mut egui::Ui,
 ) {
     egui::ScrollArea::vertical()
+        .id_salt("universe_browse")
         .max_height(ui.available_height())
         .show(ui, |ui| {
             ui.heading("Universe");

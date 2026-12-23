@@ -160,7 +160,7 @@ impl FieldsPage {
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
                 }
-                ui.menu_button("Sampling", |ui| {
+                crate::ui::menu::persistent(ui, "Sampling", |ui| {
                     if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
                         ui.checkbox(
                             &mut self.sample_across_probe_grid,

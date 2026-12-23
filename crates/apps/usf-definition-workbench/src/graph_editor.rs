@@ -586,6 +586,7 @@ impl GraphEditor {
         ui.separator();
 
         egui::ScrollArea::vertical()
+            .id_salt("composition_contracts")
             .auto_shrink([false, false])
             .max_height(ui.available_height())
             .show(ui, |ui| {

@@ -1,5 +1,6 @@
 mod action_feedback;
 mod canvas_navigation;
+mod menu;
 mod pages;
 mod runtime;
 mod selection;

@@ -21,7 +21,8 @@ pub fn draw_layers_menu(
     observation: &ObservationContext,
 ) {
     let visible = instances.iter().filter(|instance| instance.visible).count();
-    ui.menu_button(
+    crate::ui::menu::persistent(
+        ui,
         format!("Layers · {visible}/{} visible", instances.len()),
         |ui| {
             ui.set_min_width(280.0);
@@ -56,7 +57,7 @@ fn draw_controls(
                     method(instance.settings.method()).label
                 );
                 ui.checkbox(&mut instance.visible, label);
-                ui.menu_button("Options", |ui| {
+                crate::ui::menu::persistent(ui, "Options", |ui| {
                     let mut selected_method = instance.settings.method();
                     egui::ComboBox::from_id_salt("method")
                         .selected_text(method(selected_method).label)
@@ -154,7 +155,7 @@ fn draw_controls(
                 });
             });
         }
-        ui.menu_button("Add layer", |ui| {
+        crate::ui::menu::persistent(ui, "Add layer", |ui| {
             for provider in PROVIDERS {
                 let Some(method) = compatible_methods(provider.kind).next() else {
                     continue;
