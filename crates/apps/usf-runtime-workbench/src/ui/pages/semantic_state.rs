@@ -85,24 +85,31 @@ impl SemanticStatePage {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.heading("Semantic value");
                 ui.separator();
-                if let Some(state) = state {
-                    self.selected = Some(state.id.clone());
-                    let command = draw_state_details(ui, inventory, snapshot, state);
-                    if let Some((success, message)) = &self.feedback {
-                        ui.colored_label(
-                            if *success {
-                                egui::Color32::LIGHT_GREEN
-                            } else {
-                                egui::Color32::LIGHT_RED
-                            },
-                            message,
-                        );
-                    }
-                    command
-                } else {
-                    ui.weak("The current observation contains no Semantic State values.");
-                    None
-                }
+                egui::ScrollArea::vertical()
+                    .id_salt("semantic_state_inspector")
+                    .auto_shrink([false, false])
+                    .max_height(ui.available_height())
+                    .show(ui, |ui| {
+                        if let Some(state) = state {
+                            self.selected = Some(state.id.clone());
+                            let command = draw_state_details(ui, inventory, snapshot, state);
+                            if let Some((success, message)) = &self.feedback {
+                                ui.colored_label(
+                                    if *success {
+                                        egui::Color32::LIGHT_GREEN
+                                    } else {
+                                        egui::Color32::LIGHT_RED
+                                    },
+                                    message,
+                                );
+                            }
+                            command
+                        } else {
+                            ui.weak("The current observation contains no Semantic State values.");
+                            None
+                        }
+                    })
+                    .inner
             })
             .inner
         } else {
@@ -230,10 +237,8 @@ fn draw_root_value(
     ui.strong(type_name.as_str());
     let mut changed = false;
     for (name, field) in fields {
-        ui.horizontal(|ui| {
-            ui.label(format!("{name}:"));
-            changed |= draw_value(ui, field, editable_property_ids.contains(name));
-        });
+        ui.label(format!("{name}:"));
+        changed |= draw_value(ui, field, editable_property_ids.contains(name));
     }
     changed
 }
@@ -267,20 +272,16 @@ fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -
             ui.strong(type_name.as_str());
             let mut changed = false;
             for (name, field) in fields {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{name}:"));
-                    changed |= draw_value(ui, field, editable);
-                });
+                ui.label(format!("{name}:"));
+                changed |= draw_value(ui, field, editable);
             }
             changed
         }
         InspectableValue::Sequence(values) => {
             let mut changed = false;
             for (index, item) in values.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(format!("[{index}]"));
-                    changed |= draw_value(ui, item, editable);
-                });
+                ui.label(format!("[{index}]"));
+                changed |= draw_value(ui, item, editable);
             }
             changed
         }
