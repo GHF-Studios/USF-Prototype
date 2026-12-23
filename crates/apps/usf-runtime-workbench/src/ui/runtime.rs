@@ -185,17 +185,23 @@ impl WorkbenchApp {
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.add_space(4.0);
-                    for (page, icon) in [
-                        (Page::Universe, "◉"),
-                        (Page::Scales, "≋"),
-                        (Page::Fields, "▦"),
-                        (Page::Phenomena, "◆"),
-                        (Page::SemanticState, "◇"),
+                    for page in [
+                        Page::Universe,
+                        Page::Scales,
+                        Page::Fields,
+                        Page::Phenomena,
+                        Page::SemanticState,
                     ] {
                         let response = ui.add_enabled(
                             !self.viewport_ui.is_translating(),
-                            egui::Button::selectable(self.page == page, icon)
+                            egui::Button::selectable(self.page == page, "")
                                 .min_size(egui::vec2(34.0, 34.0)),
+                        );
+                        paint_page_icon(
+                            ui.painter(),
+                            response.rect.shrink(8.0),
+                            page,
+                            ui.visuals().text_color(),
                         );
                         if response.on_hover_text(page.label()).clicked() {
                             self.page = page;
@@ -354,6 +360,82 @@ impl WorkbenchApp {
         if self.running {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
+        }
+    }
+}
+
+fn paint_page_icon(painter: &egui::Painter, rect: egui::Rect, page: Page, color: egui::Color32) {
+    use egui::{Pos2, Stroke};
+
+    let stroke = Stroke::new(1.6, color);
+    let center = rect.center();
+    let r = rect.width().min(rect.height()) * 0.36;
+    match page {
+        Page::Universe => {
+            painter.circle_stroke(center, r, stroke);
+            painter.circle_filled(center, r * 0.22, color);
+            painter.circle_filled(center + egui::vec2(r * 0.82, -r * 0.48), r * 0.15, color);
+        }
+        Page::Scales => {
+            for (index, width) in [0.55, 0.82, 1.0].into_iter().enumerate() {
+                let half = r * width;
+                let y = center.y + (index as f32 - 1.0) * r * 0.62;
+                painter.line_segment(
+                    [Pos2::new(center.x - half, y), Pos2::new(center.x + half, y)],
+                    stroke,
+                );
+            }
+        }
+        Page::Fields => {
+            let gap = r * 0.18;
+            let cell = (r * 2.0 - gap * 2.0) / 3.0;
+            for row in 0..3 {
+                for column in 0..3 {
+                    let min = Pos2::new(
+                        center.x - r + column as f32 * (cell + gap),
+                        center.y - r + row as f32 * (cell + gap),
+                    );
+                    painter.rect_stroke(
+                        egui::Rect::from_min_size(min, egui::vec2(cell, cell)),
+                        1.0,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
+        Page::Phenomena => {
+            let left = center + egui::vec2(-r * 0.72, r * 0.55);
+            let top = center + egui::vec2(0.0, -r * 0.72);
+            let right = center + egui::vec2(r * 0.72, r * 0.55);
+            painter.line_segment([left, top], stroke);
+            painter.line_segment([top, right], stroke);
+            painter.line_segment([right, left], stroke);
+            for point in [left, top, right] {
+                painter.circle_filled(point, r * 0.2, color);
+            }
+        }
+        Page::SemanticState => {
+            painter.rect_stroke(
+                egui::Rect::from_center_size(center, egui::vec2(r * 1.55, r * 1.55)),
+                2.0,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(-r * 0.42, 0.0),
+                    center + egui::vec2(r * 0.42, 0.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(0.0, -r * 0.42),
+                    center + egui::vec2(0.0, r * 0.42),
+                ],
+                stroke,
+            );
         }
     }
 }
