@@ -2,7 +2,7 @@ use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, U
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
+use crate::ui::viewport::{ViewMode, ViewState, project_world, screen_delta_to_world};
 
 const MASS_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -10,9 +10,9 @@ const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::visualization::{
-    providers::{provide, ProviderId, ProviderRequest},
-    representations::{canvas, controls},
     Dataset, SourceIdentity,
+    providers::{ProviderId, ProviderRequest, provide},
+    representations::{canvas, controls},
 };
 
 #[derive(Clone, Debug)]
@@ -122,10 +122,9 @@ pub fn draw(
         if !view.instances.iter().any(|instance| instance.visible) {
             Some("No visible layers. Enable a layer in Layers.".to_owned())
         } else if points.is_empty()
-            && view
-                .instances
-                .iter()
-                .any(|instance| instance.visible && instance.provider.id == ProviderId::PointMasses)
+            && view.instances.iter().any(|instance| {
+                instance.visible && instance.provider.id == ProviderId::PhenomenonPoints
+            })
         {
             Some("No masses to display for this observation.".to_owned())
         } else {
@@ -283,12 +282,21 @@ fn draw_map_status(
     let positions = provide(
         snapshot,
         observation,
-        &ProviderRequest::new(ProviderId::PointMasses),
+        &ProviderRequest {
+            id: ProviderId::PhenomenonPoints,
+            property_id: Some("position".into()),
+            ..ProviderRequest::new(ProviderId::PhenomenonPoints)
+        },
     );
     let velocities = provide(
         snapshot,
         observation,
-        &ProviderRequest::new(ProviderId::Velocities),
+        &ProviderRequest {
+            id: ProviderId::PhenomenonVectors,
+            property_id: Some("velocity".into()),
+            position_property_id: Some("position".into()),
+            ..ProviderRequest::new(ProviderId::PhenomenonVectors)
+        },
     );
     if let (Ok(positions), Ok(velocities)) = (positions, velocities) {
         if let (Dataset::WorldPoints(points), Dataset::WorldVectors(velocities)) =

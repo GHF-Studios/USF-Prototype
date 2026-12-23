@@ -6,14 +6,13 @@ use crate::runtime_api::{ObservationContext, UniverseSnapshot};
 pub enum ProviderId {
     CoordinateFrame,
     StoredField,
-    PointMasses,
-    Velocities,
+    PhenomenonPoints,
+    PhenomenonVectors,
     ComputedVectors,
     ComputedScalars,
     ComputedMagnitude,
     Trajectories,
     OrbitalSemantics,
-    Phenomena,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderDescriptor {
@@ -33,13 +32,13 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         kind: DatasetKind::StoredValues,
     },
     ProviderDescriptor {
-        id: ProviderId::PointMasses,
-        label: "POC point masses",
+        id: ProviderId::PhenomenonPoints,
+        label: "Phenomenon locations",
         kind: DatasetKind::WorldPoints,
     },
     ProviderDescriptor {
-        id: ProviderId::Velocities,
-        label: "POC velocities",
+        id: ProviderId::PhenomenonVectors,
+        label: "Phenomenon vectors",
         kind: DatasetKind::WorldVectors,
     },
     ProviderDescriptor {
@@ -67,23 +66,18 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         label: "POC orbital semantics adapter",
         kind: DatasetKind::OrbitalSemantics,
     },
-    ProviderDescriptor {
-        id: ProviderId::Phenomena,
-        label: "Phenomenon hierarchy/details",
-        kind: DatasetKind::Phenomena,
-    },
 ];
 impl ProviderId {
     pub fn kind(self) -> DatasetKind {
         match self {
             Self::CoordinateFrame => DatasetKind::CoordinateFrame,
             Self::StoredField => DatasetKind::StoredValues,
-            Self::PointMasses => DatasetKind::WorldPoints,
-            Self::Velocities | Self::ComputedVectors => DatasetKind::WorldVectors,
+            Self::PhenomenonPoints => DatasetKind::WorldPoints,
+            Self::PhenomenonVectors => DatasetKind::WorldVectors,
+            Self::ComputedVectors => DatasetKind::WorldVectors,
             Self::ComputedScalars | Self::ComputedMagnitude => DatasetKind::WorldScalars,
             Self::Trajectories => DatasetKind::Trajectories,
             Self::OrbitalSemantics => DatasetKind::OrbitalSemantics,
-            Self::Phenomena => DatasetKind::Phenomena,
         }
     }
 }
@@ -95,6 +89,10 @@ pub struct ProviderRequest {
     pub id: ProviderId,
     pub field_id: Option<String>,
     pub address: Option<String>,
+    /// Property selected for content-defined Phenomenon vector projection.
+    pub property_id: Option<String>,
+    /// Vector base property selected for content-defined vector projection.
+    pub position_property_id: Option<String>,
     /// Optional typed selection filter for providers that expose per-Phenomenon data.
     pub phenomenon_id: Option<PhenomenonId>,
 }
@@ -104,6 +102,8 @@ impl ProviderRequest {
             id,
             field_id: None,
             address: None,
+            property_id: None,
+            position_property_id: None,
             phenomenon_id: None,
         }
     }
@@ -112,6 +112,8 @@ impl ProviderRequest {
             id: ProviderId::StoredField,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
+            property_id: None,
+            position_property_id: None,
             phenomenon_id: None,
         }
     }
@@ -124,6 +126,8 @@ impl ProviderRequest {
             id,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
+            property_id: None,
+            position_property_id: None,
             phenomenon_id: None,
         }
     }
@@ -176,58 +180,64 @@ fn text(value: &InspectableValue) -> Result<String, String> {
         _ => Err("Expected text".into()),
     }
 }
-struct Mass {
-    id: PhenomenonId,
-    mass: f64,
-    position: [f64; 3],
-    velocity: [f64; 3],
-}
-// This is the POC presentation adapter, not a Core schema. Phenomena own
-// mass, position and velocity; the scalar mass Field is sampled separately.
-// Scale 0 is this POC's spatial manifestation, not an actor storage address.
-fn masses(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<Mass>, String> {
-    if address != "0" {
-        return Ok(Vec::new());
-    }
-    snapshot
+fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoint>, String> {
+    Ok(snapshot
         .phenomena
         .iter()
-        .filter(|item| item.type_id.as_deref() == Some("point-mass"))
-        .map(|item| {
-            let property = |name: &str| {
-                item.properties
-                    .iter()
-                    .find(|property| property.id == name)
-                    .map(|property| &property.value)
-                    .ok_or_else(|| format!("Phenomenon #{} is missing {name}", item.id.get()))
-            };
-            Ok(Mass {
-                id: item.id,
-                mass: number(property("mass")?)?,
-                position: vec3(property("position")?)?,
-                velocity: vec3(property("velocity")?)?,
+        .filter_map(|item| {
+            let property = item
+                .properties
+                .iter()
+                .find(|property| property.id == property_id)?;
+            Some((item, property))
+        })
+        .filter_map(|(item, property)| {
+            let position = vec3(&property.value).ok()?;
+            Some(WorldPoint {
+                source: SourceIdentity::PhenomenonProperty {
+                    phenomenon_id: item.id,
+                    property_id: property_id.into(),
+                },
+                phenomenon_id: Some(item.id),
+                position,
+                weight: None,
+                label: item.name.clone(),
             })
         })
-        .collect()
+        .collect())
 }
 
-fn points(snapshot: &UniverseSnapshot, address: &str) -> Result<Vec<WorldPoint>, String> {
-    Ok(masses(snapshot, address)?
-        .into_iter()
-        .map(|mass| WorldPoint {
-            source: SourceIdentity::PhenomenonProperty {
-                phenomenon_id: mass.id,
-                property_id: "position".into(),
-            },
-            phenomenon_id: Some(mass.id),
-            position: mass.position,
-            weight: Some(mass.mass),
-            label: snapshot
-                .phenomena
+fn vectors(
+    snapshot: &UniverseSnapshot,
+    position_property_id: &str,
+    value_property_id: &str,
+) -> Result<Vec<WorldSample<[f64; 3]>>, String> {
+    Ok(snapshot
+        .phenomena
+        .iter()
+        .filter_map(|item| {
+            let position = item
+                .properties
                 .iter()
-                .find(|item| item.id == mass.id)
-                .map(|item| item.name.clone())
-                .unwrap_or_else(|| format!("Phenomenon {}", mass.id.get())),
+                .find(|property| property.id == position_property_id)?;
+            let value = item
+                .properties
+                .iter()
+                .find(|property| property.id == value_property_id)?;
+            Some((item, position, value))
+        })
+        .filter_map(|(item, position, value)| {
+            let position = vec3(&position.value).ok()?;
+            let value = vec3(&value.value);
+            Some(WorldSample {
+                source: SourceIdentity::PhenomenonProperty {
+                    phenomenon_id: item.id,
+                    property_id: value_property_id.into(),
+                },
+                phenomenon_id: Some(item.id),
+                position,
+                value,
+            })
         })
         .collect())
 }
@@ -294,11 +304,6 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    let address = request
-        .address
-        .as_deref()
-        .or(context.scale.as_deref())
-        .unwrap_or("0");
     let mut label = PROVIDERS
         .iter()
         .find(|item| item.id == request.id)
@@ -328,30 +333,41 @@ pub fn provide(
                 value,
             }])
         }
-        ProviderId::PointMasses => Dataset::WorldPoints(
-            points(snapshot, address)?
-                .into_iter()
-                .filter(|point| {
-                    request
-                        .phenomenon_id
-                        .is_none_or(|id| point.phenomenon_id == Some(id))
-                })
-                .collect(),
+        ProviderId::PhenomenonPoints => Dataset::WorldPoints(
+            points(
+                snapshot,
+                request
+                    .property_id
+                    .as_deref()
+                    .ok_or("Choose a Phenomenon vector property")?,
+            )?
+            .into_iter()
+            .filter(|point| {
+                request
+                    .phenomenon_id
+                    .is_none_or(|id| point.phenomenon_id == Some(id))
+            })
+            .collect(),
         ),
-        ProviderId::Velocities => Dataset::WorldVectors(
-            masses(snapshot, address)?
-                .into_iter()
-                .filter(|mass| request.phenomenon_id.is_none_or(|id| id == mass.id))
-                .map(|mass| WorldSample {
-                    source: SourceIdentity::PhenomenonProperty {
-                        phenomenon_id: mass.id,
-                        property_id: "velocity".into(),
-                    },
-                    phenomenon_id: Some(mass.id),
-                    position: mass.position,
-                    value: Ok(mass.velocity),
-                })
-                .collect(),
+        ProviderId::PhenomenonVectors => Dataset::WorldVectors(
+            vectors(
+                snapshot,
+                request
+                    .position_property_id
+                    .as_deref()
+                    .ok_or("Choose a Phenomenon position property")?,
+                request
+                    .property_id
+                    .as_deref()
+                    .ok_or("Choose a Phenomenon vector property")?,
+            )?
+            .into_iter()
+            .filter(|sample| {
+                request
+                    .phenomenon_id
+                    .is_none_or(|id| sample.phenomenon_id == Some(id))
+            })
+            .collect(),
         ),
         ProviderId::ComputedVectors
         | ProviderId::ComputedScalars
@@ -424,26 +440,6 @@ pub fn provide(
         ProviderId::OrbitalSemantics => {
             description = "Adapter over the POC orbital semantic state observation".into();
             Dataset::OrbitalSemantics(orbital(snapshot)?)
-        }
-        ProviderId::Phenomena => {
-            let selected_id = request.phenomenon_id.or(context.selected_phenomenon);
-            let selected = snapshot
-                .phenomena
-                .iter()
-                .find(|item| Some(item.id) == selected_id)
-                .cloned();
-            // Generic Phenomena need no POC spatial properties. The POC adapter
-            // decodes only its authored type; malformed properties remain errors.
-            let spatial = points(snapshot, address)?
-                .into_iter()
-                .filter(|point| selected_id.is_none_or(|id| point.phenomenon_id == Some(id)))
-                .collect();
-            Dataset::Phenomena(super::Phenomena {
-                hierarchy: snapshot.phenomena.clone(),
-                selected,
-                points: spatial,
-                trajectories: trajectories(snapshot, selected_id),
-            })
         }
     };
     Ok(VisualizationData {

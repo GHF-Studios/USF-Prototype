@@ -46,7 +46,7 @@ fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Resu
 }
 use crate::runtime_api::TrajectoryKind;
 use crate::{
-    ui::viewport::{project_world, ViewState},
+    ui::viewport::{ViewState, project_world},
     ui::visualization::Trajectory,
 };
 use eframe::egui::{Color32, Pos2, Rect, Stroke};

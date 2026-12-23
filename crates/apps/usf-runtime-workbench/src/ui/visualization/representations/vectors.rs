@@ -3,7 +3,7 @@ use super::{
     DrawContext, MethodDescriptor, MethodId, MethodSettings, VectorLengthMode, VectorSettings,
 };
 use crate::{
-    ui::viewport::{project_world, ViewState},
+    ui::viewport::{ViewState, project_world},
     ui::visualization::{Dataset, WorldSample},
 };
 use eframe::egui::{self, Color32, Rect, Stroke};

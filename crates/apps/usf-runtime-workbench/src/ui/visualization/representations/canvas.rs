@@ -1,5 +1,5 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{draw_single, InteractivePoint};
+use super::{InteractivePoint, draw_single};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
 use crate::{ui::viewport::ViewState, ui::visualization::providers::provide};
 use eframe::egui::{self, Rect};

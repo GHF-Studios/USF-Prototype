@@ -169,6 +169,8 @@ pub struct SemanticStateSnapshot {
     pub definition_id: String,
     pub subject_ids: Vec<PhenomenonId>,
     pub value: InspectableValue,
+    /// Top-level value properties accepted by this content instance's edit path.
+    pub editable_property_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

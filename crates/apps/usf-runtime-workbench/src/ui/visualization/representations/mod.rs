@@ -7,7 +7,7 @@ pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
+use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -165,7 +165,11 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
             true,
         ),
         (
-            ProviderRequest::new(ProviderId::PointMasses),
+            ProviderRequest {
+                id: ProviderId::PhenomenonPoints,
+                property_id: Some("position".into()),
+                ..ProviderRequest::new(ProviderId::PhenomenonPoints)
+            },
             MethodId::Points,
             true,
         ),
@@ -174,6 +178,8 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
                 id: ProviderId::ComputedVectors,
                 field_id: Some("gravity-acceleration".into()),
                 address: None,
+                property_id: None,
+                position_property_id: None,
                 phenomenon_id: None,
             },
             MethodId::Vectors,
@@ -184,13 +190,20 @@ pub fn default_world_instances() -> Vec<ViewInstance> {
                 id: ProviderId::ComputedMagnitude,
                 field_id: Some("gravity-acceleration".into()),
                 address: None,
+                property_id: None,
+                position_property_id: None,
                 phenomenon_id: None,
             },
             MethodId::Scalars,
             false,
         ),
         (
-            ProviderRequest::new(ProviderId::Velocities),
+            ProviderRequest {
+                id: ProviderId::PhenomenonVectors,
+                property_id: Some("velocity".into()),
+                position_property_id: Some("position".into()),
+                ..ProviderRequest::new(ProviderId::PhenomenonVectors)
+            },
             MethodId::Vectors,
             false,
         ),

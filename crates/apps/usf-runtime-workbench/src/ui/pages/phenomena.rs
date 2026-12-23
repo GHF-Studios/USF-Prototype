@@ -1,8 +1,8 @@
-//! Workbench display projection for Phenomenon associations and their current
-//! POC manifestations. Association labels are never interpreted as ontology.
+//! Workbench display for Phenomenon associations and observed properties.
+//! Association labels are never interpreted as ontology.
 use crate::runtime_api::{
-    InspectableValue, ObservationContext, PhenomenonPropertyValue, PhenomenonSnapshot,
-    RuntimeCommand, UniverseSnapshot,
+    DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
+    PhenomenonSnapshot, RuntimeCommand, UniverseSnapshot,
 };
 use crate::{
     ui::canvas_navigation,
@@ -10,7 +10,7 @@ use crate::{
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
         providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, controls, MethodId, ViewInstance},
+        representations::{canvas, controls, default_world_instances},
         Dataset,
     },
     ui::workspace_layout::WorkspaceLayoutState,
@@ -36,6 +36,7 @@ impl PhenomenaPage {
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
@@ -47,7 +48,7 @@ impl PhenomenaPage {
         layout.interact(ui, &panes);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                self.draw_hierarchy(ui, snapshot, observation, selection);
+                self.draw_hierarchy(ui, inventory, snapshot, observation, selection);
             });
         }
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
@@ -69,6 +70,7 @@ impl PhenomenaPage {
                 if let Some(view) = &mut self.view {
                     draw_details(
                         ui,
+                        inventory,
                         snapshot,
                         observation,
                         selection,
@@ -85,6 +87,7 @@ impl PhenomenaPage {
     fn draw_hierarchy(
         &mut self,
         ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
@@ -116,7 +119,12 @@ impl PhenomenaPage {
                             ui.strong("Unattached / cyclic associations");
                         }
                         let duplicate = duplicate_ids.get(&item.id).copied().unwrap_or_default() > 1;
-                        let label = format!("{} · {} · #{}{}{}", item.name, item.kind, item.id.get(),
+                        let kind = item
+                            .type_id
+                            .as_deref()
+                            .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
+                            .map_or(item.kind.as_str(), |ty| ty.name.as_str());
+                        let label = format!("{} · {} · #{}{}{}", item.name, kind, item.id.get(),
                             if duplicate { " ⚠ duplicate ID" } else { "" },
                             row.diagnostic.as_deref().map_or_else(String::new, |reason| format!(" · {reason}")));
                         ui.horizontal(|ui| {
@@ -152,15 +160,18 @@ impl PhenomenaPage {
         observation: &mut ObservationContext,
         selection: &SelectionState,
     ) {
-        ui.heading("Spatial manifestation · Scale 0");
-        ui.label("This address currently exposes point-mass manifestations and stored paths when available.");
+        ui.heading(format!(
+            "Spatial properties · Scale {}",
+            observation.scale.as_deref().unwrap_or("unspecified")
+        ));
+        ui.label("World-space vector properties and content-provided paths at the selected scale.");
         if let Some(view) = &mut self.view {
             view.instances
                 .iter_mut()
                 .filter(|instance| {
                     matches!(
                         instance.provider.id,
-                        ProviderId::PointMasses | ProviderId::Trajectories
+                        ProviderId::PhenomenonPoints | ProviderId::Trajectories
                     )
                 })
                 .for_each(|instance| {
@@ -208,7 +219,7 @@ impl PhenomenaPage {
                     }
                 }
             }
-            let has_point = snapshot_has_mass(snapshot, None);
+            let has_point = snapshot_has_spatial_point(snapshot, None);
             let selected_present = snapshot
                 .phenomena
                 .iter()
@@ -216,9 +227,9 @@ impl PhenomenaPage {
             if !has_point
                 || (observation.selected_phenomenon.is_some()
                     && selected_present
-                    && !snapshot_has_mass(snapshot, observation.selected_phenomenon))
+                    && !snapshot_has_spatial_point(snapshot, observation.selected_phenomenon))
             {
-                ui.weak("No spatial manifestation is exposed for this Phenomenon at Scale 0. Selection remains available.");
+                ui.weak("No spatial point is exposed for this Phenomenon at the selected scale. Selection remains available.");
             }
         }
     }
@@ -228,29 +239,7 @@ impl PhenomenaPage {
             return;
         }
         let mut view = ViewState::default();
-        view.mode = ViewMode::Xy;
-        view.instances = vec![
-            ViewInstance::new(
-                ProviderRequest::new(ProviderId::CoordinateFrame),
-                MethodId::Grid,
-            )
-            .unwrap(),
-            ViewInstance::new(
-                ProviderRequest {
-                    id: ProviderId::PointMasses,
-                    field_id: None,
-                    address: Some("0".into()),
-                    phenomenon_id: None,
-                },
-                MethodId::Points,
-            )
-            .unwrap(),
-            ViewInstance::new(
-                ProviderRequest::new(ProviderId::Trajectories),
-                MethodId::Paths,
-            )
-            .unwrap(),
-        ];
+        view.instances = default_world_instances();
         self.view = Some(view);
     }
 }
@@ -270,7 +259,7 @@ fn view_with_selected_phenomena(
         .flat_map(|instance| {
             let is_per_phenomenon = matches!(
                 instance.provider.id,
-                ProviderId::PointMasses | ProviderId::Trajectories
+                ProviderId::PhenomenonPoints | ProviderId::Trajectories
             );
             if is_per_phenomenon && selected.len() > 1 {
                 selected
@@ -362,10 +351,14 @@ fn selected_positions(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     selected: &[PhenomenonId],
+    property_id: Option<&str>,
 ) -> Result<Vec<[f64; 3]>, String> {
     if selected.is_empty() {
         return Err("Select at least one Phenomenon to frame.".into());
     }
+    let property_id = property_id.ok_or_else(|| {
+        "Choose a 3D vector property for the Phenomenon location layer.".to_owned()
+    })?;
     selected
         .iter()
         .map(|id| {
@@ -375,7 +368,6 @@ fn selected_positions(
                 .find(|item| item.id == *id)
                 .ok_or_else(|| format!("Phenomenon #{} is no longer in the snapshot.", id.get()))?;
             let context = ObservationContext {
-                scale: Some("0".into()),
                 selected_phenomenon: Some(*id),
                 ..observation.clone()
             };
@@ -383,9 +375,11 @@ fn selected_positions(
                 snapshot,
                 &context,
                 &ProviderRequest {
-                    id: ProviderId::PointMasses,
+                    id: ProviderId::PhenomenonPoints,
                     field_id: None,
-                    address: Some("0".into()),
+                    address: None,
+                    property_id: Some(property_id.into()),
+                    position_property_id: None,
                     phenomenon_id: Some(*id),
                 },
             )
@@ -399,13 +393,13 @@ fn selected_positions(
                 Dataset::WorldPoints(points) => {
                     points.first().map(|point| point.position).ok_or_else(|| {
                         format!(
-                            "Cannot frame {}: no point manifestation at Scale 0.",
+                            "Cannot frame {}: no spatial point is exposed at the selected scale.",
                             item.name
                         )
                     })
                 }
                 _ => Err(format!(
-                    "Cannot frame {}: no point manifestation at Scale 0.",
+                    "Cannot frame {}: no spatial point is exposed at the selected scale.",
                     item.name
                 )),
             })
@@ -446,6 +440,7 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
 
 fn draw_details(
     ui: &mut egui::Ui,
+    inventory: &DefinitionInventory,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     selection: &SelectionState,
@@ -465,7 +460,13 @@ fn draw_details(
                     crate::ui::selection::SelectionKey::Phenomenon(id) => id,
                 })
                 .collect::<Vec<_>>();
-            let frame_positions = selected_positions(snapshot, observation, &selected_ids);
+            let point_property = view
+                .instances
+                .iter()
+                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
+                .and_then(|instance| instance.provider.property_id.as_deref());
+            let frame_positions =
+                selected_positions(snapshot, observation, &selected_ids, point_property);
             let mut frame_requested = false;
             ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
                 let button = ui.button("Frame selection");
@@ -496,7 +497,17 @@ fn draw_details(
                 return;
             };
             ui.strong(&item.name);
-            ui.label(format!("Kind: {}", item.kind));
+            let definition = item
+                .type_id
+                .as_deref()
+                .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id));
+            ui.label(format!(
+                "Kind: {}",
+                definition.map_or(item.kind.as_str(), |ty| ty.name.as_str())
+            ));
+            if let Some(definition) = definition {
+                ui.weak(&definition.description);
+            }
             ui.label(format!("Identity: #{}", item.id.get()));
             ui.label(match item.parent_id {
                 Some(parent) => format!(
@@ -514,7 +525,7 @@ fn draw_details(
                 None => "No parent association supplied".into(),
             });
             ui.separator();
-            pending.extend(draw_property_controls(ui, item));
+            pending.extend(draw_property_controls(ui, item, definition));
             if !item.representation_targets.is_empty() {
                 ui.separator();
                 ui.strong("Representation");
@@ -546,42 +557,16 @@ fn draw_details(
                     "No stored field entry references this Phenomenon in the current snapshot.",
                 );
             }
-            let context = ObservationContext {
-                scale: Some("0".into()),
-                selected_phenomenon: Some(id),
-                ..Default::default()
-            };
-            let point_request = ProviderRequest {
-                id: ProviderId::PointMasses,
-                field_id: None,
-                address: Some("0".into()),
-                phenomenon_id: Some(id),
-            };
-            if let Ok(data) = providers::provide(snapshot, &context, &point_request) {
-                if let Dataset::WorldPoints(points) = data.data {
-                    if let Some(point) = points.first() {
-                        ui.label(format!(
-                            "Current mass value: {} (source unit not declared)",
-                            point.weight.map_or_else(
-                                || "not exposed".into(),
-                                |value| format!("{value:.8}")
-                            )
-                        ));
-                        ui.label(format!(
-                            "Current position: [{:.5}, {:.5}, {:.5}]",
-                            point.position[0], point.position[1], point.position[2]
-                        ));
-                    }
-                }
-            }
             let paths = snapshot
                 .trajectories
                 .iter()
                 .filter(|path| path.phenomenon_id == id)
                 .count();
             ui.label(format!("Available path segments: {paths}"));
-            if !snapshot_has_mass(snapshot, Some(id)) {
-                ui.weak("No point-mass manifestation is exposed at Scale 0.");
+            if !snapshot_has_spatial_point(snapshot, Some(id)) {
+                ui.weak(
+                    "No world-space point is available for this Phenomenon at the selected scale.",
+                );
             }
         });
 }
@@ -591,12 +576,25 @@ fn draw_details(
 pub(crate) fn draw_property_controls(
     ui: &mut egui::Ui,
     item: &PhenomenonSnapshot,
+    definition: Option<&usf_core::definition::PhenomenonTypeDefinition>,
 ) -> Vec<RuntimeCommand> {
     let mut pending = Vec::new();
     ui.strong("Phenomenon properties");
     for property in &item.properties {
         ui.push_id((item.id.get(), &property.id), |ui| {
-            ui.label(&property.id);
+            let descriptor = definition.and_then(|definition| {
+                definition
+                    .properties
+                    .iter()
+                    .find(|candidate| candidate.name == property.id)
+            });
+            ui.label(descriptor.map_or(property.id.as_str(), |item| item.name.as_str()));
+            if let Some(descriptor) = descriptor {
+                ui.label(&descriptor.rust_type);
+                if !descriptor.description.is_empty() {
+                    ui.weak(&descriptor.description);
+                }
+            }
             let mut value = property.value.clone();
             let mut changed = false;
             match &mut value {
@@ -706,9 +704,8 @@ fn contains_ref(value: &InspectableValue, id: PhenomenonId) -> bool {
     }
 }
 
-fn snapshot_has_mass(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> bool {
+fn snapshot_has_spatial_point(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> bool {
     let context = ObservationContext {
-        scale: Some("0".into()),
         selected_phenomenon: selected,
         ..Default::default()
     };
@@ -716,9 +713,11 @@ fn snapshot_has_mass(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>
         snapshot,
         &context,
         &ProviderRequest {
-            id: ProviderId::PointMasses,
+            id: ProviderId::PhenomenonPoints,
             field_id: None,
-            address: Some("0".into()),
+            address: None,
+            property_id: Some("position".into()),
+            position_property_id: None,
             phenomenon_id: selected,
         },
     )

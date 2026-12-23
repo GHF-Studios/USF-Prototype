@@ -6,15 +6,16 @@ use crate::runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::super::{POINT_MASS_SCALE, gravity_definition_runtime::GravityTransitionState};
+use super::super::{gravity_definition_runtime::GravityTransitionState, POINT_MASS_SCALE};
 use super::GravityState;
 use usf_poc::{
     gravity::{PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
+    orbital::ELEMENTS_PROPERTY_ID,
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
     },
 };
 
@@ -111,7 +112,10 @@ pub(super) fn apply(
                     semantic_state_id.as_str()
                 )));
             }
-            let elements = parse_orbital_elements(value)?;
+            let current_value =
+                super::super::orbital_inspection::orbital_semantic_state_value(&semantic_state);
+            let elements_value = orbital_elements_edit(&current_value, &value)?;
+            let elements = parse_orbital_elements(elements_value)?;
             let masses = state
                 .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
@@ -195,6 +199,54 @@ pub(super) fn apply(
             "PointMass duplication requires CreatePhenomenon with copied properties".into(),
         )),
     }
+}
+
+/// Accept the inspection contract's complete semantic record while allowing
+/// this POC's command to edit only its orbital-elements property.
+fn orbital_elements_edit(
+    current: &InspectableValue,
+    incoming: &InspectableValue,
+) -> Result<InspectableValue, RuntimeError> {
+    let InspectableValue::Record {
+        type_name: current_type,
+        fields: current_fields,
+    } = current
+    else {
+        return Err(RuntimeError(
+            "current orbital semantic state is not a record".into(),
+        ));
+    };
+    let InspectableValue::Record {
+        type_name: incoming_type,
+        fields: incoming_fields,
+    } = incoming
+    else {
+        return Err(RuntimeError("semantic state edits require a record".into()));
+    };
+    if current_type != incoming_type || current_fields.len() != incoming_fields.len() {
+        return Err(RuntimeError(
+            "semantic state structure cannot be changed".into(),
+        ));
+    }
+
+    let mut elements = None;
+    for ((current_name, current_value), (incoming_name, incoming_value)) in
+        current_fields.iter().zip(incoming_fields)
+    {
+        if current_name != incoming_name {
+            return Err(RuntimeError(
+                "semantic state properties cannot be reordered or renamed".into(),
+            ));
+        }
+        if current_name == ELEMENTS_PROPERTY_ID {
+            elements = Some(incoming_value.clone());
+        } else if current_value != incoming_value {
+            return Err(RuntimeError(format!(
+                "semantic state property `{current_name}` is read-only"
+            )));
+        }
+    }
+    elements.ok_or_else(|| RuntimeError("orbital semantic state has no elements property".into()))
 }
 
 pub(super) fn parse_point_mass_properties(

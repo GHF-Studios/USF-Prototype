@@ -1,7 +1,7 @@
 use crate::runtime_api::FieldProbe;
-use crate::ui::visualization::representations::{default_world_instances, ViewInstance};
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::{ViewInstance, default_world_instances};
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;

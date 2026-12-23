@@ -1,5 +1,5 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
-use crate::ui::viewport::{screen_delta_to_world, ViewMode, ViewState};
+use crate::ui::viewport::{ViewMode, ViewState, screen_delta_to_world};
 use eframe::egui::{PointerButton, Rect, Response, Ui, Vec2};
 
 const ORBIT_RADIANS_PER_PIXEL: f64 = 0.01;

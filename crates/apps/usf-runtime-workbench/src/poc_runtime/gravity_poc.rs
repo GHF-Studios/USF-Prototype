@@ -22,7 +22,7 @@ mod trajectory;
 use usf_core::field::FieldId;
 use usf_poc::fields::{mass::MassField, mass_contributors::MassFieldContributors};
 use usf_poc::orbital::{
-    ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalCoordinator, OrbitalSemanticStateInstance,
+    ActiveModel, OrbitalCoordinator, OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID,
 };
 use usf_poc::{
     definition::GravityDefinition,
@@ -32,8 +32,8 @@ use usf_poc::{
 };
 
 use super::{
+    orbital_inspection::{orbital_semantic_state_value, ORBITAL_STATE_DEFINITION_ID},
     POINT_MASS_SCALE,
-    orbital_inspection::{ORBITAL_STATE_DEFINITION_ID, orbital_semantic_state_value},
 };
 
 /// The gravity UniverseDefinition shipped by this POC.
@@ -197,6 +197,7 @@ impl UniverseState for GravityState {
                 .map(|pair| vec![pair.first, pair.second])
                 .unwrap_or_else(|| vec![UNIVERSE_ID]),
             value: orbital_semantic_state_value(&semantic_state),
+            editable_property_ids: vec![usf_poc::orbital::ELEMENTS_PROPERTY_ID.into()],
         }];
         let current_masses = self
             .point_masses(POINT_MASS_SCALE)
@@ -434,10 +435,9 @@ impl GravityState {
 
         // No operation below can fail after the semantic target and Field
         // representations have been checked against this unchanged Universe.
-        assert!(
-            self.universe
-                .replace_semantic_state(POINT_MASS_SCALE, semantic_state)
-        );
+        assert!(self
+            .universe
+            .replace_semantic_state(POINT_MASS_SCALE, semantic_state));
         self.universe
             .replace_phenomena::<PointMassState>(POINT_MASS_SCALE, masses);
         self.universe

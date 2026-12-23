@@ -3,10 +3,8 @@
 pub mod providers;
 pub mod representations;
 
-use crate::runtime_api::{
-    InspectableValue, PhenomenonSnapshot, TrajectoryKind, TrajectorySnapshot,
-};
-use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
+use crate::runtime_api::{InspectableValue, TrajectoryKind, TrajectorySnapshot};
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatasetKind {
@@ -17,7 +15,6 @@ pub enum DatasetKind {
     WorldScalars,
     Trajectories,
     OrbitalSemantics,
-    Phenomena,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,15 +98,6 @@ pub struct OrbitalSemantics {
     pub elements: Option<OrbitalElements>,
 }
 
-/// Parent IDs are display associations. Selection is copied from observation.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Phenomena {
-    pub hierarchy: Vec<PhenomenonSnapshot>,
-    pub selected: Option<PhenomenonSnapshot>,
-    pub points: Vec<WorldPoint>,
-    pub trajectories: Vec<Trajectory>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldGridLine {
     pub start: [f64; 3],
@@ -127,7 +115,6 @@ pub enum Dataset {
     WorldScalars(Vec<WorldSample<f64>>),
     Trajectories(Vec<Trajectory>),
     OrbitalSemantics(OrbitalSemantics),
-    Phenomena(Phenomena),
 }
 
 impl Dataset {
@@ -140,7 +127,6 @@ impl Dataset {
             Self::WorldScalars(_) => DatasetKind::WorldScalars,
             Self::Trajectories(_) => DatasetKind::Trajectories,
             Self::OrbitalSemantics(_) => DatasetKind::OrbitalSemantics,
-            Self::Phenomena(_) => DatasetKind::Phenomena,
         }
     }
 }

@@ -1,14 +1,16 @@
 //! Interactive field and computed-sample inspection. Providers choose source
 //! data; shared representation methods decide how world-valued data is shown.
 use super::value_editor;
-use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
+use crate::runtime_api::{
+    DefinitionInventory, InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot,
+};
 use crate::{
     ui::canvas_navigation,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
-        providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, SourceIdentity,
+        providers::{self, ProviderId, ProviderRequest},
+        representations::{MethodId, ViewInstance, canvas, controls},
     },
 };
 use eframe::egui;
@@ -111,6 +113,7 @@ impl FieldsPage {
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
@@ -121,7 +124,7 @@ impl FieldsPage {
         layout.interact(ui, &panes);
         if let Some(rect) = panes.browse {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                self.draw_navigator(ui, snapshot, observation, &mut pending);
+                self.draw_navigator(ui, inventory, snapshot, observation, &mut pending);
             });
         }
         ui.scope_builder(egui::UiBuilder::new().max_rect(panes.view), |ui| {
@@ -155,7 +158,7 @@ impl FieldsPage {
                 egui::ScrollArea::vertical()
                     .id_salt("fields_inspector")
                     .show(ui, |ui| {
-                        pending.extend(self.draw_inspector(ui, snapshot, observation));
+                        pending.extend(self.draw_inspector(ui, inventory, snapshot, observation));
                     });
             });
         }
@@ -228,11 +231,13 @@ impl FieldsPage {
     fn draw_navigator(
         &mut self,
         ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
         ui.heading("Sources");
+        ui.weak(format!("{} Field definitions", inventory.fields.len()));
         egui::ScrollArea::vertical()
             .id_salt("fields_source_list")
             .show(ui, |ui| {
@@ -245,6 +250,13 @@ impl FieldsPage {
                     ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
                         ui.label(format!("Scale {} · {}", field.scale, field.representation));
                         ui.monospace(field.id.as_str());
+                        if let Some(definition) =
+                            inventory.fields.iter().find(|item| item.id == field.id)
+                        {
+                            if !definition.description.is_empty() {
+                                ui.weak(&definition.description);
+                            }
+                        }
                         if field.entries.is_empty() {
                             ui.weak("This representation has no enumerable address/value entries; sample it through the computed field view.");
                         }
@@ -365,6 +377,7 @@ impl FieldsPage {
     fn draw_inspector(
         &mut self,
         ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
     ) -> Vec<RuntimeCommand> {
@@ -376,6 +389,17 @@ impl FieldsPage {
         let request = choice.request();
         let label = choice.label(snapshot);
         ui.strong(label);
+        if let Some(field_id) = match &choice {
+            SourceChoice::Stored { field_id, .. } | SourceChoice::Computed { field_id, .. } => {
+                Some(field_id)
+            }
+        } {
+            if let Some(definition) = inventory.fields.iter().find(|item| &item.id == field_id) {
+                if !definition.description.is_empty() {
+                    ui.weak(&definition.description);
+                }
+            }
+        }
         let source_snapshot = snapshot_for_choice(snapshot, &choice, false);
         let provided = providers::provide(&source_snapshot, observation, &request);
         self.observe_source_result(provided.as_ref().err().cloned());
@@ -455,7 +479,6 @@ impl FieldsPage {
                     Dataset::CoordinateFrame(_)
                     | Dataset::Trajectories(_)
                     | Dataset::OrbitalSemantics(_)
-                    | Dataset::Phenomena(_)
                     | Dataset::WorldPoints(_) => {
                         ui.label("This provider does not expose a stored or computed field value.");
                     }

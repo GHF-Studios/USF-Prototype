@@ -1,4 +1,6 @@
-use crate::runtime_api::{InspectableValue, ObservationContext, UniverseSnapshot};
+use crate::runtime_api::{
+    DefinitionInventory, InspectableValue, ObservationContext, UniverseSnapshot,
+};
 use crate::{
     ui::pages::fields::FieldsPage,
     ui::pages::{phenomena::PhenomenaPage, scales::ScalesPage, semantic_state::SemanticStatePage},
@@ -36,6 +38,7 @@ impl Page {
 }
 
 pub struct WorkbenchApp {
+    inventory: DefinitionInventory,
     session: WorkbenchSession,
     page: Page,
     running: bool,
@@ -52,8 +55,9 @@ pub struct WorkbenchApp {
 }
 
 impl WorkbenchApp {
-    pub fn new(session: WorkbenchSession) -> Self {
+    pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
         Self {
+            inventory,
             session,
             page: Page::Universe,
             running: false,
@@ -71,7 +75,11 @@ impl WorkbenchApp {
     }
 }
 
-pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Result {
+pub fn run_native(
+    title: &'static str,
+    session: WorkbenchSession,
+    inventory: DefinitionInventory,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
@@ -82,7 +90,7 @@ pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Res
     eframe::run_native(
         title,
         options,
-        Box::new(move |_| Ok(Box::new(WorkbenchApp::new(session)))),
+        Box::new(move |_| Ok(Box::new(WorkbenchApp::new(session, inventory)))),
     )
 }
 
@@ -230,16 +238,10 @@ impl WorkbenchApp {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                         egui::ScrollArea::vertical().show(ui, |ui| {
                             let selected = self.session.context().selected_phenomenon;
-                            let scale = self
-                                .session
-                                .context()
-                                .scale
-                                .clone()
-                                .unwrap_or_else(|| "0".into());
-                            draw_selected_mass_inspector(
+                            draw_selected_phenomenon_inspector(
+                                &self.inventory,
                                 &snapshot,
                                 selected,
-                                &scale,
                                 &mut self.session,
                                 ui,
                             );
@@ -260,6 +262,7 @@ impl WorkbenchApp {
             Page::Fields => {
                 pending_commands = self.fields_page.draw(
                     ui,
+                    &self.inventory,
                     &snapshot,
                     &previous_observation,
                     &mut self.workspace_layout,
@@ -268,6 +271,7 @@ impl WorkbenchApp {
             Page::Phenomena => {
                 pending_commands = self.phenomena_page.draw(
                     ui,
+                    &self.inventory,
                     &snapshot,
                     self.session.context_mut(),
                     &mut self.selection,
@@ -281,6 +285,7 @@ impl WorkbenchApp {
                     .semantic_state_page
                     .draw(
                         ui,
+                        &self.inventory,
                         &snapshot,
                         self.session.context_mut(),
                         &mut self.workspace_layout,
@@ -543,16 +548,16 @@ fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
     });
 }
 
-fn draw_selected_mass_inspector(
+fn draw_selected_phenomenon_inspector(
+    inventory: &DefinitionInventory,
     snapshot: &UniverseSnapshot,
     selected: Option<usf_core::phenomenon::PhenomenonId>,
-    scale: &str,
     session: &mut WorkbenchSession,
     ui: &mut egui::Ui,
 ) {
-    ui.heading("Selection");
+    ui.heading("Selected Phenomenon");
     let Some(id) = selected else {
-        ui.label("Select a visible mass to inspect it.");
+        ui.label("Select a Phenomenon to inspect it.");
         return;
     };
     let Some(phenomenon) = snapshot.phenomena.iter().find(|item| item.id == id) else {
@@ -562,12 +567,17 @@ fn draw_selected_mass_inspector(
         );
         return;
     };
-    ui.label(format!("{} · {}", phenomenon.name, phenomenon.kind));
+    let definition = phenomenon
+        .type_id
+        .as_deref()
+        .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id));
+    ui.label(format!(
+        "{} · {}",
+        phenomenon.name,
+        definition.map_or(phenomenon.kind.as_str(), |ty| ty.name.as_str())
+    ));
     ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
-    if scale != "0" {
-        ui.weak("Point-mass properties belong to the Scale 0 manifestation.");
-    }
-    for command in crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon) {
+    for command in crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon, definition) {
         let _ = session.apply(command);
     }
 }
