@@ -425,13 +425,12 @@ impl GravityState {
             ));
         }
         let fields = field_integration::prepare_field_instances(
-            &self.universe,
-            Some(&masses),
+            &masses,
             &mass_contributors,
             self.settings,
             semantic_state.state().active_model.clone(),
         )?;
-        field_integration::validate_field_publication(&self.universe, &fields)?;
+        field_integration::validate_field_publication(&self.universe)?;
 
         // No operation below can fail after the semantic target and Field
         // representations have been checked against this unchanged Universe.

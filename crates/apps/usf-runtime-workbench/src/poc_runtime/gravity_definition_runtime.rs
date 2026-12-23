@@ -5,16 +5,16 @@ use usf_poc::{
         mass_field_contributions, mass_field_from_sources, mass_field_sources,
     },
     orbital::{
-        ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
-        PreparedOrbitalStep, initial_orbital_semantic_state,
+        initial_orbital_semantic_state, OrbitalClassifierDefinition, OrbitalCoordinator,
+        PreparedOrbitalStep, ORBITAL_STATE_INSTANCE_ID,
     },
     phenomena::{PointMassPhenomenon, PointMassState},
     transition_error::OrbitalTransitionError,
 };
 
 use super::{
-    POINT_MASS_SCALE, composition::Context,
-    gravity_poc_phenomenon_integration::point_mass_candidate_states,
+    composition::Context, gravity_poc_phenomenon_integration::point_mass_candidate_states,
+    POINT_MASS_SCALE,
 };
 
 #[derive(Clone, Resource)]
@@ -70,23 +70,20 @@ fn install_fields(
     contributors: &MassFieldContributors,
 ) {
     let masses = initial_masses.iter().cloned().collect::<Vec<_>>();
-    for scale in context.definition.spatial_scales().to_vec() {
-        let at_scale = if scale == POINT_MASS_SCALE {
-            masses.as_slice()
-        } else {
-            &[]
-        };
-        let contributions = mass_field_contributions(at_scale, contributors);
-        let mass_field = mass_field_from_sources(contributions.iter().copied())
-            .expect("GravityDefinition validates its initial Mass Field before installation");
-        let gravity_field = usf_poc::gravity_field_integration::gravity_field_from_sources(
-            &contributions,
-            context.settings,
-        )
-        .expect("GravityDefinition validates its initial Gravity Field before installation");
-        context.definition.install_field(scale, mass_field);
-        context.definition.install_field(scale, gravity_field);
-    }
+    let contributions = mass_field_contributions(&masses, contributors);
+    let mass_field = mass_field_from_sources(contributions.iter().copied())
+        .expect("GravityDefinition validates its initial Mass Field before installation");
+    let gravity_field = usf_poc::gravity_field_integration::gravity_field_from_sources(
+        &contributions,
+        context.settings,
+    )
+    .expect("GravityDefinition validates its initial Gravity Field before installation");
+    context
+        .definition
+        .install_field(POINT_MASS_SCALE, mass_field);
+    context
+        .definition
+        .install_field(POINT_MASS_SCALE, gravity_field);
 }
 
 pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMassPhenomenon> {
@@ -95,16 +92,6 @@ pub(crate) fn take_initial_masses(context: &mut Context<'_, '_>) -> Vec<PointMas
 
 pub(crate) fn take_mass_contributors(context: &mut Context<'_, '_>) -> MassFieldContributors {
     std::mem::take(&mut context.mass_contributors)
-}
-
-// The checked-in POC graph selects `scene`; this adapter is an alternate authored graph variant.
-#[allow(dead_code)]
-pub(crate) fn use_provided_masses(
-    _context: &mut Context<'_, '_>,
-    masses: Vec<PointMassPhenomenon>,
-) -> (Vec<PointMassPhenomenon>, usize) {
-    let count = masses.len();
-    (masses, count)
 }
 
 pub(crate) fn advance_point_masses(

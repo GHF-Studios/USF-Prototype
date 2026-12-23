@@ -64,6 +64,7 @@
 **Files:** `poc_runtime/*.rs`, `crates/content/usf-poc/INVARIANTS.md`, `docs/USF-Changeset-Checklist-Review.md`, and `docs/USF-Living-Research-Map.md`.
 
 - [x] Validate full-record Semantic State updates in the POC adapter while keeping non-editable properties read-only, without moving app protocol or widgets into content.
+- [x] Remove dead alternate graph plumbing and POC adapter scale loops for uninstalled scales.
 - [ ] Keep orbit classification, model handoff, trajectory generation, and gravity evolution authored in the POC.
 - [x] Update the living map and changeset checklist with actual contracts, remaining gaps, and current LOC.
 - [x] Run workspace/example compilation and the existing 240-tick gravity comparison; no tests were run.
