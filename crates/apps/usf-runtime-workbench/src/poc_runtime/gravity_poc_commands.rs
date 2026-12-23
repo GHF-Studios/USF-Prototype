@@ -6,16 +6,15 @@ use crate::runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::super::{gravity_definition_runtime::GravityTransitionState, POINT_MASS_SCALE};
+use super::super::{POINT_MASS_SCALE, gravity_definition_runtime::GravityTransitionState};
 use super::GravityState;
 use usf_poc::{
-    gravity::AnchoredMass,
     gravity::{PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
     phenomena::{
-        AnchoredMassState, PointMassState, ANCHORED_MASS_TYPE_ID, POINT_MASS_MASS_PROPERTY_ID,
-        POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
+        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
     },
 };
 
@@ -35,73 +34,21 @@ pub(super) fn apply(
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
                 let contributors = state.mass_contributors();
-                let anchored = state
-                    .anchored_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
-                state.validate_and_replace(candidate, anchored, contributors, None)?;
+                state.validate_and_replace(candidate, contributors, None)?;
             } else {
-                let mut anchored = state
-                    .anchored_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
-                let mass = anchored
-                    .iter_mut()
-                    .find(|mass| mass.id() == phenomenon_id)
-                    .ok_or_else(|| {
-                        RuntimeError(format!("unknown Phenomenon {}", phenomenon_id.get()))
-                    })?;
-                set_anchored_mass_property(mass, &property_id, value)?;
-                let contributors = state.mass_contributors();
-                state.validate_and_replace(candidate, anchored, contributors, None)?;
+                return Err(RuntimeError(format!(
+                    "unknown Phenomenon {}",
+                    phenomenon_id.get()
+                )));
             }
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::ReplacePhenomenonRepresentation {
-            phenomenon_id,
+            phenomenon_id: _,
             type_id,
-        } => {
-            let mut moving = state
-                .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-            let mut anchored = state
-                .anchored_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
-            if type_id == ANCHORED_MASS_TYPE_ID {
-                let index = moving
-                    .iter()
-                    .position(|mass| mass.id() == phenomenon_id)
-                    .ok_or_else(|| RuntimeError(format!("PointMass Phenomenon {} is not available for this representation change", phenomenon_id.get())))?;
-                let moving_mass = moving.remove(index);
-                let state = *moving_mass.state();
-                anchored.push(moving_mass.replace_state(AnchoredMassState {
-                    mass: state.mass,
-                    position: state.position,
-                }));
-            } else if type_id == POINT_MASS_TYPE_ID {
-                let index = anchored
-                    .iter()
-                    .position(|mass| mass.id() == phenomenon_id)
-                    .ok_or_else(|| RuntimeError(format!("AnchoredMass Phenomenon {} is not available for this representation change", phenomenon_id.get())))?;
-                let anchored_mass = anchored.remove(index);
-                let state = *anchored_mass.state();
-                moving.push(anchored_mass.replace_state(PointMassState {
-                    mass: state.mass,
-                    position: state.position,
-                    velocity: Vec3([0.0; 3]),
-                }));
-            } else {
-                return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`")));
-            }
-            let contributors = state.mass_contributors();
-            state.validate_and_replace(
-                moving,
-                anchored,
-                contributors,
-                Some("Phenomenon representation changed"),
-            )?;
-            Ok(RuntimeCommandOutcome::PhenomenonRepresentationChanged(
-                phenomenon_id,
-            ))
-        }
+        } => Err(RuntimeError(format!(
+            "no representation change from PointMass is defined for `{type_id}`"
+        ))),
         RuntimeCommand::CreatePhenomenon {
             type_id,
             properties,
@@ -114,19 +61,13 @@ pub(super) fn apply(
             let mut candidate = state
                 .point_masses(POINT_MASS_SCALE)
                 .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-            let mut anchored = state
-                .anchored_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
             match type_id.as_str() {
                 POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
-                ANCHORED_MASS_TYPE_ID => {
-                    anchored.push(parse_anchored_mass_properties(id, properties)?)
-                }
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
             }
             let mut contributors = state.mass_contributors();
             contributors.set(id, true);
-            state.validate_and_replace(candidate, anchored, contributors, None)?;
+            state.validate_and_replace(candidate, contributors, None)?;
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
@@ -143,15 +84,9 @@ pub(super) fn apply(
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
-            let anchored = state
-                .anchored_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0")
-                .into_iter()
-                .filter(|mass| mass.id() != phenomenon_id)
-                .collect();
             let mut contributors = state.mass_contributors();
             contributors.set(phenomenon_id, false);
-            state.validate_and_replace(candidate, anchored, contributors, None)?;
+            state.validate_and_replace(candidate, contributors, None)?;
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::SetSemanticStateValue {
@@ -203,9 +138,6 @@ pub(super) fn apply(
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.publish_transition(
                 prepared.masses,
-                state
-                    .anchored_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0"),
                 prepared.semantic_state,
                 prepared.coordinator,
                 contributors,
@@ -249,12 +181,8 @@ pub(super) fn apply(
                 let masses = state
                     .point_masses(POINT_MASS_SCALE)
                     .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
-                let anchored = state
-                    .anchored_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs AnchoredMass Phenomena at Scale 0");
                 state.publish_transition(
                     masses,
-                    anchored,
                     next_semantic_state,
                     next_coordinator,
                     next_contributors,
@@ -337,66 +265,6 @@ pub(super) fn parse_point_mass_properties(
     ))
 }
 
-fn parse_anchored_mass_properties(
-    phenomenon: usf_core::phenomenon::PhenomenonId,
-    properties: Vec<PhenomenonPropertyValue>,
-) -> Result<AnchoredMass, RuntimeError> {
-    let mut mass = None;
-    let mut position = None;
-    for property in properties {
-        let property_id = property.id;
-        match (property_id.as_str(), property.value) {
-            (
-                usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID,
-                InspectableValue::Scalar(value),
-            ) => {
-                if mass.replace(value).is_some() {
-                    return Err(RuntimeError("duplicate AnchoredMass field `mass`".into()));
-                }
-            }
-            (
-                usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
-                InspectableValue::Vector(value),
-            ) => {
-                if position.replace(value).is_some() {
-                    return Err(RuntimeError(
-                        "duplicate AnchoredMass field `position`".into(),
-                    ));
-                }
-            }
-            ("phenomenon", _) => {
-                return Err(RuntimeError(
-                    "Phenomenon identity is allocated by the POC".into(),
-                ));
-            }
-            (
-                usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID
-                | usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
-                _,
-            ) => {
-                return Err(RuntimeError(format!(
-                    "invalid AnchoredMass field `{property_id}`"
-                )));
-            }
-            _ => {
-                return Err(RuntimeError(format!(
-                    "unknown AnchoredMass field `{property_id}`"
-                )));
-            }
-        }
-    }
-    let mass =
-        parse_mass(mass.ok_or_else(|| RuntimeError("missing AnchoredMass field `mass`".into()))?)?;
-    let position = parse_vector(
-        "position",
-        position.ok_or_else(|| RuntimeError("missing AnchoredMass field `position`".into()))?,
-    )?;
-    Ok(AnchoredMass::new(
-        phenomenon,
-        AnchoredMassState { mass, position },
-    ))
-}
-
 fn set_point_mass_property(
     body: &mut PointMass,
     property_id: &str,
@@ -422,39 +290,6 @@ fn set_point_mass_property(
         _ => {
             return Err(RuntimeError(format!(
                 "unknown PointMass property `{property_id}`"
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn set_anchored_mass_property(
-    mass: &mut AnchoredMass,
-    property_id: &str,
-    value: InspectableValue,
-) -> Result<(), RuntimeError> {
-    match (property_id, value) {
-        (usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID, InspectableValue::Scalar(value)) => {
-            mass.state_mut().mass = parse_mass(value)?;
-        }
-        (
-            usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
-            InspectableValue::Vector(value),
-        ) => {
-            mass.state_mut().position = parse_vector("position", value)?;
-        }
-        (
-            usf_poc::phenomena::ANCHORED_MASS_MASS_PROPERTY_ID
-            | usf_poc::phenomena::ANCHORED_MASS_POSITION_PROPERTY_ID,
-            _,
-        ) => {
-            return Err(RuntimeError(format!(
-                "invalid AnchoredMass field `{property_id}`"
-            )));
-        }
-        _ => {
-            return Err(RuntimeError(format!(
-                "unknown AnchoredMass property `{property_id}`"
             )));
         }
     }

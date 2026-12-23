@@ -1,10 +1,8 @@
 use usf_bevy_host::DefinitionContext;
 
 use usf_poc::{
-    fields::mass_contributors::MassFieldContributors,
-    gravity::GravitySettings,
-    orbital::OrbitalClassifierDefinition,
-    phenomena::{AnchoredMassPhenomenon, PointMassPhenomenon},
+    fields::mass_contributors::MassFieldContributors, gravity::GravitySettings,
+    orbital::OrbitalClassifierDefinition, phenomena::PointMassPhenomenon,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +38,6 @@ pub(super) struct Context<'borrow, 'world> {
     pub(super) definition: &'borrow mut DefinitionContext<'world>,
     pub(crate) settings: GravitySettings,
     pub(crate) initial_masses: Vec<PointMassPhenomenon>,
-    pub(crate) initial_anchored_masses: Vec<AnchoredMassPhenomenon>,
     pub(crate) mass_contributors: MassFieldContributors,
     pub(crate) orbital_classifier: OrbitalClassifierDefinition,
 }
@@ -49,7 +46,6 @@ pub(crate) fn register(
     definition: &mut DefinitionContext<'_>,
     settings: GravitySettings,
     initial_masses: Vec<PointMassPhenomenon>,
-    initial_anchored_masses: Vec<AnchoredMassPhenomenon>,
     mass_contributors: MassFieldContributors,
     orbital_classifier: OrbitalClassifierDefinition,
 ) {
@@ -57,7 +53,6 @@ pub(crate) fn register(
         definition,
         settings,
         initial_masses,
-        initial_anchored_masses,
         mass_contributors,
         orbital_classifier,
     };

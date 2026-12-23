@@ -1,11 +1,9 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{PointMassState, MASS_A_ID, MASS_B_ID, UNIVERSE_ID};
+use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
 use std::collections::BTreeSet;
 use usf_core::field::FieldRead;
 
-pub use crate::phenomena::{
-    AnchoredMassPhenomenon as AnchoredMass, PhenomenonId, PointMassPhenomenon as PointMass,
-};
+pub use crate::phenomena::{PhenomenonId, PointMassPhenomenon as PointMass};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vec3(pub [f64; 3]);
@@ -272,24 +270,6 @@ pub fn validate_point_masses(bodies: &[PointMass]) -> Result<(), GravityError> {
         }
         if !ids.insert(body.id()) {
             return Err(GravityError::DuplicatePhenomenonId(body.id()));
-        }
-    }
-    Ok(())
-}
-
-/// Validate fixed mass Phenomena independently from moving evolution targets.
-pub fn validate_anchored_masses(masses: &[AnchoredMass]) -> Result<(), GravityError> {
-    let mut ids = BTreeSet::new();
-    for mass in masses {
-        if mass.id() == UNIVERSE_ID
-            || !mass.state().mass.is_finite()
-            || mass.state().mass < 0.0
-            || !mass.state().position.is_finite()
-        {
-            return Err(GravityError::InvalidBody(mass.id()));
-        }
-        if !ids.insert(mass.id()) {
-            return Err(GravityError::DuplicatePhenomenonId(mass.id()));
         }
     }
     Ok(())

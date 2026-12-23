@@ -3,7 +3,6 @@ use crate::{
     fields::mass_contributors::MassFieldContributors,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::{GravityFieldInputs, GravityKernel},
-    phenomena::AnchoredMassPhenomenon,
 };
 use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
@@ -23,57 +22,18 @@ pub fn mass_field_sources(
         .collect()
 }
 
-/// Project every authored mass Field contributor into the PointMass value
-/// accepted by the current orbital integration. Anchored Phenomena receive
-/// zero velocity and remain source-only when the target set advances.
-pub fn mass_field_point_mass_sources(
-    moving: &[PointMass],
-    anchored: &[AnchoredMassPhenomenon],
-    contributors: &MassFieldContributors,
-) -> Vec<PointMass> {
-    let mut sources = mass_field_sources(moving, contributors);
-    sources.extend(
-        anchored
-            .iter()
-            .filter(|mass| contributors.contains(mass.id()))
-            .map(|mass| {
-                PointMass::new(
-                    mass.id(),
-                    crate::phenomena::PointMassState {
-                        mass: mass.state().mass,
-                        position: mass.state().position,
-                        velocity: Vec3([0.0; 3]),
-                    },
-                )
-            }),
-    );
-    sources
-}
-
-/// Project the authored membership relation from independently typed moving
-/// and anchored Phenomena into the shared mass Field input. The output is a
-/// representation-neutral Field contribution; it carries no Phenomenon state.
+/// Project selected PointMass Phenomena into the mass Field input.
 pub fn mass_field_contributions(
-    moving: &[PointMass],
-    anchored: &[AnchoredMassPhenomenon],
+    masses: &[PointMass],
     contributors: &MassFieldContributors,
 ) -> Vec<MassSource> {
-    moving
+    masses
         .iter()
         .filter(|mass| contributors.contains(mass.id()))
         .map(|mass| MassSource {
             position: mass.state().position,
             mass: mass.state().mass,
         })
-        .chain(
-            anchored
-                .iter()
-                .filter(|mass| contributors.contains(mass.id()))
-                .map(|mass| MassSource {
-                    position: mass.state().position,
-                    mass: mass.state().mass,
-                }),
-        )
         .collect()
 }
 

@@ -2,7 +2,7 @@
 
 use crate::runtime_api::{
     ComputedFieldSample, FieldEntrySnapshot, FieldSnapshot, InspectableValue, ObservationContext,
-    PhenomenonPropertySnapshot, PhenomenonRepresentationTarget, PhenomenonSnapshot,
+    PhenomenonPropertySnapshot, PhenomenonSnapshot,
 };
 use usf_core::field::{FieldInstance, FieldRead};
 
@@ -13,10 +13,8 @@ use usf_poc::{
     },
     gravity::{GravityError, PointMass, Vec3},
     phenomena::{
-        AnchoredMassPhenomenon, ANCHORED_MASS_MASS_PROPERTY_ID, ANCHORED_MASS_POSITION_PROPERTY_ID,
-        ANCHORED_MASS_TYPE_ID, MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID,
-        POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
-        UNIVERSE_ID,
+        MASS_A_ID, MASS_B_ID, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID, UNIVERSE_ID,
     },
 };
 
@@ -48,10 +46,7 @@ pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str)
     }
 }
 
-pub(super) fn phenomenon_snapshots(
-    bodies: &[PointMass],
-    anchored: &[AnchoredMassPhenomenon],
-) -> Vec<PhenomenonSnapshot> {
+pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapshot> {
     std::iter::once(PhenomenonSnapshot {
         id: UNIVERSE_ID,
         type_id: None,
@@ -68,31 +63,7 @@ pub(super) fn phenomenon_snapshots(
         name: point_mass_name(body.id()),
         kind: "Point mass".into(),
         parent_id: Some(UNIVERSE_ID),
-        representation_targets: vec![PhenomenonRepresentationTarget {
-            type_id: ANCHORED_MASS_TYPE_ID.into(),
-            name: "Anchored mass".into(),
-        }],
-    }))
-    .chain(anchored.iter().map(|mass| PhenomenonSnapshot {
-        id: mass.id(),
-        type_id: Some(ANCHORED_MASS_TYPE_ID.into()),
-        properties: vec![
-            PhenomenonPropertySnapshot {
-                id: ANCHORED_MASS_MASS_PROPERTY_ID.into(),
-                value: InspectableValue::Scalar(mass.state().mass),
-            },
-            PhenomenonPropertySnapshot {
-                id: ANCHORED_MASS_POSITION_PROPERTY_ID.into(),
-                value: InspectableValue::Vector(mass.state().position.0.to_vec()),
-            },
-        ],
-        name: format!("Anchored mass {}", mass.id().get()),
-        kind: "Anchored mass".into(),
-        parent_id: Some(UNIVERSE_ID),
-        representation_targets: vec![PhenomenonRepresentationTarget {
-            type_id: POINT_MASS_TYPE_ID.into(),
-            name: "Moving point mass".into(),
-        }],
+        representation_targets: Vec::new(),
     }))
     .collect()
 }

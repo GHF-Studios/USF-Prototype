@@ -147,18 +147,10 @@ below explain design invariants; they do not claim independent verification.
   current orbital POC's validity rule, not a general Semantic-State lifecycle
   contract.
 - The POC gravity Kernel consumes a sampled mass Field, not a Phenomenon
-  state type. `GravityDefinition` can author distinct fixed
-  `AnchoredMassState` and moving `PointMassState` Phenomena into one logical
-  Field-to-Phenomenon membership relation. The runtime keeps both typed
-  collections as authoritative hosted Phenomena, projects selected mass and
-  position values into the Mass Field, and advances only PointMass targets.
-  Anchored sources participate in softened N-body gravity and disqualify the
-  isolated two-body Kepler representation. The same relation controls live
-  contributor edits and candidate Field rebuilds. Runtime commands can edit
-  anchored mass and position; they stage the candidate typed collection and
-  all dependent Fields before publication. Anchored Phenomena do not receive
-  automatic evolution. The runtime's multi-type typed input is a Bevy
-  integration adapter, not a USF Core contract.
+  state type. The current content defines one Phenomenon type, PointMass, and
+  one `MassFieldContributors` set selecting which PointMass identities source
+  the mass Field. Every live PointMass remains an evolution target; contributor
+  membership controls Field sourcing and dependent gravity/orbit behavior.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those
@@ -208,9 +200,8 @@ below explain design invariants; they do not claim independent verification.
   `gravity_poc_commands` decodes runtime API payloads and routes them into
   POC-owned typed validation and state transitions; runtime DTO types do not
   enter the gravity solver or Field implementations. Runtime creation and
-  removal currently cover the POC's PointMass and AnchoredMass types; both
-  types can enter or leave the same Mass Field through their authored
-  contributor relation. This is not a general Phenomenon lifecycle contract.
+  removal currently cover the POC's PointMass type. This is not a general
+  Phenomenon lifecycle contract.
 - Content evolution callbacks receive a mutable slice of the ID-ordered,
   cloned Phenomenon candidate. This lets content change Phenomenon state but
   prevents adding or removing values through the callback; those lifecycle
@@ -298,30 +289,22 @@ below explain design invariants; they do not claim independent verification.
   relationship contract.
 - The Bevy host stores each typed manifestation's `PhenomenonId` and
   `PhenomenonState<T>` in separate components. State publication retains the
-  identity component. The Gravity POC's explicit PointMass↔AnchoredMass
-  representation command uses `Phenomenon::replace_state`, preserves the ID
-  and Field membership, and rebuilds dependent Fields before publication.
-  This two-type transition does not establish a general cross-representation
-  relationship or consistency protocol, nor does the POC permit two such
-  manifestations to coexist under one ID.
-- Mass A and Mass B are permanent in this POC. Other accepted Phenomena get
-  monotonically increasing identities, including AnchoredMass values created
-  through the runtime command path. Removal accepts either current type while
-  rejecting the permanent identities independent of their current typed
-  manifestation. Reset restores the authored scene but does not rewind the
+  identity component. No representation conversion is currently defined by
+  the POC; PointMass is its only authored Phenomenon type.
+- Mass A and Mass B are permanent in this POC. Other accepted PointMass
+  Phenomena get monotonically increasing identities through the runtime
+  command path. Reset restores the authored scene but does not rewind the
   identity high-water mark.
 - Accepted edits update physical state and the dependent orbital
   classification/history together. A failed physics step does not partially
   publish new Phenomenon state or advance the observed update count.
 - The Gravity POC runtime stages scheduled evolution as candidate PointMass
-  Phenomena, Semantic State, and orbital coordination data; anchored Phenomena
-  remain unchanged during automatic evolution. Runtime property edits may also
-  stage candidate anchored state. Before publication, it validates candidate
-  PointMass and AnchoredMass values and Semantic-State identity,
-  constructs replacement Mass and Gravity Field instances for every installed
-  scale, and checks that each replacement is compatible with the installed
+  Phenomena, Semantic State, and orbital coordination data. Before publication,
+  it validates candidate PointMass values and Semantic-State identity,
+  constructs replacement Mass and Gravity Field instances for Scale 0, and
+  checks that each replacement is compatible with the installed
   Field representation. Only then does one synchronous host call replace the
   Phenomena, Semantic State, coordinator/relation data, and Fields. Runtime
-  edits to either Phenomenon type use the same path. A preparation or compatibility error occurs before
-  any of those authoritative values change. This is the POC's concrete
+  PointMass edits use the same path. A preparation or compatibility error
+  occurs before any of those authoritative values change. This is the POC's concrete
   publication boundary, not a general USF Core authority contract.
