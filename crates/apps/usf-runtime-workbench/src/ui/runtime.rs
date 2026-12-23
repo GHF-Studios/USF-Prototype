@@ -100,12 +100,12 @@ pub fn run_native(
 
 impl eframe::App for WorkbenchApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let _ = self.draw_ui(ui);
+        self.draw_ui(ui);
     }
 }
 
 impl WorkbenchApp {
-    fn draw_ui(&mut self, ui: &mut egui::Ui) -> Option<viewport_ui::ViewportOutput> {
+    fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
@@ -134,7 +134,6 @@ impl WorkbenchApp {
         let mut reset = false;
         let mut run_toggled = false;
         let mut pending_edit = None;
-        let mut viewport_output = None;
         let mut pending_commands = Vec::new();
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
@@ -227,7 +226,7 @@ impl WorkbenchApp {
                             draw_probe_controls(&mut self.probe_grid, ui)
                         });
                     });
-                    let mut output = viewport_ui::draw(
+                    pending_edit = viewport_ui::draw(
                         ui,
                         &mut self.viewport,
                         self.session.context_mut(),
@@ -235,8 +234,6 @@ impl WorkbenchApp {
                         &mut self.viewport_ui,
                         &mut self.running,
                     );
-                    pending_edit = output.pending_edit.take();
-                    viewport_output = Some(output);
                 });
                 if let Some(rect) = panes.inspector {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
@@ -353,7 +350,6 @@ impl WorkbenchApp {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
         }
-        viewport_output
     }
 }
 

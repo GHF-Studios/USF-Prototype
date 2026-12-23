@@ -64,22 +64,6 @@ pub struct PendingEdit {
     pub resume_after_success: bool,
 }
 
-/// The render result keeps allocation, targets, and visible diagnostics observable to callers.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Render diagnostics are consumed by the startup layout regressions"
-    )
-)]
-pub struct ViewportOutput {
-    pub pending_edit: Option<PendingEdit>,
-    pub canvas_rect: Rect,
-    pub point_target_count: usize,
-    pub errors: Vec<String>,
-    pub empty_state: Option<String>,
-}
-
 pub fn draw(
     ui: &mut egui::Ui,
     view: &mut ViewState,
@@ -87,7 +71,7 @@ pub fn draw(
     snapshot: &UniverseSnapshot,
     interaction: &mut ViewportUiState,
     running: &mut bool,
-) -> ViewportOutput {
+) -> Option<PendingEdit> {
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
     ui.set_min_size(ui.available_size());
     draw_toolbar(ui, view, snapshot, observation);
@@ -227,13 +211,7 @@ pub fn draw(
             Color32::from_rgb(250, 150, 130),
         );
     }
-    ViewportOutput {
-        pending_edit,
-        canvas_rect: rect,
-        point_target_count: points.len(),
-        errors: canvas.errors,
-        empty_state,
-    }
+    pending_edit
 }
 
 fn draw_toolbar(
