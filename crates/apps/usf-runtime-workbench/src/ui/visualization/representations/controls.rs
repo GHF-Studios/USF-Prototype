@@ -4,16 +4,7 @@ use crate::runtime_api::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
 use eframe::egui;
 
-pub fn draw(
-    ui: &mut egui::Ui,
-    instances: &mut Vec<ViewInstance>,
-    snapshot: &UniverseSnapshot,
-    observation: &ObservationContext,
-) {
-    draw_controls(ui, instances, snapshot, observation, false);
-}
-
-/// Universe keeps layer controls in a menu so they cannot consume its canvas height.
+/// Keep layer controls in a menu so they cannot consume canvas space.
 pub fn draw_layers_menu(
     ui: &mut egui::Ui,
     instances: &mut Vec<ViewInstance>,
@@ -26,7 +17,12 @@ pub fn draw_layers_menu(
         format!("Layers · {visible}/{} visible", instances.len()),
         |ui| {
             ui.set_min_width(280.0);
-            draw_controls(ui, instances, snapshot, observation, true);
+            egui::ScrollArea::vertical()
+                .id_salt("representation_layers")
+                .max_height((ui.ctx().content_rect().height() - 48.0).max(120.0))
+                .show(ui, |ui| {
+                    draw_controls(ui, instances, snapshot, observation);
+                });
         },
     );
 }
@@ -36,20 +32,17 @@ fn draw_controls(
     instances: &mut Vec<ViewInstance>,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
-    vertical: bool,
 ) {
     let mut remove = None;
     let contents = |ui: &mut egui::Ui| {
         for (index, instance) in instances.iter_mut().enumerate() {
-            let mut row = egui::UiBuilder::new().id_salt(index);
-            if vertical {
-                row = row
-                    .max_rect(egui::Rect::from_min_size(
-                        ui.next_widget_position(),
-                        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
-                    ))
-                    .layout(egui::Layout::left_to_right(egui::Align::Center));
-            }
+            let row = egui::UiBuilder::new()
+                .id_salt(index)
+                .max_rect(egui::Rect::from_min_size(
+                    ui.next_widget_position(),
+                    egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                ))
+                .layout(egui::Layout::left_to_right(egui::Align::Center));
             ui.scope_builder(row, |ui| {
                 let label = format!(
                     "{} · {}",
@@ -200,11 +193,7 @@ fn draw_controls(
             }
         });
     };
-    if vertical {
-        ui.vertical(contents);
-    } else {
-        ui.horizontal_wrapped(contents);
-    }
+    ui.vertical(contents);
     if let Some(index) = remove {
         instances.remove(index);
     }

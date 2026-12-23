@@ -47,7 +47,7 @@ impl SemanticStatePage {
             });
             ui.label("Content-provided trajectories and spatial representations.");
             if let Some(view) = &mut self.view {
-                controls::draw(ui, &mut view.instances, snapshot, observation);
+                controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 canvas_navigation::handle_canvas(ui, &response, rect, view);

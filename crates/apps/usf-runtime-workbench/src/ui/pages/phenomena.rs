@@ -191,7 +191,7 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             let selected_ids = selection.summary().selected;
-            controls::draw(ui, &mut view.instances, snapshot, observation);
+            controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             canvas_navigation::handle_canvas(ui, &response, rect, view);
