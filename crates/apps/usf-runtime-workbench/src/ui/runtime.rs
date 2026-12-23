@@ -221,7 +221,6 @@ impl WorkbenchApp {
                         ui.menu_button("Observation", |ui| {
                             draw_observation_location_controls(self.session.context_mut(), ui);
                         });
-                        ui.menu_button("Camera", |ui| draw_view_controls(&mut self.viewport, ui));
                         ui.menu_button("Field samples", |ui| {
                             draw_probe_controls(&mut self.probe_grid, ui)
                         });
@@ -439,40 +438,6 @@ fn draw_universe_browse(
                 }
                 observation.selected_phenomenon = selection.focused();
             }
-        }
-    });
-}
-
-fn draw_view_controls(view: &mut ViewState, ui: &mut egui::Ui) {
-    ui.collapsing("View position", |ui| {
-        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(axis);
-                ui.add(
-                    egui::DragValue::new(&mut view.center[index])
-                        .speed(0.05)
-                        .max_decimals(5),
-                );
-            });
-        }
-        if view.mode == crate::ui::viewport::ViewMode::Perspective {
-            ui.horizontal(|ui| {
-                ui.label("Distance");
-                ui.add(
-                    egui::DragValue::new(&mut view.distance)
-                        .speed(0.1)
-                        .range(0.1..=1.0e6),
-                );
-            });
-        } else {
-            ui.horizontal(|ui| {
-                ui.label("Half range");
-                ui.add(
-                    egui::DragValue::new(&mut view.range)
-                        .speed(0.1)
-                        .range(0.01..=1.0e6),
-                );
-            });
         }
     });
 }

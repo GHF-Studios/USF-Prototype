@@ -44,6 +44,9 @@ impl SemanticStatePage {
                     ui.checkbox(&mut layout.browse_visible, "Browse");
                     ui.checkbox(&mut layout.inspect_visible, "Inspect");
                 });
+                if let Some(view) = &mut self.view {
+                    crate::ui::view_controls::draw_menu(ui, view);
+                }
                 ui.heading("Universe view");
             });
             egui::ScrollArea::vertical()

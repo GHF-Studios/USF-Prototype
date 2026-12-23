@@ -7,7 +7,7 @@ use crate::runtime_api::{
 use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
-    ui::viewport::{ViewMode, ViewState},
+    ui::viewport::ViewState,
     ui::visualization::{
         Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
@@ -139,14 +139,14 @@ impl FieldsPage {
                     ui.checkbox(&mut layout.browse_visible, "Browse");
                     ui.checkbox(&mut layout.inspect_visible, "Inspect");
                 });
+                if let Some(view) = &mut self.view {
+                    crate::ui::view_controls::draw_menu(ui, view);
+                }
                 ui.menu_button("Sampling", |ui| {
                     if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
                         ui.checkbox(&mut self.show_all_probes, "Show all probes at this address");
                     } else {
                         ui.weak("Select a computed source to configure probes.");
-                    }
-                    if let Some(view) = &mut self.view {
-                        draw_view_configuration(ui, view);
                     }
                 });
             });
@@ -188,7 +188,6 @@ impl FieldsPage {
 
     fn reset_view(&mut self) {
         let mut view = ViewState::default();
-        view.mode = ViewMode::Xy;
         view.instances.clear();
         if let Some(SourceChoice::Computed {
             provider,
@@ -656,50 +655,6 @@ fn draw_field_instances(
         }
     }
     canvas::draw_instances(painter, rect, &configured_view, snapshot, observation).errors
-}
-
-fn draw_view_configuration(ui: &mut egui::Ui, view: &mut ViewState) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Plane");
-        egui::ComboBox::from_id_salt("fields_view_mode")
-            .selected_text(match view.mode {
-                ViewMode::Xy => "X / Y",
-                ViewMode::Xz => "X / Z",
-                ViewMode::Yz => "Y / Z",
-                ViewMode::Perspective => "3D perspective",
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut view.mode, ViewMode::Xy, "X / Y");
-                ui.selectable_value(&mut view.mode, ViewMode::Xz, "X / Z");
-                ui.selectable_value(&mut view.mode, ViewMode::Yz, "Y / Z");
-                ui.selectable_value(&mut view.mode, ViewMode::Perspective, "3D perspective");
-            });
-        if view.mode == ViewMode::Perspective {
-            ui.add(
-                egui::DragValue::new(&mut view.yaw)
-                    .speed(0.02)
-                    .prefix("Yaw "),
-            );
-            ui.add(
-                egui::DragValue::new(&mut view.pitch)
-                    .speed(0.02)
-                    .prefix("Pitch "),
-            );
-            ui.add(
-                egui::DragValue::new(&mut view.distance)
-                    .speed(0.1)
-                    .range(0.1..=1.0e6)
-                    .prefix("Distance "),
-            );
-        } else {
-            ui.add(
-                egui::DragValue::new(&mut view.range)
-                    .speed(0.1)
-                    .range(0.01..=1.0e6)
-                    .prefix("Range "),
-            );
-        }
-    });
 }
 
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {

@@ -5,6 +5,7 @@ mod runtime;
 mod selection;
 mod session;
 mod value_view;
+mod view_controls;
 mod viewport;
 mod viewport_ui;
 mod visualization;

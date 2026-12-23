@@ -10,9 +10,9 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
+        Dataset,
         providers::{self, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
-        Dataset,
     },
     ui::workspace_layout::WorkspaceLayoutState,
 };
@@ -195,7 +195,7 @@ impl PhenomenaPage {
                 .for_each(|instance| {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
-            draw_view_modes(ui, view);
+            crate::ui::view_controls::draw_menu(ui, view);
             let selected_ids = selection.summary().selected;
             controls::draw(ui, &mut view.instances, snapshot, observation);
             let (rect, response) = ui.allocate_exact_size(
@@ -300,51 +300,6 @@ fn view_with_selected_phenomena(
         })
         .collect();
     render_view
-}
-
-fn draw_view_modes(ui: &mut egui::Ui, view: &mut ViewState) {
-    ui.horizontal_wrapped(|ui| {
-        for (mode, label) in [
-            (ViewMode::Xy, "X/Y"),
-            (ViewMode::Xz, "X/Z"),
-            (ViewMode::Yz, "Y/Z"),
-            (ViewMode::Perspective, "3D"),
-        ] {
-            ui.selectable_value(&mut view.mode, mode, label);
-        }
-    });
-    ui.collapsing("Camera / world center", |ui| {
-        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(axis);
-                ui.add(
-                    egui::DragValue::new(&mut view.center[index])
-                        .speed(0.1)
-                        .max_decimals(4),
-                );
-            });
-        }
-        if view.mode == ViewMode::Perspective {
-            ui.add(
-                egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
-                    .text("Yaw"),
-            );
-            ui.add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
-            ui.add(
-                egui::DragValue::new(&mut view.distance)
-                    .speed(0.1)
-                    .range(0.1..=1.0e6)
-                    .prefix("Distance "),
-            );
-        } else {
-            ui.add(
-                egui::DragValue::new(&mut view.range)
-                    .speed(0.1)
-                    .range(0.01..=1.0e6)
-                    .prefix("Half range "),
-            );
-        }
-    });
 }
 
 fn draw_selection_toolbar(

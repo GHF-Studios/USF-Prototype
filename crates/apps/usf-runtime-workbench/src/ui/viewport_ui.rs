@@ -2,7 +2,7 @@ use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, U
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{project_world, screen_delta_to_world, ViewMode, ViewState};
+use crate::ui::viewport::{ViewMode, ViewState, project_world, screen_delta_to_world};
 
 const POINT_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
@@ -10,9 +10,9 @@ const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::visualization::{
+    SourceIdentity,
     providers::ProviderId,
     representations::{canvas, controls},
-    SourceIdentity,
 };
 
 #[derive(Clone, Debug)]
@@ -220,19 +220,7 @@ fn draw_toolbar(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
 ) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label("View");
-        for (mode, label) in [
-            (ViewMode::Xy, "XY"),
-            (ViewMode::Xz, "XZ"),
-            (ViewMode::Yz, "YZ"),
-            (ViewMode::Perspective, "3D"),
-        ] {
-            if ui.selectable_label(view.mode == mode, label).clicked() {
-                view.mode = mode;
-            }
-        }
-    });
+    crate::ui::view_controls::draw_menu(ui, view);
     controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
 }
 
