@@ -90,7 +90,7 @@ fn prediction_snapshots(
 ) -> Vec<TrajectorySnapshot> {
     let mut simulation = semantic.clone();
     let mut prediction_semantic_state = semantic_state.clone();
-    let prediction_model = simulation.model_label(&prediction_semantic_state);
+    let prediction_model = prediction_semantic_state.state().active_model;
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
     let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
@@ -111,7 +111,7 @@ fn prediction_snapshots(
         // A predicted path is valid only under the model that produced it.
         // Stop at a handoff instead of labeling N-body points as Kepler (or
         // vice versa).
-        if prepared.coordinator.model_label(&prepared.semantic_state) != prediction_model
+        if prepared.semantic_state.state().active_model != prediction_model
             || prepared.coordinator.provenance.segment_id != prediction_segment
         {
             break;
@@ -133,7 +133,7 @@ fn prediction_snapshots(
         .map(|(phenomenon_id, points)| TrajectorySnapshot {
             phenomenon_id,
             segment_id: semantic.provenance.segment_id,
-            model: format!("short prediction from {prediction_model}"),
+            model: format!("short prediction from {}", prediction_model.identifier()),
             kind: TrajectoryKind::Prediction,
             points,
         })

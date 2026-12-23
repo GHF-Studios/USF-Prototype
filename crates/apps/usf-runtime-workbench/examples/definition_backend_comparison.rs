@@ -14,7 +14,10 @@ use usf_poc::{
     gravity::{GravitySettings, PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     kernels::gravity::{GravityFieldInputs, GravityKernel},
-    orbital::{initial_orbital_semantic_state, OrbitalCoordinator, OrbitalSemanticStateInstance},
+    orbital::{
+        initial_orbital_semantic_state, ActiveModel, OrbitalCoordinator,
+        OrbitalSemanticStateInstance,
+    },
     phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
 };
 use usf_runtime_workbench::poc_runtime::{orbital_semantic_state_value, GravityPoc};
@@ -80,7 +83,7 @@ impl ReferenceRun {
         )
         .map_err(|error| format!("mass Field: {error:?}"))?;
         let mass = FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), mass_field);
-        let softening = (self.coordinator.model_label(&self.semantic_state) != "kepler-two-body")
+        let softening = (self.semantic_state.state().active_model != ActiveModel::KeplerTwoBody)
             .then_some(self.settings.softening);
         let gravity = GravityKernel
             .evaluate(&GravityFieldInputs {
@@ -121,21 +124,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("tick | model | max state error | max Field error");
     for tick in 1..=TICKS {
-        let previous_model = reference.coordinator.model_label(&reference.semantic_state);
+        let previous_model = reference.semantic_state.state().active_model.identifier();
         reference.step()?;
         bevy.step().map_err(|RuntimeError(error)| error)?;
         let snapshot = bevy.observe(&observation_context);
         let state_error = compare_phenomena(&reference.masses, &snapshot.phenomena)?;
-        compare_semantic_state(
-            &reference.coordinator,
-            &reference.semantic_state,
-            &snapshot.semantic_states,
-        )?;
+        compare_semantic_state(&reference.semantic_state, &snapshot.semantic_states)?;
         let field_error = compare_fields(
             &reference.field_samples(&probes)?,
             &snapshot.computed_field_samples,
         )?;
-        let model = reference.coordinator.model_label(&reference.semantic_state);
+        let model = reference.semantic_state.state().active_model.identifier();
         if tick == 1 || tick % 24 == 0 || model != previous_model {
             println!("{tick:>4} | {model:<18} | {state_error:.3e} | {field_error:.3e}");
         }
@@ -214,7 +213,6 @@ fn compare_phenomena(
 }
 
 fn compare_semantic_state(
-    reference: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
     observed: &[usf_runtime_workbench::runtime_api::SemanticStateSnapshot],
 ) -> Result<(), String> {
@@ -227,7 +225,7 @@ fn compare_semantic_state(
     if state.value != orbital_semantic_state_value(semantic_state) {
         return Err(format!(
             "orbital Semantic State differs at reference model {}",
-            reference.model_label(semantic_state)
+            semantic_state.state().active_model.identifier()
         ));
     }
     Ok(())

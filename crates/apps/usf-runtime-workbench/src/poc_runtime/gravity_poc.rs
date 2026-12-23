@@ -353,7 +353,7 @@ impl GravityState {
         self.history.push_back(trajectory::Frame {
             simulation_time: semantic.provenance.simulation_time,
             segment_id: semantic.provenance.segment_id,
-            model: semantic.model_label(&semantic_state),
+            model: semantic_state.state().active_model.identifier(),
             masses,
         });
         while self.history.len() > trajectory::MAX_HISTORY_FRAMES {

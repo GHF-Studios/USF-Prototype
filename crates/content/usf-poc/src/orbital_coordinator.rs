@@ -53,10 +53,6 @@ impl OrbitalCoordinator {
         }
     }
 
-    pub fn model_label(&self, semantic_state: &OrbitalSemanticStateInstance) -> &'static str {
-        semantic_state.state().active_model.identifier()
-    }
-
     /// Prepare one physical and semantic transition without changing this
     /// coordinator. The caller owns the publication decision.
     pub fn prepare_step(
