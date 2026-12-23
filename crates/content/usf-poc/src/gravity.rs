@@ -1,5 +1,5 @@
 use crate::gravity_field_integration::point_mass_gravity_field;
-use crate::phenomena::{MASS_A_ID, MASS_B_ID, PointMassState, UNIVERSE_ID};
+use crate::phenomena::UNIVERSE_ID;
 use std::collections::BTreeSet;
 use usf_core::field::FieldRead;
 
@@ -89,27 +89,6 @@ impl GravitySettings {
             && minimum_denominator.is_finite()
             && minimum_denominator > 0.0
     }
-}
-
-pub fn initial_masses() -> Vec<PointMass> {
-    vec![
-        PointMass::new(
-            MASS_A_ID,
-            PointMassState {
-                mass: 1.0,
-                position: Vec3([-1.0, 0.0, 0.0]),
-                velocity: Vec3([0.0, -0.5, 0.0]),
-            },
-        ),
-        PointMass::new(
-            MASS_B_ID,
-            PointMassState {
-                mass: 1.0,
-                position: Vec3([1.0, 0.0, 0.0]),
-                velocity: Vec3([0.0, 0.5, 0.0]),
-            },
-        ),
-    ]
 }
 
 pub fn step_masses(

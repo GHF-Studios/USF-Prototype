@@ -18,8 +18,9 @@ use usf_core::{
     phenomenon::PhenomenonId,
 };
 use usf_poc::{
+    definition::GravityDefinition,
     fields::mass::{MassField as MassSamples, MassSource},
-    gravity::{initial_masses, step_masses, GravityError, GravitySettings, PointMass, Vec3},
+    gravity::{step_masses, GravityError, GravitySettings, PointMass, Vec3},
     kernels::gravity::{GravityFieldInputs, GravityKernel},
     phenomena::{PointMassState, MASS_A_ID, MASS_B_ID},
 };
@@ -137,7 +138,7 @@ fn snapshot_states(app: &mut App) -> Vec<(PhenomenonId, PhysicalState)> {
 }
 
 fn main() {
-    let initial = initial_masses();
+    let initial = GravityDefinition::default().initial_masses().to_vec();
     let mut reference = initial.clone();
     let settings = GravitySettings::default();
     let mut app = App::new();

@@ -1,8 +1,8 @@
 use crate::{
     fields::mass_contributors::MassFieldContributors,
-    gravity::{validate_point_masses, GravityError, GravitySettings},
+    gravity::{validate_point_masses, GravityError, GravitySettings, Vec3},
     orbital_classifier::OrbitalClassifierDefinition,
-    phenomena::PointMassPhenomenon,
+    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
 };
 use std::collections::BTreeSet;
 
@@ -67,6 +67,32 @@ impl GravityDefinition {
     /// data and are not listed here.
     pub fn inventory() -> DefinitionInventory {
         inventory::build()
+    }
+
+    /// The POC's deliberately small, two-body gravity and orbit scene.
+    pub fn two_mass_demo() -> Self {
+        Self::new(
+            GravitySettings::default(),
+            vec![
+                PointMassPhenomenon::new(
+                    MASS_A_ID,
+                    PointMassState {
+                        mass: 1.0,
+                        position: Vec3([-1.0, 0.0, 0.0]),
+                        velocity: Vec3([0.0, -0.5, 0.0]),
+                    },
+                ),
+                PointMassPhenomenon::new(
+                    MASS_B_ID,
+                    PointMassState {
+                        mass: 1.0,
+                        position: Vec3([1.0, 0.0, 0.0]),
+                        velocity: Vec3([0.0, 0.5, 0.0]),
+                    },
+                ),
+            ],
+        )
+        .expect("the authored two-mass POC scene is valid")
     }
 
     pub fn new(
@@ -213,10 +239,6 @@ fn validate_initial_configuration(
 
 impl Default for GravityDefinition {
     fn default() -> Self {
-        Self::new(
-            crate::gravity::GravitySettings::default(),
-            crate::gravity::initial_masses(),
-        )
-        .expect("the default gravity POC has unique Phenomenon identities")
+        Self::two_mass_demo()
     }
 }
