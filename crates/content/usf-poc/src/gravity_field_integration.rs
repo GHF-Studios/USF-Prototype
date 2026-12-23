@@ -57,16 +57,17 @@ pub fn mass_field_from_sources(
         .map(|field| FieldInstance::new(FieldId::new(MassField::DEFINITION_ID), field))
 }
 
-/// Evaluate the ordinary gravity Kernel over projected mass-bearing Phenomena.
-pub fn gravity_field_from_sources(
-    sources: &[MassSource],
-    settings: GravitySettings,
+/// Evaluate the gravity Kernel from the Mass Field instance used by the POC.
+/// `None` selects the exact inverse-square model used for isolated pairs.
+pub fn gravity_field_from_mass_field(
+    mass_field: &FieldInstance<MassField>,
+    gravitational_constant: f64,
+    softening: Option<f64>,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    let mass_field = mass_field_from_sources(sources.iter().copied())?;
     GravityKernel.evaluate(&GravityFieldInputs {
-        mass: &mass_field,
-        gravitational_constant: settings.gravitational_constant,
-        softening: Some(settings.softening),
+        mass: mass_field,
+        gravitational_constant,
+        softening,
     })
 }
 
@@ -77,11 +78,11 @@ pub fn point_mass_gravity_field(
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass_field = mass_field_from_point_masses(sources)?;
-    GravityKernel.evaluate(&GravityFieldInputs {
-        mass: &mass_field,
-        gravitational_constant: settings.gravitational_constant,
-        softening: Some(settings.softening),
-    })
+    gravity_field_from_mass_field(
+        &mass_field,
+        settings.gravitational_constant,
+        Some(settings.softening),
+    )
 }
 
 /// Sample the exact pair model through the same typed Field/Kernel path.
@@ -102,9 +103,5 @@ pub fn unsoftened_point_mass_gravity_field(
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
-    GravityKernel.evaluate(&GravityFieldInputs {
-        mass: &mass,
-        gravitational_constant,
-        softening: None,
-    })
+    gravity_field_from_mass_field(&mass, gravitational_constant, None)
 }

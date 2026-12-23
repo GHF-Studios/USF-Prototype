@@ -45,7 +45,9 @@ below explain design invariants; they do not claim independent verification.
   Gravity evaluation discovers its source positions from the same mass Field
   instance it samples, so Field data and Kernel source locations cannot diverge
   in the production adapter. This is a POC-specific discovery rule; it does
-  not define a general contributor-enumeration contract in Core.
+  not define a general contributor-enumeration contract in Core. Definition
+  validation and runtime Field replacement pass the already-constructed mass
+  Field to the Kernel; they do not reconstruct it from a second projection.
 - The POC authors Field-to-Phenomenon contribution membership separately from
   Phenomenon state. Relations use `FieldId` and stable `PhenomenonId`; Bevy
   entity handles are not the link. The initial `mass` Field membership comes

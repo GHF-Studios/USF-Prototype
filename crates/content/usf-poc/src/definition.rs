@@ -1,6 +1,6 @@
 use crate::{
     fields::mass_contributors::MassFieldContributors,
-    gravity::{GravityError, GravitySettings, validate_point_masses},
+    gravity::{validate_point_masses, GravityError, GravitySettings},
     orbital_classifier::OrbitalClassifierDefinition,
     phenomena::PointMassPhenomenon,
 };
@@ -191,11 +191,15 @@ fn validate_initial_configuration(
         initial_masses,
         mass_contributors,
     );
-    crate::gravity_field_integration::mass_field_from_sources(sources.iter().copied())
-        .map_err(GravityDefinitionError::InvalidFieldConfiguration)?;
-    let gravity_field =
-        crate::gravity_field_integration::gravity_field_from_sources(&sources, settings)
+    let mass_field =
+        crate::gravity_field_integration::mass_field_from_sources(sources.iter().copied())
             .map_err(GravityDefinitionError::InvalidFieldConfiguration)?;
+    let gravity_field = crate::gravity_field_integration::gravity_field_from_mass_field(
+        &mass_field,
+        settings.gravitational_constant,
+        Some(settings.softening),
+    )
+    .map_err(GravityDefinitionError::InvalidFieldConfiguration)?;
     for phenomenon in initial_masses {
         gravity_field
             .sample(&phenomenon.state().position)

@@ -9,8 +9,8 @@ use usf_poc::{
     },
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::{
-        gravity_field_from_sources, mass_field_contributions, mass_field_from_sources,
-        mass_field_sources, unsoftened_point_mass_gravity_field,
+        gravity_field_from_mass_field, mass_field_contributions, mass_field_from_sources,
+        mass_field_sources,
     },
     orbital::ActiveModel,
 };
@@ -42,16 +42,16 @@ pub(crate) fn prepare_field_instances(
     settings: GravitySettings,
     active_model: ActiveModel,
 ) -> Result<PreparedFieldInstances, RuntimeError> {
-    let sources = mass_field_sources(candidate_masses, contributors);
     let contributions = mass_field_contributions(candidate_masses, contributors);
     let mass_field = mass_field_from_sources(contributions.iter().copied())
         .map_err(|error| RuntimeError(format!("mass Field update failed: {error:?}")))?;
-    let gravity_field = if active_model == ActiveModel::KeplerTwoBody {
-        unsoftened_point_mass_gravity_field(&sources, settings.gravitational_constant)
-    } else {
-        gravity_field_from_sources(&contributions, settings)
-    }
-    .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
+    let softening = match active_model {
+        ActiveModel::KeplerTwoBody => None,
+        ActiveModel::SoftenedNBody => Some(settings.softening),
+    };
+    let gravity_field =
+        gravity_field_from_mass_field(&mass_field, settings.gravitational_constant, softening)
+            .map_err(|error| RuntimeError(format!("gravity Field update failed: {error:?}")))?;
 
     Ok(PreparedFieldInstances(mass_field, gravity_field))
 }

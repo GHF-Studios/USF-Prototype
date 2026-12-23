@@ -2,7 +2,8 @@ use bevy_ecs::prelude::Resource;
 use usf_poc::{
     fields::mass_contributors::MassFieldContributors,
     gravity_field_integration::{
-        mass_field_contributions, mass_field_from_sources, mass_field_sources,
+        gravity_field_from_mass_field, mass_field_contributions, mass_field_from_sources,
+        mass_field_sources,
     },
     orbital::{
         initial_orbital_semantic_state, OrbitalClassifierDefinition, OrbitalCoordinator,
@@ -73,9 +74,10 @@ fn install_fields(
     let contributions = mass_field_contributions(&masses, contributors);
     let mass_field = mass_field_from_sources(contributions.iter().copied())
         .expect("GravityDefinition validates its initial Mass Field before installation");
-    let gravity_field = usf_poc::gravity_field_integration::gravity_field_from_sources(
-        &contributions,
-        context.settings,
+    let gravity_field = gravity_field_from_mass_field(
+        &mass_field,
+        context.settings.gravitational_constant,
+        Some(context.settings.softening),
     )
     .expect("GravityDefinition validates its initial Gravity Field before installation");
     context

@@ -68,6 +68,7 @@
 - [x] Route Mass Field membership changes through the shared POC transition validation/publication path.
 - [x] Remove unused generated runtime composition-inspection metadata while preserving build-time graph validation and Rust registration generation.
 - [x] Share the duplicated read-only `InspectableValue` rendering while retaining the distinct editable Semantic State and Field paths.
+- [x] Build one candidate Mass Field and pass that exact Field instance to the gravity Kernel in definition validation and runtime replacement.
 - [ ] Keep orbit classification, model handoff, trajectory generation, and gravity evolution authored in the POC.
 - [x] Update the living map and changeset checklist with actual contracts, remaining gaps, and current LOC.
 - [x] Run workspace/example compilation and the existing 240-tick gravity comparison; no tests were run.
