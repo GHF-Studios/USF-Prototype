@@ -157,7 +157,29 @@ fn draw_controls(
                 let Some(method) = compatible_methods(provider.kind).next() else {
                     continue;
                 };
-                if ui.button(provider.label).clicked() {
+                let is_computed = matches!(
+                    provider.id,
+                    ProviderId::ComputedVectors
+                        | ProviderId::ComputedScalars
+                        | ProviderId::ComputedMagnitude
+                );
+                let computed_field_id = snapshot
+                    .computed_field_samples
+                    .iter()
+                    .find(|sample| {
+                        sample
+                            .result
+                            .as_ref()
+                            .is_ok_and(|value| provider.id.accepts_computed_value(value))
+                    })
+                    .map(|sample| sample.field_id.clone());
+                if ui
+                    .add_enabled(
+                        !is_computed || computed_field_id.is_some(),
+                        egui::Button::new(provider.label),
+                    )
+                    .clicked()
+                {
                     let mut request = ProviderRequest::new(provider.id);
                     let vector_properties = observed_vector_properties(snapshot);
                     if provider.id == ProviderId::PhenomenonPoints {
@@ -166,16 +188,8 @@ fn draw_controls(
                         request.property_id = vector_properties.get(1).cloned();
                         request.position_property_id = vector_properties.first().cloned();
                     }
-                    if matches!(
-                        provider.id,
-                        ProviderId::ComputedVectors
-                            | ProviderId::ComputedScalars
-                            | ProviderId::ComputedMagnitude
-                    ) {
-                        request.field_id = snapshot
-                            .computed_field_samples
-                            .first()
-                            .map(|sample| sample.field_id.clone());
+                    if is_computed {
+                        request.field_id = computed_field_id;
                     }
                     if let Ok(instance) = ViewInstance::new(request, method.id) {
                         instances.push(instance);

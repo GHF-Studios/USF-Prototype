@@ -209,7 +209,10 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
     }
 
     let vector_field = snapshot.computed_field_samples.iter().find(|sample| {
-        matches!(sample.result.as_ref().ok(), Some(InspectableValue::Vector(values)) if values.len() == 3)
+        sample
+            .result
+            .as_ref()
+            .is_ok_and(|value| ProviderId::ComputedVectors.accepts_computed_value(value))
     });
     if let Some(sample) = vector_field {
         let provider = ProviderRequest {
@@ -230,11 +233,12 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
             MethodId::Scalars,
             false,
         ));
-    } else if let Some(sample) = snapshot
-        .computed_field_samples
-        .iter()
-        .find(|sample| matches!(&sample.result, Ok(InspectableValue::Scalar(_))))
-    {
+    } else if let Some(sample) = snapshot.computed_field_samples.iter().find(|sample| {
+        sample
+            .result
+            .as_ref()
+            .is_ok_and(|value| ProviderId::ComputedScalars.accepts_computed_value(value))
+    }) {
         defaults.push((
             ProviderRequest {
                 id: ProviderId::ComputedScalars,

@@ -68,6 +68,20 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
     },
 ];
 impl ProviderId {
+    pub fn from_computed_value(value: &InspectableValue) -> Option<Self> {
+        match value {
+            InspectableValue::Scalar(_) => Some(Self::ComputedScalars),
+            InspectableValue::Vector(values) if values.len() == 3 => Some(Self::ComputedVectors),
+            _ => None,
+        }
+    }
+
+    pub fn accepts_computed_value(self, value: &InspectableValue) -> bool {
+        Self::from_computed_value(value).is_some_and(|kind| {
+            self == kind || (self == Self::ComputedMagnitude && kind == Self::ComputedVectors)
+        })
+    }
+
     pub fn kind(self) -> DatasetKind {
         match self {
             Self::CoordinateFrame => DatasetKind::CoordinateFrame,

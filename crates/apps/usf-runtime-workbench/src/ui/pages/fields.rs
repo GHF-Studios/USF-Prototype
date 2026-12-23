@@ -597,15 +597,16 @@ fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
 fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
     let mut choices = Vec::new();
     for sample in &snapshot.computed_field_samples {
-        let provider = match sample.result.as_ref().ok() {
-            Some(InspectableValue::Vector(values)) if values.len() == 3 => {
-                ProviderId::ComputedVectors
+        let provider = match sample.result.as_ref() {
+            Ok(value) => {
+                let Some(provider) = ProviderId::from_computed_value(value) else {
+                    continue;
+                };
+                provider
             }
-            Some(InspectableValue::Scalar(_)) => ProviderId::ComputedScalars,
             // Errors remain inspectable even when the sample no longer carries
             // enough type information to select a more precise method.
-            None => ProviderId::ComputedScalars,
-            _ => continue,
+            Err(_) => ProviderId::ComputedScalars,
         };
         let choice = SourceChoice::Computed {
             provider,
