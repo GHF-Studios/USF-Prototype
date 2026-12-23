@@ -1,7 +1,7 @@
 //! Shared controls for configured world representations, independent of pages.
-use super::{compatible_methods, method, observed_vector_properties, ViewInstance};
+use super::{ViewInstance, compatible_methods, method, observed_vector_properties};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
-use crate::ui::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
+use crate::ui::visualization::providers::{PROVIDERS, ProviderId, ProviderRequest};
 use eframe::egui;
 
 pub fn draw(
@@ -50,7 +50,11 @@ fn draw_controls(
                     .layout(egui::Layout::left_to_right(egui::Align::Center));
             }
             ui.scope_builder(row, |ui| {
-                let label = view_label(instance.provider.id);
+                let label = format!(
+                    "{} · {}",
+                    view_label(instance.provider.id),
+                    method(instance.settings.method()).label
+                );
                 ui.checkbox(&mut instance.visible, label);
                 ui.menu_button("Options", |ui| {
                     let mut selected_method = instance.settings.method();
@@ -70,9 +74,7 @@ fn draw_controls(
                     }
                     if matches!(
                         instance.provider.id,
-                        ProviderId::ComputedVectors
-                            | ProviderId::ComputedScalars
-                            | ProviderId::ComputedMagnitude
+                        ProviderId::ComputedVectors | ProviderId::ComputedScalars
                     ) {
                         let field = instance.provider.field_id.get_or_insert_default();
                         ui.label("Computed field");
@@ -159,9 +161,7 @@ fn draw_controls(
                 };
                 let is_computed = matches!(
                     provider.id,
-                    ProviderId::ComputedVectors
-                        | ProviderId::ComputedScalars
-                        | ProviderId::ComputedMagnitude
+                    ProviderId::ComputedVectors | ProviderId::ComputedScalars
                 );
                 let computed_field_id = snapshot
                     .computed_field_samples

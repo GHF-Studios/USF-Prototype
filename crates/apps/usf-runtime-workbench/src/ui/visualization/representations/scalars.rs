@@ -17,12 +17,13 @@ fn defaults() -> MethodSettings {
         range: [0.0, 1.0],
     })
 }
-fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
-    let MethodSettings::Scalars(settings) = settings else {
-        return;
+pub(super) fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
+    let settings = match settings {
+        MethodSettings::Scalars(settings) | MethodSettings::Magnitudes(settings) => settings,
+        _ => return,
     };
     ui.add(egui::Slider::new(&mut settings.radius_pixels, 2.0..=24.0).text("Radius (pixels)"));
-    ui.label("Color range (source values)");
+    ui.label("Color range (represented values)");
     ui.add(egui::DragValue::new(&mut settings.range[0]).speed(0.01));
     ui.add(egui::DragValue::new(&mut settings.range[1]).speed(0.01));
 }
@@ -32,13 +33,27 @@ fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), S
     else {
         return Err("Scalars expects world scalar data".into());
     };
+    draw_values(
+        context,
+        settings,
+        samples
+            .iter()
+            .map(|sample| (sample.position, sample.value.clone())),
+    )
+}
+
+pub(super) fn draw_values(
+    context: &mut DrawContext<'_>,
+    settings: ScalarSettings,
+    samples: impl Iterator<Item = ([f64; 3], Result<f64, String>)>,
+) -> Result<(), String> {
     let [minimum, maximum] = settings.range;
-    for sample in samples {
-        let Ok(value) = sample.value else { continue };
+    for (world_position, value) in samples {
+        let Ok(value) = value else { continue };
         if !value.is_finite() {
             continue;
         }
-        let Some(position) = project_world(sample.position, context.view, context.rect) else {
+        let Some(position) = project_world(world_position, context.view, context.rect) else {
             continue;
         };
         let t = if maximum > minimum {

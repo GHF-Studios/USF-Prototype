@@ -2,12 +2,13 @@
 pub mod canvas;
 pub mod controls;
 pub mod grid;
+pub mod magnitudes;
 pub mod paths;
 pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{providers::ProviderRequest, DatasetKind, VisualizationData};
+use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
 use crate::runtime_api::{InspectableValue, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
@@ -19,6 +20,7 @@ pub enum MethodId {
     Points,
     Vectors,
     Scalars,
+    Magnitudes,
     Paths,
 }
 
@@ -62,6 +64,7 @@ pub enum MethodSettings {
     Points(PointSettings),
     Vectors(VectorSettings),
     Scalars(ScalarSettings),
+    Magnitudes(ScalarSettings),
     Paths(PathSettings),
 }
 impl MethodSettings {
@@ -71,6 +74,7 @@ impl MethodSettings {
             Self::Points(_) => MethodId::Points,
             Self::Vectors(_) => MethodId::Vectors,
             Self::Scalars(_) => MethodId::Scalars,
+            Self::Magnitudes(_) => MethodId::Magnitudes,
             Self::Paths(_) => MethodId::Paths,
         }
     }
@@ -106,6 +110,7 @@ pub const METHODS: &[MethodDescriptor] = &[
     points::DESCRIPTOR,
     vectors::DESCRIPTOR,
     scalars::DESCRIPTOR,
+    magnitudes::DESCRIPTOR,
     paths::DESCRIPTOR,
 ];
 
@@ -225,14 +230,7 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
             phenomenon_id: None,
         };
         defaults.push((provider.clone(), MethodId::Vectors, true));
-        defaults.push((
-            ProviderRequest {
-                id: ProviderId::ComputedMagnitude,
-                ..provider
-            },
-            MethodId::Scalars,
-            false,
-        ));
+        defaults.push((provider, MethodId::Magnitudes, false));
     } else if let Some(sample) = snapshot.computed_field_samples.iter().find(|sample| {
         sample
             .result

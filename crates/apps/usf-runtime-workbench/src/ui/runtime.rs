@@ -364,9 +364,7 @@ fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &Fie
             instance.visible
                 && matches!(
                     instance.provider.id,
-                    ProviderId::ComputedVectors
-                        | ProviderId::ComputedScalars
-                        | ProviderId::ComputedMagnitude
+                    ProviderId::ComputedVectors | ProviderId::ComputedScalars
                 )
         }),
         Page::Fields => fields_page.needs_probe_lattice(),

@@ -10,7 +10,6 @@ pub enum ProviderId {
     PhenomenonVectors,
     ComputedVectors,
     ComputedScalars,
-    ComputedMagnitude,
     Trajectories,
 }
 #[derive(Clone, Copy, Debug)]
@@ -57,11 +56,6 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         kind: DatasetKind::WorldScalars,
     },
     ProviderDescriptor {
-        id: ProviderId::ComputedMagnitude,
-        label: "Computed vector magnitudes",
-        kind: DatasetKind::WorldScalars,
-    },
-    ProviderDescriptor {
         id: ProviderId::Trajectories,
         label: "Content trajectories",
         kind: DatasetKind::Trajectories,
@@ -77,9 +71,7 @@ impl ProviderId {
     }
 
     pub fn accepts_computed_value(self, value: &InspectableValue) -> bool {
-        Self::from_computed_value(value).is_some_and(|kind| {
-            self == kind || (self == Self::ComputedMagnitude && kind == Self::ComputedVectors)
-        })
+        Self::from_computed_value(value) == Some(self)
     }
 
     pub fn kind(self) -> DatasetKind {
@@ -89,7 +81,7 @@ impl ProviderId {
             Self::PhenomenonPoints => DatasetKind::WorldPoints,
             Self::PhenomenonVectors => DatasetKind::WorldVectors,
             Self::ComputedVectors => DatasetKind::WorldVectors,
-            Self::ComputedScalars | Self::ComputedMagnitude => DatasetKind::WorldScalars,
+            Self::ComputedScalars => DatasetKind::WorldScalars,
             Self::Trajectories => DatasetKind::Trajectories,
         }
     }
@@ -329,9 +321,7 @@ pub fn provide(
             })
             .collect(),
         ),
-        ProviderId::ComputedVectors
-        | ProviderId::ComputedScalars
-        | ProviderId::ComputedMagnitude => {
+        ProviderId::ComputedVectors | ProviderId::ComputedScalars => {
             let field_id = request
                 .field_id
                 .as_deref()
@@ -378,13 +368,7 @@ pub fn provide(
                         value: result.and_then(vec3),
                     });
                 } else {
-                    let value = result.and_then(|value| {
-                        if request.id == ProviderId::ComputedMagnitude {
-                            vec3(value).map(|v| v[0].hypot(v[1]).hypot(v[2]))
-                        } else {
-                            number(value)
-                        }
-                    });
+                    let value = result.and_then(number);
                     scalars.push(WorldSample {
                         source,
                         phenomenon_id: None,

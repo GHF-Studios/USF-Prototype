@@ -9,9 +9,9 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::{ViewMode, ViewState},
     ui::visualization::{
-        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
-        representations::{canvas, controls, MethodId, ViewInstance},
         Dataset, SourceIdentity,
+        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
+        representations::{MethodId, ViewInstance, canvas, controls},
     },
 };
 use eframe::egui;
@@ -71,7 +71,6 @@ impl SourceChoice {
                 let representation = match provider {
                     ProviderId::ComputedVectors => "vector samples",
                     ProviderId::ComputedScalars => "scalar samples",
-                    ProviderId::ComputedMagnitude => "vector magnitude",
                     _ => "computed samples",
                 };
                 format!(
@@ -200,7 +199,7 @@ impl FieldsPage {
         {
             let method = match provider {
                 ProviderId::ComputedVectors => MethodId::Vectors,
-                ProviderId::ComputedScalars | ProviderId::ComputedMagnitude => MethodId::Scalars,
+                ProviderId::ComputedScalars => MethodId::Scalars,
                 _ => {
                     self.view = Some(view);
                     return;
@@ -617,17 +616,6 @@ fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
         if !choices.contains(&choice) {
             choices.push(choice);
         }
-        if provider == ProviderId::ComputedVectors {
-            let magnitude = SourceChoice::Computed {
-                provider: ProviderId::ComputedMagnitude,
-                field_id: sample.field_id.clone(),
-                address: sample.address.clone(),
-                probe_id: sample.probe_id,
-            };
-            if !choices.contains(&magnitude) {
-                choices.push(magnitude);
-            }
-        }
     }
     choices
 }
@@ -658,9 +646,7 @@ fn draw_field_instances(
                 .unwrap_or("0");
             if matches!(
                 request.id,
-                ProviderId::ComputedVectors
-                    | ProviderId::ComputedScalars
-                    | ProviderId::ComputedMagnitude
+                ProviderId::ComputedVectors | ProviderId::ComputedScalars
             ) && request.field_id.as_deref() == Some(field_id.as_str())
                 && request_address == address
             {
