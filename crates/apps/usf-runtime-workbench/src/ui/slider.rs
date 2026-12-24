@@ -49,7 +49,7 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
             220.0
         };
         let height = ui.spacing().interact_size.y;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+        let (rect, allocation) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
         let label_width = (width * 0.35).clamp(36.0, 76.0);
         let value_width = (width * 0.24).clamp(34.0, 54.0);
         let label_rect = Rect::from_min_max(
@@ -63,7 +63,10 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
             Pos2::new(value_rect.left() - 7.0, rect.center().y + 2.0),
         );
         let track = track.expand2(Vec2::new(0.0, 8.0));
-        let response = ui.interact(track, ui.next_auto_id(), Sense::click_and_drag());
+        // Reuse the reserved widget's ID for the smaller interactive track. Calling
+        // `next_auto_id` here would leave that ID unconsumed, so the next widget
+        // after the slider would receive it too.
+        let response = ui.interact(track, allocation.id, Sense::click_and_drag());
         let id = response.id;
 
         if response.drag_started() {
