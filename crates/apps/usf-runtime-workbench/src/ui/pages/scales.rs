@@ -17,8 +17,7 @@ impl ScalesPage {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
-                let browser = crate::ui::browser::Browser::new("Scales", "scale_list");
-                browser.header(ui);
+                let browser = crate::ui::browser::Browser::new("scale_list");
                 ui.label("Choose the scale used by the shared observation context.");
                 browser.scroll(ui, |ui| {
                     if snapshot.scales.is_empty() {
@@ -37,9 +36,6 @@ impl ScalesPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            ui.horizontal(|ui| {
-                layout.draw_menu(ui);
-            });
             let scale = selected_scale(snapshot, observation);
             ui.label(format!("Field values · Scale {scale}"));
             let fields = snapshot.fields.iter().collect::<Vec<_>>();

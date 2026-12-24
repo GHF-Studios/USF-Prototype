@@ -8,7 +8,6 @@ use crate::runtime_api::{
 use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
-    ui::selection::SelectionState,
     ui::viewport::ViewState,
     ui::visualization::{
         providers::{self, ProviderId, ProviderRequest},
@@ -121,6 +120,15 @@ impl Default for FieldsPage {
 }
 
 impl FieldsPage {
+    pub(crate) fn view_for_toolbar(
+        &mut self,
+        inventory: &DefinitionInventory,
+        snapshot: &UniverseSnapshot,
+    ) -> Option<&mut ViewState> {
+        self.ensure_selection(inventory, snapshot);
+        self.view.as_mut()
+    }
+
     pub fn release_cursor(&mut self, context: &egui::Context) {
         if let Some(view) = &mut self.view {
             canvas_navigation::release_cursor(context, view);
@@ -134,7 +142,6 @@ impl FieldsPage {
         snapshot: &UniverseSnapshot,
         state: &dyn UniverseState,
         observation: &mut ObservationContext,
-        selection: &mut SelectionState,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
@@ -147,17 +154,6 @@ impl FieldsPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            if let Some(view) = &mut self.view {
-                crate::ui::viewport_toolbar::draw(
-                    ui,
-                    layout,
-                    view,
-                    selection,
-                    snapshot,
-                    observation,
-                    |_| {},
-                );
-            }
             self.draw_visualization(ui, snapshot, observation, state);
         });
         if let Some(rect) = panes.inspector {
@@ -266,8 +262,7 @@ impl FieldsPage {
         observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
-        let browser = browser::Browser::new("Fields", "fields_browser");
-        browser.header(ui);
+        let browser = browser::Browser::new("fields_browser");
         ui.horizontal(|ui| {
             ui.selectable_value(
                 &mut self.browser_section,

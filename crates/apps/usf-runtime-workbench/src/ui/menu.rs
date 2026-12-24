@@ -3,11 +3,16 @@ use eframe::egui::{self, IntoAtoms};
 
 #[derive(Clone, Copy)]
 pub enum ToolbarIcon {
-    Panes,
+    Browser,
+    Inspector,
     View,
     Camera,
     Selection,
     Visualizations,
+    Run,
+    Pause,
+    Step,
+    Reset,
 }
 
 pub fn persistent<'a>(
@@ -48,38 +53,78 @@ pub fn selection<'a, T>(
     });
 }
 
-/// A compact, text-labeled toolbar menu with a built-in vector icon. The icon
-/// uses egui shapes so it does not depend on an installed symbol font.
+/// A compact icon-only toolbar menu. The label is available on hover, and the
+/// icon is drawn with egui shapes so it does not depend on a symbol font.
 pub fn toolbar(
     ui: &mut egui::Ui,
     label: &str,
     icon: ToolbarIcon,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    let width = 38.0 + label.chars().count() as f32 * 7.0;
     let config = egui::menu::MenuConfig::default()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    let (response, _) = egui::menu::MenuButton::from_button(
-        egui::Button::new("").min_size(egui::vec2(width, 24.0)),
-    )
-    .config(config)
-    .ui(ui, add_contents);
-    let rect = response.rect;
+    let (response, _) =
+        egui::menu::MenuButton::from_button(egui::Button::new("").min_size(egui::vec2(24.0, 24.0)))
+            .config(config)
+            .ui(ui, add_contents);
+    paint_icon(ui, response.rect, icon);
+    response.on_hover_text(label);
+}
+
+pub fn icon_button(ui: &mut egui::Ui, label: &str, icon: ToolbarIcon) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(24.0, 24.0)));
+    paint_icon(ui, response.rect, icon);
+    response.on_hover_text(label)
+}
+
+pub fn toggle_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    icon: ToolbarIcon,
+    selected: bool,
+) -> egui::Response {
+    let response = ui.add(egui::Button::selectable(selected, "").min_size(egui::vec2(24.0, 24.0)));
+    paint_icon(ui, response.rect, icon);
+    response.on_hover_text(label)
+}
+
+fn paint_icon(ui: &egui::Ui, rect: egui::Rect, icon: ToolbarIcon) {
     let painter = ui.painter();
     let color = ui.visuals().text_color();
     let stroke = egui::Stroke::new(1.4, color);
-    let center = egui::pos2(rect.left() + 14.0, rect.center().y);
-    let icon_rect = egui::Rect::from_center_size(center, egui::vec2(16.0, 16.0));
+    let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(15.0, 15.0));
+    let center = icon_rect.center();
     match icon {
-        ToolbarIcon::Panes => {
+        ToolbarIcon::Browser => {
+            painter.rect_stroke(icon_rect, 2.0, stroke, egui::StrokeKind::Inside);
+            for y in [-3.0, 0.0, 3.0] {
+                painter.line_segment(
+                    [
+                        egui::pos2(icon_rect.left() + 3.0, center.y + y),
+                        egui::pos2(icon_rect.right() - 3.0, center.y + y),
+                    ],
+                    stroke,
+                );
+            }
+        }
+        ToolbarIcon::Inspector => {
             painter.rect_stroke(icon_rect, 2.0, stroke, egui::StrokeKind::Inside);
             painter.line_segment(
                 [
-                    egui::pos2(center.x, icon_rect.top()),
-                    egui::pos2(center.x, icon_rect.bottom()),
+                    egui::pos2(icon_rect.left() + 4.0, icon_rect.top() + 4.0),
+                    egui::pos2(icon_rect.left() + 4.0, icon_rect.bottom() - 4.0),
                 ],
                 stroke,
             );
+            for y in [-3.0, 1.0, 5.0] {
+                painter.line_segment(
+                    [
+                        egui::pos2(icon_rect.left() + 7.0, center.y + y),
+                        egui::pos2(icon_rect.right() - 2.0, center.y + y),
+                    ],
+                    stroke,
+                );
+            }
         }
         ToolbarIcon::View => {
             painter.rect_stroke(
@@ -133,13 +178,57 @@ pub fn toolbar(
                 painter.circle_filled(point, 2.0, color);
             }
         }
+        ToolbarIcon::Run => {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(icon_rect.left() + 4.0, icon_rect.top() + 2.0),
+                    egui::pos2(icon_rect.right() - 2.0, center.y),
+                    egui::pos2(icon_rect.left() + 4.0, icon_rect.bottom() - 2.0),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+        }
+        ToolbarIcon::Pause => {
+            for x in [icon_rect.left() + 4.0, icon_rect.left() + 9.0] {
+                painter.rect_filled(
+                    egui::Rect::from_min_size(
+                        egui::pos2(x, icon_rect.top() + 2.0),
+                        egui::vec2(3.0, 11.0),
+                    ),
+                    1.0,
+                    color,
+                );
+            }
+        }
+        ToolbarIcon::Step => {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(icon_rect.left() + 2.0, icon_rect.top() + 2.0),
+                    egui::pos2(center.x + 2.0, center.y),
+                    egui::pos2(icon_rect.left() + 2.0, icon_rect.bottom() - 2.0),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+            painter.line_segment(
+                [
+                    egui::pos2(icon_rect.right() - 2.0, icon_rect.top() + 2.0),
+                    egui::pos2(icon_rect.right() - 2.0, icon_rect.bottom() - 2.0),
+                ],
+                stroke,
+            );
+        }
+        ToolbarIcon::Reset => {
+            painter.circle_stroke(center, 5.5, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(center.x, center.y),
+                    egui::pos2(center.x + 3.5, center.y - 3.5),
+                ],
+                stroke,
+            );
+            painter.circle_filled(center, 1.2, color);
+        }
     }
-    painter.text(
-        egui::pos2(rect.left() + 27.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(12.0),
-        color,
-    );
-    response.on_hover_text(label);
 }

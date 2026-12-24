@@ -3,25 +3,16 @@ use eframe::egui;
 
 #[derive(Clone, Copy)]
 pub struct Browser {
-    context: &'static str,
     scroll_id: &'static str,
 }
 
 impl Browser {
-    pub const fn new(context: &'static str, scroll_id: &'static str) -> Self {
-        Self { context, scroll_id }
+    pub const fn new(scroll_id: &'static str) -> Self {
+        Self { scroll_id }
     }
 
     pub fn show<R>(self, ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        self.header(ui);
         self.scroll(ui, add_contents)
-    }
-
-    pub fn header(self, ui: &mut egui::Ui) {
-        crate::ui::panel_bar::show(ui, |ui| {
-            ui.strong("Browser");
-            ui.weak(self.context);
-        });
     }
 
     pub fn scroll<R>(self, ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {

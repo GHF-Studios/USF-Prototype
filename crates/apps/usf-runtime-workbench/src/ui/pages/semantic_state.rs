@@ -24,6 +24,14 @@ pub struct SemanticStatePage {
 }
 
 impl SemanticStatePage {
+    pub(crate) fn view_for_toolbar(
+        &mut self,
+        snapshot: &UniverseSnapshot,
+    ) -> Option<&mut ViewState> {
+        self.ensure_view(snapshot);
+        self.view.as_mut()
+    }
+
     pub fn release_cursor(&mut self, context: &egui::Context) {
         if let Some(view) = &mut self.view {
             canvas_navigation::release_cursor(context, view);
@@ -69,15 +77,6 @@ impl SemanticStatePage {
             let mut view_observation = observation.clone();
             view_observation.selected_phenomenon = None;
             if let Some(view) = &mut self.view {
-                crate::ui::viewport_toolbar::draw(
-                    ui,
-                    layout,
-                    view,
-                    selection,
-                    snapshot,
-                    &mut view_observation,
-                    |_| {},
-                );
                 let frame = crate::ui::viewport_canvas::begin(
                     ui,
                     view,
@@ -209,8 +208,7 @@ fn draw_state_list(
     snapshot: &UniverseSnapshot,
     selected: &mut SelectionState,
 ) {
-    let browser = crate::ui::browser::Browser::new("Semantic State", "semantic_state_list");
-    browser.header(ui);
+    let browser = crate::ui::browser::Browser::new("semantic_state_list");
     ui.label(format!("{} declarations", inventory.semantic_states.len()));
     browser.scroll(ui, |ui| {
         for state in &snapshot.semantic_states {

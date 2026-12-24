@@ -1,4 +1,4 @@
-//! Shared fixed-height title and toolbar strip for workspace panes.
+//! Shared fixed-height toolbar strip for the workbench.
 use eframe::egui::{self, Align, Layout, Sense, UiBuilder, Vec2};
 
 const HEIGHT: f32 = 28.0;

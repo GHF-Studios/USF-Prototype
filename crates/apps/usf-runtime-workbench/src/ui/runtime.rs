@@ -153,21 +153,64 @@ impl WorkbenchApp {
         let mut pending_commands = Vec::new();
 
         egui::Panel::top("workbench_header").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("USF Runtime Workbench");
+            let compact = WorkspaceLayoutState::is_compact_window(ui.available_width());
+            crate::ui::panel_bar::show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                draw_usf_logo(ui);
                 ui.separator();
-                ui.label(format!(
-                    "Seed {} · Update {}",
-                    snapshot.seed, snapshot.update_count
-                ));
+                self.workspace_layout.draw_browser_toggle(ui, compact);
+                let view = match self.page {
+                    Page::Universe => Some(&mut self.viewport),
+                    Page::Scales => None,
+                    Page::Fields => self
+                        .fields_page
+                        .view_for_toolbar(&self.inventory, &snapshot),
+                    Page::Phenomena => self.phenomena_page.view_for_toolbar(&snapshot),
+                    Page::SemanticState => self.semantic_state_page.view_for_toolbar(&snapshot),
+                };
+                if let Some(view) = view {
+                    if self.page == Page::SemanticState {
+                        let mut view_observation = self.session.context().clone();
+                        view_observation.selected_phenomenon = None;
+                        crate::ui::viewport_toolbar::draw_controls(
+                            ui,
+                            view,
+                            selection,
+                            &snapshot,
+                            &mut view_observation,
+                        );
+                    } else {
+                        crate::ui::viewport_toolbar::draw_controls(
+                            ui,
+                            view,
+                            selection,
+                            &snapshot,
+                            self.session.context_mut(),
+                        );
+                    }
+                }
+                self.workspace_layout.draw_inspector_toggle(ui, compact);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(!self.viewport_ui.is_translating(), |ui| {
-                        reset = ui.button("Reset").clicked();
-                        step = ui.button("Step").clicked();
-                        if ui
-                            .button(if self.running { "Pause" } else { "Run" })
-                            .clicked()
-                        {
+                        reset = crate::ui::menu::icon_button(
+                            ui,
+                            "Reset",
+                            crate::ui::menu::ToolbarIcon::Reset,
+                        )
+                        .clicked();
+                        step = crate::ui::menu::icon_button(
+                            ui,
+                            "Step",
+                            crate::ui::menu::ToolbarIcon::Step,
+                        )
+                        .clicked();
+                        let label = if self.running { "Pause" } else { "Run" };
+                        let icon = if self.running {
+                            crate::ui::menu::ToolbarIcon::Pause
+                        } else {
+                            crate::ui::menu::ToolbarIcon::Run
+                        };
+                        if crate::ui::menu::icon_button(ui, label, icon).clicked() {
                             self.running = !self.running;
                             run_toggled = true;
                             self.next_update = Instant::now() + UPDATE_INTERVAL;
@@ -189,7 +232,7 @@ impl WorkbenchApp {
 
         let mut requested_page = None;
         egui::Panel::left("workbench_navigator")
-            .default_size(54.0)
+            .default_size(workspace_layout::NAVIGATOR_WIDTH)
             .min_size(48.0)
             .resizable(false)
             .show(ui, |ui| {
@@ -230,15 +273,6 @@ impl WorkbenchApp {
                 }
                 workspace_layout::show_pane(ui, panes.view, |ui| {
                     ui.set_min_size(panes.view.size());
-                    crate::ui::viewport_toolbar::draw(
-                        ui,
-                        &mut self.workspace_layout,
-                        &mut self.viewport,
-                        selection,
-                        &snapshot,
-                        self.session.context_mut(),
-                        |_| {},
-                    );
                     let (observation, state) = self.session.observation_and_state_mut();
                     pending_edit = viewport_ui::draw(
                         ui,
@@ -283,7 +317,6 @@ impl WorkbenchApp {
                     &snapshot,
                     state,
                     observation,
-                    selection,
                     &mut self.workspace_layout,
                 );
             }
@@ -449,6 +482,24 @@ fn paint_page_icon(painter: &egui::Painter, rect: egui::Rect, page: Page, color:
     }
 }
 
+fn draw_usf_logo(ui: &mut egui::Ui) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+    let center = rect.center();
+    let color = ui.visuals().strong_text_color();
+    let stroke = egui::Stroke::new(1.5, color);
+    let painter = ui.painter();
+    painter.circle_stroke(center, 7.0, stroke);
+    painter.line_segment(
+        [
+            center + egui::vec2(-4.5, 4.5),
+            center + egui::vec2(4.5, -4.5),
+        ],
+        stroke,
+    );
+    painter.circle_filled(center + egui::vec2(4.0, -4.0), 2.0, color);
+    response.on_hover_text("USF");
+}
+
 fn context_wants_clear(context: &egui::Context) -> bool {
     !context.egui_wants_keyboard_input()
         && context.input(|input| input.key_pressed(egui::Key::Escape))
@@ -460,7 +511,7 @@ fn draw_universe_browse(
     selection: &mut SelectionState,
     ui: &mut egui::Ui,
 ) {
-    crate::ui::browser::Browser::new("Universe", "universe_browse").show(ui, |ui| {
+    crate::ui::browser::Browser::new("universe_browse").show(ui, |ui| {
         ui.label("Scale");
         egui::ComboBox::from_id_salt("universe_scale")
             .selected_text(observation.scale.as_deref().unwrap_or("0"))

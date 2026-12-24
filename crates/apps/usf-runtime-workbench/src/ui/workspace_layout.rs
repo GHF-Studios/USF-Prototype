@@ -3,13 +3,13 @@
 //! This module contains presentation state only. It does not own observation,
 //! camera, or simulation state.
 
-use eframe::egui::{self, Align, Layout, Pos2, Rect, Sense, UiBuilder, Vec2};
+use eframe::egui::{self, Pos2, Rect, Sense, UiBuilder};
 
 const MAIN_MIN_WIDTH: f32 = 500.0;
 const BROWSE_MIN_WIDTH: f32 = 160.0;
 const INSPECT_MIN_WIDTH: f32 = 190.0;
 const COMPACT_BREAKPOINT: f32 = 1_050.0;
-const DRAWER_BAR_HEIGHT: f32 = 30.0;
+pub const NAVIGATOR_WIDTH: f32 = 54.0;
 const SPLITTER_WIDTH: f32 = 6.0;
 
 #[derive(Clone, Debug)]
@@ -36,8 +36,6 @@ pub struct WorkspacePaneRects {
     pub browse: Option<Rect>,
     pub view: Rect,
     pub inspector: Option<Rect>,
-    pub browse_tab: Option<Rect>,
-    pub inspect_tab: Option<Rect>,
     pub browse_splitter: Option<Rect>,
     pub inspect_splitter: Option<Rect>,
 }
@@ -59,8 +57,6 @@ impl Default for WorkspacePaneRects {
             browse: None,
             view: Rect::NOTHING,
             inspector: None,
-            browse_tab: None,
-            inspect_tab: None,
             browse_splitter: None,
             inspect_splitter: None,
         }
@@ -68,6 +64,10 @@ impl Default for WorkspacePaneRects {
 }
 
 impl WorkspaceLayoutState {
+    pub fn is_compact_window(width: f32) -> bool {
+        width - NAVIGATOR_WIDTH < COMPACT_BREAKPOINT
+    }
+
     /// Allocate the active page's shared Browse / View / Inspect workspace.
     pub fn begin(&mut self, ui: &mut egui::Ui) -> WorkspacePaneRects {
         let panes = self.allocate(ui.available_rect_before_wrap());
@@ -75,12 +75,49 @@ impl WorkspaceLayoutState {
         panes
     }
 
-    /// Show the one shared control for changing Browse and Inspect visibility.
-    pub fn draw_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::toolbar(ui, "Panes", crate::ui::menu::ToolbarIcon::Panes, |ui| {
-            ui.checkbox(&mut self.browse_visible, "Browse");
-            ui.checkbox(&mut self.inspect_visible, "Inspect");
-        });
+    pub fn draw_browser_toggle(&mut self, ui: &mut egui::Ui, compact: bool) {
+        if crate::ui::menu::toggle_button(
+            ui,
+            "Browser",
+            crate::ui::menu::ToolbarIcon::Browser,
+            self.browse_visible,
+        )
+        .clicked()
+        {
+            if compact {
+                if self.browse_visible {
+                    self.browse_visible = false;
+                    self.inspect_visible = false;
+                } else {
+                    self.browse_visible = true;
+                    self.inspect_visible = false;
+                }
+            } else {
+                self.browse_visible = !self.browse_visible;
+            }
+        }
+    }
+
+    pub fn draw_inspector_toggle(&mut self, ui: &mut egui::Ui, compact: bool) {
+        if crate::ui::menu::toggle_button(
+            ui,
+            "Inspector",
+            crate::ui::menu::ToolbarIcon::Inspector,
+            self.inspect_visible && (!compact || !self.browse_visible),
+        )
+        .clicked()
+        {
+            if compact {
+                if self.inspect_visible && !self.browse_visible {
+                    self.inspect_visible = false;
+                } else {
+                    self.inspect_visible = true;
+                    self.browse_visible = false;
+                }
+            } else {
+                self.inspect_visible = !self.inspect_visible;
+            }
+        }
     }
 
     /// Allocate panes while keeping the main view at least 500×350 whenever
@@ -91,21 +128,9 @@ impl WorkspaceLayoutState {
             ..Default::default()
         };
         if compact {
-            let bar = Rect::from_min_size(
-                available.min,
-                Vec2::new(available.width(), DRAWER_BAR_HEIGHT.min(available.height())),
-            );
-            result.browse_tab = Some(Rect::from_min_size(
-                bar.min,
-                Vec2::new((bar.width() / 2.0).floor(), bar.height()),
-            ));
-            result.inspect_tab = Some(Rect::from_min_max(
-                Pos2::new(bar.center().x, bar.min.y),
-                bar.max,
-            ));
-            let content = Rect::from_min_max(Pos2::new(available.min.x, bar.max.y), available.max);
             let show_browse = self.browse_visible;
             let show_inspector = self.inspect_visible && !self.browse_visible;
+            let content = available;
             let side_width = if show_browse {
                 Some(self.browse_width.clamp(
                     BROWSE_MIN_WIDTH,
@@ -191,39 +216,8 @@ impl WorkspaceLayoutState {
         result
     }
 
-    /// Draw splitters and compact drawer tabs, updating only presentation widths/visibility.
+    /// Draw splitters, updating only presentation widths and visibility.
     pub fn interact(&mut self, ui: &mut egui::Ui, panes: &WorkspacePaneRects) {
-        if let Some(rect) = panes.browse_tab {
-            ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let response = ui.add_sized(
-                        ui.available_size(),
-                        egui::Button::selectable(self.browse_visible, "Browse"),
-                    );
-                    if response.clicked() {
-                        self.browse_visible = !self.browse_visible || self.inspect_visible;
-                        self.inspect_visible = false;
-                    }
-                });
-            });
-        }
-        if let Some(rect) = panes.inspect_tab {
-            ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let response = ui.add_sized(
-                        ui.available_size(),
-                        egui::Button::selectable(
-                            self.inspect_visible && !self.browse_visible,
-                            "Inspect",
-                        ),
-                    );
-                    if response.clicked() {
-                        self.inspect_visible = !self.inspect_visible || self.browse_visible;
-                        self.browse_visible = false;
-                    }
-                });
-            });
-        }
         if let Some(rect) = panes.browse_splitter {
             let response = ui.interact(rect, ui.scope_id().with("browse_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);

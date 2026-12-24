@@ -4,5 +4,5 @@ fn main() {
     let definition = gravity_poc();
     let inventory = definition.inventory();
     let state = definition.instantiate(42);
-    ui::run_native("USF Runtime Workbench", state, inventory).expect("run USF Runtime Workbench");
+    ui::run_native("USF", state, inventory).expect("run USF");
 }

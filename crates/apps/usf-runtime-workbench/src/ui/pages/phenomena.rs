@@ -35,6 +35,14 @@ pub struct PhenomenaPage {
 }
 
 impl PhenomenaPage {
+    pub(crate) fn view_for_toolbar(
+        &mut self,
+        snapshot: &UniverseSnapshot,
+    ) -> Option<&mut ViewState> {
+        self.ensure_view(snapshot);
+        self.view.as_mut()
+    }
+
     pub fn release_cursor(&mut self, context: &egui::Context) {
         if let Some(view) = &mut self.view {
             canvas_navigation::release_cursor(context, view);
@@ -68,17 +76,6 @@ impl PhenomenaPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            if let Some(view) = &mut self.view {
-                crate::ui::viewport_toolbar::draw(
-                    ui,
-                    layout,
-                    view,
-                    selection,
-                    snapshot,
-                    observation,
-                    |_| {},
-                );
-            }
             self.draw_spatial(ui, snapshot, state, observation, selection);
         });
         if let Some(rect) = panes.inspector {
@@ -120,8 +117,7 @@ impl PhenomenaPage {
         ui.vertical(|ui| {
             ui.vertical(|ui| {
                 ui.set_min_width(ui.available_width().min(270.0));
-                let browser = crate::ui::browser::Browser::new("Phenomena", "phenomena_hierarchy");
-                browser.header(ui);
+                let browser = crate::ui::browser::Browser::new("phenomena_hierarchy");
                 draw_selection_toolbar(ui, snapshot, selection, pending);
                 self.apply_feedback.draw(ui, "change");
                 ui.label(
