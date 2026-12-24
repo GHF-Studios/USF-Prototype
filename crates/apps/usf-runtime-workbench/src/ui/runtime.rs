@@ -501,7 +501,10 @@ fn draw_universe_browse(
         .id_salt("universe_browse")
         .max_height(ui.available_height())
         .show(ui, |ui| {
-            ui.heading("Universe");
+            ui.horizontal(|ui| {
+                ui.strong("Browser");
+                ui.weak("Universe");
+            });
             ui.separator();
             ui.label("Scale");
             egui::ComboBox::from_id_salt("universe_scale")

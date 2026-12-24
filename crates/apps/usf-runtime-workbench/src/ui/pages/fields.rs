@@ -255,7 +255,10 @@ impl FieldsPage {
         observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
-        ui.heading("Fields");
+        ui.horizontal(|ui| {
+            ui.strong("Browser");
+            ui.weak("Fields");
+        });
         ui.horizontal(|ui| {
             ui.selectable_value(
                 &mut self.browser_section,
