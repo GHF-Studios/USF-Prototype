@@ -26,7 +26,7 @@ impl Browser {
     }
 
     pub fn scroll<R>(self, ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        egui::ScrollArea::vertical()
+        egui::ScrollArea::both()
             .id_salt(self.scroll_id)
             .auto_shrink([false, false])
             .max_height(ui.available_height())

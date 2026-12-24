@@ -11,7 +11,7 @@ pub fn show<R>(
 ) -> R {
     ui.strong("Inspector");
     ui.separator();
-    egui::ScrollArea::vertical()
+    egui::ScrollArea::both()
         .id_salt(id)
         .auto_shrink([false, false])
         .max_height(ui.available_height())
