@@ -1,9 +1,9 @@
 use crate::runtime_api::UniverseSnapshot;
-pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewInstance;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
-use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
+use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
 
 const WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
@@ -26,7 +26,7 @@ pub enum ViewMode {
     Perspective,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CameraTarget {
     Phenomenon(PhenomenonId),
     SemanticState(SemanticStateId),
@@ -37,9 +37,10 @@ pub enum CameraTarget {
 pub struct ViewState {
     pub mode: ViewMode,
     pub cursor_locked: bool,
-    /// Camera follows the selected subject until the user pans or flies.
+    /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
     pub tracking_target: Option<CameraTarget>,
+    boom_lengths: BTreeMap<CameraTarget, f64>,
     target_needs_framing: bool,
     /// Camera's world-space position. In perspective mode this is a view-only
     /// offset from `focus_point`.
@@ -64,6 +65,7 @@ impl Default for ViewState {
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,
+            boom_lengths: BTreeMap::new(),
             target_needs_framing: false,
             position: [11.956_262, -11.956_262, 6.172_16],
             focus_point: [0.0; 3],
@@ -83,8 +85,25 @@ impl ViewState {
         if !self.tracking_enabled || self.tracking_target == target {
             return;
         }
-        self.target_needs_framing = target.is_some();
+        self.remember_tracking_boom();
+        self.target_needs_framing = target.as_ref().is_some_and(|target| {
+            if let Some(boom_length) = self.boom_lengths.get(target).copied() {
+                self.boom_length = boom_length;
+                false
+            } else {
+                true
+            }
+        });
         self.tracking_target = target;
+    }
+
+    fn remember_tracking_boom(&mut self) {
+        if self.mode != ViewMode::Perspective || !self.boom_length.is_finite() {
+            return;
+        }
+        if let Some(target) = self.tracking_target.clone() {
+            self.boom_lengths.insert(target, self.boom_length);
+        }
     }
 
     /// Follow the live center of the selected extent while preserving the
@@ -122,6 +141,7 @@ impl ViewState {
     }
 
     pub fn release_tracking(&mut self) {
+        self.remember_tracking_boom();
         self.tracking_enabled = false;
         self.tracking_target = None;
         self.target_needs_framing = false;
@@ -165,6 +185,7 @@ impl ViewState {
                 self.position = std::array::from_fn(|axis| extent[axis] - forward[axis] * distance);
             }
         }
+        self.remember_tracking_boom();
     }
 }
 
@@ -387,6 +408,7 @@ pub(crate) fn place_camera_on_boom(view: &mut ViewState) {
     };
     view.boom_length = boom;
     view.position = std::array::from_fn(|axis| view.focus_point[axis] - forward[axis] * boom);
+    view.remember_tracking_boom();
 }
 
 pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
