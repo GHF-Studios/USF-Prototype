@@ -164,6 +164,20 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             }
         };
 
+        let separation = masses[0]
+            .state()
+            .position
+            .subtract(masses[1].state().position)
+            .magnitude();
+        let contact_distance = masses[0].state().radius + masses[1].state().radius;
+        if !separation.is_finite() || separation <= contact_distance {
+            self.entry_evidence = 0;
+            return ClassificationObservation::NoCandidate {
+                reason: "Trajectory mode: overlapping spheres are not an isolated Kepler pair"
+                    .into(),
+            };
+        }
+
         // Evidence only accumulates for one stable candidate. A changing
         // source pair must establish its own three consecutive observations.
         if self.entry_pair != Some(pair) || self.entry_field.as_ref() != Some(&inputs.source_field)

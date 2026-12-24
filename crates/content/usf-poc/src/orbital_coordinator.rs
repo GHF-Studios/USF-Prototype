@@ -14,10 +14,10 @@ use usf_core::classifier::Classifier;
 use usf_core::field::FieldId;
 
 use super::{
-    model_selection::{self, KeplerSelection, NBodySelection},
-    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
     ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
     OrbitalClassifier, OrbitalClassifierDefinition,
+    model_selection::{self, KeplerSelection, NBodySelection},
+    semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
 };
 
 /// POC integration coordinator joining classification, model selection, and
@@ -161,7 +161,7 @@ impl OrbitalCoordinator {
         let observation = if model_selection::has_isolated_two_body_sources(next, sources) {
             let classified = sources
                 .iter()
-                .filter(|source| source.state().mass > 0.0)
+                .filter(|source| source.state().mass() > 0.0)
                 .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
                 .collect::<Vec<_>>();
             self.classifier.classify(&OrbitalClassificationInputs {
@@ -336,8 +336,8 @@ fn differential_perturbation_ratio(
         .position
         .subtract(first.state().position)
         .magnitude();
-    let reference =
-        gravitational_constant * (first.state().mass + second.state().mass) / separation.powi(2);
+    let reference = gravitational_constant * (first.state().mass() + second.state().mass())
+        / separation.powi(2);
     if !reference.is_finite() || reference <= f64::MIN_POSITIVE {
         return f64::INFINITY;
     }

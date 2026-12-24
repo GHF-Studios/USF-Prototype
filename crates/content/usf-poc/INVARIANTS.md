@@ -14,9 +14,11 @@ below explain design invariants; they do not claim independent verification.
   matches the descriptive relationships. Runtime edits apply to an
   instantiated state and do not rewrite the authored definition.
 
-- A live `PointMass` is a Phenomenon. Its identity, mass, position, and
-  velocity belong to Phenomenon state; the POC does not store a collection of
-  point masses in a Field.
+- A live `PointMass` is a Phenomenon with uniform spherical extent. Its
+  identity, radius, average density, position, and velocity belong to
+  Phenomenon state. The POC `MassClassifier` is the canonical derivation of
+  total mass as `4/3 π r³ρ`, consumed by both Phenomenon state and Mass Field
+  source data. The POC does not store Phenomena in a Field.
 - The live point-mass collection is the POC's source of truth for these actors.
   The workbench-facing hierarchy snapshot derives each actor's identity,
   PointMass type, display name, parent, and properties from that state. It is
@@ -26,28 +28,25 @@ below explain design invariants; they do not claim independent verification.
   parent hierarchy.
 - Phenomenon identity is exposed through `PhenomenonSnapshot.id`, not as an
   editable PointMass property. The inventory, observation projection, and
-  command parser share the same authored IDs for mass, position, and velocity;
-  a create command cannot choose or replace its identity.
+  command parser share the same authored IDs for radius, average density,
+  position, and velocity; a create command cannot choose or replace identity.
 - Orbital Semantic State's top-level property IDs and active-model display keys
   are authored beside its POC value type, then shared by inventory declaration,
   snapshot projection, diagnostics, and edit decoding. The nested
   `OrbitalElements` record's
   IDs are shared by projection and edit decoding; that nested schema is not
   separately represented in `DefinitionInventory`.
-- The `mass` Field is an exact point-source measure over finite positions and
-  finite nonnegative contributions: it sums masses at the requested world
-  position and returns zero elsewhere. A zero contribution is valid here;
-  nonnegative mass and identity uniqueness are Phenomenon validation, while
-  positive mass is required only for a body participating in the POC's exact
-  two-body orbit.
-  It is not a continuous density and does not imply a storage layout.
-- The POC mass Field reports each distinct position with a contribution once.
-  Gravity evaluation discovers its source positions from the same mass Field
-  instance it samples, so Field data and Kernel source locations cannot diverge
-  in the production adapter. This is a POC-specific discovery rule; it does
-  not define a general contributor-enumeration contract in Core. Definition
-  validation and runtime Field replacement pass the already-constructed mass
-  Field to the Kernel; they do not reconstruct it from a second projection.
+- The `mass` Field is a continuous scalar density: each source contributes its
+  average density at every point inside its spherical extent, and overlapping
+  contributions add. A zero density is valid and samples as zero. The Field is
+  analytical and allocates no grid; this is a POC representation choice, not a
+  storage requirement for Fields in general.
+- A `MassSource` carries the sphere's center, radius, and average density as
+  the procedural source description. `MassField` samples that description,
+  while `GravityKernel` copies the same source definitions into the computed
+  acceleration Field. The Kernel does not infer a procedure from sampled
+  density values. This source-discovery contract is POC-specific and does not
+  define a general Field-domain contract in Core.
 - The POC authors Field-to-Phenomenon contribution membership separately from
   Phenomenon state. Relations use `FieldId` and stable `PhenomenonId`; Bevy
   entity handles are not the link. The initial `mass` Field membership comes
@@ -80,15 +79,14 @@ below explain design invariants; they do not claim independent verification.
   targets and evolve under the pair's computed gravity Field without
   contributing back to it. This transition is a POC policy, not a Core
   authority contract.
-- `gravity-acceleration` is evaluated at the requested position by the gravity
-  Kernel from scalar mass samples and source locations exposed by the mass
-  Field. The POC `MassSourceField` contract pairs sampling with source-domain
-  discovery, so the Kernel does not depend on PointMass or a Field storage
-  representation. The dedicated POC integration module projects PointMass
-  values into the mass Field; the gravity Field module does not construct
-  itself from Phenomena. No canonical grid is allocated.
-  Missing input, an invalid sampled mass, and failed input sampling remain
-  distinct errors.
+- `gravity-acceleration` is computed by the Gravity Kernel from spherical
+  source definitions supplied by the Mass Field. Outside each sphere the
+  acceleration follows the inverse-square law; inside a uniform sphere it is
+  linear with distance from that sphere's center. Contributions superpose.
+  Optional softening modifies the N-body Field, while exact orbital evolution
+  is only eligible for a non-overlapping isolated pair, where both bodies are
+  in the external inverse-square region. The Field is evaluated at arbitrary
+  positions and no canonical grid is allocated.
 - N-body velocity-Verlet advancement samples this computed `GravitationalField`
   at each body's current and candidate next position. Both acceleration stages
   therefore use the same MassField-to-Kernel path as direct field observation;
@@ -148,11 +146,12 @@ below explain design invariants; they do not claim independent verification.
   rejects an incoherent result before final POC publication. This is the
   current orbital POC's validity rule, not a general Semantic-State lifecycle
   contract.
-- The POC gravity Kernel consumes a sampled mass Field, not a Phenomenon
-  state type. The current content defines one Phenomenon type, PointMass, and
-  one `MassFieldContributors` set selecting which PointMass identities source
-  the mass Field. Every live PointMass remains an evolution target; contributor
-  membership controls Field sourcing and dependent gravity/orbit behavior.
+- The POC gravity Kernel consumes source definitions attached to a mass Field,
+  not a Phenomenon state type. The current content defines one Phenomenon type,
+  PointMass, and one `MassFieldContributors` set selecting which PointMass
+  identities source the mass Field. Every live PointMass remains an evolution
+  target; contributor membership controls Field sourcing and dependent
+  gravity/orbit behavior.
 - `ClassificationObservation` represents either no candidate with a reason or
   a candidate paired with positive consecutive-observation evidence and its
   nonzero required threshold. A confirmed candidate is derived from those
@@ -260,7 +259,7 @@ below explain design invariants; they do not claim independent verification.
   logical ID is the authored mass Field ID. Successful evaluation returns a
   `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
   callers cannot accidentally label this Kernel's result as another Field.
-  Its input selects positive softening or the exact inverse-square law. These
+  Its input selects positive softening or unsoftened sphere gravity. These
   are configurations of one authored POC Kernel and one output Field, not
   separate Kernel definitions. Inventory dependencies are projected from the
   concrete POC type. The Core `Kernel<Inputs>` contract makes typed

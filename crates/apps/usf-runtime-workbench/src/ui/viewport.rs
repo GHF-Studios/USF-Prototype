@@ -1,7 +1,7 @@
 use crate::runtime_api::FieldProbe;
-use crate::ui::visualization::representations::ViewInstance;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewInstance;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
@@ -59,6 +59,38 @@ impl Default for ViewState {
             vertical_fov_degrees: 60.0,
             movement_speed: 14.4,
             instances: Vec::new(),
+        }
+    }
+}
+
+impl ViewState {
+    /// Move the observer to a stable orbit around a world-space extent. In
+    /// perspective mode the camera stays outside the extent and keeps its
+    /// current viewing direction; wheel zoom changes the resulting boom.
+    pub fn focus_extent(&mut self, extent: [f64; 3], radius: f64, aspect: f32) {
+        if !extent.iter().all(|coordinate| coordinate.is_finite())
+            || !radius.is_finite()
+            || radius < 0.0
+        {
+            return;
+        }
+        match self.mode {
+            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+                self.position = extent;
+                self.focus_point = extent;
+                self.range = (radius * 1.3).max(0.1);
+            }
+            ViewMode::Perspective => {
+                let aspect = f64::from(aspect).max(0.1);
+                let half_fov = vertical_fov_radians(self) * 0.5;
+                let horizontal_half_fov = (half_fov.tan() * aspect).atan();
+                let limiting_half_fov = half_fov.min(horizontal_half_fov);
+                let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
+                let (_, _, forward) = camera_basis(self);
+                self.focus_point = extent;
+                self.boom_length = distance;
+                self.position = std::array::from_fn(|axis| extent[axis] - forward[axis] * distance);
+            }
         }
     }
 }

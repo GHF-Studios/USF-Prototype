@@ -194,6 +194,7 @@ fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoi
                 },
                 phenomenon_id: Some(item.id),
                 position,
+                radius: item.spatial_extent.map(|extent| extent.radius),
                 weight: None,
                 label: item.name.clone(),
             })

@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
+    ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
     ui::visualization::{
+        Dataset,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
-        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -30,6 +30,7 @@ struct DisplayRow {
 #[derive(Default)]
 pub struct PhenomenaPage {
     view: Option<ViewState>,
+    last_auto_focused: Option<PhenomenonId>,
     filter: String,
     apply_feedback: ActionFeedback,
 }
@@ -46,6 +47,19 @@ impl PhenomenaPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_view(snapshot);
+        if observation.selected_phenomenon != self.last_auto_focused {
+            if let Some(extent) = observation
+                .selected_phenomenon
+                .and_then(|id| snapshot.phenomena.iter().find(|item| item.id == id))
+                .and_then(|item| item.spatial_extent)
+            {
+                if let Some(view) = &mut self.view {
+                    view.focus_extent(extent.center, extent.radius, 1.0);
+                    observation.location = view.position.to_vec();
+                }
+            }
+            self.last_auto_focused = observation.selected_phenomenon;
+        }
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -648,6 +662,7 @@ fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
         properties: item
             .properties
             .iter()
+            .filter(|property| property.id != "mass")
             .map(|property| PhenomenonPropertyValue {
                 id: property.id.clone(),
                 value: property.value.clone(),

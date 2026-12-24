@@ -110,6 +110,7 @@ impl eframe::App for WorkbenchApp {
 impl WorkbenchApp {
     fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
+        let selection_before_ui = self.session.context().selected_phenomenon;
         if self.page != Page::Universe {
             canvas_navigation::release_cursor(&context, &mut self.viewport);
         }
@@ -345,6 +346,17 @@ impl WorkbenchApp {
         if self.session.context().selected_phenomenon != self.selection.focused() {
             let focused = self.session.context().selected_phenomenon;
             self.selection.focus_only(focused);
+        }
+        let focused = self.selection.focused();
+        if focused != selection_before_ui {
+            if let Some(extent) = focused
+                .and_then(|id| snapshot.phenomena.iter().find(|item| item.id == id))
+                .and_then(|item| item.spatial_extent)
+            {
+                self.viewport
+                    .focus_extent(extent.center, extent.radius, 1.0);
+                self.session.context_mut().location = self.viewport.position.to_vec();
+            }
         }
 
         if reset {

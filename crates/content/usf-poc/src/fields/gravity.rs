@@ -1,10 +1,13 @@
-use crate::gravity::{GravityError, Vec3};
+use crate::{
+    fields::mass::MassSource,
+    gravity::{GravityError, Vec3},
+};
 use usf_core::field::FieldRead;
 
-/// Computed vector Field built by the POC Kernel from scalar point-source samples.
-/// Owned source samples are private evaluation data, never a canonical grid.
+/// Computed vector Field built from the Mass Field's spherical source
+/// definitions. No sampled grid is required.
 pub struct GravitationalField {
-    pub(crate) sources: Vec<(Vec3, f64)>,
+    pub(crate) sources: Vec<MassSource>,
     pub(crate) gravitational_constant: f64,
     pub(crate) softening: Option<f64>,
 }
@@ -21,20 +24,34 @@ impl GravitationalField {
         }
         self.sources
             .iter()
-            .try_fold(Vec3([0.0; 3]), |total, (source, mass)| {
-                let displacement = source.subtract(position);
-                let mut distance_squared = displacement.squared_length();
+            .try_fold(Vec3([0.0; 3]), |total, source| {
+                let displacement = source.position.subtract(position);
+                let distance_squared = displacement.squared_length();
                 if !distance_squared.is_finite() {
                     return Err(GravityError::NumericalOverflow);
                 }
-                if let Some(softening) = self.softening {
-                    distance_squared += softening * softening;
-                } else if distance_squared <= 1.0e-24 {
-                    return Err(GravityError::SingularUnsoftenedSample);
+                let distance = distance_squared.sqrt();
+                let mass = source.total_mass();
+                let enclosed_mass = if distance < source.radius {
+                    mass * (distance / source.radius).powi(3)
+                } else {
+                    mass
+                };
+                let softened_distance_squared =
+                    self.softening.map_or(distance_squared, |softening| {
+                        distance_squared + softening * softening
+                    });
+                if !enclosed_mass.is_finite() || !softened_distance_squared.is_finite() {
+                    return Err(GravityError::NumericalOverflow);
                 }
-                let scale = self.gravitational_constant * mass / distance_squared.powf(1.5);
+                let scale = if distance_squared == 0.0 {
+                    0.0
+                } else {
+                    self.gravitational_constant * enclosed_mass
+                        / softened_distance_squared.powf(1.5)
+                };
                 let next = total.add(displacement.scale(scale));
-                if distance_squared.is_finite() && next.is_finite() {
+                if scale.is_finite() && next.is_finite() {
                     Ok(next)
                 } else {
                     Err(GravityError::NumericalOverflow)

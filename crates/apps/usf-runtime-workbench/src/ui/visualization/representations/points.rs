@@ -1,6 +1,11 @@
 //! World point representation and its per-instance settings.
-use super::{DrawContext, MethodDescriptor, MethodId, MethodSettings, PointSettings};
-use crate::{ui::viewport::project_world, ui::visualization::Dataset};
+use super::{
+    DrawContext, InteractivePoint, MethodDescriptor, MethodId, MethodSettings, PointSettings,
+};
+use crate::{
+    ui::viewport::{ViewMode, camera_basis, project_world},
+    ui::visualization::{Dataset, WorldPoint},
+};
 use eframe::egui::{self, Color32, Stroke, Vec2};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
@@ -30,6 +35,7 @@ fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), S
     else {
         return Err("Points expects world point data".into());
     };
+    let mut interactive = Vec::with_capacity(values.len());
     for point in values {
         let Some(position) = project_world(point.position, context.view, context.rect) else {
             continue;
@@ -40,7 +46,11 @@ fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), S
         } else {
             Color32::from_rgb(92, 178, 246)
         };
-        let radius = settings.radius_pixels;
+        let radius = screen_radius(point, context, settings.radius_pixels);
+        interactive.push(InteractivePoint {
+            point: point.clone(),
+            radius_pixels: radius,
+        });
         context
             .painter
             .circle_filled(position, radius + if selected { 2.0 } else { 0.0 }, fill);
@@ -69,11 +79,28 @@ fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), S
             );
         }
     }
-    context
-        .points
-        .extend(values.iter().cloned().map(|point| super::InteractivePoint {
-            point,
-            radius_pixels: settings.radius_pixels,
-        }));
+    context.points.extend(interactive);
     Ok(())
+}
+
+fn screen_radius(point: &WorldPoint, context: &DrawContext<'_>, fallback: f32) -> f32 {
+    let Some(world_radius) = point.radius else {
+        return fallback;
+    };
+    let offset = match context.view.mode {
+        ViewMode::Xy | ViewMode::Xz => [world_radius, 0.0, 0.0],
+        ViewMode::Yz => [0.0, world_radius, 0.0],
+        ViewMode::Perspective => {
+            let (right, _, _) = camera_basis(context.view);
+            right.map(|coordinate| coordinate * world_radius)
+        }
+    };
+    let edge = std::array::from_fn(|axis| point.position[axis] + offset[axis]);
+    match (
+        project_world(point.position, context.view, context.rect),
+        project_world(edge, context.view, context.rect),
+    ) {
+        (Some(center), Some(edge)) => edge.distance(center).max(2.0),
+        _ => 2.0,
+    }
 }

@@ -240,8 +240,12 @@ pub fn validate_point_masses(bodies: &[PointMass]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
         if body.id() == UNIVERSE_ID
-            || !body.state().mass.is_finite()
-            || body.state().mass < 0.0
+            || !body.state().radius.is_finite()
+            || body.state().radius <= 0.0
+            || !body.state().radius.powi(2).is_finite()
+            || !body.state().average_density.is_finite()
+            || body.state().average_density < 0.0
+            || !body.state().mass().is_finite()
             || !body.state().position.is_finite()
             || !body.state().velocity.is_finite()
         {

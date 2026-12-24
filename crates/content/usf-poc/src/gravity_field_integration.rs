@@ -35,7 +35,8 @@ pub fn mass_field_contributions(
     contributing_masses(masses, contributors)
         .map(|mass| MassSource {
             position: mass.state().position,
-            mass: mass.state().mass,
+            radius: mass.state().radius,
+            average_density: mass.state().average_density,
         })
         .collect()
 }
@@ -46,7 +47,8 @@ pub fn mass_field_from_point_masses(
 ) -> Result<FieldInstance<MassField>, GravityError> {
     mass_field_from_sources(sources.iter().map(|source| MassSource {
         position: source.state().position,
-        mass: source.state().mass,
+        radius: source.state().radius,
+        average_density: source.state().average_density,
     }))
 }
 

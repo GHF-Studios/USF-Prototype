@@ -152,8 +152,8 @@ fn ideal_orbit_snapshots(
     ) else {
         return Vec::new();
     };
-    let mu =
-        settings.gravitational_constant * current.iter().map(|body| body.state().mass).sum::<f64>();
+    let mu = settings.gravitational_constant
+        * current.iter().map(|body| body.state().mass()).sum::<f64>();
     let period = std::f64::consts::TAU * (elements.semi_major_axis.powi(3) / mu).sqrt();
     if !period.is_finite() || period <= 0.0 {
         return Vec::new();

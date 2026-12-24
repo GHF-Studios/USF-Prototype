@@ -51,6 +51,8 @@ pub struct WorldPoint {
     pub source: SourceIdentity,
     pub phenomenon_id: Option<PhenomenonId>,
     pub position: [f64; 3],
+    /// Physical sphere radius, when supplied by the source Phenomenon.
+    pub radius: Option<f64>,
     pub label: String,
     pub weight: Option<f64>,
 }

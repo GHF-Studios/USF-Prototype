@@ -141,6 +141,6 @@ fn orbital_mean_motion(
     masses: &[PointMass],
     gravitational_constant: f64,
 ) -> f64 {
-    let mass_sum: f64 = masses.iter().map(|body| body.state().mass).sum();
+    let mass_sum: f64 = masses.iter().map(|body| body.state().mass()).sum();
     (gravitational_constant * mass_sum / elements.semi_major_axis.powi(3)).sqrt()
 }

@@ -17,6 +17,7 @@ use usf_core::SemanticStateId;
 pub struct SemanticStatePage {
     view: Option<ViewState>,
     selected: Option<SemanticStateId>,
+    last_auto_focused: Option<SemanticStateId>,
     feedback: Option<(bool, String)>,
 }
 
@@ -82,6 +83,17 @@ impl SemanticStatePage {
                     .find(|state| &state.id == id)
             })
             .or_else(|| snapshot.semantic_states.first());
+        if state.map(|state| &state.id) != self.last_auto_focused.as_ref() {
+            if let Some(state) = state {
+                if let (Some(view), Some(extent)) = (&mut self.view, state.spatial_extent) {
+                    view.focus_extent(extent.center, extent.radius, 1.0);
+                    observation.location = view.position.to_vec();
+                }
+                self.last_auto_focused = Some(state.id.clone());
+            } else {
+                self.last_auto_focused = None;
+            }
+        }
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
                 ui.heading("Semantic value");

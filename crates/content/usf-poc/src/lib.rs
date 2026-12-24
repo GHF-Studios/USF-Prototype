@@ -4,6 +4,7 @@ pub mod gravity;
 pub mod gravity_field_integration;
 pub mod gravity_runtime;
 pub mod kernels;
+pub mod mass_classifier;
 pub mod orbit;
 pub mod orbital;
 pub mod orbital_classifier;

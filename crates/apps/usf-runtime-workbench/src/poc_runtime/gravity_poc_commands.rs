@@ -14,8 +14,9 @@ use usf_poc::{
     orbit::OrbitalElements,
     orbital::ELEMENTS_PROPERTY_ID,
     phenomena::{
-        PointMassState, POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
-        POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        PointMassState,
     },
 };
 
@@ -234,15 +235,23 @@ pub(super) fn parse_point_mass_properties(
     phenomenon: usf_core::phenomenon::PhenomenonId,
     properties: Vec<PhenomenonPropertyValue>,
 ) -> Result<PointMass, RuntimeError> {
-    let mut mass = None;
+    let mut radius = None;
+    let mut average_density = None;
     let mut position = None;
     let mut velocity = None;
     for property in properties {
         let property_id = property.id;
         match (property_id.as_str(), property.value) {
-            (POINT_MASS_MASS_PROPERTY_ID, InspectableValue::Scalar(value)) => {
-                if mass.replace(value).is_some() {
-                    return Err(RuntimeError("duplicate PointMass field `mass`".into()));
+            (POINT_MASS_RADIUS_PROPERTY_ID, InspectableValue::Scalar(value)) => {
+                if radius.replace(value).is_some() {
+                    return Err(RuntimeError("duplicate sphere field `radius`".into()));
+                }
+            }
+            (POINT_MASS_DENSITY_PROPERTY_ID, InspectableValue::Scalar(value)) => {
+                if average_density.replace(value).is_some() {
+                    return Err(RuntimeError(
+                        "duplicate sphere field `average_density`".into(),
+                    ));
                 }
             }
             (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(value)) => {
@@ -261,7 +270,8 @@ pub(super) fn parse_point_mass_properties(
                 ));
             }
             (
-                POINT_MASS_MASS_PROPERTY_ID
+                POINT_MASS_RADIUS_PROPERTY_ID
+                | POINT_MASS_DENSITY_PROPERTY_ID
                 | POINT_MASS_POSITION_PROPERTY_ID
                 | POINT_MASS_VELOCITY_PROPERTY_ID,
                 _,
@@ -278,12 +288,17 @@ pub(super) fn parse_point_mass_properties(
             }
         }
     }
-    let mass =
-        parse_mass(mass.ok_or_else(|| RuntimeError("missing PointMass field `mass`".into()))?)?;
+    let radius =
+        parse_radius(radius.ok_or_else(|| RuntimeError("missing sphere field `radius`".into()))?)?;
+    let average_density = parse_density(
+        average_density
+            .ok_or_else(|| RuntimeError("missing sphere field `average_density`".into()))?,
+    )?;
     Ok(PointMass::new(
         phenomenon,
         PointMassState {
-            mass,
+            radius,
+            average_density,
             position: parse_vector(
                 "position",
                 position
@@ -304,8 +319,11 @@ fn set_point_mass_property(
     value: InspectableValue,
 ) -> Result<(), RuntimeError> {
     match (property_id, value) {
-        (POINT_MASS_MASS_PROPERTY_ID, InspectableValue::Scalar(mass)) => {
-            body.state_mut().mass = parse_mass(mass)?;
+        (POINT_MASS_RADIUS_PROPERTY_ID, InspectableValue::Scalar(radius)) => {
+            body.state_mut().radius = parse_radius(radius)?;
+        }
+        (POINT_MASS_DENSITY_PROPERTY_ID, InspectableValue::Scalar(density)) => {
+            body.state_mut().average_density = parse_density(density)?;
         }
         (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(position)) => {
             body.state_mut().position = parse_vector("position", position)?;
@@ -313,7 +331,8 @@ fn set_point_mass_property(
         (POINT_MASS_VELOCITY_PROPERTY_ID, InspectableValue::Vector(velocity)) => {
             body.state_mut().velocity = parse_vector("velocity", velocity)?;
         }
-        (POINT_MASS_MASS_PROPERTY_ID, _)
+        (POINT_MASS_RADIUS_PROPERTY_ID, _)
+        | (POINT_MASS_DENSITY_PROPERTY_ID, _)
         | (POINT_MASS_POSITION_PROPERTY_ID, _)
         | (POINT_MASS_VELOCITY_PROPERTY_ID, _) => {
             return Err(RuntimeError(format!(
@@ -343,12 +362,22 @@ fn parse_vector(name: &str, values: Vec<f64>) -> Result<Vec3, RuntimeError> {
     Ok(Vec3(axes))
 }
 
-fn parse_mass(mass: f64) -> Result<f64, RuntimeError> {
-    if mass.is_finite() && mass >= 0.0 {
-        Ok(mass)
+fn parse_radius(radius: f64) -> Result<f64, RuntimeError> {
+    if radius.is_finite() && radius > 0.0 {
+        Ok(radius)
     } else {
         Err(RuntimeError(
-            "PointMass mass must be finite and nonnegative".into(),
+            "sphere radius must be finite and positive".into(),
+        ))
+    }
+}
+
+fn parse_density(density: f64) -> Result<f64, RuntimeError> {
+    if density.is_finite() && density >= 0.0 {
+        Ok(density)
+    } else {
+        Err(RuntimeError(
+            "sphere average density must be finite and nonnegative".into(),
         ))
     }
 }

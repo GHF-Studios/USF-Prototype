@@ -1,8 +1,8 @@
 use crate::{
     fields::mass_contributors::MassFieldContributors,
-    gravity::{validate_point_masses, GravityError, GravitySettings, Vec3},
+    gravity::{GravityError, GravitySettings, Vec3, validate_point_masses},
     orbital_classifier::OrbitalClassifierDefinition,
-    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
+    phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
 };
 use std::collections::BTreeSet;
 
@@ -77,7 +77,8 @@ impl GravityDefinition {
                 PointMassPhenomenon::new(
                     MASS_A_ID,
                     PointMassState {
-                        mass: 1.0,
+                        radius: 0.1,
+                        average_density: 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3)),
                         position: Vec3([-1.0, 0.0, 0.0]),
                         velocity: Vec3([0.0, -0.5, 0.0]),
                     },
@@ -85,7 +86,8 @@ impl GravityDefinition {
                 PointMassPhenomenon::new(
                     MASS_B_ID,
                     PointMassState {
-                        mass: 1.0,
+                        radius: 0.1,
+                        average_density: 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3)),
                         position: Vec3([1.0, 0.0, 0.0]),
                         velocity: Vec3([0.0, 0.5, 0.0]),
                     },

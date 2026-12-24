@@ -68,7 +68,7 @@ fn exactly_two_influencing_sources(
 ) -> Option<[usf_core::phenomenon::PhenomenonId; 2]> {
     let mut ids = sources
         .iter()
-        .filter(|source| source.state().mass > 0.0)
+        .filter(|source| source.state().mass() > 0.0)
         .map(PointMass::id);
     let pair = [ids.next()?, ids.next()?];
     ids.next().is_none().then_some(pair)

@@ -4,6 +4,7 @@ use crate::{
     fields::{gravity::GravitationalField, mass::MassField},
     gravity::Vec3,
     kernels::gravity::GravityKernel,
+    mass_classifier::{MassClassification, MassClassifier},
     orbit::{OrbitPair, OrbitalElements},
     orbital::{
         ACTIVE_MODEL_PROPERTY_ID, ActiveModel, BARYCENTER_PROPERTY_ID,
@@ -12,8 +13,9 @@ use crate::{
     },
     orbital_classifier::{ClassificationObservation, OrbitalClassifier},
     phenomena::{
-        POINT_MASS_MASS_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_TYPE_ID,
-        POINT_MASS_VELOCITY_PROPERTY_ID, PointMassState,
+        POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+        PointMassState,
     },
 };
 use usf_core::definition::{
@@ -38,11 +40,13 @@ pub(super) fn build() -> DefinitionInventory {
         phenomenon_types: vec![
             PhenomenonTypeDefinition {
                 id: POINT_MASS_TYPE_ID.into(),
-                name: "Point mass".into(),
+                name: "Uniform-density sphere".into(),
                 rust_type: rust_type::<PointMassState>(),
-                description: "A PointMass Phenomenon owns its identity, mass, position, and velocity. The Universe hierarchy root is a POC presentation grouping.".into(),
+                description: "A spherical mass Phenomenon owns its identity, radius, average density, position, and velocity. Total mass is derived from sphere volume and density. The Universe hierarchy root is a POC presentation grouping.".into(),
                 properties: vec![
-                    property::<f64>(POINT_MASS_MASS_PROPERTY_ID, "Finite nonnegative mass."),
+                    property::<f64>("mass", "Derived total mass classified from radius and average density; read-only."),
+                    property::<f64>(POINT_MASS_RADIUS_PROPERTY_ID, "Finite positive spherical radius in world units."),
+                    property::<f64>(POINT_MASS_DENSITY_PROPERTY_ID, "Finite nonnegative uniform average density; total mass is derived from this value and radius."),
                     property::<Vec3>(POINT_MASS_POSITION_PROPERTY_ID, "Position in world coordinates."),
                     property::<Vec3>(POINT_MASS_VELOCITY_PROPERTY_ID, "Velocity in world coordinates."),
                 ],
@@ -52,11 +56,11 @@ pub(super) fn build() -> DefinitionInventory {
         fields: vec![
             FieldDefinition {
                 id: MassField::DEFINITION_ID.into(),
-                name: "Mass".into(),
+                name: "Mass density".into(),
                 rust_type: rust_type::<MassField>(),
                 address_type: rust_type::<Vec3>(),
                 value_type: rust_type::<f64>(),
-                description: "Exact point-source scalar mass: coincident Phenomena sum; other world positions are zero. This is not a continuous density.".into(),
+                description: "Analytical scalar density Field. Each uniform spherical mass contributes its average density inside its radius; overlapping distributions add. The Kernel also consumes the source definitions directly.".into(),
                 kind: FieldDefinitionKind::Computed,
                 source_field_ids: vec![],
             },
@@ -66,7 +70,7 @@ pub(super) fn build() -> DefinitionInventory {
                 rust_type: rust_type::<GravitationalField>(),
                 address_type: rust_type::<Vec3>(),
                 value_type: rust_type::<Vec3>(),
-                description: "Continuous computed acceleration sampled at a world position from masses at the selected scale; softened N-body or exact isolated two-body law according to the active model. No stored grid is allocated.".into(),
+                description: "Continuous acceleration Field derived from uniform spherical mass distributions. It is linear inside each sphere and inverse-square outside; optional numerical softening is applied in N-body mode.".into(),
                 kind: FieldDefinitionKind::Computed,
                 source_field_ids: GravitationalField::SOURCE_FIELD_IDS
                     .iter()
@@ -79,7 +83,7 @@ pub(super) fn build() -> DefinitionInventory {
                 id: GravityKernel::DEFINITION_ID.into(),
                 name: "Gravity interaction".into(),
                 rust_type: rust_type::<GravityKernel>(),
-                description: "Samples the scalar mass Field at each source address it exposes, then evaluates the vector acceleration Field with the configured point-source law.".into(),
+                description: "Copies spherical source definitions from the scalar density Field into the vector acceleration Field. It does not reconstruct the source procedure from sampled density values.".into(),
                 input_field_ids: GravityKernel::INPUT_FIELD_IDS
                     .iter()
                     .map(|id| (*id).into())
@@ -91,21 +95,35 @@ pub(super) fn build() -> DefinitionInventory {
                     .collect(),
             },
         ],
-        classifiers: vec![ClassifierDefinition {
-            id: OrbitalClassifier::DEFINITION_ID.into(),
-            name: "Orbital classifier".into(),
-            rust_type: rust_type::<OrbitalClassifier>(),
-            description: "Recognizes stable isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
-            input_field_ids: OrbitalClassifier::INPUT_FIELD_IDS
-                .iter()
-                .map(|id| (*id).into())
-                .collect(),
-            input_phenomenon_type_ids: OrbitalClassifier::INPUT_PHENOMENON_TYPE_IDS
-                .iter()
-                .map(|id| (*id).into())
-                .collect(),
-            result_rust_type: rust_type::<ClassificationObservation>(),
-        }],
+        classifiers: vec![
+            ClassifierDefinition {
+                id: MassClassifier::DEFINITION_ID.into(),
+                name: "Spherical mass classifier".into(),
+                rust_type: rust_type::<MassClassifier>(),
+                description: "Derives total mass from a spherical Phenomenon's radius and average density. This content model supports uniform-density spheres.".into(),
+                input_field_ids: Vec::new(),
+                input_phenomenon_type_ids: MassClassifier::INPUT_PHENOMENON_TYPE_IDS
+                    .iter()
+                    .map(|id| (*id).into())
+                    .collect(),
+                result_rust_type: rust_type::<Option<MassClassification>>(),
+            },
+            ClassifierDefinition {
+                id: OrbitalClassifier::DEFINITION_ID.into(),
+                name: "Orbital classifier".into(),
+                rust_type: rust_type::<OrbitalClassifier>(),
+                description: "Recognizes stable, non-overlapping isolated elliptic two-body motion with entry hysteresis and exposes classification evidence for the orbital coordinator.".into(),
+                input_field_ids: OrbitalClassifier::INPUT_FIELD_IDS
+                    .iter()
+                    .map(|id| (*id).into())
+                    .collect(),
+                input_phenomenon_type_ids: OrbitalClassifier::INPUT_PHENOMENON_TYPE_IDS
+                    .iter()
+                    .map(|id| (*id).into())
+                    .collect(),
+                result_rust_type: rust_type::<ClassificationObservation>(),
+            },
+        ],
         semantic_states: vec![SemanticStateDefinition {
             id: ORBITAL_STATE_DEFINITION_ID.into(),
             name: "Orbital semantic state".into(),

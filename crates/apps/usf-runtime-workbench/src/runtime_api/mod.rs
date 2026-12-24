@@ -2,7 +2,7 @@
 //! runtime tools. Kept outside USF Core because its snapshots and commands are
 //! an integration protocol, not the USF semantic vocabulary.
 
-use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 pub use usf_core::definition::DefinitionInventory;
 
@@ -172,9 +172,19 @@ pub struct SemanticStateSnapshot {
     /// ID of the authored semantic-state definition describing this value.
     pub definition_id: String,
     pub subject_ids: Vec<PhenomenonId>,
+    /// Content-derived world-space bound when this semantic value describes
+    /// a spatial region, such as a recognized orbit.
+    pub spatial_extent: Option<SpatialExtent>,
     pub value: InspectableValue,
     /// Top-level value properties accepted by this content instance's edit path.
     pub editable_property_ids: Vec<String>,
+}
+
+/// Spherical world-space bound used to frame a physical or semantic entity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialExtent {
+    pub center: [f64; 3],
+    pub radius: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -266,6 +276,8 @@ pub struct PhenomenonSnapshot {
     pub name: String,
     pub kind: String,
     pub parent_id: Option<PhenomenonId>,
+    /// Content-provided physical or spatial size, when one is defined.
+    pub spatial_extent: Option<SpatialExtent>,
     /// Content-supported representations this instance can transition to
     /// while retaining its logical identity.
     pub representation_targets: Vec<PhenomenonRepresentationTarget>,

@@ -1,11 +1,17 @@
-use crate::gravity::{GravityError, Vec3};
+use crate::{
+    gravity::{GravityError, Vec3},
+    mass_classifier::MassClassifier,
+};
 use usf_core::field::FieldRead;
 
 /// A mass Field that can identify the source locations relevant to its
 /// samples. The gravity Kernel consumes this contract, not PointMass state or
 /// the Field's storage representation.
 pub trait MassSourceField: FieldRead<Address = Vec3, Value = f64, Error = GravityError> {
-    fn source_positions(&self) -> Vec<Vec3>;
+    /// The procedural source descriptions consumed by the gravity Kernel.
+    /// Sampling this Field returns density; the Kernel copies these source
+    /// definitions rather than trying to reconstruct them from samples.
+    fn mass_sources(&self) -> &[MassSource];
 }
 
 /// A POC mass contribution projected from whatever content supplies the Field.
@@ -13,11 +19,19 @@ pub trait MassSourceField: FieldRead<Address = Vec3, Value = f64, Error = Gravit
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MassSource {
     pub position: Vec3,
-    pub mass: f64,
+    pub radius: f64,
+    pub average_density: f64,
 }
 
-/// Exact point-source mass measure, not a continuous density or stored grid.
-/// Coincident sources contribute their summed mass; other positions read zero.
+impl MassSource {
+    pub fn total_mass(self) -> f64 {
+        MassClassifier::classify_sphere(self.radius, self.average_density)
+            .map_or(f64::NAN, |classification| classification.total_mass)
+    }
+}
+
+/// Analytical scalar density Field composed from uniform spherical sources.
+/// Overlapping spheres add density; there is no stored grid.
 pub struct MassField {
     sources: Vec<MassSource>,
 }
@@ -27,7 +41,13 @@ impl MassField {
 
     pub fn new(sources: Vec<MassSource>) -> Result<Self, GravityError> {
         if sources.iter().any(|source| {
-            !source.position.is_finite() || !source.mass.is_finite() || source.mass < 0.0
+            !source.position.is_finite()
+                || !source.radius.is_finite()
+                || source.radius <= 0.0
+                || !source.radius.powi(2).is_finite()
+                || !source.average_density.is_finite()
+                || source.average_density < 0.0
+                || !source.total_mass().is_finite()
         }) {
             return Err(GravityError::InvalidMassSource);
         }
@@ -36,16 +56,8 @@ impl MassField {
 }
 
 impl MassSourceField for MassField {
-    fn source_positions(&self) -> Vec<Vec3> {
-        // Return each contributed address once, preserving first occurrence.
-        // Coincident contributions share one sample.
-        let mut positions = Vec::new();
-        for source in &self.sources {
-            if !positions.contains(&source.position) {
-                positions.push(source.position);
-            }
-        }
-        positions
+    fn mass_sources(&self) -> &[MassSource] {
+        &self.sources
     }
 }
 
@@ -57,18 +69,19 @@ impl FieldRead for MassField {
         if !position.is_finite() {
             return Err(GravityError::InvalidSamplePosition);
         }
-        let mass: f64 = self
-            .sources
-            .iter()
-            .filter(|source| source.position == *position)
-            .map(|source| source.mass)
-            .sum();
-        if mass.is_finite() {
-            // Preserve a canonical scalar zero for empty contributions and
-            // signed-zero source values; absence remains `Ok(None)`.
-            Ok(Some(if mass == 0.0 { 0.0 } else { mass }))
-        } else {
-            Err(GravityError::NumericalOverflow)
+        let mut density = 0.0;
+        for source in &self.sources {
+            let distance_squared = source.position.subtract(*position).squared_length();
+            if !distance_squared.is_finite() {
+                return Err(GravityError::NumericalOverflow);
+            }
+            if distance_squared <= source.radius.powi(2) {
+                density += source.average_density;
+                if !density.is_finite() {
+                    return Err(GravityError::NumericalOverflow);
+                }
+            }
         }
+        Ok(Some(if density == 0.0 { 0.0 } else { density }))
     }
 }

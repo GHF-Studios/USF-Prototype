@@ -8,8 +8,8 @@ use crate::{
     gravity::{GravitySettings, PointMass},
     gravity_field_integration::mass_field_sources,
     orbital::{
-        ActiveModel, OrbitalClassifierDefinition, OrbitalCoordinator, OrbitalSemanticStateInstance,
-        PreparedOrbitalStep, ORBITAL_STATE_INSTANCE_ID,
+        ActiveModel, ORBITAL_STATE_INSTANCE_ID, OrbitalClassifierDefinition, OrbitalCoordinator,
+        OrbitalSemanticStateInstance, PreparedOrbitalStep,
     },
     transition_error::OrbitalTransitionError,
 };
@@ -18,7 +18,7 @@ use usf_core::{field::FieldId, semantic_state::SemanticStateId};
 #[path = "gravity_runtime/fields.rs"]
 mod fields;
 
-pub use fields::{prepare_field_instances, PreparedFieldInstances};
+pub use fields::{PreparedFieldInstances, prepare_field_instances};
 
 /// Gravity-specific mutable state installed as a resource in the Bevy host.
 /// The host owns the `World`, schedules, Phenomena, Semantic State, and Fields.
@@ -216,6 +216,6 @@ fn influencing_sources(
 ) -> Vec<PointMass> {
     mass_field_sources(masses, contributors)
         .into_iter()
-        .filter(|mass| mass.state().mass > 0.0)
+        .filter(|mass| mass.state().mass() > 0.0)
         .collect()
 }
