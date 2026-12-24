@@ -36,6 +36,16 @@ impl Page {
             Self::SemanticState => "Semantic state",
         }
     }
+
+    fn selection_index(self) -> usize {
+        match self {
+            Self::Universe => 0,
+            Self::Scales => 1,
+            Self::Fields => 2,
+            Self::Phenomena => 3,
+            Self::SemanticState => 4,
+        }
+    }
 }
 
 pub struct WorkbenchApp {
@@ -52,7 +62,7 @@ pub struct WorkbenchApp {
     phenomena_page: PhenomenaPage,
     semantic_state_page: SemanticStatePage,
     workspace_layout: WorkspaceLayoutState,
-    selection: SelectionState,
+    selections: [SelectionState; 5],
 }
 
 impl WorkbenchApp {
@@ -77,7 +87,7 @@ impl WorkbenchApp {
             phenomena_page: PhenomenaPage::default(),
             semantic_state_page: SemanticStatePage::default(),
             workspace_layout: WorkspaceLayoutState::default(),
-            selection: SelectionState::default(),
+            selections: std::array::from_fn(|_| SelectionState::default()),
         }
     }
 }
@@ -125,18 +135,20 @@ impl WorkbenchApp {
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
         if context_wants_clear(&context) {
-            self.selection.clear();
+            self.selections[self.page.selection_index()].clear();
         }
         let current = self.session.observe();
-        self.selection.reconcile(
-            &current
-                .phenomena
-                .iter()
-                .map(|item| item.id)
-                .collect::<Vec<_>>(),
-        );
-        self.selection.reconcile_semantic_state(&current);
-        self.session.context_mut().selected_phenomenon = self.selection.focused();
+        let current_phenomena = current
+            .phenomena
+            .iter()
+            .map(|item| item.id)
+            .collect::<Vec<_>>();
+        for selection in &mut self.selections {
+            selection.reconcile(&current_phenomena);
+            selection.reconcile_semantic_state(&current);
+        }
+        let selection = &mut self.selections[self.page.selection_index()];
+        self.session.context_mut().selected_phenomenon = selection.focused();
         let observer_position = std::array::from_fn(|axis| {
             self.session
                 .context()
@@ -182,7 +194,7 @@ impl WorkbenchApp {
                     });
                     crate::ui::selection::draw_menu(
                         ui,
-                        &mut self.selection,
+                        selection,
                         self.session.context_mut(),
                         &snapshot,
                     );
@@ -200,6 +212,7 @@ impl WorkbenchApp {
                 });
             });
 
+        let mut requested_page = None;
         egui::Panel::left("workbench_navigator")
             .default_size(54.0)
             .min_size(48.0)
@@ -226,7 +239,7 @@ impl WorkbenchApp {
                             ui.visuals().text_color(),
                         );
                         if response.on_hover_text(page.label()).clicked() {
-                            self.page = page;
+                            requested_page = Some(page);
                         }
                     }
                 });
@@ -240,7 +253,7 @@ impl WorkbenchApp {
                         draw_universe_browse(
                             &snapshot,
                             self.session.context_mut(),
-                            &mut self.selection,
+                            selection,
                             ui,
                         );
                     });
@@ -251,7 +264,7 @@ impl WorkbenchApp {
                         ui,
                         &mut self.workspace_layout,
                         &mut self.viewport,
-                        &mut self.selection,
+                        selection,
                         &snapshot,
                         self.session.context_mut(),
                         |ui| {
@@ -306,7 +319,7 @@ impl WorkbenchApp {
                     &self.inventory,
                     &snapshot,
                     self.session.context_mut(),
-                    &mut self.selection,
+                    selection,
                     &mut self.workspace_layout,
                 );
             }
@@ -316,7 +329,7 @@ impl WorkbenchApp {
                     &self.inventory,
                     &snapshot,
                     self.session.context_mut(),
-                    &mut self.selection,
+                    selection,
                     &mut self.workspace_layout,
                 );
             }
@@ -328,7 +341,7 @@ impl WorkbenchApp {
                         &self.inventory,
                         &snapshot,
                         self.session.context_mut(),
-                        &mut self.selection,
+                        selection,
                         &mut self.workspace_layout,
                     )
                     .map(|command| viewport_ui::PendingEdit {
@@ -364,11 +377,11 @@ impl WorkbenchApp {
 
         // Viewport picks and the Universe hierarchy remain single-focus gestures;
         // mirror them into the workbench selection without changing Core's contract.
-        if self.session.context().selected_phenomenon != self.selection.focused() {
+        if self.session.context().selected_phenomenon != selection.focused() {
             let focused = self.session.context().selected_phenomenon;
-            self.selection.focus_only(focused);
+            selection.focus_only(focused);
             if self.page != Page::SemanticState {
-                self.selection.select_semantic_state(None);
+                selection.select_semantic_state(None);
             }
         }
         if reset {
@@ -391,6 +404,10 @@ impl WorkbenchApp {
         if self.running {
             context
                 .request_repaint_after(self.next_update.saturating_duration_since(Instant::now()));
+        }
+        if let Some(page) = requested_page {
+            self.page = page;
+            context.request_repaint();
         }
     }
 }

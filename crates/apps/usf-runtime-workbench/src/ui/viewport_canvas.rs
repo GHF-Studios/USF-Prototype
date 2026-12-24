@@ -31,6 +31,7 @@ pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) 
             canvas_navigation::handle_wheel_zoom(ui, &response, view);
         }
     }
+    hide_pointer_on_reticle(ui, rect, view);
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
         rect,
@@ -42,6 +43,21 @@ pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) 
         rect,
         response,
         painter,
+    }
+}
+
+fn hide_pointer_on_reticle(ui: &egui::Ui, rect: Rect, view: &ViewState) {
+    if view.mode != crate::ui::viewport::ViewMode::Perspective || view.cursor_locked {
+        return;
+    }
+    let pointer_on_reticle = ui.input(|input| {
+        input
+            .pointer
+            .hover_pos()
+            .is_some_and(|pointer| pointer.distance(rect.center()) <= 14.0)
+    });
+    if pointer_on_reticle {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::None);
     }
 }
 
