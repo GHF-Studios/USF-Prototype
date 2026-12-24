@@ -26,7 +26,10 @@ pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) 
     let rect = response.rect;
     match interaction {
         Interaction::Camera => canvas_navigation::handle_canvas(ui, &response, rect, view),
-        Interaction::Tools => canvas_navigation::handle_cursor_navigation(ui, &response, view),
+        Interaction::Tools => {
+            canvas_navigation::handle_cursor_navigation(ui, &response, view);
+            canvas_navigation::handle_wheel_zoom(ui, &response, view);
+        }
     }
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(

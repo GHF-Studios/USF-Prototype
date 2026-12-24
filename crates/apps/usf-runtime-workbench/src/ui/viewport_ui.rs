@@ -418,18 +418,6 @@ fn handle_input(
         }
     }
 
-    if response.hovered() {
-        let scroll = ui.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 {
-            let factor = (-scroll as f64 * 0.0015).exp().clamp(0.5, 2.0);
-            if view.mode == ViewMode::Perspective {
-                view.boom_length = (view.boom_length * factor).clamp(0.01, 1.0e6);
-                place_camera_on_boom(view);
-            } else {
-                view.range = (view.range * factor).clamp(0.01, 1.0e6);
-            }
-        }
-    }
     pending_edit
 }
 

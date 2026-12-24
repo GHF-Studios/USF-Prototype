@@ -116,7 +116,11 @@ pub fn draw_camera_menu(
                 }
             });
             ui.columns(2, |columns| {
-                columns[0].add(egui::Slider::new(&mut view.boom_length, 0.1..=1.0e4).text("Boom"));
+                columns[0].add(
+                    egui::Slider::new(&mut view.boom_length, 0.1..=1.0e4)
+                        .logarithmic(true)
+                        .text("Boom"),
+                );
                 columns[1].add(
                     egui::Slider::new(&mut view.vertical_fov_degrees, 15.0..=110.0).text("FOV"),
                 );

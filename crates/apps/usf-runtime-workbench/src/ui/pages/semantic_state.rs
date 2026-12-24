@@ -378,21 +378,23 @@ fn draw_root_value(
                 .find(|property| property.name == *name);
             crate::ui::inspector::property(
                 ui,
-                name,
+                name.as_str(),
                 descriptor.map(|property| property.rust_type.as_str()),
                 descriptor.map(|property| property.description.as_str()),
-                |ui| match field {
-                    InspectableValue::Record { .. } => {
-                        crate::ui::inspector::section(ui, "Details", false, |ui| {
-                            changed |= draw_value(ui, field, editable);
-                        });
-                    }
-                    InspectableValue::Sequence(_) => {
-                        crate::ui::inspector::section(ui, "List", false, |ui| {
-                            changed |= draw_value(ui, field, editable);
-                        });
-                    }
-                    _ => changed |= draw_value(ui, field, editable),
+                |ui| {
+                    ui.push_id(name.as_str(), |ui| match field {
+                        InspectableValue::Record { .. } => {
+                            crate::ui::inspector::section(ui, "Details", false, |ui| {
+                                changed |= draw_value(ui, field, editable);
+                            });
+                        }
+                        InspectableValue::Sequence(_) => {
+                            crate::ui::inspector::section(ui, "List", false, |ui| {
+                                changed |= draw_value(ui, field, editable);
+                            });
+                        }
+                        _ => changed |= draw_value(ui, field, editable),
+                    });
                 },
             );
         }
@@ -429,8 +431,10 @@ fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -
             ui.strong(type_name.as_str());
             let mut changed = false;
             for (name, field) in fields {
-                crate::ui::inspector::section(ui, name.as_str(), false, |ui| {
-                    changed |= draw_value(ui, field, editable);
+                ui.push_id(name.as_str(), |ui| {
+                    crate::ui::inspector::section(ui, name.as_str(), false, |ui| {
+                        changed |= draw_value(ui, field, editable);
+                    });
                 });
             }
             changed
@@ -438,8 +442,10 @@ fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -
         InspectableValue::Sequence(values) => {
             let mut changed = false;
             for (index, item) in values.iter_mut().enumerate() {
-                crate::ui::inspector::section(ui, format!("[{index}]"), false, |ui| {
-                    changed |= draw_value(ui, item, editable);
+                ui.push_id(index, |ui| {
+                    crate::ui::inspector::section(ui, format!("[{index}]"), false, |ui| {
+                        changed |= draw_value(ui, item, editable);
+                    });
                 });
             }
             changed

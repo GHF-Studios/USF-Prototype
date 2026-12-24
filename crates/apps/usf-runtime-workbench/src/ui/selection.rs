@@ -25,18 +25,22 @@ pub fn draw_menu(
         "Selection",
         crate::ui::menu::ToolbarIcon::Selection,
         |ui| {
-            if let Some(id) = observation.selected_phenomenon {
-                let label = snapshot
-                    .phenomena
-                    .iter()
-                    .find(|item| item.id == id)
-                    .map_or_else(
-                        || format!("Phenomenon #{}", id.get()),
-                        |item| item.name.clone(),
-                    );
-                ui.label(format!("Phenomenon · {label}"));
+            let summary = selection.summary();
+            if summary.count == 0 {
+                ui.weak("No Phenomena selected");
             } else {
-                ui.weak("No Phenomenon selected");
+                ui.label(format!("Phenomena · {} selected", summary.count));
+                if let Some(id) = observation.selected_phenomenon {
+                    let label = snapshot
+                        .phenomena
+                        .iter()
+                        .find(|item| item.id == id)
+                        .map_or_else(
+                            || format!("Phenomenon #{}", id.get()),
+                            |item| item.name.clone(),
+                        );
+                    ui.weak(format!("Focus · {label}"));
+                }
             }
             if let Some(id) = selection.semantic_state() {
                 let label = snapshot
@@ -52,7 +56,11 @@ pub fn draw_menu(
                 ui.weak("No Semantic State selected");
             }
             ui.separator();
-            if ui.button("Clear selection").clicked() {
+            let has_selection = summary.count > 0 || selection.semantic_state().is_some();
+            if ui
+                .add_enabled(has_selection, egui::Button::new("Clear selection"))
+                .clicked()
+            {
                 observation.selected_phenomenon = None;
                 selection.clear();
             }

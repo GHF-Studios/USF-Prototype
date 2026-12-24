@@ -127,15 +127,15 @@ impl WorkbenchApp {
         if context_wants_clear(&context) {
             self.selection.clear();
         }
+        let current = self.session.observe();
         self.selection.reconcile(
-            &self
-                .session
-                .observe()
+            &current
                 .phenomena
                 .iter()
                 .map(|item| item.id)
                 .collect::<Vec<_>>(),
         );
+        self.selection.reconcile_semantic_state(&current);
         self.session.context_mut().selected_phenomenon = self.selection.focused();
         let observer_position = std::array::from_fn(|axis| {
             self.session
@@ -180,6 +180,12 @@ impl WorkbenchApp {
                             self.next_update = Instant::now() + UPDATE_INTERVAL;
                         }
                     });
+                    crate::ui::selection::draw_menu(
+                        ui,
+                        &mut self.selection,
+                        self.session.context_mut(),
+                        &snapshot,
+                    );
                 });
             });
         });
@@ -503,10 +509,6 @@ fn draw_universe_browse(
         ui.horizontal(|ui| {
             ui.heading("Phenomena");
             ui.label(format!("{} selected", selection.summary().count));
-            if ui.small_button("Clear").clicked() {
-                selection.clear();
-                observation.selected_phenomenon = None;
-            }
         });
         let displayed = snapshot
             .phenomena

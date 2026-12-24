@@ -1,7 +1,7 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::ui::viewport::{
-    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
-    translate_camera_rig, ViewMode, ViewState,
+    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
+    screen_delta_to_world, translate_camera_rig,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -19,13 +19,7 @@ pub enum CameraDrag {
 
 /// Apply pointer navigation to the viewport camera only. Data providers,
 /// observation locations, and representation settings are not inputs here.
-pub fn apply_camera_input(
-    view: &mut ViewState,
-    rect: Rect,
-    drag: Vec2,
-    operation: CameraDrag,
-    scroll_y: f32,
-) {
+pub fn apply_camera_input(view: &mut ViewState, rect: Rect, drag: Vec2, operation: CameraDrag) {
     if drag.x.is_finite() && drag.y.is_finite() {
         if operation == CameraDrag::Orbit && view.mode == ViewMode::Perspective {
             view.yaw -= drag.x as f64 * ORBIT_RADIANS_PER_PIXEL;
@@ -34,19 +28,6 @@ pub fn apply_camera_input(
         } else {
             let world_delta = screen_delta_to_world(drag, view, rect);
             translate_camera_rig(view, world_delta.map(|delta| -delta));
-        }
-    }
-
-    if scroll_y.is_finite() && scroll_y != 0.0 {
-        let zoom = (-scroll_y as f64 * ZOOM_PER_SCROLL_POINT).exp();
-        match view.mode {
-            ViewMode::Perspective => {
-                view.boom_length = (view.boom_length * zoom).clamp(MIN_ZOOM, MAX_ZOOM);
-                place_camera_on_boom(view);
-            }
-            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-                view.range = (view.range * zoom).clamp(MIN_ZOOM, MAX_ZOOM)
-            }
         }
     }
 }
@@ -59,7 +40,7 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         return;
     }
     response.clone().on_hover_text(
-        "Left drag pans 2D or orbits the 3D camera · right/middle drag pans · Ctrl/Command + wheel zooms",
+        "Left drag pans 2D or orbits the 3D camera · right/middle drag pans · wheel zooms",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
@@ -75,18 +56,32 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
     } else {
         (Vec2::ZERO, CameraDrag::Pan)
     };
-    let scroll_y = if response.hovered() {
-        ui.input(|input| {
-            if input.modifiers.ctrl || input.modifiers.command {
-                input.smooth_scroll_delta.y
-            } else {
-                0.0
-            }
-        })
-    } else {
-        0.0
-    };
-    apply_camera_input(view, rect, drag, operation, scroll_y);
+    apply_camera_input(view, rect, drag, operation);
+    handle_wheel_zoom(ui, response, view);
+}
+
+/// Apply the same exponential wheel zoom to every viewport, including canvases
+/// whose pointer gestures are owned by selection or translation tools.
+pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState) {
+    if !response.hovered() || view.cursor_locked {
+        return;
+    }
+    let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
+    if !scroll_y.is_finite() || scroll_y == 0.0 {
+        return;
+    }
+    let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
+        .exp()
+        .clamp(0.5, 2.0);
+    match view.mode {
+        ViewMode::Perspective => {
+            view.boom_length = (view.boom_length * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+            place_camera_on_boom(view);
+        }
+        ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+            view.range = (view.range * factor).clamp(MIN_ZOOM, MAX_ZOOM)
+        }
+    }
 }
 
 /// Z over a viewport toggles native cursor lock and fly navigation. Escape or

@@ -121,7 +121,7 @@ impl PhenomenaPage {
                 ui.set_min_width(ui.available_width().min(270.0));
                 let browser = crate::ui::browser::Browser::new("Phenomena", "phenomena_hierarchy");
                 browser.header(ui);
-                draw_selection_toolbar(ui, snapshot, observation, selection, pending);
+                draw_selection_toolbar(ui, snapshot, selection, pending);
                 self.apply_feedback.draw(ui, "change");
                 ui.label(
                     "Display associations supplied by this POC. They do not assert generative parentage.",
@@ -325,7 +325,6 @@ fn view_with_selected_phenomena(
 fn draw_selection_toolbar(
     ui: &mut egui::Ui,
     snapshot: &UniverseSnapshot,
-    observation: &mut ObservationContext,
     selection: &mut SelectionState,
     pending: &mut Vec<RuntimeCommand>,
 ) {
@@ -343,12 +342,6 @@ fn draw_selection_toolbar(
         .collect::<Vec<_>>();
     ui.horizontal(|ui| {
         ui.label(format!("{} selected", summary.count));
-        ui.add_enabled_ui(summary.count > 0, |ui| {
-            if ui.small_button("Clear").clicked() {
-                selection.clear();
-                observation.selected_phenomenon = None;
-            }
-        });
         if !removable.is_empty()
             && ui
                 .button(format!("Remove {} selected", removable.len()))
