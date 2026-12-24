@@ -143,16 +143,11 @@ fn drag_slider<N: Numeric>(
     logarithmic: bool,
     track: Rect,
 ) {
-    let delta_x = f64::from(response.drag_delta().x);
-    if delta_x != 0.0 {
-        let fraction_delta = delta_x / f64::from(track.width().max(1.0));
-        let current = value.to_f64();
-        let next = if logarithmic {
-            current * (max / min).powf(fraction_delta)
-        } else {
-            current + fraction_delta * (max - min)
-        };
-        *value = N::from_f64(next.clamp(min, max));
+    if let Some(position) = response.interact_pointer_pos() {
+        // Map the pointer itself, not each frame's delta from the already
+        // clamped value. If the pointer travels beyond an endpoint, clamping
+        // keeps the value there until the pointer crosses back onto the track.
+        *value = N::from_f64(value_at(position.x, track, min, max, logarithmic));
     }
 }
 
