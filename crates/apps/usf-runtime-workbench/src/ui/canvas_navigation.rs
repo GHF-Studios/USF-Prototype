@@ -1,7 +1,7 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::ui::viewport::{
-    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
-    screen_delta_to_world, translate_camera_rig,
+    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
+    translate_camera_rig, ViewMode, ViewState,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -127,6 +127,10 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
     if !view.cursor_locked {
         return;
     }
+    // Keep egui's per-frame cursor output hidden as well as sending the native
+    // visibility command. egui-winit reveals the native cursor when applying a
+    // non-None icon, so a later icon change can undo a one-shot hide command.
+    ui.ctx().set_cursor_icon(egui::CursorIcon::None);
 
     if mouse_delta != Vec2::ZERO {
         view.yaw -= mouse_delta.x as f64 * FLY_LOOK_RADIANS_PER_PIXEL;

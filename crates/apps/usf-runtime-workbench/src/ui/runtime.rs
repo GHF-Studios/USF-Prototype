@@ -117,6 +117,12 @@ impl WorkbenchApp {
         if self.page != Page::Fields {
             self.fields_page.release_cursor(&context);
         }
+        if self.page != Page::Phenomena {
+            self.phenomena_page.release_cursor(&context);
+        }
+        if self.page != Page::SemanticState {
+            self.semantic_state_page.release_cursor(&context);
+        }
         let previous_probe_demand =
             needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
         if context_wants_clear(&context) {
@@ -236,22 +242,21 @@ impl WorkbenchApp {
                 }
                 workspace_layout::show_pane(ui, panes.view, |ui| {
                     ui.set_min_size(panes.view.size());
-                    ui.horizontal(|ui| {
-                        self.workspace_layout.draw_menu(ui);
-                        crate::ui::view_controls::draw_menu(ui, &mut self.viewport);
-                        crate::ui::visualization::representations::controls::draw_layers_menu(
-                            ui,
-                            &mut self.viewport.instances,
-                            &snapshot,
-                            self.session.context(),
-                        );
-                        crate::ui::menu::toolbar(
-                            ui,
-                            "Samples",
-                            crate::ui::menu::ToolbarIcon::Samples,
-                            |ui| draw_probe_controls(&mut self.probe_grid, ui),
-                        );
-                    });
+                    crate::ui::viewport_toolbar::draw(
+                        ui,
+                        &mut self.workspace_layout,
+                        &mut self.viewport,
+                        &snapshot,
+                        self.session.context(),
+                        |ui| {
+                            crate::ui::menu::toolbar(
+                                ui,
+                                "Samples",
+                                crate::ui::menu::ToolbarIcon::Samples,
+                                |ui| draw_probe_controls(&mut self.probe_grid, ui),
+                            );
+                        },
+                    );
                     pending_edit = viewport_ui::draw(
                         ui,
                         &mut self.viewport,

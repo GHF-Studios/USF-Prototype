@@ -1,10 +1,10 @@
 use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
-use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
 use crate::ui::viewport::{
-    ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
-    translate_camera_rig,
+    place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
+    ViewState,
 };
 
 const POINT_RADIUS: f32 = 8.0;
@@ -12,8 +12,7 @@ const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
-use crate::ui::canvas_navigation;
-use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
+use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -77,21 +76,14 @@ pub fn draw(
     ui.set_min_size(ui.available_size());
     ui.add_space(5.0);
 
-    let available = ui.available_size().max(Vec2::splat(1.0));
-    let (response, painter) =
-        ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
-    let rect = response.rect;
-    canvas_navigation::handle_cursor_navigation(ui, &response, view);
+    let frame =
+        crate::ui::viewport_canvas::begin(ui, view, crate::ui::viewport_canvas::Interaction::Tools);
+    let rect = frame.rect;
+    let response = &frame.response;
+    let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
-    painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
-    painter.rect_stroke(
-        rect,
-        5.0,
-        Stroke::new(1.0, Color32::from_rgb(60, 72, 88)),
-        egui::StrokeKind::Inside,
-    );
 
-    let canvas = canvas::draw_instances(&painter, rect, view, snapshot, observation);
+    let canvas = canvas::draw_instances(painter, rect, view, snapshot, observation);
     let points: Vec<PointView> = canvas
         .points
         .into_iter()
@@ -123,7 +115,7 @@ pub fn draw(
 
     let pending_edit = handle_input(
         ui,
-        response,
+        response.clone(),
         rect,
         view,
         observation,
@@ -219,38 +211,8 @@ pub fn draw(
             Color32::from_rgb(250, 150, 130),
         );
     }
-    if view.mode == ViewMode::Perspective {
-        draw_center_crosshair(&painter, rect);
-    }
+    crate::ui::viewport_canvas::finish(&frame, view);
     pending_edit
-}
-
-fn draw_center_crosshair(painter: &egui::Painter, rect: Rect) {
-    let center = rect.center();
-    const GAP: f32 = 3.0;
-    const ARM: f32 = 9.0;
-    let segments = [
-        [
-            Pos2::new(center.x - ARM, center.y),
-            Pos2::new(center.x - GAP, center.y),
-        ],
-        [
-            Pos2::new(center.x + GAP, center.y),
-            Pos2::new(center.x + ARM, center.y),
-        ],
-        [
-            Pos2::new(center.x, center.y - ARM),
-            Pos2::new(center.x, center.y - GAP),
-        ],
-        [
-            Pos2::new(center.x, center.y + GAP),
-            Pos2::new(center.x, center.y + ARM),
-        ],
-    ];
-    for segment in segments {
-        painter.line_segment(segment, Stroke::new(3.0, Color32::from_black_alpha(180)));
-        painter.line_segment(segment, Stroke::new(1.2, Color32::from_rgb(230, 239, 248)));
-    }
 }
 
 fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {

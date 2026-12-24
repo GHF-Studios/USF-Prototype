@@ -9,6 +9,8 @@ mod session;
 mod value_view;
 mod view_controls;
 mod viewport;
+mod viewport_canvas;
+mod viewport_toolbar;
 mod viewport_ui;
 mod visualization;
 mod workspace_layout;

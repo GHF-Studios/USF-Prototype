@@ -11,7 +11,7 @@ use crate::{
     ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
     ui::visualization::{
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
-        representations::{canvas, controls, default_world_instances},
+        representations::{canvas, default_world_instances},
         Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
@@ -36,6 +36,12 @@ pub struct PhenomenaPage {
 }
 
 impl PhenomenaPage {
+    pub fn release_cursor(&mut self, context: &egui::Context) {
+        if let Some(view) = &mut self.view {
+            canvas_navigation::release_cursor(context, view);
+        }
+    }
+
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
@@ -75,13 +81,9 @@ impl PhenomenaPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            ui.horizontal(|ui| {
-                layout.draw_menu(ui);
-                if let Some(view) = &mut self.view {
-                    crate::ui::view_controls::draw_menu(ui, view);
-                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
-                }
-            });
+            if let Some(view) = &mut self.view {
+                crate::ui::viewport_toolbar::draw(ui, layout, view, snapshot, observation, |_| {});
+            }
             self.draw_spatial(ui, snapshot, observation, selection);
         });
         if let Some(rect) = panes.inspector {
@@ -201,19 +203,18 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             let selected_ids = selection.summary().selected;
-            let (rect, response) =
-                ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-            canvas_navigation::handle_canvas(ui, &response, rect, view);
+            let frame = crate::ui::viewport_canvas::begin(
+                ui,
+                view,
+                crate::ui::viewport_canvas::Interaction::Camera,
+            );
+            let rect = frame.rect;
+            let response = &frame.response;
             observation.location = view.observation_origin().to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
-            let output = canvas::draw_instances(
-                &ui.painter_at(rect),
-                rect,
-                &render_view,
-                snapshot,
-                observation,
-            );
+            let output =
+                canvas::draw_instances(&frame.painter, rect, &render_view, snapshot, observation);
             for error in output.errors {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);
             }
@@ -250,6 +251,7 @@ impl PhenomenaPage {
             {
                 ui.weak("No spatial point is exposed for this Phenomenon at the selected scale. Selection remains available.");
             }
+            crate::ui::viewport_canvas::finish(&frame, view);
         }
     }
 

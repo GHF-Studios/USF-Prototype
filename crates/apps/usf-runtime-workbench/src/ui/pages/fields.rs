@@ -10,9 +10,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::visualization::{
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
-        representations::{
-            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
-        },
+        representations::{canvas, MethodId, VectorLengthMode, VectorSettings, ViewInstance},
         Dataset, SourceIdentity,
     },
     ui::workspace_layout::{self, vertical_scroll},
@@ -155,28 +153,25 @@ impl FieldsPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            ui.horizontal(|ui| {
-                layout.draw_menu(ui);
-                if let Some(view) = &mut self.view {
-                    crate::ui::view_controls::draw_menu(ui, view);
-                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
-                }
-                crate::ui::menu::toolbar(
-                    ui,
-                    "Sampling",
-                    crate::ui::menu::ToolbarIcon::Samples,
-                    |ui| {
-                        if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-                            ui.checkbox(
-                                &mut self.sample_across_probe_grid,
-                                "Sample across probe grid",
-                            );
-                        } else {
-                            ui.weak("Select a computed source to configure probes.");
-                        }
-                    },
-                );
-            });
+            if let Some(view) = &mut self.view {
+                crate::ui::viewport_toolbar::draw(ui, layout, view, snapshot, observation, |ui| {
+                    crate::ui::menu::toolbar(
+                        ui,
+                        "Sampling",
+                        crate::ui::menu::ToolbarIcon::Samples,
+                        |ui| {
+                            if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
+                                ui.checkbox(
+                                    &mut self.sample_across_probe_grid,
+                                    "Sample across probe grid",
+                                );
+                            } else {
+                                ui.weak("Select a computed source to configure probes.");
+                            }
+                        },
+                    );
+                });
+            }
             self.draw_visualization(ui, snapshot, observation);
         });
         if let Some(rect) = panes.inspector {
@@ -531,13 +526,16 @@ impl FieldsPage {
             ui.label("No view configured.");
             return;
         };
-        let available = ui.available_size();
-        let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
-        canvas_navigation::handle_canvas(ui, &response, response.rect, view);
+        let frame = crate::ui::viewport_canvas::begin(
+            ui,
+            view,
+            crate::ui::viewport_canvas::Interaction::Camera,
+        );
+        let response = &frame.response;
+        let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();
-        painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
         let errors = draw_field_instances(
-            &painter,
+            painter,
             response.rect,
             view,
             snapshot,
@@ -566,6 +564,7 @@ impl FieldsPage {
                 egui::Color32::WHITE,
             );
         }
+        crate::ui::viewport_canvas::finish(&frame, view);
     }
 }
 

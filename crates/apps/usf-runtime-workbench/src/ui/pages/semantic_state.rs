@@ -7,7 +7,7 @@ use crate::runtime_api::{
 use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
-    ui::visualization::representations::{canvas, controls, default_world_instances},
+    ui::visualization::representations::{canvas, default_world_instances},
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui;
@@ -22,6 +22,12 @@ pub struct SemanticStatePage {
 }
 
 impl SemanticStatePage {
+    pub fn release_cursor(&mut self, context: &egui::Context) {
+        if let Some(view) = &mut self.view {
+            canvas_navigation::release_cursor(context, view);
+        }
+    }
+
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
@@ -39,20 +45,18 @@ impl SemanticStatePage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            ui.horizontal(|ui| {
-                layout.draw_menu(ui);
-                if let Some(view) = &mut self.view {
-                    crate::ui::view_controls::draw_menu(ui, view);
-                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
-                }
-            });
             if let Some(view) = &mut self.view {
-                let (rect, response) =
-                    ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-                canvas_navigation::handle_canvas(ui, &response, rect, view);
+                crate::ui::viewport_toolbar::draw(ui, layout, view, snapshot, observation, |_| {});
+                let frame = crate::ui::viewport_canvas::begin(
+                    ui,
+                    view,
+                    crate::ui::viewport_canvas::Interaction::Camera,
+                );
+                let rect = frame.rect;
+                let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
                 let output =
-                    canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
+                    canvas::draw_instances(&frame.painter, rect, view, snapshot, observation);
                 for error in output.errors {
                     ui.colored_label(egui::Color32::LIGHT_RED, error);
                 }
@@ -68,6 +72,7 @@ impl SemanticStatePage {
                         }
                     }
                 }
+                crate::ui::viewport_canvas::finish(&frame, view);
             }
         });
 
