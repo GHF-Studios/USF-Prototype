@@ -2,7 +2,7 @@
 use eframe::egui::{self, Align, Layout, Sense, UiBuilder, Vec2};
 
 const HEIGHT: f32 = 28.0;
-const HORIZONTAL_INSET: f32 = 0.0;
+const HORIZONTAL_INSET: f32 = 2.0;
 
 pub fn show<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
