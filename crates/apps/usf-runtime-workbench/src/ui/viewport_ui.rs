@@ -4,9 +4,12 @@ use crate::runtime_api::{
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
-use crate::ui::viewport::{
-    ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
-    translate_camera_rig,
+use crate::ui::{
+    canvas_navigation,
+    viewport::{
+        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
+        ViewState,
+    },
 };
 
 const POINT_RADIUS: f32 = 8.0;
@@ -14,7 +17,7 @@ const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
-use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
+use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -264,17 +267,11 @@ fn handle_input(
                 }
             }
             if interaction.active.is_none() {
-                interaction.active = Some(match view.mode {
-                    ViewMode::Perspective => ActiveGesture::Orbit {
-                        start_pointer: pointer,
-                        yaw: view.yaw,
-                        pitch: view.pitch,
-                    },
-                    _ => ActiveGesture::Pan {
-                        start_pointer: pointer,
-                        initial_position: view.position,
-                        button: egui::PointerButton::Primary,
-                    },
+                canvas_navigation::enter_perspective(view);
+                interaction.active = Some(ActiveGesture::Orbit {
+                    start_pointer: pointer,
+                    yaw: view.yaw,
+                    pitch: view.pitch,
                 });
             }
         }
@@ -282,6 +279,7 @@ fn handle_input(
 
     if response.drag_started_by(egui::PointerButton::Secondary) {
         if let Some(start_pointer) = pointer {
+            canvas_navigation::enter_perspective(view);
             interaction.active = Some(ActiveGesture::Pan {
                 start_pointer,
                 initial_position: view.position,

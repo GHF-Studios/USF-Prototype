@@ -66,6 +66,8 @@ impl SemanticStatePage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
+            let mut view_observation = observation.clone();
+            view_observation.selected_phenomenon = None;
             if let Some(view) = &mut self.view {
                 crate::ui::viewport_toolbar::draw(
                     ui,
@@ -73,7 +75,7 @@ impl SemanticStatePage {
                     view,
                     selection,
                     snapshot,
-                    observation,
+                    &mut view_observation,
                     |_| {},
                 );
                 let frame = crate::ui::viewport_canvas::begin(
@@ -85,13 +87,15 @@ impl SemanticStatePage {
                 view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
                 let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
-                let output = canvas::draw_instances(
+                view_observation.location = observation.location.clone();
+                let output = canvas::draw_instances_with_selection(
                     &frame.painter,
                     rect,
                     view,
                     snapshot,
                     observation,
                     state,
+                    None,
                 );
                 for error in output.errors {
                     ui.colored_label(egui::Color32::LIGHT_RED, error);
@@ -104,7 +108,6 @@ impl SemanticStatePage {
                                     position.distance(pointer) <= item.radius_pixels + 4.0
                                 })
                         }) {
-                            observation.selected_phenomenon = hit.point.phenomenon_id;
                             self.pending_choices.clear();
                             if let Some(phenomenon_id) = hit.point.phenomenon_id {
                                 let matches = snapshot

@@ -7,6 +7,7 @@ mod pages;
 mod runtime;
 mod selection;
 mod session;
+mod slider;
 mod value_view;
 mod view_controls;
 mod viewport;

@@ -2,7 +2,7 @@
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
 use crate::ui::selection::SelectionState;
 use crate::ui::viewport::{
-    CameraTarget, ViewMode, ViewState, keep_focus_on_heading, place_camera_on_boom,
+    keep_focus_on_heading, place_camera_on_boom, CameraTarget, ViewMode, ViewState,
 };
 use eframe::egui;
 
@@ -117,23 +117,34 @@ pub fn draw_camera_menu(
             });
             ui.columns(2, |columns| {
                 columns[0].add(
-                    egui::Slider::new(&mut view.boom_length, 0.1..=1.0e4)
+                    crate::ui::slider::InfiniteSlider::new(&mut view.boom_length, 0.1..=1.0e4)
                         .logarithmic(true)
                         .text("Boom"),
                 );
                 columns[1].add(
-                    egui::Slider::new(&mut view.vertical_fov_degrees, 15.0..=110.0).text("FOV"),
+                    crate::ui::slider::InfiniteSlider::new(
+                        &mut view.vertical_fov_degrees,
+                        15.0..=110.0,
+                    )
+                    .text("FOV"),
                 );
             });
             ui.columns(3, |columns| {
                 columns[0].add(
-                    egui::Slider::new(&mut view.movement_speed, 0.1..=100.0).text("Fly speed"),
+                    crate::ui::slider::InfiniteSlider::new(&mut view.movement_speed, 0.1..=100.0)
+                        .text("Fly speed"),
                 );
                 columns[1].add(
-                    egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
-                        .text("Yaw"),
+                    crate::ui::slider::InfiniteSlider::new(
+                        &mut view.yaw,
+                        -std::f64::consts::PI..=std::f64::consts::PI,
+                    )
+                    .text("Yaw"),
                 );
-                columns[2].add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
+                columns[2].add(
+                    crate::ui::slider::InfiniteSlider::new(&mut view.pitch, -1.5..=1.5)
+                        .text("Pitch"),
+                );
             });
         }
         let position_changed = view.position != initial_position;

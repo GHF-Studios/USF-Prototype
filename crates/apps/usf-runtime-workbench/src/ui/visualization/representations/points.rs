@@ -3,7 +3,7 @@ use super::{
     DrawContext, InteractivePoint, MethodDescriptor, MethodId, MethodSettings, PointSettings,
 };
 use crate::{
-    ui::viewport::{ViewMode, camera_basis, project_world},
+    ui::viewport::{camera_basis, project_world, ViewMode},
     ui::visualization::{Dataset, WorldPoint},
 };
 use eframe::egui::{self, Color32, Stroke, Vec2};
@@ -27,7 +27,10 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
         return;
     };
     ui.checkbox(&mut settings.labels, "Labels");
-    ui.add(egui::Slider::new(&mut settings.radius_pixels, 2.0..=24.0).text("Radius (pixels)"));
+    ui.add(
+        crate::ui::slider::InfiniteSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
+            .text("Radius (pixels)"),
+    );
 }
 fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
     let (Dataset::WorldPoints(values), MethodSettings::Points(settings)) =

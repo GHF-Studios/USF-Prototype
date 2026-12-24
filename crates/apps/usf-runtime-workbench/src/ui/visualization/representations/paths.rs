@@ -26,7 +26,10 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
     ui.checkbox(&mut settings.history, "History");
     ui.checkbox(&mut settings.prediction, "Prediction");
     ui.checkbox(&mut settings.geometry, "Orbit geometry");
-    ui.add(egui::Slider::new(&mut settings.width_pixels, 0.5..=6.0).text("Width (pixels)"));
+    ui.add(
+        crate::ui::slider::InfiniteSlider::new(&mut settings.width_pixels, 0.5..=6.0)
+            .text("Width (pixels)"),
+    );
 }
 fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
     let (Dataset::Trajectories(values), MethodSettings::Paths(settings)) =
@@ -46,7 +49,7 @@ fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Resu
 }
 use crate::runtime_api::TrajectoryKind;
 use crate::{
-    ui::viewport::{ViewState, project_world},
+    ui::viewport::{project_world, ViewState},
     ui::visualization::Trajectory,
 };
 use eframe::egui::{Color32, Pos2, Rect, Stroke};

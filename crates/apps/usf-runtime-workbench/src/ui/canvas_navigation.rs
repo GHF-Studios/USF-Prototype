@@ -1,7 +1,7 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::ui::viewport::{
-    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
-    screen_delta_to_world, translate_camera_rig,
+    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
+    translate_camera_rig, ViewMode, ViewState,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -32,30 +32,28 @@ pub fn apply_camera_input(view: &mut ViewState, rect: Rect, drag: Vec2, operatio
     }
 }
 
-/// Bind conventional canvas gestures: left-drag pans 2D or orbits the 3D boom;
-/// right/middle-drag pans; wheel zooms while the pointer is over the canvas.
+/// Bind the same gestures in every projection: left-drag orbits, secondary or
+/// middle-drag pans, and wheel zooms. Navigating from a plane first enters 3D.
 pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
     handle_cursor_navigation(ui, response, view);
     if view.cursor_locked {
         return;
     }
     response.clone().on_hover_text(
-        "Left drag pans 2D or orbits the 3D camera · right/middle drag pans · wheel zooms",
+        "Left drag orbits · right/middle drag pans · wheel zooms · Z flies (2D switches to 3D)",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
     {
         (response.drag_delta(), CameraDrag::Pan)
     } else if response.dragged_by(PointerButton::Primary) {
-        let operation = if view.mode == ViewMode::Perspective {
-            CameraDrag::Orbit
-        } else {
-            CameraDrag::Pan
-        };
-        (response.drag_delta(), operation)
+        (response.drag_delta(), CameraDrag::Orbit)
     } else {
         (Vec2::ZERO, CameraDrag::Pan)
     };
+    if drag != Vec2::ZERO && view.mode != ViewMode::Perspective {
+        enter_perspective(view);
+    }
     apply_camera_input(view, rect, drag, operation);
     handle_wheel_zoom(ui, response, view);
 }
@@ -96,9 +94,7 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
             }
         });
         (
-            (view.cursor_locked || response.hovered())
-                && view.mode == ViewMode::Perspective
-                && input.key_pressed(Key::Z),
+            (view.cursor_locked || response.hovered()) && input.key_pressed(Key::Z),
             input.key_pressed(Key::Escape),
             input.viewport().focused,
             mouse_delta,
@@ -117,6 +113,9 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
     if view.cursor_locked && (escape || focused == Some(false)) {
         release_cursor(ui.ctx(), view);
     } else if toggle {
+        if view.mode != ViewMode::Perspective {
+            enter_perspective(view);
+        }
         set_cursor_locked(ui.ctx(), view, !view.cursor_locked);
     }
     if !view.cursor_locked {
@@ -161,6 +160,16 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
             ));
     }
     ui.ctx().request_repaint();
+}
+
+/// Turn a plane projection into the shared perspective camera while keeping
+/// the camera at the same world position and looking along its current heading.
+pub(crate) fn enter_perspective(view: &mut ViewState) {
+    if view.mode == ViewMode::Perspective {
+        return;
+    }
+    view.mode = ViewMode::Perspective;
+    keep_focus_on_heading(view);
 }
 
 pub fn release_cursor(context: &Context, view: &mut ViewState) {

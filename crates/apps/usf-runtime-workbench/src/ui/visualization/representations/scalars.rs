@@ -22,7 +22,10 @@ pub(super) fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
         MethodSettings::Scalars(settings) | MethodSettings::Magnitudes(settings) => settings,
         _ => return,
     };
-    ui.add(egui::Slider::new(&mut settings.radius_pixels, 2.0..=24.0).text("Radius (pixels)"));
+    ui.add(
+        crate::ui::slider::InfiniteSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
+            .text("Radius (pixels)"),
+    );
     ui.label("Color range (represented values)");
     ui.add(egui::DragValue::new(&mut settings.range[0]).speed(0.01));
     ui.add(egui::DragValue::new(&mut settings.range[1]).speed(0.01));

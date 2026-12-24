@@ -1,8 +1,9 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{InteractivePoint, draw_single};
+use super::{draw_single, InteractivePoint};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot, UniverseState};
 use crate::{ui::viewport::ViewState, ui::visualization::providers::provide_for_view};
 use eframe::egui::{self, Rect};
+use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Default)]
 pub struct CanvasOutput {
@@ -18,6 +19,28 @@ pub fn draw_instances(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     state: &dyn UniverseState,
+) -> CanvasOutput {
+    draw_instances_with_selection(
+        painter,
+        rect,
+        view,
+        snapshot,
+        observation,
+        state,
+        observation.selected_phenomenon,
+    )
+}
+
+/// Render provider data from the complete observation context while allowing
+/// a page to keep another tab's Phenomenon selection out of its presentation.
+pub fn draw_instances_with_selection(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &ViewState,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+    state: &dyn UniverseState,
+    selected_phenomenon: Option<PhenomenonId>,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
     for instance in &view.instances {
@@ -40,7 +63,7 @@ pub fn draw_instances(
                 view,
                 &data,
                 instance.settings,
-                observation.selected_phenomenon,
+                selected_phenomenon,
                 &mut output.points,
             )
         });
