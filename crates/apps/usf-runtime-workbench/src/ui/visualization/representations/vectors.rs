@@ -3,14 +3,14 @@ use super::{
     DrawContext, MethodDescriptor, MethodId, MethodSettings, VectorLengthMode, VectorSettings,
 };
 use crate::{
-    ui::viewport::{ViewMode, ViewState, project_world},
+    ui::viewport::{project_world, ViewMode, ViewState},
     ui::visualization::{Dataset, WorldSample},
 };
 use eframe::egui::{self, Color32, Rect, Stroke};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Vectors,
-    label: "World vectors",
+    label: "Vectors",
     accepts: super::super::DatasetKind::WorldVectors,
     defaults,
     draw: draw_dataset,

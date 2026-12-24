@@ -5,7 +5,7 @@ use eframe::egui;
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Paths,
-    label: "Trajectories",
+    label: "Paths",
     accepts: super::super::DatasetKind::Trajectories,
     defaults,
     draw: draw_dataset,

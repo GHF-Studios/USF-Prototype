@@ -232,8 +232,7 @@ fn build_world_composition(
             super::providers::ProviderId::ComputedVectors,
             snapshot,
         ) {
-            defaults.push((source.clone(), MethodId::Vectors, true));
-            defaults.push((source, MethodId::Magnitudes, false));
+            defaults.push((source, MethodId::Vectors, true));
         }
         if let Some(source) = provider_config::default_request(
             super::providers::ProviderId::ComputedScalars,

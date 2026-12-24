@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, Stroke, Vec2};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Grid,
-    label: "World grid",
+    label: "Grid",
     accepts: DatasetKind::CoordinateFrame,
     defaults,
     draw,

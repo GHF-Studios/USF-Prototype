@@ -1,7 +1,7 @@
 //! Workbench controls for choosing and configuring provider data sources.
-use super::providers::{ProviderId, ProviderRequest, PROVIDERS};
+use super::providers::{ProviderId, ProviderRequest};
 use super::{DatasetKind, FieldSamplingLayout, SamplingPlane};
-use crate::runtime_api::{InspectableValue, ObservationContext, UniverseSnapshot};
+use crate::runtime_api::{FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot};
 use eframe::egui;
 
 pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<ProviderRequest> {
@@ -24,29 +24,33 @@ pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<Pr
             property_id: vectors.get(1)?.clone(),
             phenomenon_id: None,
         }),
-        ProviderId::ComputedVectors => Some(ProviderRequest::ComputedVectors {
-            field_id: snapshot
-                .fields
-                .iter()
-                .find(|field| field.value_type.ends_with("Vec3"))?
-                .id
-                .clone(),
-            address: None,
-            sampling: FieldSamplingLayout::default(),
-        }),
-        ProviderId::ComputedScalars => Some(ProviderRequest::ComputedScalars {
-            field_id: snapshot
-                .fields
-                .iter()
-                .find(|field| field.value_type == std::any::type_name::<f64>())?
-                .id
-                .clone(),
-            address: None,
-            sampling: FieldSamplingLayout::default(),
-        }),
+        ProviderId::ComputedVectors | ProviderId::ComputedScalars => snapshot
+            .fields
+            .iter()
+            .filter_map(field_request)
+            .find(|request| request.id() == id),
         ProviderId::Trajectories => Some(ProviderRequest::Trajectories {
             phenomenon_id: None,
         }),
+    }
+}
+
+pub fn field_request(field: &FieldSnapshot) -> Option<ProviderRequest> {
+    let sampling = FieldSamplingLayout::default();
+    if field.value_type.ends_with("Vec3") {
+        Some(ProviderRequest::ComputedVectors {
+            field_id: field.id.clone(),
+            address: None,
+            sampling,
+        })
+    } else if field.value_type == std::any::type_name::<f64>() {
+        Some(ProviderRequest::ComputedScalars {
+            field_id: field.id.clone(),
+            address: None,
+            sampling,
+        })
+    } else {
+        None
     }
 }
 
@@ -120,7 +124,6 @@ fn draw_stored_field(
     if !snapshot.fields.iter().any(|field| field.id == *field_id) {
         *field_id = snapshot.fields[0].id.clone();
     }
-    ui.label("Stored Field");
     egui::ComboBox::from_id_salt("stored_field")
         .selected_text(
             snapshot
@@ -180,7 +183,6 @@ fn draw_computed_field(
     if !fields.iter().any(|field| field.id == *field_id) {
         *field_id = fields[0].id.clone();
     }
-    ui.label("Computed Field");
     egui::ComboBox::from_id_salt("computed_field")
         .selected_text(
             fields
@@ -270,9 +272,33 @@ pub fn observed_vector_properties(snapshot: &UniverseSnapshot) -> Vec<String> {
     properties
 }
 
-pub fn label(id: ProviderId) -> &'static str {
-    PROVIDERS
-        .iter()
-        .find(|provider| provider.id == id)
-        .map_or("Source", |provider| provider.label)
+pub fn source_label(request: &ProviderRequest, snapshot: &UniverseSnapshot) -> String {
+    match request {
+        ProviderRequest::CoordinateFrame => "World".into(),
+        ProviderRequest::StoredField { field_id, .. }
+        | ProviderRequest::ComputedVectors { field_id, .. }
+        | ProviderRequest::ComputedScalars { field_id, .. } => snapshot
+            .fields
+            .iter()
+            .find(|field| field.id == *field_id)
+            .map(|field| field.name.clone())
+            .unwrap_or_else(|| "Unavailable Field".into()),
+        ProviderRequest::PhenomenonPoints { property_id, .. }
+        | ProviderRequest::PhenomenonVectors { property_id, .. } => property_label(property_id),
+        ProviderRequest::Trajectories { .. } => "Trajectories".into(),
+    }
+}
+
+fn property_label(id: &str) -> String {
+    id.split(['_', '-', '.'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().collect::<String>() + chars.as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

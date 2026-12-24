@@ -7,7 +7,7 @@ pub enum ToolbarIcon {
     View,
     Camera,
     Selection,
-    Layers,
+    Visualizations,
 }
 
 pub fn persistent<'a>(
@@ -100,15 +100,17 @@ pub fn toolbar(
             }
             painter.rect_stroke(icon_rect.shrink(2.0), 1.0, stroke, egui::StrokeKind::Inside);
         }
-        ToolbarIcon::Layers => {
-            for offset in [-3.0, 1.0, 5.0] {
-                painter.line_segment(
-                    [
-                        egui::pos2(icon_rect.left() + 2.0, center.y + offset),
-                        egui::pos2(icon_rect.right() - 2.0, center.y + offset),
-                    ],
-                    stroke,
-                );
+        ToolbarIcon::Visualizations => {
+            let points = [
+                egui::pos2(icon_rect.left() + 3.0, icon_rect.bottom() - 3.0),
+                egui::pos2(center.x, icon_rect.top() + 3.0),
+                egui::pos2(icon_rect.right() - 3.0, center.y + 2.0),
+            ];
+            for segment in points.windows(2) {
+                painter.line_segment([segment[0], segment[1]], stroke);
+            }
+            for point in points {
+                painter.circle_filled(point, 2.0, color);
             }
         }
     }

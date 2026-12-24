@@ -106,7 +106,7 @@ pub fn draw(
 
     let empty_state = if canvas.errors.is_empty() {
         if !view.composition.layers.iter().any(|layer| layer.visible) {
-            Some("No visible layers. Enable a layer in Layers.".to_owned())
+            Some("Nothing is being visualized. Enable an item in Visualizations.".to_owned())
         } else if points.is_empty()
             && view
                 .composition

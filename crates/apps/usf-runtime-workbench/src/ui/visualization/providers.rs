@@ -16,44 +16,36 @@ pub enum ProviderId {
 pub struct ProviderDescriptor {
     pub id: ProviderId,
     pub label: &'static str,
-    pub kind: DatasetKind,
 }
 
 pub const PROVIDERS: &[ProviderDescriptor] = &[
     ProviderDescriptor {
         id: ProviderId::CoordinateFrame,
-        label: "World coordinate frame",
-        kind: DatasetKind::CoordinateFrame,
+        label: "World",
     },
     ProviderDescriptor {
         id: ProviderId::StoredField,
-        label: "Stored field/address",
-        kind: DatasetKind::StoredValues,
+        label: "Stored values",
     },
     ProviderDescriptor {
         id: ProviderId::PhenomenonPoints,
-        label: "Phenomenon locations",
-        kind: DatasetKind::WorldPoints,
+        label: "Phenomenon positions",
     },
     ProviderDescriptor {
         id: ProviderId::PhenomenonVectors,
         label: "Phenomenon vectors",
-        kind: DatasetKind::WorldVectors,
     },
     ProviderDescriptor {
         id: ProviderId::ComputedVectors,
-        label: "Computed vector samples",
-        kind: DatasetKind::WorldVectors,
+        label: "Vector Field",
     },
     ProviderDescriptor {
         id: ProviderId::ComputedScalars,
-        label: "Computed scalar samples",
-        kind: DatasetKind::WorldScalars,
+        label: "Scalar Field",
     },
     ProviderDescriptor {
         id: ProviderId::Trajectories,
-        label: "Content trajectories",
-        kind: DatasetKind::Trajectories,
+        label: "Trajectories",
     },
 ];
 impl ProviderId {

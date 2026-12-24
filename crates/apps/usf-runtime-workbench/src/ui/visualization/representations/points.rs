@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, Stroke, Vec2};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Points,
-    label: "World points",
+    label: "Points",
     accepts: super::super::DatasetKind::WorldPoints,
     defaults,
     draw,

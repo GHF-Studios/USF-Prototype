@@ -19,7 +19,7 @@ pub fn draw(
         view_controls::draw_menu(ui, view);
         view_controls::draw_camera_menu(ui, view, selection, snapshot, observation);
         crate::ui::selection::draw_menu(ui, selection, observation, snapshot);
-        controls::draw_layers_menu(ui, &mut view.composition, snapshot, observation);
+        controls::draw_visualizations_menu(ui, &mut view.composition, snapshot, observation);
         additional(ui);
     });
 }

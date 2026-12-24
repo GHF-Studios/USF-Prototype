@@ -4,7 +4,7 @@ use crate::ui::visualization::Dataset;
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Magnitudes,
-    label: "Vector magnitudes",
+    label: "Magnitude",
     accepts: super::super::DatasetKind::WorldVectors,
     defaults,
     draw,
