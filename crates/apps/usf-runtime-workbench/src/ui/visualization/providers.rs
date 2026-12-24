@@ -21,8 +21,12 @@ pub struct ProviderDescriptor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbeSelection {
+    /// Include the observer location and every explicitly requested probe.
     All,
-    Center,
+    /// Include only the implicit sample at `ObservationContext::location`.
+    ObservationLocation,
+    /// Include only probes explicitly requested by the workbench.
+    Requested,
 }
 pub const PROVIDERS: &[ProviderDescriptor] = &[
     ProviderDescriptor {
@@ -367,7 +371,8 @@ fn provide_with_camera(
                             .is_none_or(|address| sample.address == address)
                         && match request.probe_selection {
                             ProbeSelection::All => true,
-                            ProbeSelection::Center => sample.probe_id.is_none(),
+                            ProbeSelection::ObservationLocation => sample.probe_id.is_none(),
+                            ProbeSelection::Requested => sample.probe_id.is_some(),
                         }
                 })
                 .collect();

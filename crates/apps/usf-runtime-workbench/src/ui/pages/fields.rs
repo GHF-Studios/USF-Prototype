@@ -48,7 +48,7 @@ impl SourceChoice {
                 address,
             } => {
                 let mut request = ProviderRequest::computed(*provider, field_id, address);
-                request.probe_selection = ProbeSelection::Center;
+                request.probe_selection = ProbeSelection::ObservationLocation;
                 request
             }
         }
@@ -703,9 +703,9 @@ fn draw_field_instances(
                 && request_address == address
             {
                 request.probe_selection = if sample_across_probe_grid {
-                    ProbeSelection::All
+                    ProbeSelection::Requested
                 } else {
-                    ProbeSelection::Center
+                    ProbeSelection::ObservationLocation
                 };
             }
         }

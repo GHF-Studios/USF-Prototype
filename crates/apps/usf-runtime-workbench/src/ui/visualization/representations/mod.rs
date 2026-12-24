@@ -182,6 +182,19 @@ pub(super) fn observed_vector_properties(snapshot: &UniverseSnapshot) -> Vec<Str
 
 /// Defaults are workbench presentation choices, separate from provider data.
 pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
+    build_world_instances(snapshot, false)
+}
+
+/// Universe starts with the computed Field samples visible. Other world views
+/// show Phenomena and trajectories; users can add Field samples explicitly.
+pub fn default_universe_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
+    build_world_instances(snapshot, true)
+}
+
+fn build_world_instances(
+    snapshot: &UniverseSnapshot,
+    include_computed_field_samples: bool,
+) -> Vec<ViewInstance> {
     use super::providers::ProviderId;
     let mut defaults = vec![(
         ProviderRequest::new(ProviderId::CoordinateFrame),
@@ -216,43 +229,45 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
         }
     }
 
-    let vector_field = snapshot.computed_field_samples.iter().find(|sample| {
-        sample
-            .result
-            .as_ref()
-            .is_ok_and(|value| ProviderId::ComputedVectors.accepts_computed_value(value))
-    });
-    if let Some(sample) = vector_field {
-        let provider = ProviderRequest {
-            id: ProviderId::ComputedVectors,
-            field_id: Some(sample.field_id.clone()),
-            address: None,
-            probe_selection: ProbeSelection::All,
-            property_id: None,
-            position_property_id: None,
-            phenomenon_id: None,
-        };
-        defaults.push((provider.clone(), MethodId::Vectors, true));
-        defaults.push((provider, MethodId::Magnitudes, false));
-    } else if let Some(sample) = snapshot.computed_field_samples.iter().find(|sample| {
-        sample
-            .result
-            .as_ref()
-            .is_ok_and(|value| ProviderId::ComputedScalars.accepts_computed_value(value))
-    }) {
-        defaults.push((
-            ProviderRequest {
-                id: ProviderId::ComputedScalars,
+    if include_computed_field_samples {
+        let vector_field = snapshot.computed_field_samples.iter().find(|sample| {
+            sample
+                .result
+                .as_ref()
+                .is_ok_and(|value| ProviderId::ComputedVectors.accepts_computed_value(value))
+        });
+        if let Some(sample) = vector_field {
+            let provider = ProviderRequest {
+                id: ProviderId::ComputedVectors,
                 field_id: Some(sample.field_id.clone()),
                 address: None,
-                probe_selection: ProbeSelection::All,
+                probe_selection: ProbeSelection::Requested,
                 property_id: None,
                 position_property_id: None,
                 phenomenon_id: None,
-            },
-            MethodId::Scalars,
-            true,
-        ));
+            };
+            defaults.push((provider.clone(), MethodId::Vectors, true));
+            defaults.push((provider, MethodId::Magnitudes, false));
+        } else if let Some(sample) = snapshot.computed_field_samples.iter().find(|sample| {
+            sample
+                .result
+                .as_ref()
+                .is_ok_and(|value| ProviderId::ComputedScalars.accepts_computed_value(value))
+        }) {
+            defaults.push((
+                ProviderRequest {
+                    id: ProviderId::ComputedScalars,
+                    field_id: Some(sample.field_id.clone()),
+                    address: None,
+                    probe_selection: ProbeSelection::Requested,
+                    property_id: None,
+                    position_property_id: None,
+                    phenomenon_id: None,
+                },
+                MethodId::Scalars,
+                true,
+            ));
+        }
     }
     defaults.push((
         ProviderRequest::new(ProviderId::Trajectories),
