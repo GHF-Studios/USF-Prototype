@@ -3,8 +3,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
 use crate::ui::viewport::{
-    place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
-    ViewState,
+    ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
+    translate_camera_rig,
 };
 
 const POINT_RADIUS: f32 = 8.0;
@@ -14,9 +14,9 @@ const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::canvas_navigation;
 use crate::ui::visualization::{
+    SourceIdentity,
     providers::ProviderId,
     representations::{canvas, controls},
-    SourceIdentity,
 };
 
 #[derive(Clone, Debug)]
@@ -224,7 +224,38 @@ pub fn draw(
             Color32::from_rgb(250, 150, 130),
         );
     }
+    if view.mode == ViewMode::Perspective {
+        draw_center_crosshair(&painter, rect);
+    }
     pending_edit
+}
+
+fn draw_center_crosshair(painter: &egui::Painter, rect: Rect) {
+    let center = rect.center();
+    const GAP: f32 = 3.0;
+    const ARM: f32 = 9.0;
+    let segments = [
+        [
+            Pos2::new(center.x - ARM, center.y),
+            Pos2::new(center.x - GAP, center.y),
+        ],
+        [
+            Pos2::new(center.x + GAP, center.y),
+            Pos2::new(center.x + ARM, center.y),
+        ],
+        [
+            Pos2::new(center.x, center.y - ARM),
+            Pos2::new(center.x, center.y - GAP),
+        ],
+        [
+            Pos2::new(center.x, center.y + GAP),
+            Pos2::new(center.x, center.y + ARM),
+        ],
+    ];
+    for segment in segments {
+        painter.line_segment(segment, Stroke::new(3.0, Color32::from_black_alpha(180)));
+        painter.line_segment(segment, Stroke::new(1.2, Color32::from_rgb(230, 239, 248)));
+    }
 }
 
 fn draw_toolbar(

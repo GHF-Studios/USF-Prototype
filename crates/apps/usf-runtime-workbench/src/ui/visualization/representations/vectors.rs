@@ -3,7 +3,7 @@ use super::{
     DrawContext, MethodDescriptor, MethodId, MethodSettings, VectorLengthMode, VectorSettings,
 };
 use crate::{
-    ui::viewport::{ViewState, project_world},
+    ui::viewport::{ViewMode, ViewState, project_world},
     ui::visualization::{Dataset, WorldSample},
 };
 use eframe::egui::{self, Color32, Rect, Stroke};
@@ -123,6 +123,11 @@ fn draw(
         ) else {
             continue;
         };
+        // The center reticle belongs to the viewport, not to whichever field
+        // sample happens to project underneath it.
+        if view.mode == ViewMode::Perspective && start.distance(rect.center()) < 6.0 {
+            continue;
+        }
         if start.distance(end) > 0.1 {
             painter.arrow(
                 start,
