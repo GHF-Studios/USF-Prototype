@@ -235,6 +235,7 @@ impl WorkbenchApp {
             .default_size(workspace_layout::NAVIGATOR_WIDTH)
             .min_size(workspace_layout::NAVIGATOR_WIDTH)
             .resizable(false)
+            .show_separator_line(false)
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.add_space(4.0);
@@ -353,6 +354,11 @@ impl WorkbenchApp {
                     });
             }
         });
+
+        workspace_layout::paint_vertical_divider(
+            ui,
+            ui.ctx().content_rect().left() + workspace_layout::NAVIGATOR_WIDTH,
+        );
 
         if !pending_commands.is_empty() {
             let results = pending_commands

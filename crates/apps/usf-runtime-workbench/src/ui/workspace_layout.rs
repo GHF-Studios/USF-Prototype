@@ -51,6 +51,19 @@ pub fn show_pane<R>(
     add_contents(&mut pane)
 }
 
+pub fn paint_vertical_divider(ui: &egui::Ui, x: f32) {
+    let rect = ui.ctx().content_rect();
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("workspace_dividers"),
+    ));
+    painter.vline(
+        x,
+        rect.y_range(),
+        ui.visuals().widgets.noninteractive.bg_stroke,
+    );
+}
+
 impl Default for WorkspacePaneRects {
     fn default() -> Self {
         Self {
@@ -221,21 +234,13 @@ impl WorkspaceLayoutState {
         if let Some(rect) = panes.browse_splitter {
             let response = ui.interact(rect, ui.scope_id().with("browse_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-            ui.painter().vline(
-                rect.center().x,
-                rect.y_range(),
-                ui.visuals().widgets.noninteractive.bg_stroke,
-            );
+            paint_vertical_divider(ui, rect.center().x);
             self.browse_width = (self.browse_width + response.drag_delta().x).max(BROWSE_MIN_WIDTH);
         }
         if let Some(rect) = panes.inspect_splitter {
             let response = ui.interact(rect, ui.scope_id().with("inspect_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-            ui.painter().vline(
-                rect.center().x,
-                rect.y_range(),
-                ui.visuals().widgets.noninteractive.bg_stroke,
-            );
+            paint_vertical_divider(ui, rect.center().x);
             self.inspect_width =
                 (self.inspect_width - response.drag_delta().x).max(INSPECT_MIN_WIDTH);
         }
