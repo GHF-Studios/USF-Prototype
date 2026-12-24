@@ -14,7 +14,7 @@ pub fn draw(
     observation: &mut ObservationContext,
     additional: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.horizontal(|ui| {
+    crate::ui::panel_bar::show(ui, |ui| {
         layout.draw_menu(ui);
         view_controls::draw_menu(ui, view);
         view_controls::draw_camera_menu(ui, view, selection, snapshot, observation);

@@ -18,11 +18,10 @@ impl Browser {
     }
 
     pub fn header(self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        crate::ui::panel_bar::show(ui, |ui| {
             ui.strong("Browser");
             ui.weak(self.context);
         });
-        ui.separator();
     }
 
     pub fn scroll<R>(self, ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {

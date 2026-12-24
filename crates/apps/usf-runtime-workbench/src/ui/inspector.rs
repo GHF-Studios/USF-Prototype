@@ -9,8 +9,7 @@ pub fn show<R>(
     id: &'static str,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    ui.strong("Inspector");
-    ui.separator();
+    crate::ui::panel_bar::show(ui, |ui| ui.strong("Inspector"));
     egui::ScrollArea::both()
         .id_salt(id)
         .auto_shrink([false, false])

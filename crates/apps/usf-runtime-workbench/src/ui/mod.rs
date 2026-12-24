@@ -5,6 +5,7 @@ mod inspector;
 mod menu;
 mod numeric_field;
 mod pages;
+mod panel_bar;
 mod runtime;
 mod selection;
 mod session;
