@@ -1,6 +1,6 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
 use super::{InteractivePoint, draw_single};
-use crate::runtime_api::{ObservationContext, UniverseSnapshot};
+use crate::runtime_api::{ObservationContext, UniverseSnapshot, UniverseState};
 use crate::{ui::viewport::ViewState, ui::visualization::providers::provide_for_view};
 use eframe::egui::{self, Rect};
 
@@ -17,25 +17,33 @@ pub fn draw_instances(
     view: &ViewState,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    state: &dyn UniverseState,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
     for instance in &view.instances {
         if !instance.visible {
             continue;
         }
-        let result = provide_for_view(snapshot, observation, &instance.provider, view.position)
-            .and_then(|data| {
-                instance.validate(&data)?;
-                draw_single(
-                    painter,
-                    rect,
-                    view,
-                    &data,
-                    instance.settings,
-                    observation.selected_phenomenon,
-                    &mut output.points,
-                )
-            });
+        let result = provide_for_view(
+            snapshot,
+            observation,
+            &instance.provider,
+            view.position,
+            instance.field_sampling,
+            state,
+        )
+        .and_then(|data| {
+            instance.validate(&data)?;
+            draw_single(
+                painter,
+                rect,
+                view,
+                &data,
+                instance.settings,
+                observation.selected_phenomenon,
+                &mut output.points,
+            )
+        });
         if let Err(error) = result {
             output.errors.push(error);
         }

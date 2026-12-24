@@ -2,7 +2,7 @@
 //! Association labels are never interpreted as ontology.
 use crate::runtime_api::{
     DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    PhenomenonSnapshot, RuntimeCommand, UniverseSnapshot,
+    PhenomenonSnapshot, RuntimeCommand, UniverseSnapshot, UniverseState,
 };
 use crate::{
     ui::action_feedback::ActionFeedback,
@@ -11,7 +11,7 @@ use crate::{
     ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
     ui::visualization::{
         Dataset,
-        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
+        providers::{self, ProviderId, ProviderRequest},
         representations::{canvas, default_world_instances},
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
@@ -46,6 +46,7 @@ impl PhenomenaPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
+        state: &dyn UniverseState,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
@@ -78,7 +79,7 @@ impl PhenomenaPage {
                     |_| {},
                 );
             }
-            self.draw_spatial(ui, snapshot, observation, selection);
+            self.draw_spatial(ui, snapshot, state, observation, selection);
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -205,6 +206,7 @@ impl PhenomenaPage {
         &mut self,
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
+        state: &dyn UniverseState,
         observation: &mut ObservationContext,
         selection: &SelectionState,
     ) {
@@ -232,8 +234,14 @@ impl PhenomenaPage {
             observation.location = view.observation_origin().to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
-            let output =
-                canvas::draw_instances(&frame.painter, rect, &render_view, snapshot, observation);
+            let output = canvas::draw_instances(
+                &frame.painter,
+                rect,
+                &render_view,
+                snapshot,
+                observation,
+                state,
+            );
             for error in output.errors {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);
             }
@@ -390,7 +398,6 @@ fn selected_positions(
                     id: ProviderId::PhenomenonPoints,
                     field_id: None,
                     address: None,
-                    probe_selection: ProbeSelection::All,
                     property_id: Some(property_id.into()),
                     position_property_id: None,
                     phenomenon_id: Some(*id),
@@ -736,7 +743,6 @@ fn snapshot_has_spatial_point(
             id: ProviderId::PhenomenonPoints,
             field_id: None,
             address: None,
-            probe_selection: ProbeSelection::All,
             property_id: Some(property_id.into()),
             position_property_id: None,
             phenomenon_id: selected,

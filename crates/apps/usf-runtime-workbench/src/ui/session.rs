@@ -18,7 +18,6 @@ impl WorkbenchSession {
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
-                field_probes: Vec::new(),
             },
             last_error: None,
         }
@@ -38,6 +37,10 @@ impl WorkbenchSession {
 
     pub fn context_mut(&mut self) -> &mut ObservationContext {
         &mut self.context
+    }
+
+    pub fn observation_and_state_mut(&mut self) -> (&mut ObservationContext, &dyn UniverseState) {
+        (&mut self.context, self.state.as_ref())
     }
 
     pub fn step(&mut self) {

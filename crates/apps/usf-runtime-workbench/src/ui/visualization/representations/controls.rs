@@ -72,18 +72,29 @@ fn draw_controls(
                         egui::ComboBox::from_id_salt("field")
                             .selected_text(field.as_str())
                             .show_ui(ui, |ui| {
-                                let mut seen = std::collections::BTreeSet::new();
-                                for sample in &snapshot.computed_field_samples {
-                                    if seen.insert(&sample.field_id) {
+                                for definition in &snapshot.fields {
+                                    let matches_value = match instance.provider.id {
+                                        ProviderId::ComputedVectors => {
+                                            definition.value_type.ends_with("Vec3")
+                                        }
+                                        ProviderId::ComputedScalars => {
+                                            definition.value_type == std::any::type_name::<f64>()
+                                        }
+                                        _ => false,
+                                    };
+                                    if matches_value {
                                         ui.selectable_value(
                                             field,
-                                            sample.field_id.clone(),
-                                            &sample.field_name,
+                                            definition.id.clone(),
+                                            &definition.name,
                                         );
                                     }
                                 }
                             });
                         ui.text_edit_singleline(field);
+                        ui.collapsing("Field sampling", |ui| {
+                            draw_sampling_layout(ui, &mut instance.field_sampling);
+                        });
                     }
                     let vector_properties = observed_vector_properties(snapshot);
                     if matches!(
@@ -155,15 +166,16 @@ fn draw_controls(
                     ProviderId::ComputedVectors | ProviderId::ComputedScalars
                 );
                 let computed_field_id = snapshot
-                    .computed_field_samples
+                    .fields
                     .iter()
-                    .find(|sample| {
-                        sample
-                            .result
-                            .as_ref()
-                            .is_ok_and(|value| provider.id.accepts_computed_value(value))
+                    .find(|field| match provider.id {
+                        ProviderId::ComputedVectors => field.value_type.ends_with("Vec3"),
+                        ProviderId::ComputedScalars => {
+                            field.value_type == std::any::type_name::<f64>()
+                        }
+                        _ => false,
                     })
-                    .map(|sample| sample.field_id.clone());
+                    .map(|field| field.id.clone());
                 if ui
                     .add_enabled(
                         !is_computed || computed_field_id.is_some(),
@@ -194,6 +206,36 @@ fn draw_controls(
     if let Some(index) = remove {
         instances.remove(index);
     }
+}
+
+fn draw_sampling_layout(ui: &mut egui::Ui, sampling: &mut super::FieldSamplingLayout) {
+    use super::SamplingPlane;
+    egui::ComboBox::from_id_salt("field_sampling_plane")
+        .selected_text(match sampling.plane {
+            SamplingPlane::Volume => "3D volume",
+            SamplingPlane::Xy => "XY plane",
+            SamplingPlane::Xz => "XZ plane",
+            SamplingPlane::Yz => "YZ plane",
+        })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut sampling.plane, SamplingPlane::Volume, "3D volume");
+            ui.selectable_value(&mut sampling.plane, SamplingPlane::Xy, "XY plane");
+            ui.selectable_value(&mut sampling.plane, SamplingPlane::Xz, "XZ plane");
+            ui.selectable_value(&mut sampling.plane, SamplingPlane::Yz, "YZ plane");
+        });
+    for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut sampling.half_extent[axis])
+                    .speed(0.1)
+                    .range(0.0..=1.0e6),
+            );
+            ui.add(egui::DragValue::new(&mut sampling.counts[axis]).range(1..=15));
+        });
+    }
+    let locations = sampling.locations([0.0; 3]).len();
+    ui.weak(format!("{locations} addresses per field render"));
 }
 
 fn choose_property(

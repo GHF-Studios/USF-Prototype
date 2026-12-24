@@ -8,7 +8,6 @@ pub enum ToolbarIcon {
     Camera,
     Selection,
     Layers,
-    Samples,
 }
 
 pub fn persistent<'a>(
@@ -110,17 +109,6 @@ pub fn toolbar(
                     ],
                     stroke,
                 );
-            }
-        }
-        ToolbarIcon::Samples => {
-            for row in 0..3 {
-                for column in 0..3 {
-                    let point = egui::pos2(
-                        icon_rect.left() + 3.0 + column as f32 * 5.0,
-                        icon_rect.top() + 3.0 + row as f32 * 5.0,
-                    );
-                    painter.circle_filled(point, 1.3, color);
-                }
             }
         }
     }

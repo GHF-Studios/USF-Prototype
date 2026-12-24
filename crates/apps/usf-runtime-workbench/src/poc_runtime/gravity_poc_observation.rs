@@ -1,9 +1,9 @@
 //! POC-specific projection of gravity state into runtime observation snapshots.
 
 use crate::runtime_api::{
-    ComputedFieldSample, FieldEntrySnapshot, FieldPhenomenonMembershipSnapshot, FieldSnapshot,
-    InspectableValue, ObservationContext, PhenomenonPropertySnapshot, PhenomenonSnapshot,
-    SemanticStateSnapshot, SpatialExtent, UniverseSnapshot,
+    FieldEntrySnapshot, FieldPhenomenonMembershipSnapshot, FieldSnapshot, InspectableValue,
+    ObservationContext, PhenomenonPropertySnapshot, PhenomenonSnapshot, SemanticStateSnapshot,
+    SpatialExtent, UniverseSnapshot,
 };
 use usf_core::field::{FieldId, FieldInstance, FieldRead};
 
@@ -13,7 +13,7 @@ use usf_poc::{
         mass::{MassField, MassSourceField},
         mass_contributors::MassFieldContributors,
     },
-    gravity::{GravityError, PointMass, Vec3},
+    gravity::{PointMass, Vec3},
     orbital::{OrbitalCoordinator, OrbitalSemanticStateInstance},
     phenomena::{
         MASS_A_ID, MASS_B_ID, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
@@ -52,7 +52,6 @@ pub(super) fn snapshot(state: &GravityState, context: &ObservationContext) -> Un
         field_phenomenon_memberships: field_memberships(contributors),
         semantic_states: semantic_state_snapshots(&semantic_state, &masses),
         phenomena: phenomenon_snapshots(&masses),
-        computed_field_samples: computed_field_samples(state, context, scale),
         trajectories: super::trajectory::snapshots(
             &state.history,
             &masses,
@@ -155,75 +154,6 @@ fn simulation_status(
         },
         |error| format!("Simulation step failed: {error}"),
     )
-}
-
-fn computed_field_samples(
-    state: &GravityState,
-    context: &ObservationContext,
-    scale: Option<super::SpatialScale>,
-) -> Vec<ComputedFieldSample> {
-    let address = scale_address(context);
-    let mass_id = FieldId::new(MassField::DEFINITION_ID);
-    let gravity_id = FieldId::new(GravitationalField::DEFINITION_ID);
-    let mass_field = scale
-        .and_then(|scale| state.universe.field_instance::<MassField>(&mass_id, scale))
-        .ok_or_else(|| format!("no mass Field representation at scale `{address}`"));
-    let gravity_field = scale
-        .and_then(|scale| {
-            state
-                .universe
-                .field_instance::<GravitationalField>(&gravity_id, scale)
-        })
-        .ok_or_else(|| format!("no gravity Field representation at scale `{address}`"));
-    let probes = std::iter::once((None, &context.location)).chain(
-        context
-            .field_probes
-            .iter()
-            .map(|probe| (Some(probe.id), &probe.location)),
-    );
-    probes
-        .map(|(id, location)| {
-            let position = probe_position(location);
-            [
-                computed_field_sample(&gravity_field, &address, location.clone(), position, id),
-                mass_field_sample(&mass_field, &address, location, id),
-            ]
-        })
-        .flatten()
-        .collect()
-}
-
-fn mass_field_sample(
-    field: &Result<&FieldInstance<MassField>, String>,
-    address: &str,
-    location: &[f64],
-    probe_id: Option<u64>,
-) -> ComputedFieldSample {
-    let result = probe_position(location)
-        .map_err(|error| format!("{error:?}"))
-        .and_then(|position| {
-            field
-                .as_ref()
-                .map_err(Clone::clone)?
-                .sample(&position)
-                .map_err(|error| format!("{error:?}"))
-        })
-        .and_then(|sample| sample.ok_or_else(|| "missing mass sample".into()))
-        .map(InspectableValue::Scalar);
-    ComputedFieldSample {
-        field_id: field
-            .as_ref()
-            .map_or(MassField::DEFINITION_ID, |field| field.id().as_str())
-            .into(),
-        source_field_id: None,
-        field_name: "Mass density".into(),
-        description: "Local scalar density sampled from the procedural spherical mass Field."
-            .into(),
-        address: address.into(),
-        location: location.to_vec(),
-        probe_id,
-        result,
-    }
 }
 
 pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {
@@ -348,57 +278,4 @@ pub(super) fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertyS
             value: InspectableValue::Vector(body.state().velocity.0.to_vec()),
         },
     ]
-}
-
-pub(super) fn probe_position(location: &[f64]) -> Result<Vec3, GravityError> {
-    if location.len() != 3 {
-        return Err(GravityError::InvalidSamplePosition);
-    }
-    let mut position = [0.0; 3];
-    for (axis, coordinate) in location.iter().copied().take(3).enumerate() {
-        position[axis] = coordinate;
-    }
-    Ok(Vec3(position))
-}
-
-pub(super) fn scale_address(context: &ObservationContext) -> String {
-    context.scale.clone().unwrap_or_else(|| "0".into())
-}
-
-pub(super) fn computed_field_sample(
-    field: &Result<&FieldInstance<GravitationalField>, String>,
-    address: &str,
-    location: Vec<f64>,
-    position: Result<Vec3, GravityError>,
-    probe_id: Option<u64>,
-) -> ComputedFieldSample {
-    let result = position
-        .map_err(|error| format!("{error:?}"))
-        .and_then(|position| {
-            field
-                .as_ref()
-                .map_err(Clone::clone)?
-                .sample(&position)
-                .map_err(|error| format!("{error:?}"))
-                .and_then(|sample| {
-                    sample.ok_or_else(|| format!("{:?}", GravityError::MissingMassSample))
-                })
-        })
-        .map(|sample| InspectableValue::Vector(sample.0.to_vec()));
-
-    ComputedFieldSample {
-        field_id: field
-            .as_ref()
-        .map_or(usf_poc::fields::gravity::GravitationalField::DEFINITION_ID, |field| {
-                field.id().as_str()
-            })
-            .into(),
-        source_field_id: Some(usf_poc::fields::mass::MassField::DEFINITION_ID.into()),
-        field_name: "Gravitational acceleration".into(),
-        description: "Sampled from the computed gravity Field whose Kernel consumes the spherical source definitions of the Mass density Field.".into(),
-        address: address.into(),
-        location,
-        probe_id,
-        result,
-    }
 }

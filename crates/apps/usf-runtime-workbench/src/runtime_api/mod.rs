@@ -13,21 +13,6 @@ pub struct ObservationContext {
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
-    pub field_probes: Vec<FieldProbe>,
-}
-
-/// A generic request to evaluate observable computed fields at one location.
-///
-/// The probe ID is returned with its sample so callers can correlate results
-/// with the locations they requested, independent of result ordering. Every
-/// observable computed field may return one sample for each probe; results are
-/// identified by `(field_id, probe_id)`. IDs must be unique within one
-/// `ObservationContext::field_probes` request. Location dimensionality is
-/// defined by each field, so one field may accept a probe another rejects.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FieldProbe {
-    pub id: u64,
-    pub location: Vec<f64>,
 }
 
 /// A definition authored against USF Core can create a live state for a run.
@@ -44,13 +29,17 @@ pub trait UniverseDefinition {
 
 /// Minimal backend-neutral operations available to a runtime host.
 pub trait UniverseState {
-    /// Return the ordinary center sample and any field samples requested by
-    /// `context`. A field should return one response per explicit probe,
-    /// including a sample-local error when that probe cannot be evaluated.
-    /// Implementations may order results freely; callers correlate them by
-    /// `(field_id, probe_id)`. A failed individual sample does not fail the
-    /// containing observation.
+    /// Return a content-defined projection of the current Universe State.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
+    /// Sample one declared Field at one address. Spatial layouts and the
+    /// number of samples belong to the requesting representation, not to the
+    /// Universe observation contract.
+    fn sample_field(
+        &self,
+        field_id: &str,
+        scale: &str,
+        location: &[f64],
+    ) -> Result<Option<InspectableValue>, RuntimeError>;
     /// Apply content-defined intent. Content validates types, properties, and
     /// lifecycle rules and allocates identities for newly created Phenomena.
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError>;
@@ -155,7 +144,6 @@ pub struct UniverseSnapshot {
     pub field_phenomenon_memberships: Vec<FieldPhenomenonMembershipSnapshot>,
     pub semantic_states: Vec<SemanticStateSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
-    pub computed_field_samples: Vec<ComputedFieldSample>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
     pub trajectories: Vec<TrajectorySnapshot>,
@@ -287,24 +275,4 @@ pub struct PhenomenonSnapshot {
 pub struct PhenomenonRepresentationTarget {
     pub type_id: String,
     pub name: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ComputedFieldSample {
-    pub field_id: String,
-    /// `None` when content computes directly from Phenomena; `Some(id)` when
-    /// the sample originates from an input Field.
-    pub source_field_id: Option<String>,
-    pub field_name: String,
-    pub description: String,
-    pub address: String,
-    pub location: Vec<f64>,
-    /// `None` denotes the context's ordinary center sample; `Some(id)` is a
-    /// response to a corresponding `FieldProbe` request. Probe IDs are unique
-    /// per request and scoped to this observation; combine with `field_id` to
-    /// identify a response.
-    pub probe_id: Option<u64>,
-    /// A failed sample is local to this point and does not invalidate the
-    /// containing Universe snapshot or other successful samples.
-    pub result: Result<InspectableValue, String>,
 }

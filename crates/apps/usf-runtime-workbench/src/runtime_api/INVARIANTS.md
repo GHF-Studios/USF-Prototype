@@ -7,7 +7,7 @@ This app-owned module connects a statically linked Universe Definition to its li
 - Content applies runtime commands and allocates new Phenomenon identities; the workbench receives the allocated identity from a successful creation outcome.
 - A Phenomenon snapshot owns projected property values. Those properties stay Phenomenon state and do not become stored Field entries as a side effect of observation.
 - A Semantic State snapshot carries an instance identity separately from the authored definition ID that describes its value. Edit commands target the instance identity; the subject list remains content-validated observational context and does not imply ownership or authority.
-- Field probes carry caller IDs. Each sample retains its own success or local evaluation error, regardless of response order.
+- Observation snapshots do not trigger Field evaluation. A view requests a Field value at an address through `UniverseState::sample_field`; any address layout belongs to that view's representation.
 - Reset, stepping, and command validation remain content responsibilities; this module transports intent and reports outcomes.
 - Current protocol types and the app's POC implementation compile together in the runtime-workbench package. Their separation is by module responsibility, not an asserted backend portability boundary.
 

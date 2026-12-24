@@ -8,10 +8,7 @@ pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{
-    providers::{ProbeSelection, ProviderRequest},
-    DatasetKind, VisualizationData,
-};
+use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
 use crate::runtime_api::{InspectableValue, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
@@ -142,6 +139,93 @@ pub struct ViewInstance {
     pub provider: ProviderRequest,
     pub visible: bool,
     pub settings: MethodSettings,
+    pub field_sampling: FieldSamplingLayout,
+}
+
+/// A representation's optional strategy for choosing addresses in a Field.
+/// It is presentation configuration, not part of Universe observation state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SamplingPlane {
+    Volume,
+    Xy,
+    Xz,
+    Yz,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldSamplingLayout {
+    pub plane: SamplingPlane,
+    pub half_extent: [f64; 3],
+    pub counts: [usize; 3],
+}
+
+impl Default for FieldSamplingLayout {
+    fn default() -> Self {
+        Self {
+            plane: SamplingPlane::Volume,
+            half_extent: [8.0; 3],
+            counts: [5; 3],
+        }
+    }
+}
+
+impl FieldSamplingLayout {
+    pub fn locations(self, origin: [f64; 3]) -> Vec<[f64; 3]> {
+        let counts = self.counts.map(|count| count.clamp(1, 15));
+        let half_extent = self.half_extent.map(|extent| {
+            if extent.is_finite() {
+                extent.abs().min(1.0e9)
+            } else {
+                0.0
+            }
+        });
+        let spacing = std::array::from_fn::<_, 3, _>(|axis| {
+            if counts[axis] > 1 && half_extent[axis] > 0.0 {
+                2.0 * half_extent[axis] / (counts[axis] - 1) as f64
+            } else {
+                1.0
+            }
+        });
+        let center = std::array::from_fn::<_, 3, _>(|axis| {
+            let coordinate = if origin[axis].is_finite() {
+                origin[axis]
+            } else {
+                0.0
+            };
+            (coordinate / spacing[axis]).round() * spacing[axis]
+        });
+        let fixed_axis = match self.plane {
+            SamplingPlane::Xy => Some(2),
+            SamplingPlane::Xz => Some(1),
+            SamplingPlane::Yz => Some(0),
+            SamplingPlane::Volume => None,
+        };
+        let ranges = std::array::from_fn::<_, 3, _>(|axis| {
+            if fixed_axis == Some(axis) {
+                1
+            } else {
+                counts[axis]
+            }
+        });
+        let mut locations = Vec::with_capacity(ranges.into_iter().product());
+        for z in 0..ranges[2] {
+            for y in 0..ranges[1] {
+                for x in 0..ranges[0] {
+                    let indices = [x, y, z];
+                    locations.push(std::array::from_fn(|axis| {
+                        if fixed_axis == Some(axis) || counts[axis] == 1 {
+                            center[axis]
+                        } else {
+                            let fraction =
+                                indices[axis] as f64 / (counts[axis] - 1) as f64 * 2.0 - 1.0;
+                            center[axis] + fraction * half_extent[axis]
+                        }
+                    }));
+                }
+            }
+        }
+        locations
+    }
 }
 impl ViewInstance {
     pub fn new(provider: ProviderRequest, method: MethodId) -> Result<Self, String> {
@@ -152,6 +236,7 @@ impl ViewInstance {
             provider,
             visible: true,
             settings: method.default_settings(),
+            field_sampling: FieldSamplingLayout::default(),
         })
     }
     pub fn validate(&self, data: &VisualizationData) -> Result<(), String> {
@@ -185,15 +270,15 @@ pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance>
     build_world_instances(snapshot, false)
 }
 
-/// Universe starts with the computed Field samples visible. Other world views
-/// show Phenomena and trajectories; users can add Field samples explicitly.
+/// Universe starts with one layer for each computed Field value kind it can
+/// render. Other world views show Phenomena and trajectories by default.
 pub fn default_universe_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
     build_world_instances(snapshot, true)
 }
 
 fn build_world_instances(
     snapshot: &UniverseSnapshot,
-    include_computed_field_samples: bool,
+    include_computed_fields: bool,
 ) -> Vec<ViewInstance> {
     use super::providers::ProviderId;
     let mut defaults = vec![(
@@ -229,37 +314,33 @@ fn build_world_instances(
         }
     }
 
-    if include_computed_field_samples {
-        let vector_field = snapshot.computed_field_samples.iter().find(|sample| {
-            sample
-                .result
-                .as_ref()
-                .is_ok_and(|value| ProviderId::ComputedVectors.accepts_computed_value(value))
-        });
-        if let Some(sample) = vector_field {
+    if include_computed_fields {
+        let vector_field = snapshot
+            .fields
+            .iter()
+            .find(|field| field.value_type.ends_with("Vec3"));
+        if let Some(field) = vector_field {
             let provider = ProviderRequest {
                 id: ProviderId::ComputedVectors,
-                field_id: Some(sample.field_id.clone()),
+                field_id: Some(field.id.clone()),
                 address: None,
-                probe_selection: ProbeSelection::Requested,
                 property_id: None,
                 position_property_id: None,
                 phenomenon_id: None,
             };
             defaults.push((provider.clone(), MethodId::Vectors, true));
             defaults.push((provider, MethodId::Magnitudes, false));
-        } else if let Some(sample) = snapshot.computed_field_samples.iter().find(|sample| {
-            sample
-                .result
-                .as_ref()
-                .is_ok_and(|value| ProviderId::ComputedScalars.accepts_computed_value(value))
-        }) {
+        }
+        if let Some(field) = snapshot
+            .fields
+            .iter()
+            .find(|field| field.value_type == std::any::type_name::<f64>())
+        {
             defaults.push((
                 ProviderRequest {
                     id: ProviderId::ComputedScalars,
-                    field_id: Some(sample.field_id.clone()),
+                    field_id: Some(field.id.clone()),
                     address: None,
-                    probe_selection: ProbeSelection::Requested,
                     property_id: None,
                     position_property_id: None,
                     phenomenon_id: None,

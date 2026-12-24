@@ -1,8 +1,9 @@
-//! Interactive field and computed-sample inspection. Providers choose source
+//! Interactive Field inspection. Providers choose source
 //! data; shared representation methods decide how world-valued data is shown.
 use super::value_editor;
 use crate::runtime_api::{
     DefinitionInventory, InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot,
+    UniverseState,
 };
 use crate::{
     ui::action_feedback::ActionFeedback,
@@ -11,7 +12,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::visualization::{
         Dataset, SourceIdentity,
-        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
+        providers::{self, ProviderId, ProviderRequest},
         representations::{MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas},
     },
     ui::{browser, workspace_layout},
@@ -21,7 +22,7 @@ use eframe::egui;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum FieldBrowserSection {
     #[default]
-    Samples,
+    Fields,
     Contributors,
 }
 
@@ -46,11 +47,7 @@ impl SourceChoice {
                 provider,
                 field_id,
                 address,
-            } => {
-                let mut request = ProviderRequest::computed(*provider, field_id, address);
-                request.probe_selection = ProbeSelection::ObservationLocation;
-                request
-            }
+            } => ProviderRequest::computed(*provider, field_id, address),
         }
     }
 
@@ -68,15 +65,15 @@ impl SourceChoice {
                 address,
             } => {
                 let field_name = snapshot
-                    .computed_field_samples
+                    .fields
                     .iter()
-                    .find(|sample| sample.field_id == *field_id)
-                    .map(|sample| sample.field_name.as_str())
+                    .find(|field| field.id == *field_id)
+                    .map(|field| field.name.as_str())
                     .unwrap_or(field_id);
                 let representation = match provider {
-                    ProviderId::ComputedVectors => "vector samples",
-                    ProviderId::ComputedScalars => "scalar samples",
-                    _ => "computed samples",
+                    ProviderId::ComputedVectors => "vector Field",
+                    ProviderId::ComputedScalars => "scalar Field",
+                    _ => "computed Field",
                 };
                 format!("{field_name} · scale {address} · {representation}")
             }
@@ -88,7 +85,6 @@ pub struct FieldsPage {
     selected: Option<SourceChoice>,
     browser_section: FieldBrowserSection,
     view: Option<ViewState>,
-    sample_across_probe_grid: bool,
     source_error: Option<String>,
     apply_feedback: ActionFeedback,
 }
@@ -97,9 +93,8 @@ impl Default for FieldsPage {
     fn default() -> Self {
         Self {
             selected: None,
-            browser_section: FieldBrowserSection::Samples,
+            browser_section: FieldBrowserSection::Fields,
             view: None,
-            sample_across_probe_grid: true,
             source_error: None,
             apply_feedback: ActionFeedback::default(),
         }
@@ -113,40 +108,18 @@ impl FieldsPage {
         }
     }
 
-    pub fn needs_probe_lattice(&self) -> bool {
-        if !self.sample_across_probe_grid {
-            return false;
-        }
-        let Some(SourceChoice::Computed {
-            provider,
-            field_id,
-            address,
-            ..
-        }) = &self.selected
-        else {
-            return false;
-        };
-        self.view.as_ref().is_some_and(|view| {
-            view.instances.iter().any(|instance| {
-                instance.visible
-                    && instance.provider.id == *provider
-                    && instance.provider.field_id.as_deref() == Some(field_id.as_str())
-                    && instance.provider.address.as_deref() == Some(address.as_str())
-            })
-        })
-    }
-
     pub fn draw(
         &mut self,
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
+        state: &dyn UniverseState,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
-        self.ensure_selection(snapshot);
+        self.ensure_selection(inventory, snapshot);
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -163,26 +136,10 @@ impl FieldsPage {
                     selection,
                     snapshot,
                     observation,
-                    |ui| {
-                        crate::ui::menu::toolbar(
-                            ui,
-                            "Sampling",
-                            crate::ui::menu::ToolbarIcon::Samples,
-                            |ui| {
-                                if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-                                    ui.checkbox(
-                                        &mut self.sample_across_probe_grid,
-                                        "Sample across probe grid",
-                                    );
-                                } else {
-                                    ui.weak("Select a computed source to configure probes.");
-                                }
-                            },
-                        );
-                    },
+                    |_| {},
                 );
             }
-            self.draw_visualization(ui, snapshot, observation);
+            self.draw_visualization(ui, snapshot, observation, state);
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -198,7 +155,7 @@ impl FieldsPage {
         self.apply_feedback.record(results);
     }
 
-    fn ensure_selection(&mut self, snapshot: &UniverseSnapshot) {
+    fn ensure_selection(&mut self, inventory: &DefinitionInventory, snapshot: &UniverseSnapshot) {
         if self
             .selected
             .as_ref()
@@ -206,7 +163,7 @@ impl FieldsPage {
         {
             return;
         }
-        self.selected = source_choices(snapshot).into_iter().next();
+        self.selected = source_choices(inventory, snapshot).into_iter().next();
         self.reset_view();
     }
 
@@ -270,8 +227,8 @@ impl FieldsPage {
         ui.horizontal(|ui| {
             ui.selectable_value(
                 &mut self.browser_section,
-                FieldBrowserSection::Samples,
-                "Samples",
+                FieldBrowserSection::Fields,
+                "Fields",
             );
             ui.selectable_value(
                 &mut self.browser_section,
@@ -282,7 +239,7 @@ impl FieldsPage {
         ui.separator();
         let section = self.browser_section;
         browser.scroll(ui, |ui| match section {
-            FieldBrowserSection::Samples => {
+            FieldBrowserSection::Fields => {
                 ui.weak(format!("{} definitions", inventory.fields.len()));
                 let physical_fields = snapshot.fields.iter();
                 if physical_fields.clone().next().is_none() {
@@ -290,35 +247,42 @@ impl FieldsPage {
                 }
                 for field in physical_fields {
                     ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
-                            ui.label(format!("Scale {} · {}", field.scale, field.representation));
-                            if let Some(definition) = inventory.fields.iter().find(|item| item.id == field.id) {
-                                if !definition.description.is_empty() {
-                                    ui.add(egui::Label::new(&definition.description).truncate())
-                                        .on_hover_text(&definition.description);
-                                }
+                        ui.label(format!("Scale {} · {}", field.scale, field.representation));
+                        if let Some(definition) =
+                            inventory.fields.iter().find(|item| item.id == field.id)
+                        {
+                            if !definition.description.is_empty() {
+                                ui.add(egui::Label::new(&definition.description).truncate())
+                                    .on_hover_text(&definition.description);
                             }
-                            if field.entries.is_empty() {
-                                ui.weak("No enumerable entries; choose a computed sample to visualize this Field.");
-                            }
-                            for entry in &field.entries {
-                                let choice = SourceChoice::Stored {
-                                    field_id: field.id.clone(),
-                                    address: entry.address.clone(),
-                                };
-                                if ui.selectable_label(
+                        }
+                        if field.entries.is_empty() {
+                            ui.weak(
+                                "No enumerable entries; choose the Field to render its values.",
+                            );
+                        }
+                        for entry in &field.entries {
+                            let choice = SourceChoice::Stored {
+                                field_id: field.id.clone(),
+                                address: entry.address.clone(),
+                            };
+                            if ui
+                                .selectable_label(
                                     self.selected.as_ref() == Some(&choice),
                                     format!("{} · {}", entry.address, short_value(&entry.value)),
-                                ).clicked() {
-                                    self.select(choice);
-                                }
+                                )
+                                .clicked()
+                            {
+                                self.select(choice);
                             }
-                        });
+                        }
+                    });
                 }
                 ui.separator();
-                ui.strong("Computed samples");
-                let choices = computed_choices(snapshot);
+                ui.strong("Computed Fields");
+                let choices = computed_choices(inventory, snapshot);
                 if choices.is_empty() {
-                    ui.weak("No computed samples at this observation.");
+                    ui.weak("No renderable computed Fields at this scale.");
                 }
                 for choice in choices {
                     let label = choice.label(snapshot);
@@ -420,7 +384,7 @@ impl FieldsPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         let Some(choice) = self.selected.clone() else {
-            ui.label("Choose a field or computed sample from the navigator.");
+            ui.label("Choose a Field from the navigator.");
             return pending;
         };
         let request = choice.request();
@@ -436,6 +400,12 @@ impl FieldsPage {
                     ui.weak(&definition.description);
                 }
             }
+        }
+        if matches!(choice, SourceChoice::Computed { .. }) {
+            ui.label(
+                "This procedural Field is sampled directly by its active viewport representation.",
+            );
+            return pending;
         }
         let provided = providers::provide(snapshot, observation, &request);
         self.source_error = provided.as_ref().err().cloned();
@@ -464,55 +434,11 @@ impl FieldsPage {
                         });
                     }
                 }
-                Dataset::WorldVectors(samples) => {
-                    crate::ui::inspector::section(
-                        ui,
-                        format!("Vector samples · {}", samples.len()),
-                        true,
-                        |ui| {
-                            draw_computed_samples(
-                                ui,
-                                samples.iter().map(|sample| {
-                                    (
-                                        sample.source.clone(),
-                                        sample.position,
-                                        sample
-                                            .value
-                                            .as_ref()
-                                            .map(|value| format!("{value:?}"))
-                                            .map_err(|error| error.clone()),
-                                    )
-                                }),
-                            );
-                        },
-                    );
-                }
-                Dataset::WorldScalars(samples) => {
-                    crate::ui::inspector::section(
-                        ui,
-                        format!("Scalar samples · {}", samples.len()),
-                        true,
-                        |ui| {
-                            draw_computed_samples(
-                                ui,
-                                samples.iter().map(|sample| {
-                                    (
-                                        sample.source.clone(),
-                                        sample.position,
-                                        sample
-                                            .value
-                                            .as_ref()
-                                            .map(|value| format!("{value:.9}"))
-                                            .map_err(|error| error.clone()),
-                                    )
-                                }),
-                            );
-                        },
-                    );
-                }
                 Dataset::CoordinateFrame(_)
                 | Dataset::Trajectories(_)
-                | Dataset::WorldPoints(_) => {
+                | Dataset::WorldPoints(_)
+                | Dataset::WorldVectors(_)
+                | Dataset::WorldScalars(_) => {
                     ui.weak("This source has no field value to inspect.");
                 }
             },
@@ -532,6 +458,7 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        state: &dyn UniverseState,
     ) {
         let Some(view) = &mut self.view else {
             ui.label("No view configured.");
@@ -546,15 +473,8 @@ impl FieldsPage {
         let response = &frame.response;
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();
-        let errors = draw_field_instances(
-            painter,
-            response.rect,
-            view,
-            snapshot,
-            observation,
-            self.selected.as_ref(),
-            self.sample_across_probe_grid,
-        );
+        let errors =
+            draw_field_instances(painter, response.rect, view, snapshot, observation, state);
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -585,43 +505,12 @@ fn draw_source_identity(ui: &mut egui::Ui, source: &SourceIdentity) {
         SourceIdentity::StoredField { field_id, address } => {
             ui.monospace(format!("{field_id} / {address}"));
         }
-        SourceIdentity::ComputedSample {
-            field_id,
-            source_field_id,
-            address,
-            probe_id,
-        } => {
-            ui.monospace(format!(
-                "{field_id} ← {} / {address} / probe {probe_id:?}",
-                source_field_id.as_deref().unwrap_or("Phenomena")
-            ));
+        SourceIdentity::ComputedField { field_id, address } => {
+            ui.monospace(format!("{field_id} / {address}"));
         }
         other => {
             ui.monospace(format!("{other:?}"));
         }
-    }
-}
-
-fn draw_computed_samples<'a>(
-    ui: &mut egui::Ui,
-    samples: impl Iterator<Item = (SourceIdentity, [f64; 3], Result<String, String>)> + 'a,
-) {
-    for (source, position, value) in samples {
-        egui::CollapsingHeader::new(format!(
-            "[{:.2}, {:.2}, {:.2}]",
-            position[0], position[1], position[2]
-        ))
-        .show(ui, |ui| {
-            draw_source_identity(ui, &source);
-            match value {
-                Ok(value) => {
-                    ui.monospace(value);
-                }
-                Err(error) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}"));
-                }
-            }
-        });
     }
 }
 
@@ -637,8 +526,11 @@ fn short_value(value: &InspectableValue) -> String {
     }
 }
 
-fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
-    computed_choices(snapshot)
+fn source_choices(
+    inventory: &DefinitionInventory,
+    snapshot: &UniverseSnapshot,
+) -> Vec<SourceChoice> {
+    computed_choices(inventory, snapshot)
         .into_iter()
         .chain(snapshot.fields.iter().flat_map(|field| {
             field.entries.iter().map(move |entry| SourceChoice::Stored {
@@ -649,30 +541,35 @@ fn source_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
         .collect()
 }
 
-fn computed_choices(snapshot: &UniverseSnapshot) -> Vec<SourceChoice> {
-    let mut choices = Vec::new();
-    for sample in &snapshot.computed_field_samples {
-        let provider = match sample.result.as_ref() {
-            Ok(value) => {
-                let Some(provider) = ProviderId::from_computed_value(value) else {
-                    continue;
-                };
-                provider
+fn computed_choices(
+    inventory: &DefinitionInventory,
+    snapshot: &UniverseSnapshot,
+) -> Vec<SourceChoice> {
+    inventory
+        .fields
+        .iter()
+        .filter_map(|definition| {
+            if definition.kind != usf_core::FieldDefinitionKind::Computed {
+                return None;
             }
-            // Errors remain inspectable even when the sample no longer carries
-            // enough type information to select a more precise method.
-            Err(_) => ProviderId::ComputedScalars,
-        };
-        let choice = SourceChoice::Computed {
-            provider,
-            field_id: sample.field_id.clone(),
-            address: sample.address.clone(),
-        };
-        if !choices.contains(&choice) {
-            choices.push(choice);
-        }
-    }
-    choices
+            let provider = if definition.value_type == std::any::type_name::<f64>() {
+                ProviderId::ComputedScalars
+            } else if definition.value_type.ends_with("Vec3") {
+                ProviderId::ComputedVectors
+            } else {
+                return None;
+            };
+            snapshot
+                .fields
+                .iter()
+                .find(|field| field.id == definition.id)
+                .map(|field| SourceChoice::Computed {
+                    provider,
+                    field_id: definition.id.clone(),
+                    address: field.scale.clone(),
+                })
+        })
+        .collect()
 }
 
 fn draw_field_instances(
@@ -681,36 +578,9 @@ fn draw_field_instances(
     view: &ViewState,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
-    selected: Option<&SourceChoice>,
-    sample_across_probe_grid: bool,
+    state: &dyn UniverseState,
 ) -> Vec<String> {
-    let mut configured_view = view.clone();
-    if let Some(SourceChoice::Computed {
-        field_id, address, ..
-    }) = selected
-    {
-        for instance in &mut configured_view.instances {
-            let request = &mut instance.provider;
-            let request_address = request
-                .address
-                .as_deref()
-                .or(observation.scale.as_deref())
-                .unwrap_or("0");
-            if matches!(
-                request.id,
-                ProviderId::ComputedVectors | ProviderId::ComputedScalars
-            ) && request.field_id.as_deref() == Some(field_id.as_str())
-                && request_address == address
-            {
-                request.probe_selection = if sample_across_probe_grid {
-                    ProbeSelection::Requested
-                } else {
-                    ProbeSelection::ObservationLocation
-                };
-            }
-        }
-    }
-    canvas::draw_instances(painter, rect, &configured_view, snapshot, observation).errors
+    canvas::draw_instances(painter, rect, view, snapshot, observation, state).errors
 }
 
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
@@ -721,8 +591,8 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
         SourceChoice::Computed {
             field_id, address, ..
         } => snapshot
-            .computed_field_samples
+            .fields
             .iter()
-            .any(|sample| sample.field_id == *field_id && sample.address == *address),
+            .any(|field| field.id == *field_id && field.scale == *address),
     }
 }

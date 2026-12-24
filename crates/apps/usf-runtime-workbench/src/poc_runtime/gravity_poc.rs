@@ -6,6 +6,7 @@ use crate::runtime_api::{
 };
 use commands::apply as apply_command;
 use usf_bevy_host::{SpatialScale, Universe, UniverseSeed};
+use usf_core::field::FieldRead;
 
 #[path = "gravity_poc_commands.rs"]
 mod commands;
@@ -15,7 +16,7 @@ mod observation;
 mod trajectory;
 
 use usf_poc::fields::mass_contributors::MassFieldContributors;
-use usf_poc::orbital::{OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID};
+use usf_poc::orbital::{ORBITAL_STATE_INSTANCE_ID, OrbitalSemanticStateInstance};
 use usf_poc::{
     definition::GravityDefinition,
     gravity::PointMass,
@@ -23,8 +24,8 @@ use usf_poc::{
     phenomena::PointMassState,
 };
 
-use super::gravity_poc_field_integration as field_integration;
 use super::POINT_MASS_SCALE;
+use super::gravity_poc_field_integration as field_integration;
 
 fn create_universe(seed: u64, definition: GravityDefinition, scales: &[SpatialScale]) -> Universe {
     Universe::create(
@@ -133,6 +134,55 @@ impl GravityState {
         Some(SpatialScale::new(label))
     }
 
+    fn sample_field(
+        &self,
+        field_id: &str,
+        scale: &str,
+        location: &[f64],
+    ) -> Result<Option<crate::runtime_api::InspectableValue>, RuntimeError> {
+        if location.len() != 3 || !location.iter().all(|coordinate| coordinate.is_finite()) {
+            return Err(RuntimeError(
+                "Field address must be a finite 3D position.".into(),
+            ));
+        }
+        let scale = scale
+            .parse::<i32>()
+            .map(SpatialScale::new)
+            .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
+        let position = usf_poc::gravity::Vec3([location[0], location[1], location[2]]);
+        match field_id {
+            usf_poc::fields::mass::MassField::DEFINITION_ID => {
+                let id = usf_core::field::FieldId::new(field_id);
+                self.universe
+                    .field_instance::<usf_poc::fields::mass::MassField>(&id, scale)
+                    .ok_or_else(|| {
+                        RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
+                    })?
+                    .sample(&position)
+                    .map(|value| value.map(crate::runtime_api::InspectableValue::Scalar))
+                    .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
+            }
+            usf_poc::fields::gravity::GravitationalField::DEFINITION_ID => {
+                let id = usf_core::field::FieldId::new(field_id);
+                self.universe
+                    .field_instance::<usf_poc::fields::gravity::GravitationalField>(&id, scale)
+                    .ok_or_else(|| {
+                        RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
+                    })?
+                    .sample(&position)
+                    .map(|value| {
+                        value.map(|vector| {
+                            crate::runtime_api::InspectableValue::Vector(vector.0.to_vec())
+                        })
+                    })
+                    .map_err(|error| {
+                        RuntimeError(format!("Gravity Field sampling failed: {error:?}"))
+                    })
+            }
+            _ => Ok(None),
+        }
+    }
+
     fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
         self.universe.phenomena::<PointMassState>(scale)
     }
@@ -205,6 +255,15 @@ impl GravityState {
 impl UniverseState for GravityState {
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
         observation::snapshot(self, context)
+    }
+
+    fn sample_field(
+        &self,
+        field_id: &str,
+        scale: &str,
+        location: &[f64],
+    ) -> Result<Option<crate::runtime_api::InspectableValue>, RuntimeError> {
+        GravityState::sample_field(self, field_id, scale, location)
     }
 
     fn step(&mut self) -> Result<(), RuntimeError> {

@@ -1,12 +1,10 @@
-use crate::runtime_api::{FieldProbe, UniverseSnapshot};
+use crate::runtime_api::UniverseSnapshot;
 pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewInstance;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
-const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
-const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
 const WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
 /// Hard radius in chunk centers: at most 343 candidates, fewer after spherical culling.
@@ -195,122 +193,6 @@ fn target_extent(
             .find(|item| &item.id == id)
             .and_then(|item| item.spatial_extent),
     }
-}
-
-/// Workbench-owned world-space sample lattice. Its definition is independent
-/// of projection and panel dimensions. The camera selects the nearby lattice
-/// neighborhood, while each probe remains on a world-aligned sample position.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProbeGridConfig {
-    pub layout: ProbeLayout,
-    /// Offset from the active observer position.
-    pub observer_offset: [f64; 3],
-    pub half_extent: [f64; 3],
-    pub counts: [usize; 3],
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ProbeLayout {
-    Plane(ProbePlane),
-    #[default]
-    Volume,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ProbePlane {
-    #[default]
-    Xy,
-    Xz,
-    Yz,
-}
-
-impl Default for ProbeGridConfig {
-    fn default() -> Self {
-        Self {
-            layout: ProbeLayout::Volume,
-            observer_offset: [0.0; 3],
-            half_extent: [8.0; 3],
-            counts: [5; 3],
-        }
-    }
-}
-
-impl ProbeGridConfig {
-    pub fn probes(&self, observer_position: [f64; 3]) -> Vec<FieldProbe> {
-        let counts = self
-            .counts
-            .map(|count| count.clamp(1, MAX_PROBE_COUNT_PER_AXIS));
-        let observer = finite_center(observer_position);
-        let offset = finite_center(self.observer_offset);
-        let observer_center: [f64; 3] = std::array::from_fn(|axis| observer[axis] + offset[axis]);
-        let extents = self.half_extent.map(|extent| {
-            if extent.is_finite() {
-                extent.abs().min(MAX_PROBE_HALF_EXTENT)
-            } else {
-                0.0
-            }
-        });
-        let center: [f64; 3] = std::array::from_fn(|axis| {
-            anchored_probe_center(observer_center[axis], extents[axis], counts[axis])
-        });
-        let coordinates = std::array::from_fn::<_, 3, _>(|axis| {
-            let count = counts[axis];
-            (0..count)
-                .map(|index| {
-                    let fraction = if count == 1 {
-                        0.0
-                    } else {
-                        index as f64 / (count - 1) as f64 * 2.0 - 1.0
-                    };
-                    center[axis] + fraction * extents[axis]
-                })
-                .collect::<Vec<_>>()
-        });
-        let fixed_axis = match self.layout {
-            ProbeLayout::Plane(ProbePlane::Xy) => Some(2),
-            ProbeLayout::Plane(ProbePlane::Xz) => Some(1),
-            ProbeLayout::Plane(ProbePlane::Yz) => Some(0),
-            ProbeLayout::Volume => None,
-        };
-        let ranges = std::array::from_fn::<_, 3, _>(|axis| {
-            if fixed_axis == Some(axis) {
-                1
-            } else {
-                counts[axis]
-            }
-        });
-        let total = ranges.into_iter().product();
-        let mut probes = Vec::with_capacity(total);
-        for z in 0..ranges[2] {
-            for y in 0..ranges[1] {
-                for x in 0..ranges[0] {
-                    let id = (z * ranges[1] * ranges[0] + y * ranges[0] + x) as u64;
-                    let indices = [x, y, z];
-                    let location = std::array::from_fn::<_, 3, _>(|axis| {
-                        if fixed_axis == Some(axis) {
-                            center[axis]
-                        } else {
-                            coordinates[axis][indices[axis]]
-                        }
-                    });
-                    probes.push(FieldProbe {
-                        id,
-                        location: location.to_vec(),
-                    });
-                }
-            }
-        }
-        probes
-    }
-}
-
-fn anchored_probe_center(observer: f64, half_extent: f64, count: usize) -> f64 {
-    let spacing = if count > 1 && half_extent > 0.0 {
-        2.0 * half_extent / (count - 1) as f64
-    } else {
-        WORLD_GRID_CHUNK_SIZE
-    };
-    (observer / spacing).round() * spacing
 }
 
 /// A bounded chunk neighborhood around the boom origin, faded and highlighted

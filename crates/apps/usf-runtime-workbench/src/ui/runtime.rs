@@ -1,15 +1,12 @@
-use crate::runtime_api::{
-    DefinitionInventory, InspectableValue, ObservationContext, UniverseSnapshot,
-};
+use crate::runtime_api::{DefinitionInventory, ObservationContext, UniverseSnapshot};
 use crate::{
     ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
     ui::pages::{phenomena::PhenomenaPage, scales::ScalesPage, semantic_state::SemanticStatePage},
     ui::selection::SelectionState,
     ui::session::WorkbenchSession,
-    ui::viewport::{ProbeGridConfig, ProbeLayout, ProbePlane, ViewState},
+    ui::viewport::ViewState,
     ui::viewport_ui::{self, ViewportUiState},
-    ui::visualization::providers::ProviderId,
     ui::workspace_layout::{self as workspace_layout, WorkspaceLayoutState},
 };
 use eframe::egui;
@@ -55,7 +52,6 @@ pub struct WorkbenchApp {
     running: bool,
     next_update: Instant,
     viewport: ViewState,
-    probe_grid: ProbeGridConfig,
     viewport_ui: ViewportUiState,
     fields_page: FieldsPage,
     scales_page: ScalesPage,
@@ -81,7 +77,6 @@ impl WorkbenchApp {
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
             viewport,
-            probe_grid: ProbeGridConfig::default(),
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),
             scales_page: ScalesPage::default(),
@@ -133,8 +128,6 @@ impl WorkbenchApp {
         if self.page != Page::SemanticState {
             self.semantic_state_page.release_cursor(&context);
         }
-        let previous_probe_demand =
-            needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page);
         if context_wants_clear(&context) {
             self.selections[self.page.selection_index()].clear();
         }
@@ -150,22 +143,8 @@ impl WorkbenchApp {
         }
         let selection = &mut self.selections[self.page.selection_index()];
         self.session.context_mut().selected_phenomenon = selection.focused();
-        let observer_position = std::array::from_fn(|axis| {
-            self.session
-                .context()
-                .location
-                .get(axis)
-                .copied()
-                .unwrap_or(0.0)
-        });
-        self.session.context_mut().field_probes = if previous_probe_demand {
-            self.probe_grid.probes(observer_position)
-        } else {
-            Vec::new()
-        };
         let snapshot = self.session.observe();
         let previous_observation = self.session.context().clone();
-        let previous_probe_grid = self.probe_grid.clone();
         let mut step = false;
         let mut reset = false;
         let mut run_toggled = false;
@@ -251,12 +230,7 @@ impl WorkbenchApp {
                 let panes = self.workspace_layout.begin(ui);
                 if let Some(rect) = panes.browse {
                     workspace_layout::show_pane(ui, rect, |ui| {
-                        draw_universe_browse(
-                            &snapshot,
-                            self.session.context_mut(),
-                            selection,
-                            ui,
-                        );
+                        draw_universe_browse(&snapshot, self.session.context_mut(), selection, ui);
                     });
                 }
                 workspace_layout::show_pane(ui, panes.view, |ui| {
@@ -268,20 +242,15 @@ impl WorkbenchApp {
                         selection,
                         &snapshot,
                         self.session.context_mut(),
-                        |ui| {
-                            crate::ui::menu::toolbar(
-                                ui,
-                                "Samples",
-                                crate::ui::menu::ToolbarIcon::Samples,
-                                |ui| draw_probe_controls(&mut self.probe_grid, ui),
-                            );
-                        },
+                        |_| {},
                     );
+                    let (observation, state) = self.session.observation_and_state_mut();
                     pending_edit = viewport_ui::draw(
                         ui,
                         &mut self.viewport,
-                        self.session.context_mut(),
+                        observation,
                         &snapshot,
+                        state,
                         &mut self.viewport_ui,
                         &mut self.running,
                     );
@@ -299,9 +268,6 @@ impl WorkbenchApp {
                                     ui,
                                 );
                             });
-                            crate::ui::inspector::section(ui, "Field samples", true, |ui| {
-                                draw_sample_inspector(&snapshot, ui)
-                            });
                         });
                     });
                 }
@@ -315,33 +281,39 @@ impl WorkbenchApp {
                 );
             }
             Page::Fields => {
+                let (observation, state) = self.session.observation_and_state_mut();
                 pending_commands = self.fields_page.draw(
                     ui,
                     &self.inventory,
                     &snapshot,
-                    self.session.context_mut(),
+                    state,
+                    observation,
                     selection,
                     &mut self.workspace_layout,
                 );
             }
             Page::Phenomena => {
+                let (observation, state) = self.session.observation_and_state_mut();
                 pending_commands = self.phenomena_page.draw(
                     ui,
                     &self.inventory,
                     &snapshot,
-                    self.session.context_mut(),
+                    state,
+                    observation,
                     selection,
                     &mut self.workspace_layout,
                 );
             }
             Page::SemanticState => {
+                let (observation, state) = self.session.observation_and_state_mut();
                 pending_edit = self
                     .semantic_state_page
                     .draw(
                         ui,
                         &self.inventory,
                         &snapshot,
-                        self.session.context_mut(),
+                        state,
+                        observation,
                         selection,
                         &mut self.workspace_layout,
                     )
@@ -392,14 +364,7 @@ impl WorkbenchApp {
             self.session.step();
             self.next_update = Instant::now() + UPDATE_INTERVAL;
         }
-        if *self.session.context() != previous_observation
-            || self.probe_grid != previous_probe_grid
-            || needs_field_probe_lattice(self.page, &self.viewport, &self.fields_page)
-                != previous_probe_demand
-            || step
-            || reset
-            || run_toggled
-        {
+        if *self.session.context() != previous_observation || step || reset || run_toggled {
             context.request_repaint();
         }
         if self.running {
@@ -494,20 +459,6 @@ fn context_wants_clear(context: &egui::Context) -> bool {
         && context.input(|input| input.key_pressed(egui::Key::Escape))
 }
 
-fn needs_field_probe_lattice(page: Page, viewport: &ViewState, fields_page: &FieldsPage) -> bool {
-    match page {
-        Page::Universe => viewport.instances.iter().any(|instance| {
-            instance.visible
-                && matches!(
-                    instance.provider.id,
-                    ProviderId::ComputedVectors | ProviderId::ComputedScalars
-                )
-        }),
-        Page::Fields => fields_page.needs_probe_lattice(),
-        Page::Scales | Page::Phenomena | Page::SemanticState => false,
-    }
-}
-
 fn draw_universe_browse(
     snapshot: &UniverseSnapshot,
     observation: &mut ObservationContext,
@@ -555,80 +506,6 @@ fn draw_universe_browse(
     });
 }
 
-fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {
-    ui.collapsing("Field sample locations", |ui| {
-        ui.label(
-            "Probe locations follow the active observer. Adjust their offset and extent here.",
-        );
-        egui::ComboBox::from_id_salt("probe_layout")
-            .selected_text(match config.layout {
-                ProbeLayout::Volume => "3D volume",
-                ProbeLayout::Plane(ProbePlane::Xy) => "XY plane",
-                ProbeLayout::Plane(ProbePlane::Xz) => "XZ plane",
-                ProbeLayout::Plane(ProbePlane::Yz) => "YZ plane",
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut config.layout, ProbeLayout::Volume, "3D volume");
-                ui.selectable_value(
-                    &mut config.layout,
-                    ProbeLayout::Plane(ProbePlane::Xy),
-                    "XY plane",
-                );
-                ui.selectable_value(
-                    &mut config.layout,
-                    ProbeLayout::Plane(ProbePlane::Xz),
-                    "XZ plane",
-                );
-                ui.selectable_value(
-                    &mut config.layout,
-                    ProbeLayout::Plane(ProbePlane::Yz),
-                    "YZ plane",
-                );
-            });
-        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(axis);
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("observer offset");
-                        ui.add(
-                            egui::DragValue::new(&mut config.observer_offset[index])
-                                .speed(0.05)
-                                .max_decimals(4),
-                        );
-                    });
-                    let fixed_axis = match config.layout {
-                        ProbeLayout::Plane(ProbePlane::Xy) => 2,
-                        ProbeLayout::Plane(ProbePlane::Xz) => 1,
-                        ProbeLayout::Plane(ProbePlane::Yz) => 0,
-                        ProbeLayout::Volume => usize::MAX,
-                    };
-                    ui.add_enabled_ui(index != fixed_axis, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label("half extent");
-                            ui.add(
-                                egui::DragValue::new(&mut config.half_extent[index])
-                                    .speed(0.05)
-                                    .range(0.0..=1.0e9),
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("steps");
-                            ui.add(
-                                egui::DragValue::new(&mut config.counts[index])
-                                    .speed(0.1)
-                                    .range(1..=15),
-                            );
-                        });
-                    });
-                });
-            });
-        }
-        let count = config.probes([0.0; 3]).len();
-        ui.weak(format!("{count} stable probe locations"));
-    });
-}
-
 fn draw_selected_phenomenon_inspector(
     inventory: &DefinitionInventory,
     snapshot: &UniverseSnapshot,
@@ -659,47 +536,5 @@ fn draw_selected_phenomenon_inspector(
     ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
     for command in crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon, definition) {
         let _ = session.apply(command);
-    }
-}
-
-fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
-    for center in snapshot
-        .computed_field_samples
-        .iter()
-        .filter(|sample| sample.probe_id.is_none())
-    {
-        ui.strong(&center.field_name);
-        ui.label(&center.description);
-        ui.label(format!("Center at {:?}", center.location));
-        draw_sample_result(&center.result, ui);
-    }
-    let errors: Vec<_> = snapshot
-        .computed_field_samples
-        .iter()
-        .filter(|sample| sample.probe_id.is_some() && sample.result.is_err())
-        .collect();
-    if !errors.is_empty() {
-        ui.collapsing(format!("{} failed field probes", errors.len()), |ui| {
-            for sample in errors {
-                ui.group(|ui| {
-                    ui.label(format!(
-                        "{} · Probe {} at {:?}",
-                        sample.field_name,
-                        sample.probe_id.unwrap_or_default(),
-                        sample.location
-                    ));
-                    draw_sample_result(&sample.result, ui);
-                });
-            }
-        });
-    }
-}
-
-fn draw_sample_result(result: &Result<InspectableValue, String>, ui: &mut egui::Ui) {
-    match result {
-        Ok(value) => super::value_view::draw_read_only(ui, value, 9),
-        Err(error) => {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Sample failed: {error}"));
-        }
     }
 }

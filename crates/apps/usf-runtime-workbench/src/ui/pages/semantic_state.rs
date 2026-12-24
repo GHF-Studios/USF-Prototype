@@ -2,7 +2,7 @@
 //! orbital meaning to their fields. Content validates submitted edits.
 use crate::runtime_api::{
     DefinitionInventory, InspectableValue, ObservationContext, RuntimeCommand,
-    SemanticStateSnapshot, UniverseSnapshot,
+    SemanticStateSnapshot, UniverseSnapshot, UniverseState,
 };
 use crate::{
     ui::canvas_navigation,
@@ -35,6 +35,7 @@ impl SemanticStatePage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
+        state: &dyn UniverseState,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
@@ -84,8 +85,14 @@ impl SemanticStatePage {
                 view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
                 let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
-                let output =
-                    canvas::draw_instances(&frame.painter, rect, view, snapshot, observation);
+                let output = canvas::draw_instances(
+                    &frame.painter,
+                    rect,
+                    view,
+                    snapshot,
+                    observation,
+                    state,
+                );
                 for error in output.errors {
                     ui.colored_label(egui::Color32::LIGHT_RED, error);
                 }

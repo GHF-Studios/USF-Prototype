@@ -1,6 +1,6 @@
 //! Snapshot decoding lives here, never in spatial representations.
 use super::*;
-use crate::runtime_api::{ObservationContext, UniverseSnapshot};
+use crate::runtime_api::{InspectableValue, ObservationContext, UniverseSnapshot, UniverseState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderId {
@@ -19,15 +19,6 @@ pub struct ProviderDescriptor {
     pub kind: DatasetKind,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProbeSelection {
-    /// Include the observer location and every explicitly requested probe.
-    All,
-    /// Include only the implicit sample at `ObservationContext::location`.
-    ObservationLocation,
-    /// Include only probes explicitly requested by the workbench.
-    Requested,
-}
 pub const PROVIDERS: &[ProviderDescriptor] = &[
     ProviderDescriptor {
         id: ProviderId::CoordinateFrame,
@@ -66,18 +57,6 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
     },
 ];
 impl ProviderId {
-    pub fn from_computed_value(value: &InspectableValue) -> Option<Self> {
-        match value {
-            InspectableValue::Scalar(_) => Some(Self::ComputedScalars),
-            InspectableValue::Vector(values) if values.len() == 3 => Some(Self::ComputedVectors),
-            _ => None,
-        }
-    }
-
-    pub fn accepts_computed_value(self, value: &InspectableValue) -> bool {
-        Self::from_computed_value(value) == Some(self)
-    }
-
     pub fn kind(self) -> DatasetKind {
         match self {
             Self::CoordinateFrame => DatasetKind::CoordinateFrame,
@@ -98,8 +77,6 @@ pub struct ProviderRequest {
     pub id: ProviderId,
     pub field_id: Option<String>,
     pub address: Option<String>,
-    /// Which observations of a computed Field should be returned.
-    pub probe_selection: ProbeSelection,
     /// Property selected for content-defined Phenomenon vector projection.
     pub property_id: Option<String>,
     /// Vector base property selected for content-defined vector projection.
@@ -113,7 +90,6 @@ impl ProviderRequest {
             id,
             field_id: None,
             address: None,
-            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -124,7 +100,6 @@ impl ProviderRequest {
             id: ProviderId::StoredField,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
-            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -139,7 +114,6 @@ impl ProviderRequest {
             id,
             field_id: Some(field_id.into()),
             address: Some(address.into()),
-            probe_selection: ProbeSelection::All,
             property_id: None,
             position_property_id: None,
             phenomenon_id: None,
@@ -261,7 +235,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None)
+    provide_with_camera(snapshot, context, request, None, None, None)
 }
 
 pub fn provide_for_view(
@@ -269,8 +243,17 @@ pub fn provide_for_view(
     context: &ObservationContext,
     request: &ProviderRequest,
     camera_position: [f64; 3],
+    field_sampling: super::representations::FieldSamplingLayout,
+    state: &dyn UniverseState,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, Some(camera_position))
+    provide_with_camera(
+        snapshot,
+        context,
+        request,
+        Some(camera_position),
+        Some(field_sampling),
+        Some(state),
+    )
 }
 
 fn provide_with_camera(
@@ -278,6 +261,8 @@ fn provide_with_camera(
     context: &ObservationContext,
     request: &ProviderRequest,
     camera_position: Option<[f64; 3]>,
+    field_sampling: Option<super::representations::FieldSamplingLayout>,
+    state: Option<&dyn UniverseState>,
 ) -> Result<VisualizationData, String> {
     let mut label = PROVIDERS
         .iter()
@@ -360,52 +345,51 @@ fn provide_with_camera(
                 .field_id
                 .as_deref()
                 .ok_or("Choose a computed field")?;
-            let samples: Vec<_> = snapshot
-                .computed_field_samples
+            let field = snapshot
+                .fields
                 .iter()
-                .filter(|sample| {
-                    sample.field_id == field_id
-                        && request
-                            .address
-                            .as_deref()
-                            .is_none_or(|address| sample.address == address)
-                        && match request.probe_selection {
-                            ProbeSelection::All => true,
-                            ProbeSelection::ObservationLocation => sample.probe_id.is_none(),
-                            ProbeSelection::Requested => sample.probe_id.is_some(),
-                        }
-                })
-                .collect();
-            if let Some(sample) = samples.first() {
-                label = sample.field_name.clone();
-                description = sample.description.clone();
-            }
+                .find(|field| field.id == field_id)
+                .ok_or_else(|| {
+                    format!("Field `{field_id}` is unavailable at the selected scale.")
+                })?;
+            label = field.name.clone();
+            description = field.representation.clone();
+            let address = request
+                .address
+                .as_deref()
+                .or(context.scale.as_deref())
+                .unwrap_or("0");
+            let center = vector(&context.location).unwrap_or([0.0; 3]);
+            let locations = field_sampling
+                .ok_or("Computed Field sampling needs a representation layout")?
+                .locations(center);
+            let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            for sample in samples {
-                let source = SourceIdentity::ComputedSample {
-                    field_id: sample.field_id.clone(),
-                    source_field_id: sample.source_field_id.clone(),
-                    address: sample.address.clone(),
-                    probe_id: sample.probe_id,
+            for location in locations {
+                let result = state
+                    .sample_field(field_id, address, &location)
+                    .map_err(|error| error.to_string())?
+                    .ok_or_else(|| {
+                        format!("Field `{field_id}` has no representation at `{address}`.")
+                    });
+                let source = SourceIdentity::ComputedField {
+                    field_id: field_id.into(),
+                    address: address.into(),
                 };
-                // No world glyph exists for a non-3D location. Report rather than
-                // silently projecting it into a different coordinate domain.
-                let position = vector(&sample.location)?;
-                let result = sample.result.as_ref().map_err(Clone::clone);
                 if request.id == ProviderId::ComputedVectors {
                     vectors.push(WorldSample {
                         source,
                         phenomenon_id: None,
-                        position,
-                        value: result.and_then(vec3),
+                        position: location,
+                        value: result.as_ref().map_err(Clone::clone).and_then(vec3),
                     });
                 } else {
-                    let value = result.and_then(number);
+                    let value = result.as_ref().map_err(Clone::clone).and_then(number);
                     scalars.push(WorldSample {
                         source,
                         phenomenon_id: None,
-                        position,
+                        position: location,
                         value,
                     });
                 }

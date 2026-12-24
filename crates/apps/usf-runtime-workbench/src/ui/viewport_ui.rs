@@ -1,4 +1,6 @@
-use crate::runtime_api::{InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot};
+use crate::runtime_api::{
+    InspectableValue, ObservationContext, RuntimeCommand, UniverseSnapshot, UniverseState,
+};
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
@@ -68,6 +70,7 @@ pub fn draw(
     view: &mut ViewState,
     observation: &mut ObservationContext,
     snapshot: &UniverseSnapshot,
+    state: &dyn UniverseState,
     interaction: &mut ViewportUiState,
     running: &mut bool,
 ) -> Option<PendingEdit> {
@@ -84,7 +87,7 @@ pub fn draw(
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
 
-    let canvas = canvas::draw_instances(painter, rect, view, snapshot, observation);
+    let canvas = canvas::draw_instances(painter, rect, view, snapshot, observation, state);
     let points: Vec<PointView> = canvas
         .points
         .into_iter()
@@ -160,18 +163,12 @@ pub fn draw(
         }
     }
 
-    let missing = snapshot
-        .computed_field_samples
-        .iter()
-        .filter(|sample| sample.result.is_err())
-        .count();
     painter.text(
         rect.left_top() + Vec2::new(12.0, 10.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "{} · {} probes{}",
+            "{}{}",
             mode_label(view.mode),
-            observation.field_probes.len(),
             if view.cursor_locked {
                 " · FLY: Z/Esc unlock · WASD/QE move"
             } else {
@@ -201,15 +198,6 @@ pub fn draw(
             message,
             egui::FontId::proportional(14.0),
             Color32::from_rgb(191, 204, 218),
-        );
-    }
-    if missing > 0 {
-        painter.text(
-            rect.right_top() + Vec2::new(-12.0, 10.0),
-            egui::Align2::RIGHT_TOP,
-            format!("{missing} sample errors · see inspector"),
-            egui::FontId::proportional(12.0),
-            Color32::from_rgb(250, 150, 130),
         );
     }
     crate::ui::viewport_canvas::finish(&frame, view);

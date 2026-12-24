@@ -26,12 +26,9 @@ pub enum SourceIdentity {
         field_id: String,
         address: String,
     },
-    ComputedSample {
+    ComputedField {
         field_id: String,
-        // None means content sampled directly from Phenomena.
-        source_field_id: Option<String>,
         address: String,
-        probe_id: Option<u64>,
     },
     Trajectory {
         phenomenon_id: PhenomenonId,
