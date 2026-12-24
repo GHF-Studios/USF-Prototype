@@ -12,20 +12,16 @@ pub fn draw_layers_menu(
     observation: &ObservationContext,
 ) {
     let visible = instances.iter().filter(|instance| instance.visible).count();
-    crate::ui::menu::toolbar(
-        ui,
-        &format!("Layers · {visible}/{}", instances.len()),
-        crate::ui::menu::ToolbarIcon::Layers,
-        |ui| {
-            ui.set_min_width(280.0);
-            egui::ScrollArea::vertical()
-                .id_salt("representation_layers")
-                .max_height((ui.ctx().content_rect().height() - 48.0).max(120.0))
-                .show(ui, |ui| {
-                    draw_controls(ui, instances, snapshot, observation);
-                });
-        },
-    );
+    crate::ui::menu::toolbar(ui, "Layers", crate::ui::menu::ToolbarIcon::Layers, |ui| {
+        ui.set_min_width(280.0);
+        ui.weak(format!("{visible}/{} visible", instances.len()));
+        egui::ScrollArea::vertical()
+            .id_salt("representation_layers")
+            .max_height((ui.ctx().content_rect().height() - 48.0).max(120.0))
+            .show(ui, |ui| {
+                draw_controls(ui, instances, snapshot, observation);
+            });
+    });
 }
 
 fn draw_controls(

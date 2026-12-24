@@ -44,9 +44,9 @@ impl ScalesPage {
             ui.set_min_size(panes.view.size());
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
-                ui.heading(format!("Scale {}", selected_scale(snapshot, observation)));
             });
             ui.separator();
+            ui.heading(format!("Scale {}", selected_scale(snapshot, observation)));
             let scale = selected_scale(snapshot, observation);
             ui.label(format!("Field values at Scale {scale}"));
             let fields = snapshot.fields.iter().collect::<Vec<_>>();
@@ -84,8 +84,15 @@ impl ScalesPage {
                 ui.separator();
                 if snapshot.scales.is_empty() {
                     ui.weak("No scale is available to inspect.");
-                } else if observation.scale.as_deref().is_none_or(|scale| !snapshot.scales.contains(&scale.to_owned())) {
-                    ui.colored_label(egui::Color32::YELLOW, "The selected scale is not present in the current snapshot.");
+                } else if observation
+                    .scale
+                    .as_deref()
+                    .is_none_or(|scale| !snapshot.scales.contains(&scale.to_owned()))
+                {
+                    ui.colored_label(
+                        egui::Color32::YELLOW,
+                        "The selected scale is not present in the current snapshot.",
+                    );
                 } else {
                     ui.label(format!("{} scales exposed", snapshot.scales.len()));
                     ui.label(format!("{} field collections", snapshot.fields.len()));

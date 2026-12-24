@@ -79,6 +79,7 @@ impl PhenomenaPage {
                 layout.draw_menu(ui);
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
+                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
                 }
             });
             self.draw_spatial(ui, snapshot, observation, selection);
@@ -187,11 +188,6 @@ impl PhenomenaPage {
         observation: &mut ObservationContext,
         selection: &SelectionState,
     ) {
-        ui.heading(format!(
-            "Spatial properties · Scale {}",
-            observation.scale.as_deref().unwrap_or("unspecified")
-        ));
-        ui.label("World-space vector properties and content-provided paths at the selected scale.");
         if let Some(view) = &mut self.view {
             view.instances
                 .iter_mut()
@@ -205,7 +201,6 @@ impl PhenomenaPage {
                     instance.provider.phenomenon_id = observation.selected_phenomenon
                 });
             let selected_ids = selection.summary().selected;
-            controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             canvas_navigation::handle_canvas(ui, &response, rect, view);

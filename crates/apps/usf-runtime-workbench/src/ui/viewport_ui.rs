@@ -13,11 +13,7 @@ const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 use crate::ui::canvas_navigation;
-use crate::ui::visualization::{
-    SourceIdentity,
-    providers::ProviderId,
-    representations::{canvas, controls},
-};
+use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -79,7 +75,6 @@ pub fn draw(
     observation.location = view.observation_origin().to_vec();
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
     ui.set_min_size(ui.available_size());
-    draw_toolbar(ui, view, snapshot, observation);
     ui.add_space(5.0);
 
     let available = ui.available_size().max(Vec2::splat(1.0));
@@ -256,16 +251,6 @@ fn draw_center_crosshair(painter: &egui::Painter, rect: Rect) {
         painter.line_segment(segment, Stroke::new(3.0, Color32::from_black_alpha(180)));
         painter.line_segment(segment, Stroke::new(1.2, Color32::from_rgb(230, 239, 248)));
     }
-}
-
-fn draw_toolbar(
-    ui: &mut egui::Ui,
-    view: &mut ViewState,
-    snapshot: &UniverseSnapshot,
-    observation: &ObservationContext,
-) {
-    crate::ui::view_controls::draw_menu(ui, view);
-    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
 }
 
 fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {

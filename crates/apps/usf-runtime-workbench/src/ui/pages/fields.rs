@@ -159,6 +159,7 @@ impl FieldsPage {
                 layout.draw_menu(ui);
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
+                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
                 }
                 crate::ui::menu::toolbar(
                     ui,
@@ -536,7 +537,6 @@ impl FieldsPage {
             return;
         };
         ui.label("Point-sampled Field values · source storage is owned by content.");
-        controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
         let available = ui.available_size();
         let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
         canvas_navigation::handle_canvas(ui, &response, response.rect, view);

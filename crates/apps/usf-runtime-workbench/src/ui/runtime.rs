@@ -238,6 +238,13 @@ impl WorkbenchApp {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
                         self.workspace_layout.draw_menu(ui);
+                        crate::ui::view_controls::draw_menu(ui, &mut self.viewport);
+                        crate::ui::visualization::representations::controls::draw_layers_menu(
+                            ui,
+                            &mut self.viewport.instances,
+                            &snapshot,
+                            self.session.context(),
+                        );
                         crate::ui::menu::toolbar(
                             ui,
                             "Samples",

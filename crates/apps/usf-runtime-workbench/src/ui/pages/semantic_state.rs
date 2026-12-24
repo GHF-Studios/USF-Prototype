@@ -43,12 +43,10 @@ impl SemanticStatePage {
                 layout.draw_menu(ui);
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
+                    controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
                 }
-                ui.heading("Universe view");
             });
-            ui.label("Content-provided trajectories and spatial representations.");
             if let Some(view) = &mut self.view {
-                controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 canvas_navigation::handle_canvas(ui, &response, rect, view);
