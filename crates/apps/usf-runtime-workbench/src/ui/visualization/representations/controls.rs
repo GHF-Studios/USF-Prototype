@@ -107,13 +107,12 @@ fn draw_layer_options(
     let mut selected_method = layer.representation.method();
     ui.horizontal(|ui| {
         ui.label("Show as");
-        egui::ComboBox::from_id_salt("representation")
-            .selected_text(method(selected_method).label)
-            .show_ui(ui, |ui| {
-                for compatible in compatible_methods(layer.source.kind()) {
-                    ui.selectable_value(&mut selected_method, compatible.id, compatible.label);
-                }
-            });
+        crate::ui::menu::selection(
+            ui,
+            method(selected_method).label,
+            &mut selected_method,
+            compatible_methods(layer.source.kind()).map(|option| (option.id, option.label)),
+        );
     });
     if selected_method != layer.representation.method() {
         layer.representation = selected_method.default_settings();

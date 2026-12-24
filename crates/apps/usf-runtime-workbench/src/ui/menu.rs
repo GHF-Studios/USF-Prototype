@@ -28,6 +28,26 @@ pub fn persistent<'a>(
     }
 }
 
+/// A persistent selection submenu for use inside menus. Unlike a `ComboBox`,
+/// its choices remain part of the egui menu tree, so selecting one does not
+/// look like a click outside an enclosing submenu.
+pub fn selection<'a, T>(
+    ui: &mut egui::Ui,
+    selected_label: impl Into<String>,
+    selected: &mut T,
+    options: impl IntoIterator<Item = (T, &'a str)>,
+) where
+    T: Clone + PartialEq,
+{
+    persistent(ui, selected_label.into(), |ui| {
+        for (value, label) in options {
+            if ui.selectable_label(*selected == value, label).clicked() {
+                *selected = value;
+            }
+        }
+    });
+}
+
 /// A compact, text-labeled toolbar menu with a built-in vector icon. The icon
 /// uses egui shapes so it does not depend on an installed symbol font.
 pub fn toolbar(

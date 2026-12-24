@@ -124,19 +124,20 @@ fn draw_stored_field(
     if !snapshot.fields.iter().any(|field| field.id == *field_id) {
         *field_id = snapshot.fields[0].id.clone();
     }
-    egui::ComboBox::from_id_salt("stored_field")
-        .selected_text(
-            snapshot
-                .fields
-                .iter()
-                .find(|field| field.id == *field_id)
-                .map_or(field_id.as_str(), |field| field.name.as_str()),
-        )
-        .show_ui(ui, |ui| {
-            for field in &snapshot.fields {
-                ui.selectable_value(field_id, field.id.clone(), &field.name);
-            }
-        });
+    let selected_field = snapshot
+        .fields
+        .iter()
+        .find(|field| field.id == *field_id)
+        .map_or_else(|| field_id.clone(), |field| field.name.clone());
+    crate::ui::menu::selection(
+        ui,
+        selected_field,
+        field_id,
+        snapshot
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.name.as_str())),
+    );
     let Some(field) = snapshot.fields.iter().find(|field| field.id == *field_id) else {
         ui.weak("Selected Field is no longer available.");
         return;
@@ -149,13 +150,15 @@ fn draw_stored_field(
         *address = field.entries[0].address.clone();
     }
     ui.label("Address");
-    egui::ComboBox::from_id_salt("stored_address")
-        .selected_text(address.as_str())
-        .show_ui(ui, |ui| {
-            for entry in &field.entries {
-                ui.selectable_value(address, entry.address.clone(), &entry.address);
-            }
-        });
+    crate::ui::menu::selection(
+        ui,
+        address.clone(),
+        address,
+        field
+            .entries
+            .iter()
+            .map(|entry| (entry.address.clone(), entry.address.as_str())),
+    );
 }
 
 fn draw_computed_field(
@@ -183,18 +186,18 @@ fn draw_computed_field(
     if !fields.iter().any(|field| field.id == *field_id) {
         *field_id = fields[0].id.clone();
     }
-    egui::ComboBox::from_id_salt("computed_field")
-        .selected_text(
-            fields
-                .iter()
-                .find(|field| field.id == *field_id)
-                .map_or(field_id.as_str(), |field| field.name.as_str()),
-        )
-        .show_ui(ui, |ui| {
-            for field in &fields {
-                ui.selectable_value(field_id, field.id.clone(), &field.name);
-            }
-        });
+    let selected_field = fields
+        .iter()
+        .find(|field| field.id == *field_id)
+        .map_or_else(|| field_id.clone(), |field| field.name.clone());
+    crate::ui::menu::selection(
+        ui,
+        selected_field,
+        field_id,
+        fields
+            .iter()
+            .map(|field| (field.id.clone(), field.name.as_str())),
+    );
     let mut explicit = address.is_some();
     if ui.checkbox(&mut explicit, "Explicit address").changed() {
         *address = explicit.then(|| observation.scale.clone().unwrap_or_else(|| "0".into()));
@@ -206,19 +209,22 @@ fn draw_computed_field(
 }
 
 fn draw_sampling_layout(ui: &mut egui::Ui, sampling: &mut FieldSamplingLayout) {
-    egui::ComboBox::from_id_salt("sampling_plane")
-        .selected_text(match sampling.plane {
+    crate::ui::menu::selection(
+        ui,
+        match sampling.plane {
             SamplingPlane::Volume => "3D volume",
             SamplingPlane::Xy => "XY plane",
             SamplingPlane::Xz => "XZ plane",
             SamplingPlane::Yz => "YZ plane",
-        })
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut sampling.plane, SamplingPlane::Volume, "3D volume");
-            ui.selectable_value(&mut sampling.plane, SamplingPlane::Xy, "XY plane");
-            ui.selectable_value(&mut sampling.plane, SamplingPlane::Xz, "XZ plane");
-            ui.selectable_value(&mut sampling.plane, SamplingPlane::Yz, "YZ plane");
-        });
+        },
+        &mut sampling.plane,
+        [
+            (SamplingPlane::Volume, "3D volume"),
+            (SamplingPlane::Xy, "XY plane"),
+            (SamplingPlane::Xz, "XZ plane"),
+            (SamplingPlane::Yz, "YZ plane"),
+        ],
+    );
     for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
         ui.horizontal(|ui| {
             ui.label(label);
@@ -247,13 +253,14 @@ fn choose_property(ui: &mut egui::Ui, label: &str, properties: &[String], select
     if !properties.contains(selected) {
         *selected = properties[0].clone();
     }
-    egui::ComboBox::from_id_salt(label)
-        .selected_text(selected.as_str())
-        .show_ui(ui, |ui| {
-            for property in properties {
-                ui.selectable_value(selected, property.clone(), property);
-            }
-        });
+    crate::ui::menu::selection(
+        ui,
+        selected.clone(),
+        selected,
+        properties
+            .iter()
+            .map(|property| (property.clone(), property.as_str())),
+    );
 }
 
 pub fn observed_vector_properties(snapshot: &UniverseSnapshot) -> Vec<String> {
