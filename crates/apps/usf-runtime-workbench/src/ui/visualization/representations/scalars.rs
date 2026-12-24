@@ -23,12 +23,12 @@ pub(super) fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
         _ => return,
     };
     ui.add(
-        crate::ui::slider::InfiniteSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
+        crate::ui::slider::ValueSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
             .text("Radius (pixels)"),
     );
     ui.label("Color range (represented values)");
-    ui.add(egui::DragValue::new(&mut settings.range[0]).speed(0.01));
-    ui.add(egui::DragValue::new(&mut settings.range[1]).speed(0.01));
+    ui.add(crate::ui::numeric_field::WrappedDragValue::new(&mut settings.range[0]).speed(0.01));
+    ui.add(crate::ui::numeric_field::WrappedDragValue::new(&mut settings.range[1]).speed(0.01));
 }
 fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
     let (Dataset::WorldScalars(samples), MethodSettings::Scalars(settings)) =

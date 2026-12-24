@@ -26,9 +26,7 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
     };
     ui.checkbox(&mut settings.axes, "Axes and labels");
     ui.weak("Controls axis overlays; the Grid checkbox controls the full grid layer.");
-    ui.add(
-        crate::ui::slider::InfiniteSlider::new(&mut settings.opacity, 0.0..=1.0).text("Opacity"),
-    );
+    ui.add(crate::ui::slider::ValueSlider::new(&mut settings.opacity, 0.0..=1.0).text("Opacity"));
 }
 
 fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {

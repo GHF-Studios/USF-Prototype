@@ -32,7 +32,11 @@ fn draw_value(
     match value {
         InspectableValue::Scalar(number) => {
             result.changed |= ui
-                .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
+                .add(
+                    crate::ui::numeric_field::WrappedDragValue::new(number)
+                        .speed(0.01)
+                        .max_decimals(9),
+                )
                 .changed();
         }
         InspectableValue::Vector(values) => {
@@ -43,7 +47,11 @@ fn draw_value(
                         ["X", "Y", "Z"].get(index).copied().unwrap_or("·")
                     ));
                     result.changed |= ui
-                        .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
+                        .add(
+                            crate::ui::numeric_field::WrappedDragValue::new(number)
+                                .speed(0.01)
+                                .max_decimals(9),
+                        )
                         .changed();
                 }
             });

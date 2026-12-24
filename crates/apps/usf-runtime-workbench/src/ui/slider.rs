@@ -1,22 +1,16 @@
-//! Reusable workbench slider with unbounded pointer travel while dragging.
-use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+//! Reusable workbench slider with ordinary pointer movement.
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 use egui::emath::Numeric;
 use std::ops::RangeInclusive;
 
-#[derive(Clone, Copy)]
-struct DragState {
-    last_position: Pos2,
-    relative_motion: bool,
-}
-
-pub struct InfiniteSlider<'a, N: Numeric> {
+pub struct ValueSlider<'a, N: Numeric> {
     value: &'a mut N,
     range: RangeInclusive<N>,
     label: String,
     logarithmic: bool,
 }
 
-impl<'a, N: Numeric> InfiniteSlider<'a, N> {
+impl<'a, N: Numeric> ValueSlider<'a, N> {
     pub fn new(value: &'a mut N, range: RangeInclusive<N>) -> Self {
         Self {
             value,
@@ -37,7 +31,7 @@ impl<'a, N: Numeric> InfiniteSlider<'a, N> {
     }
 }
 
-impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
+impl<N: Numeric> egui::Widget for ValueSlider<'_, N> {
     fn ui(self, ui: &mut Ui) -> Response {
         let min = self.range.start().to_f64();
         let max = self.range.end().to_f64();
@@ -67,52 +61,18 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
         // `next_auto_id` here would leave that ID unconsumed, so the next widget
         // after the slider would receive it too.
         let response = ui.interact(track, allocation.id, Sense::click_and_drag());
-        let id = response.id;
 
         if response.drag_started() {
             if let Some(position) = response.interact_pointer_pos() {
                 *self.value = N::from_f64(value_at(position.x, track, min, max, logarithmic));
-                let relative_motion = is_wayland();
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::CursorGrab(if relative_motion {
-                        egui::viewport::CursorGrab::Locked
-                    } else {
-                        egui::viewport::CursorGrab::Confined
-                    }));
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
-                ui.ctx().data_mut(|data| {
-                    data.insert_temp(
-                        id,
-                        DragState {
-                            last_position: position,
-                            relative_motion,
-                        },
-                    )
-                });
             }
         }
-        if response.dragged() {
-            drag_slider(ui, &response, id, self.value, min, max, logarithmic, track);
+        if response.dragged() && !response.drag_started() {
+            drag_slider(&response, self.value, min, max, logarithmic, track);
         }
         if response.clicked() && !response.dragged() {
             if let Some(position) = response.interact_pointer_pos() {
                 *self.value = N::from_f64(value_at(position.x, track, min, max, logarithmic));
-            }
-        }
-        if response.drag_stopped() {
-            let state = ui.ctx().data_mut(|data| {
-                let state = data.get_temp::<DragState>(id);
-                data.remove::<DragState>(id);
-                state
-            });
-            if state.is_some() {
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::CursorGrab(
-                        egui::viewport::CursorGrab::None,
-                    ));
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
             }
         }
         if response.has_focus() {
@@ -176,42 +136,14 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
 }
 
 fn drag_slider<N: Numeric>(
-    ui: &Ui,
     response: &Response,
-    id: Id,
     value: &mut N,
     min: f64,
     max: f64,
     logarithmic: bool,
     track: Rect,
 ) {
-    let Some(mut state) = ui.ctx().data_mut(|data| data.get_temp::<DragState>(id)) else {
-        return;
-    };
-    let pointer = response.interact_pointer_pos();
-    let relative_delta = if state.relative_motion {
-        ui.input(|input| {
-            input.raw.events.iter().fold(0.0, |sum, event| match event {
-                egui::Event::MouseMoved(delta) => sum + f64::from(delta.x),
-                _ => sum,
-            })
-        }) / f64::from(ui.ctx().pixels_per_point())
-    } else {
-        0.0
-    };
-    let pointer_delta = if let Some(pointer) = pointer {
-        let delta = f64::from(pointer.x - state.last_position.x);
-        state.last_position = pointer;
-        delta
-    } else {
-        0.0
-    };
-    let delta_x = if relative_delta != 0.0 {
-        relative_delta
-    } else {
-        pointer_delta
-    };
-    let pointer_fallback = state.relative_motion && relative_delta == 0.0 && pointer_delta != 0.0;
+    let delta_x = f64::from(response.drag_delta().x);
     if delta_x != 0.0 {
         let fraction_delta = delta_x / f64::from(track.width().max(1.0));
         let current = value.to_f64();
@@ -222,17 +154,6 @@ fn drag_slider<N: Numeric>(
         };
         *value = N::from_f64(next.clamp(min, max));
     }
-
-    if !state.relative_motion || pointer_fallback {
-        if let Some(pointer) = pointer {
-            if let Some(wrap_to) = wrap_position(ui, pointer) {
-                state.last_position = wrap_to;
-                ui.ctx()
-                    .send_viewport_cmd(egui::ViewportCommand::CursorPosition(wrap_to));
-            }
-        }
-    }
-    ui.ctx().data_mut(|data| data.insert_temp(id, state));
 }
 
 fn value_at(x: f32, track: Rect, min: f64, max: f64, logarithmic: bool) -> f64 {
@@ -251,39 +172,4 @@ fn fraction(value: f64, min: f64, max: f64, logarithmic: bool) -> f64 {
         (value - min) / (max - min)
     }
     .clamp(0.0, 1.0)
-}
-
-fn wrap_position(ui: &Ui, pointer: Pos2) -> Option<Pos2> {
-    let size = ui.ctx().input(|input| {
-        input
-            .viewport()
-            .inner_rect
-            .map(|rect| rect.size())
-            .or_else(|| input.raw.screen_rect.map(|rect| rect.size()))
-            .unwrap_or(Vec2::ZERO)
-    });
-    if size.x < 32.0 || size.y < 32.0 {
-        return None;
-    }
-    const EDGE: f32 = 8.0;
-    const OFFSET: f32 = 16.0;
-    let x = if pointer.x <= EDGE {
-        Some((size.x - OFFSET).max(EDGE))
-    } else if pointer.x >= size.x - EDGE {
-        Some(OFFSET.min(size.x - EDGE))
-    } else {
-        None
-    };
-    let y = if pointer.y <= EDGE {
-        Some((size.y - OFFSET).max(EDGE))
-    } else if pointer.y >= size.y - EDGE {
-        Some(OFFSET.min(size.y - EDGE))
-    } else {
-        None
-    };
-    (x.is_some() || y.is_some()).then(|| Pos2::new(x.unwrap_or(pointer.x), y.unwrap_or(pointer.y)))
-}
-
-fn is_wayland() -> bool {
-    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
 }

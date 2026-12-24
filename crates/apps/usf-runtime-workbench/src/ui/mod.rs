@@ -3,6 +3,7 @@ mod browser;
 mod canvas_navigation;
 mod inspector;
 mod menu;
+mod numeric_field;
 mod pages;
 mod runtime;
 mod selection;

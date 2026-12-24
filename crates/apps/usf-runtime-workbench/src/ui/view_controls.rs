@@ -26,7 +26,7 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             ui.horizontal(|ui| {
                 ui.label("View span");
                 ui.add(
-                    egui::DragValue::new(&mut view.range)
+                    crate::ui::numeric_field::WrappedDragValue::new(&mut view.range)
                         .speed(0.1)
                         .range(0.01..=1.0e6)
                         .prefix("Half range "),
@@ -96,7 +96,7 @@ pub fn draw_camera_menu(
             ui.label("Position");
             for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                 ui.add(
-                    egui::DragValue::new(&mut view.position[index])
+                    crate::ui::numeric_field::WrappedDragValue::new(&mut view.position[index])
                         .prefix(format!("{axis} "))
                         .speed(0.05)
                         .max_decimals(5),
@@ -108,21 +108,23 @@ pub fn draw_camera_menu(
                 ui.label("Target");
                 for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                     ui.add(
-                        egui::DragValue::new(&mut view.focus_point[index])
-                            .prefix(format!("{axis} "))
-                            .speed(0.05)
-                            .max_decimals(5),
+                        crate::ui::numeric_field::WrappedDragValue::new(
+                            &mut view.focus_point[index],
+                        )
+                        .prefix(format!("{axis} "))
+                        .speed(0.05)
+                        .max_decimals(5),
                     );
                 }
             });
             ui.columns(2, |columns| {
                 columns[0].add(
-                    crate::ui::slider::InfiniteSlider::new(&mut view.boom_length, 0.1..=1.0e4)
+                    crate::ui::slider::ValueSlider::new(&mut view.boom_length, 0.1..=1.0e4)
                         .logarithmic(true)
                         .text("Boom"),
                 );
                 columns[1].add(
-                    crate::ui::slider::InfiniteSlider::new(
+                    crate::ui::slider::ValueSlider::new(
                         &mut view.vertical_fov_degrees,
                         15.0..=110.0,
                     )
@@ -131,19 +133,18 @@ pub fn draw_camera_menu(
             });
             ui.columns(3, |columns| {
                 columns[0].add(
-                    crate::ui::slider::InfiniteSlider::new(&mut view.movement_speed, 0.1..=100.0)
+                    crate::ui::slider::ValueSlider::new(&mut view.movement_speed, 0.1..=100.0)
                         .text("Fly speed"),
                 );
                 columns[1].add(
-                    crate::ui::slider::InfiniteSlider::new(
+                    crate::ui::slider::ValueSlider::new(
                         &mut view.yaw,
                         -std::f64::consts::PI..=std::f64::consts::PI,
                     )
                     .text("Yaw"),
                 );
                 columns[2].add(
-                    crate::ui::slider::InfiniteSlider::new(&mut view.pitch, -1.5..=1.5)
-                        .text("Pitch"),
+                    crate::ui::slider::ValueSlider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"),
                 );
             });
         }

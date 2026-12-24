@@ -27,7 +27,7 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
     ui.checkbox(&mut settings.prediction, "Prediction");
     ui.checkbox(&mut settings.geometry, "Orbit geometry");
     ui.add(
-        crate::ui::slider::InfiniteSlider::new(&mut settings.width_pixels, 0.5..=6.0)
+        crate::ui::slider::ValueSlider::new(&mut settings.width_pixels, 0.5..=6.0)
             .text("Width (pixels)"),
     );
 }

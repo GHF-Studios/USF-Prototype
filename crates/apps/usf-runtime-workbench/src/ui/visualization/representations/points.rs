@@ -28,7 +28,7 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
     };
     ui.checkbox(&mut settings.labels, "Labels");
     ui.add(
-        crate::ui::slider::InfiniteSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
+        crate::ui::slider::ValueSlider::new(&mut settings.radius_pixels, 2.0..=24.0)
             .text("Radius (pixels)"),
     );
 }

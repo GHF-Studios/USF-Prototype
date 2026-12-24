@@ -645,7 +645,11 @@ pub(crate) fn draw_property_controls(
                     |ui| match &mut value {
                         InspectableValue::Scalar(number) => {
                             changed = ui
-                                .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
+                                .add(
+                                    crate::ui::numeric_field::WrappedDragValue::new(number)
+                                        .speed(0.01)
+                                        .max_decimals(9),
+                                )
                                 .changed();
                         }
                         InspectableValue::Vector(values) => {
@@ -654,7 +658,7 @@ pub(crate) fn draw_property_controls(
                                     ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
                                     changed |= ui
                                         .add(
-                                            egui::DragValue::new(number)
+                                            crate::ui::numeric_field::WrappedDragValue::new(number)
                                                 .speed(0.01)
                                                 .max_decimals(9),
                                         )

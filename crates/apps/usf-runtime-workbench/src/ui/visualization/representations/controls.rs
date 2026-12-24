@@ -227,11 +227,14 @@ fn draw_sampling_layout(ui: &mut egui::Ui, sampling: &mut super::FieldSamplingLa
         ui.horizontal(|ui| {
             ui.label(label);
             ui.add(
-                egui::DragValue::new(&mut sampling.half_extent[axis])
+                crate::ui::numeric_field::WrappedDragValue::new(&mut sampling.half_extent[axis])
                     .speed(0.1)
                     .range(0.0..=1.0e6),
             );
-            ui.add(egui::DragValue::new(&mut sampling.counts[axis]).range(1..=15));
+            ui.add(
+                crate::ui::numeric_field::WrappedDragValue::new(&mut sampling.counts[axis])
+                    .range(1..=15),
+            );
         });
     }
     let locations = sampling.locations([0.0; 3]).len();

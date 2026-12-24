@@ -415,7 +415,11 @@ fn draw_root_value(
 fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -> bool {
     match value {
         InspectableValue::Scalar(number) if editable => ui
-            .add(egui::DragValue::new(number).speed(0.01).max_decimals(8))
+            .add(
+                crate::ui::numeric_field::WrappedDragValue::new(number)
+                    .speed(0.01)
+                    .max_decimals(8),
+            )
             .changed(),
         InspectableValue::Scalar(number) => {
             ui.label(format!("{number:.8}"));
@@ -428,7 +432,11 @@ fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -
                     ui.label(["X", "Y", "Z"].get(index).copied().unwrap_or("·"));
                     if editable {
                         changed |= ui
-                            .add(egui::DragValue::new(number).speed(0.01).max_decimals(8))
+                            .add(
+                                crate::ui::numeric_field::WrappedDragValue::new(number)
+                                    .speed(0.01)
+                                    .max_decimals(8),
+                            )
                             .changed();
                     } else {
                         ui.label(format!("{number:.8}"));

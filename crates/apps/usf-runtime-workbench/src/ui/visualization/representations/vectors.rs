@@ -46,7 +46,11 @@ fn show_settings(ui: &mut egui::Ui, settings: &mut MethodSettings) {
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
     ui.horizontal(|ui| {
         ui.label(label);
-        ui.add(egui::DragValue::new(value).speed(0.01).range(0.0..=1.0e12));
+        ui.add(
+            crate::ui::numeric_field::WrappedDragValue::new(value)
+                .speed(0.01)
+                .range(0.0..=1.0e12),
+        );
     });
 }
 fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), String> {
