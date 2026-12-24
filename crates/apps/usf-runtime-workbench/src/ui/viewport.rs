@@ -32,6 +32,13 @@ pub enum CameraTarget {
     SemanticState(SemanticStateId),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SubjectCameraPreference {
+    boom_length: f64,
+    yaw: f64,
+    pitch: f64,
+}
+
 /// A viewport's camera pose, perspective boom, and projection.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
@@ -40,7 +47,7 @@ pub struct ViewState {
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
     pub tracking_target: Option<CameraTarget>,
-    boom_lengths: BTreeMap<CameraTarget, f64>,
+    subject_camera_preferences: BTreeMap<CameraTarget, SubjectCameraPreference>,
     target_needs_framing: bool,
     /// Camera's world-space position. In perspective mode this is a view-only
     /// offset from `focus_point`.
@@ -65,7 +72,7 @@ impl Default for ViewState {
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,
-            boom_lengths: BTreeMap::new(),
+            subject_camera_preferences: BTreeMap::new(),
             target_needs_framing: false,
             position: [11.956_262, -11.956_262, 6.172_16],
             focus_point: [0.0; 3],
@@ -85,10 +92,12 @@ impl ViewState {
         if !self.tracking_enabled || self.tracking_target == target {
             return;
         }
-        self.remember_tracking_boom();
+        self.remember_tracking_view();
         self.target_needs_framing = target.as_ref().is_some_and(|target| {
-            if let Some(boom_length) = self.boom_lengths.get(target).copied() {
-                self.boom_length = boom_length;
+            if let Some(preference) = self.subject_camera_preferences.get(target).copied() {
+                self.boom_length = preference.boom_length;
+                self.yaw = preference.yaw;
+                self.pitch = preference.pitch;
                 false
             } else {
                 true
@@ -97,12 +106,19 @@ impl ViewState {
         self.tracking_target = target;
     }
 
-    fn remember_tracking_boom(&mut self) {
+    fn remember_tracking_view(&mut self) {
         if self.mode != ViewMode::Perspective || !self.boom_length.is_finite() {
             return;
         }
         if let Some(target) = self.tracking_target.clone() {
-            self.boom_lengths.insert(target, self.boom_length);
+            self.subject_camera_preferences.insert(
+                target,
+                SubjectCameraPreference {
+                    boom_length: self.boom_length,
+                    yaw: self.yaw,
+                    pitch: self.pitch,
+                },
+            );
         }
     }
 
@@ -141,7 +157,7 @@ impl ViewState {
     }
 
     pub fn release_tracking(&mut self) {
-        self.remember_tracking_boom();
+        self.remember_tracking_view();
         self.tracking_enabled = false;
         self.tracking_target = None;
         self.target_needs_framing = false;
@@ -185,7 +201,7 @@ impl ViewState {
                 self.position = std::array::from_fn(|axis| extent[axis] - forward[axis] * distance);
             }
         }
-        self.remember_tracking_boom();
+        self.remember_tracking_view();
     }
 }
 
@@ -408,7 +424,7 @@ pub(crate) fn place_camera_on_boom(view: &mut ViewState) {
     };
     view.boom_length = boom;
     view.position = std::array::from_fn(|axis| view.focus_point[axis] - forward[axis] * boom);
-    view.remember_tracking_boom();
+    view.remember_tracking_view();
 }
 
 pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
