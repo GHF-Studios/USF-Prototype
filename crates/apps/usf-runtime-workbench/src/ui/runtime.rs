@@ -263,10 +263,8 @@ impl WorkbenchApp {
                 });
                 if let Some(rect) = panes.inspector {
                     workspace_layout::show_pane(ui, rect, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("universe_inspector")
-                            .max_height(ui.available_height())
-                            .show(ui, |ui| {
+                        crate::ui::inspector::show(ui, "universe_inspector", |ui| {
+                            crate::ui::inspector::section(ui, "Selected Phenomenon", true, |ui| {
                                 let selected = self.session.context().selected_phenomenon;
                                 draw_selected_phenomenon_inspector(
                                     &self.inventory,
@@ -275,9 +273,11 @@ impl WorkbenchApp {
                                     &mut self.session,
                                     ui,
                                 );
-                                ui.separator();
-                                draw_sample_inspector(&snapshot, ui);
                             });
+                            crate::ui::inspector::section(ui, "Field samples", true, |ui| {
+                                draw_sample_inspector(&snapshot, ui)
+                            });
+                        });
                     });
                 }
             }
@@ -309,8 +309,6 @@ impl WorkbenchApp {
                 );
             }
             Page::SemanticState => {
-                ui.heading(self.page.label());
-                ui.separator();
                 pending_edit = self
                     .semantic_state_page
                     .draw(
@@ -625,7 +623,6 @@ fn draw_selected_phenomenon_inspector(
     session: &mut WorkbenchSession,
     ui: &mut egui::Ui,
 ) {
-    ui.heading("Selected Phenomenon");
     let Some(id) = selected else {
         ui.label("Select a Phenomenon to inspect it.");
         return;
@@ -653,7 +650,6 @@ fn draw_selected_phenomenon_inspector(
 }
 
 fn draw_sample_inspector(snapshot: &UniverseSnapshot, ui: &mut egui::Ui) {
-    ui.heading("Computed fields");
     for center in snapshot
         .computed_field_samples
         .iter()

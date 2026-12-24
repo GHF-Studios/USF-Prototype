@@ -9,11 +9,11 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
+            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
         },
+        Dataset, SourceIdentity,
     },
     ui::workspace_layout::{self, vertical_scroll},
 };
@@ -181,9 +181,7 @@ impl FieldsPage {
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
-                ui.heading("Field inspector");
-                ui.separator();
-                vertical_scroll(ui, "fields_inspector", |ui| {
+                crate::ui::inspector::show(ui, "fields_inspector", |ui| {
                     pending.extend(self.draw_inspector(ui, inventory, snapshot, observation));
                 });
             });
@@ -437,33 +435,18 @@ impl FieldsPage {
         self.source_error = provided.as_ref().err().cloned();
         match provided {
             Err(_) => {}
-            Ok(data) => {
-                ui.monospace(format!("Provider: {:?}", request.id));
-                match data.data {
-                    Dataset::StoredValues(values) => {
-                        if let Some(value) = values.first() {
+            Ok(data) => match data.data {
+                Dataset::StoredValues(values) => {
+                    if let Some(value) = values.first() {
+                        crate::ui::inspector::section(ui, "Stored value", true, |ui| {
                             draw_source_identity(ui, &value.source);
-                            ui.horizontal(|ui| {
-                                ui.label("Address");
-                                ui.monospace(match &value.source {
-                                    SourceIdentity::StoredField { address, .. } => address,
-                                    _ => "—",
-                                });
-                            });
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                ui.strong("Value");
-                                ui.weak("live state · editable");
-                            });
                             let mut edited = value.value.clone();
                             let SourceIdentity::StoredField { field_id, address } = &value.source
                             else {
-                                return pending;
+                                return;
                             };
                             let result = value_editor::draw(ui, &mut edited, field_id, address);
                             if let Some(command) = result.commands.into_iter().next() {
-                                // A Core sequence mutation is the only command sent
-                                // this frame; it cannot be overwritten by this clone.
                                 pending.push(command);
                             } else if result.changed {
                                 pending.push(RuntimeCommand::SetFieldValue {
@@ -472,49 +455,61 @@ impl FieldsPage {
                                     value: edited,
                                 });
                             }
-                        }
-                    }
-                    Dataset::WorldVectors(samples) => {
-                        ui.label("Computed vector samples · read-only");
-                        draw_computed_samples(
-                            ui,
-                            samples.iter().map(|sample| {
-                                (
-                                    sample.source.clone(),
-                                    sample.position,
-                                    sample
-                                        .value
-                                        .as_ref()
-                                        .map(|value| format!("{value:?}"))
-                                        .map_err(|error| error.clone()),
-                                )
-                            }),
-                        );
-                    }
-                    Dataset::WorldScalars(samples) => {
-                        ui.label("Computed scalar samples · read-only");
-                        draw_computed_samples(
-                            ui,
-                            samples.iter().map(|sample| {
-                                (
-                                    sample.source.clone(),
-                                    sample.position,
-                                    sample
-                                        .value
-                                        .as_ref()
-                                        .map(|value| format!("{value:.9}"))
-                                        .map_err(|error| error.clone()),
-                                )
-                            }),
-                        );
-                    }
-                    Dataset::CoordinateFrame(_)
-                    | Dataset::Trajectories(_)
-                    | Dataset::WorldPoints(_) => {
-                        ui.label("This provider does not expose a stored or computed field value.");
+                        });
                     }
                 }
-            }
+                Dataset::WorldVectors(samples) => {
+                    crate::ui::inspector::section(
+                        ui,
+                        format!("Vector samples · {}", samples.len()),
+                        true,
+                        |ui| {
+                            draw_computed_samples(
+                                ui,
+                                samples.iter().map(|sample| {
+                                    (
+                                        sample.source.clone(),
+                                        sample.position,
+                                        sample
+                                            .value
+                                            .as_ref()
+                                            .map(|value| format!("{value:?}"))
+                                            .map_err(|error| error.clone()),
+                                    )
+                                }),
+                            );
+                        },
+                    );
+                }
+                Dataset::WorldScalars(samples) => {
+                    crate::ui::inspector::section(
+                        ui,
+                        format!("Scalar samples · {}", samples.len()),
+                        true,
+                        |ui| {
+                            draw_computed_samples(
+                                ui,
+                                samples.iter().map(|sample| {
+                                    (
+                                        sample.source.clone(),
+                                        sample.position,
+                                        sample
+                                            .value
+                                            .as_ref()
+                                            .map(|value| format!("{value:.9}"))
+                                            .map_err(|error| error.clone()),
+                                    )
+                                }),
+                            );
+                        },
+                    );
+                }
+                Dataset::CoordinateFrame(_)
+                | Dataset::Trajectories(_)
+                | Dataset::WorldPoints(_) => {
+                    ui.weak("This source has no field value to inspect.");
+                }
+            },
         }
         if let Some(error) = &self.source_error {
             ui.colored_label(
@@ -536,7 +531,6 @@ impl FieldsPage {
             ui.label("No view configured.");
             return;
         };
-        ui.label("Point-sampled Field values · source storage is owned by content.");
         let available = ui.available_size();
         let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
         canvas_navigation::handle_canvas(ui, &response, response.rect, view);
@@ -601,14 +595,13 @@ fn draw_computed_samples<'a>(
     ui: &mut egui::Ui,
     samples: impl Iterator<Item = (SourceIdentity, [f64; 3], Result<String, String>)> + 'a,
 ) {
-    // The inspector owns scrolling; rows preserve provider/probe order.
     for (source, position, value) in samples {
-        ui.group(|ui| {
+        egui::CollapsingHeader::new(format!(
+            "[{:.2}, {:.2}, {:.2}]",
+            position[0], position[1], position[2]
+        ))
+        .show(ui, |ui| {
             draw_source_identity(ui, &source);
-            ui.label(format!(
-                "World position: [{:.3}, {:.3}, {:.3}]",
-                position[0], position[1], position[2]
-            ));
             match value {
                 Ok(value) => {
                     ui.monospace(value);

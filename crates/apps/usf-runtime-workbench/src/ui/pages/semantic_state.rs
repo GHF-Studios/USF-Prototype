@@ -94,33 +94,26 @@ impl SemanticStatePage {
         }
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
-                ui.heading("Semantic value");
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt("semantic_state_inspector")
-                    .auto_shrink([false, false])
-                    .max_height(ui.available_height())
-                    .show(ui, |ui| {
-                        if let Some(state) = state {
-                            self.selected = Some(state.id.clone());
-                            let command = draw_state_details(ui, inventory, snapshot, state);
-                            if let Some((success, message)) = &self.feedback {
-                                ui.colored_label(
-                                    if *success {
-                                        egui::Color32::LIGHT_GREEN
-                                    } else {
-                                        egui::Color32::LIGHT_RED
-                                    },
-                                    message,
-                                );
-                            }
-                            command
-                        } else {
-                            ui.weak("The current observation contains no Semantic State values.");
-                            None
+                crate::ui::inspector::show(ui, "semantic_state_inspector", |ui| {
+                    if let Some(state) = state {
+                        self.selected = Some(state.id.clone());
+                        let command = draw_state_details(ui, inventory, snapshot, state);
+                        if let Some((success, message)) = &self.feedback {
+                            ui.colored_label(
+                                if *success {
+                                    egui::Color32::LIGHT_GREEN
+                                } else {
+                                    egui::Color32::LIGHT_RED
+                                },
+                                message,
+                            );
                         }
-                    })
-                    .inner
+                        command
+                    } else {
+                        ui.weak("The current observation contains no Semantic State values.");
+                        None
+                    }
+                })
             })
         } else {
             None
@@ -188,43 +181,56 @@ fn draw_state_details(
         .semantic_states
         .iter()
         .find(|definition| definition.id == state.definition_id);
-    ui.label(definition.map_or(state.definition_id.as_str(), |item| item.name.as_str()));
+    ui.strong(definition.map_or(state.definition_id.as_str(), |item| item.name.as_str()));
+    ui.monospace(format!("Instance · {:?}", state.id));
+
+    if let Some(extent) = state.spatial_extent {
+        crate::ui::inspector::section(ui, "Spatial extent", false, |ui| {
+            ui.label(format!(
+                "Center [{:.3}, {:.3}, {:.3}]",
+                extent.center[0], extent.center[1], extent.center[2]
+            ));
+            ui.label(format!("Radius {:.3}", extent.radius));
+        });
+    }
+    crate::ui::inspector::section(
+        ui,
+        format!("Subjects · {}", state.subject_ids.len()),
+        true,
+        |ui| {
+            for id in &state.subject_ids {
+                ui.label(
+                    snapshot
+                        .phenomena
+                        .iter()
+                        .find(|phenomenon| phenomenon.id == *id)
+                        .map_or_else(
+                            || format!("Missing Phenomenon #{}", id.get()),
+                            |phenomenon| format!("{} · #{}", phenomenon.name, id.get()),
+                        ),
+                );
+            }
+        },
+    );
     if let Some(definition) = definition {
-        if !definition.description.is_empty() {
-            ui.weak(&definition.description);
-        }
-        ui.collapsing("Declared properties", |ui| {
-            for property in &definition.properties {
-                ui.horizontal(|ui| {
-                    ui.strong(&property.name);
-                    ui.label(&property.rust_type);
-                });
-                if !property.description.is_empty() {
-                    ui.weak(&property.description);
-                }
+        crate::ui::inspector::section(ui, "Definition", false, |ui| {
+            ui.monospace(&definition.rust_type);
+            if !definition.description.is_empty() {
+                ui.label(&definition.description);
             }
         });
     }
-    ui.label(format!("Instance: {:?}", state.id));
-    ui.label(format!(
-        "Subjects: {}",
-        state
-            .subject_ids
-            .iter()
-            .map(|id| snapshot
-                .phenomena
-                .iter()
-                .find(|phenomenon| phenomenon.id == *id)
-                .map_or_else(
-                    || format!("#{}", id.get()),
-                    |phenomenon| phenomenon.name.clone()
-                ))
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
-    ui.separator();
+    let declared_properties = definition.map_or(&[][..], |item| item.properties.as_slice());
     let mut value = state.value.clone();
-    let changed = draw_root_value(ui, &mut value, &state.editable_property_ids);
+    let mut changed = false;
+    crate::ui::inspector::section(ui, "State", true, |ui| {
+        changed = draw_root_value(
+            ui,
+            &mut value,
+            &state.editable_property_ids,
+            declared_properties,
+        );
+    });
     if changed {
         Some(RuntimeCommand::SetSemanticStateValue {
             semantic_state_id: state.id.clone(),
@@ -240,16 +246,40 @@ fn draw_root_value(
     ui: &mut egui::Ui,
     value: &mut InspectableValue,
     editable_property_ids: &[String],
+    declared_properties: &[usf_core::definition::DefinitionProperty],
 ) -> bool {
     let InspectableValue::Record { type_name, fields } = value else {
         return draw_value(ui, value, false);
     };
-    ui.strong(type_name.as_str());
+    ui.weak(type_name.as_str());
     let mut changed = false;
-    for (name, field) in fields {
-        ui.label(format!("{name}:"));
-        changed |= draw_value(ui, field, editable_property_ids.contains(name));
-    }
+    crate::ui::inspector::properties(ui, "semantic_state_properties", |ui| {
+        for (name, field) in fields {
+            let editable = editable_property_ids.contains(name);
+            let descriptor = declared_properties
+                .iter()
+                .find(|property| property.name == *name);
+            crate::ui::inspector::property(
+                ui,
+                name,
+                descriptor.map(|property| property.rust_type.as_str()),
+                descriptor.map(|property| property.description.as_str()),
+                |ui| match field {
+                    InspectableValue::Record { .. } => {
+                        crate::ui::inspector::section(ui, "Details", false, |ui| {
+                            changed |= draw_value(ui, field, editable);
+                        });
+                    }
+                    InspectableValue::Sequence(_) => {
+                        crate::ui::inspector::section(ui, "List", false, |ui| {
+                            changed |= draw_value(ui, field, editable);
+                        });
+                    }
+                    _ => changed |= draw_value(ui, field, editable),
+                },
+            );
+        }
+    });
     changed
 }
 
@@ -282,16 +312,18 @@ fn draw_value(ui: &mut egui::Ui, value: &mut InspectableValue, editable: bool) -
             ui.strong(type_name.as_str());
             let mut changed = false;
             for (name, field) in fields {
-                ui.label(format!("{name}:"));
-                changed |= draw_value(ui, field, editable);
+                crate::ui::inspector::section(ui, name.as_str(), false, |ui| {
+                    changed |= draw_value(ui, field, editable);
+                });
             }
             changed
         }
         InspectableValue::Sequence(values) => {
             let mut changed = false;
             for (index, item) in values.iter_mut().enumerate() {
-                ui.label(format!("[{index}]"));
-                changed |= draw_value(ui, item, editable);
+                crate::ui::inspector::section(ui, format!("[{index}]"), false, |ui| {
+                    changed |= draw_value(ui, item, editable);
+                });
             }
             changed
         }

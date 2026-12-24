@@ -45,10 +45,8 @@ impl ScalesPage {
             ui.horizontal(|ui| {
                 layout.draw_menu(ui);
             });
-            ui.separator();
-            ui.heading(format!("Scale {}", selected_scale(snapshot, observation)));
             let scale = selected_scale(snapshot, observation);
-            ui.label(format!("Field values at Scale {scale}"));
+            ui.label(format!("Field values · Scale {scale}"));
             let fields = snapshot.fields.iter().collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
@@ -77,26 +75,30 @@ impl ScalesPage {
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
-                ui.heading("Scale context");
-                ui.separator();
-                ui.strong(format!("Scale {}", selected_scale(snapshot, observation)));
-                ui.label("This selection updates the observation context used by runtime views and sampling.");
-                ui.separator();
-                if snapshot.scales.is_empty() {
-                    ui.weak("No scale is available to inspect.");
-                } else if observation
-                    .scale
-                    .as_deref()
-                    .is_none_or(|scale| !snapshot.scales.contains(&scale.to_owned()))
-                {
-                    ui.colored_label(
-                        egui::Color32::YELLOW,
-                        "The selected scale is not present in the current snapshot.",
-                    );
-                } else {
-                    ui.label(format!("{} scales exposed", snapshot.scales.len()));
-                    ui.label(format!("{} field collections", snapshot.fields.len()));
-                }
+                crate::ui::inspector::show(ui, "scale_inspector", |ui| {
+                    ui.strong(format!("Scale {}", selected_scale(snapshot, observation)));
+                    if snapshot.scales.is_empty() {
+                        ui.weak("No scale is available.");
+                    } else if observation
+                        .scale
+                        .as_deref()
+                        .is_none_or(|scale| !snapshot.scales.contains(&scale.to_owned()))
+                    {
+                        ui.colored_label(
+                            egui::Color32::YELLOW,
+                            "The selected scale is not present in the current snapshot.",
+                        );
+                    } else {
+                        crate::ui::inspector::section(
+                            ui,
+                            format!("Universe · {} scales", snapshot.scales.len()),
+                            false,
+                            |ui| {
+                                ui.label(format!("{} Field collections", snapshot.fields.len()));
+                            },
+                        );
+                    }
+                });
             });
         }
     }

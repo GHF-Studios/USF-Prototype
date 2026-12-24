@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
+    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
     ui::visualization::{
-        Dataset,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{canvas, controls, default_world_instances},
+        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -455,62 +455,57 @@ fn draw_details(
     view_aspect: f32,
     pending: &mut Vec<RuntimeCommand>,
 ) {
-    ui.heading("Selected Phenomenon");
-    egui::ScrollArea::vertical()
-        .id_salt("phenomena_details")
-        .max_height(ui.available_height())
-        .show(ui, |ui| {
-            let selected_ids = selection.summary().selected;
-            let point_property = view
-                .instances
-                .iter()
-                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
-                .and_then(|instance| instance.provider.property_id.as_deref());
-            let frame_positions =
-                selected_positions(snapshot, observation, &selected_ids, point_property);
-            let mut frame_requested = false;
-            ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
-                let button = ui.button("Frame selection");
-                frame_requested = button.clicked();
-                if let Err(reason) = &frame_positions {
-                    button.on_hover_text(reason);
-                }
-            });
-            if frame_requested {
-                if let Ok(positions) = &frame_positions {
-                    frame_world_points(view, positions, view_aspect.max(0.1));
-                }
+    crate::ui::inspector::show(ui, "phenomena_details", |ui| {
+        let selected_ids = selection.summary().selected;
+        let point_property = view
+            .instances
+            .iter()
+            .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
+            .and_then(|instance| instance.provider.property_id.as_deref());
+        let frame_positions =
+            selected_positions(snapshot, observation, &selected_ids, point_property);
+        let mut frame_requested = false;
+        ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
+            let button = ui.button("Frame selection");
+            frame_requested = button.clicked();
+            if let Err(reason) = &frame_positions {
+                button.on_hover_text(reason);
             }
-            ui.separator();
-            let selected = observation.selected_phenomenon;
-            let Some(id) = selected else {
-                ui.weak("Choose a row or a point in the map.");
-                return;
-            };
-            let Some(item) = snapshot.phenomena.iter().find(|item| item.id == id) else {
-                ui.colored_label(
-                    egui::Color32::LIGHT_RED,
-                    format!(
-                        "Phenomenon #{} is not in this snapshot; selection is retained.",
-                        id.get()
-                    ),
-                );
-                return;
-            };
-            ui.strong(&item.name);
-            let definition = item
-                .type_id
-                .as_deref()
-                .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id));
-            ui.label(format!(
-                "Kind: {}",
-                definition.map_or(item.kind.as_str(), |ty| ty.name.as_str())
-            ));
-            if let Some(definition) = definition {
-                ui.weak(&definition.description);
+        });
+        if frame_requested {
+            if let Ok(positions) = &frame_positions {
+                frame_world_points(view, positions, view_aspect.max(0.1));
             }
-            ui.label(format!("Identity: #{}", item.id.get()));
-            ui.label(match item.parent_id {
+        }
+        let selected = observation.selected_phenomenon;
+        let Some(id) = selected else {
+            ui.weak("Choose a row or a point in the map.");
+            return;
+        };
+        let Some(item) = snapshot.phenomena.iter().find(|item| item.id == id) else {
+            ui.colored_label(
+                egui::Color32::LIGHT_RED,
+                format!(
+                    "Phenomenon #{} is not in this snapshot; selection is retained.",
+                    id.get()
+                ),
+            );
+            return;
+        };
+        let definition = item
+            .type_id
+            .as_deref()
+            .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id));
+        ui.strong(&item.name);
+        ui.weak(definition.map_or(item.kind.as_str(), |ty| ty.name.as_str()));
+        ui.monospace(format!("#{}", item.id.get()));
+        if let Some(definition) = definition {
+            if !definition.description.is_empty() {
+                ui.label(&definition.description);
+            }
+        }
+        crate::ui::inspector::section(ui, "Relationships", false, |ui| {
+            ui.weak(match item.parent_id {
                 Some(parent) => format!(
                     "Displayed parent association: #{}{}",
                     parent.get(),
@@ -525,56 +520,81 @@ fn draw_details(
                 ),
                 None => "No parent association supplied".into(),
             });
-            ui.separator();
+        });
+        if let Some(extent) = item.spatial_extent {
+            crate::ui::inspector::section(ui, "Spatial extent", false, |ui| {
+                ui.label(format!(
+                    "Center [{:.3}, {:.3}, {:.3}]",
+                    extent.center[0], extent.center[1], extent.center[2]
+                ));
+                ui.label(format!("Radius {:.3}", extent.radius));
+            });
+        }
+        crate::ui::inspector::section(ui, "Properties", true, |ui| {
             pending.extend(draw_property_controls(ui, item, definition));
-            if !item.representation_targets.is_empty() {
-                ui.separator();
-                ui.strong("Representation");
-                ui.label("The logical Phenomenon identity stays the same.");
+        });
+        if !item.representation_targets.is_empty() {
+            crate::ui::inspector::section(ui, "Representation", false, |ui| {
+                ui.weak("Changing representation preserves this Phenomenon's identity.");
                 for target in &item.representation_targets {
-                    if ui.button(format!("Make {}", target.name)).clicked() {
+                    if ui.button(format!("Use {}", target.name)).clicked() {
                         pending.push(RuntimeCommand::ReplacePhenomenonRepresentation {
                             phenomenon_id: item.id,
                             type_id: target.type_id.clone(),
                         });
                     }
                 }
-            }
-            ui.separator();
-            ui.strong("Stored entries that reference this identity");
-            let mut found = false;
-            for field in &snapshot.fields {
-                for entry in &field.entries {
-                    if contains_ref(&entry.value, id) {
-                        found = true;
+            });
+        }
+        let references = snapshot
+            .fields
+            .iter()
+            .flat_map(|field| {
+                field
+                    .entries
+                    .iter()
+                    .filter(move |entry| contains_ref(&entry.value, id))
+                    .map(move |entry| (field, entry))
+            })
+            .collect::<Vec<_>>();
+        if !references.is_empty() {
+            crate::ui::inspector::section(
+                ui,
+                format!("Stored references · {}", references.len()),
+                false,
+                |ui| {
+                    for (field, entry) in references {
                         ui.collapsing(format!("{} · {}", field.name, entry.address), |ui| {
                             crate::ui::value_view::draw_read_only(ui, &entry.value, 8)
                         });
                     }
-                }
-            }
-            if !found {
-                ui.weak(
-                    "No stored field entry references this Phenomenon in the current snapshot.",
-                );
-            }
-            let paths = snapshot
-                .trajectories
-                .iter()
-                .filter(|path| path.phenomenon_id == id)
-                .count();
-            ui.label(format!("Available path segments: {paths}"));
-            let point_property = view
-                .instances
-                .iter()
-                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
-                .and_then(|instance| instance.provider.property_id.as_deref());
-            if !snapshot_has_spatial_point(snapshot, Some(id), point_property) {
-                ui.weak(
-                    "No world-space point is available for this Phenomenon at the selected scale.",
-                );
-            }
-        });
+                },
+            );
+        }
+        let paths = snapshot
+            .trajectories
+            .iter()
+            .filter(|path| path.phenomenon_id == id)
+            .count();
+        let point_property = view
+            .instances
+            .iter()
+            .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
+            .and_then(|instance| instance.provider.property_id.as_deref());
+        let has_point = snapshot_has_spatial_point(snapshot, Some(id), point_property);
+        if paths > 0 || !has_point {
+            crate::ui::inspector::section(
+                ui,
+                format!("Spatial data · {paths} paths"),
+                false,
+                |ui| {
+                    if !has_point {
+                        ui.weak("No world-space point is available at the selected scale.");
+                    }
+                },
+            );
+        }
+    });
 }
 
 /// Properties belong to this identity. Commands cross Core; content validates
@@ -585,64 +605,70 @@ pub(crate) fn draw_property_controls(
     definition: Option<&usf_core::definition::PhenomenonTypeDefinition>,
 ) -> Vec<RuntimeCommand> {
     let mut pending = Vec::new();
-    ui.strong("Phenomenon properties");
-    for property in &item.properties {
-        ui.push_id((item.id.get(), &property.id), |ui| {
-            let descriptor = definition.and_then(|definition| {
-                definition
-                    .properties
-                    .iter()
-                    .find(|candidate| candidate.name == property.id)
-            });
-            ui.label(descriptor.map_or(property.id.as_str(), |item| item.name.as_str()));
-            if let Some(descriptor) = descriptor {
-                ui.label(&descriptor.rust_type);
-                if !descriptor.description.is_empty() {
-                    ui.weak(&descriptor.description);
-                }
-            }
-            let mut value = property.value.clone();
-            let mut changed = false;
-            match &mut value {
-                InspectableValue::Scalar(number) => {
-                    changed = ui
-                        .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
-                        .changed();
-                }
-                InspectableValue::Vector(values) => {
-                    ui.horizontal_wrapped(|ui| {
-                        for (axis, number) in values.iter_mut().enumerate() {
-                            ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
-                            changed |= ui
+    ui.push_id(item.id.get(), |ui| {
+        crate::ui::inspector::properties(ui, "phenomenon_properties", |ui| {
+            for property in &item.properties {
+                let descriptor = definition.and_then(|definition| {
+                    definition
+                        .properties
+                        .iter()
+                        .find(|candidate| candidate.name == property.id)
+                });
+                let mut value = property.value.clone();
+                let mut changed = false;
+                crate::ui::inspector::property(
+                    ui,
+                    descriptor.map_or(property.id.as_str(), |item| item.name.as_str()),
+                    descriptor.map(|item| item.rust_type.as_str()),
+                    descriptor.map(|item| item.description.as_str()),
+                    |ui| match &mut value {
+                        InspectableValue::Scalar(number) => {
+                            changed = ui
                                 .add(egui::DragValue::new(number).speed(0.01).max_decimals(9))
                                 .changed();
                         }
+                        InspectableValue::Vector(values) => {
+                            ui.horizontal_wrapped(|ui| {
+                                for (axis, number) in values.iter_mut().enumerate() {
+                                    ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
+                                    changed |= ui
+                                        .add(
+                                            egui::DragValue::new(number)
+                                                .speed(0.01)
+                                                .max_decimals(9),
+                                        )
+                                        .changed();
+                                }
+                            });
+                        }
+                        _ => crate::ui::value_view::draw_read_only(ui, &value, 8),
+                    },
+                );
+                if changed {
+                    pending.push(RuntimeCommand::SetPhenomenonProperty {
+                        phenomenon_id: item.id,
+                        property_id: property.id.clone(),
+                        value,
                     });
                 }
-                _ => crate::ui::value_view::draw_read_only(ui, &value, 8),
-            }
-            if changed {
-                pending.push(RuntimeCommand::SetPhenomenonProperty {
-                    phenomenon_id: item.id,
-                    property_id: property.id.clone(),
-                    value,
-                });
             }
         });
-    }
+    });
     ui.horizontal(|ui| {
         if ui
-            .add_enabled(
-                item.type_id.is_some(),
-                egui::Button::new("Duplicate Phenomenon"),
-            )
+            .add_enabled(item.type_id.is_some(), egui::Button::new("Duplicate"))
+            .on_hover_text("Create a Phenomenon with these properties")
             .clicked()
         {
             if let Some(command) = duplicate_command(item) {
                 pending.push(command);
             }
         }
-        if ui.button("Remove Phenomenon").clicked() {
+        if ui
+            .button("Remove")
+            .on_hover_text("Remove this Phenomenon")
+            .clicked()
+        {
             pending.push(RuntimeCommand::RemovePhenomenon {
                 phenomenon_id: item.id,
             });
