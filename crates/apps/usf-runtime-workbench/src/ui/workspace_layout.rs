@@ -52,14 +52,16 @@ pub fn show_pane<R>(
 }
 
 pub fn paint_vertical_divider(ui: &egui::Ui, x: f32, y_range: egui::Rangef) {
+    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    let overlap = stroke.width;
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::unique("workspace_dividers"),
     ));
     painter.vline(
         x,
-        y_range,
-        ui.visuals().widgets.noninteractive.bg_stroke,
+        egui::Rangef::new(y_range.min - overlap, y_range.max + overlap),
+        stroke,
     );
 }
 
