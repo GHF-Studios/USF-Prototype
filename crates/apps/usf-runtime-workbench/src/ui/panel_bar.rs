@@ -1,7 +1,7 @@
 //! Shared fixed-height title and toolbar strip for workspace panes.
 use eframe::egui::{self, Align, Layout, Sense, UiBuilder, Vec2};
 
-const HEIGHT: f32 = 34.0;
+const HEIGHT: f32 = 28.0;
 const HORIZONTAL_INSET: f32 = 8.0;
 
 pub fn show<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {

@@ -60,7 +60,7 @@ pub fn toolbar(
     let config = egui::menu::MenuConfig::default()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
     let (response, _) = egui::menu::MenuButton::from_button(
-        egui::Button::new("").min_size(egui::vec2(width, 28.0)),
+        egui::Button::new("").min_size(egui::vec2(width, 24.0)),
     )
     .config(config)
     .ui(ui, add_contents);
