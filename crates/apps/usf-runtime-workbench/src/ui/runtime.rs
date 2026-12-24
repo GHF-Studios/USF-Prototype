@@ -266,79 +266,80 @@ impl WorkbenchApp {
                 });
             });
 
-        let mut central_panel_rect = egui::Rect::NOTHING;
-        egui::CentralPanel::default().show(ui, |ui| {
-            central_panel_rect = ui.max_rect();
-            match self.page {
-                Page::Universe => {
-                    let panes = self.workspace_layout.begin(ui);
-                    if let Some(rect) = panes.browse {
-                        workspace_layout::show_pane(ui, rect, |ui| {
-                            draw_universe_browse(
-                                &snapshot,
-                                self.session.context_mut(),
-                                selection,
-                                ui,
-                            );
-                        });
-                    }
-                    workspace_layout::show_pane(ui, panes.view, |ui| {
-                        ui.set_min_size(panes.view.size());
-                        let (observation, state) = self.session.observation_and_state_mut();
-                        pending_edit = viewport_ui::draw(
-                            ui,
-                            &mut self.viewport,
-                            observation,
-                            &snapshot,
-                            state,
-                            &mut self.viewport_ui,
-                            &mut self.running,
-                        );
+        let central_panel_response = egui::CentralPanel::default().show(ui, |ui| match self.page {
+            Page::Universe => {
+                let panes = self.workspace_layout.begin(ui);
+                if let Some(rect) = panes.browse {
+                    workspace_layout::show_pane(ui, rect, |ui| {
+                        draw_universe_browse(&snapshot, self.session.context_mut(), selection, ui);
                     });
-                    if let Some(rect) = panes.inspector {
-                        workspace_layout::show_pane(ui, rect, |ui| {
-                            crate::ui::inspector::show(ui, "universe_inspector", |ui| {
-                                crate::ui::inspector::section(
+                }
+                workspace_layout::show_pane(ui, panes.view, |ui| {
+                    ui.set_min_size(panes.view.size());
+                    let (observation, state) = self.session.observation_and_state_mut();
+                    pending_edit = viewport_ui::draw(
+                        ui,
+                        &mut self.viewport,
+                        observation,
+                        &snapshot,
+                        state,
+                        &mut self.viewport_ui,
+                        &mut self.running,
+                    );
+                });
+                if let Some(rect) = panes.inspector {
+                    workspace_layout::show_pane(ui, rect, |ui| {
+                        crate::ui::inspector::show(ui, "universe_inspector", |ui| {
+                            crate::ui::inspector::section(ui, "Selected Phenomenon", true, |ui| {
+                                let selected = self.session.context().selected_phenomenon;
+                                draw_selected_phenomenon_inspector(
+                                    &self.inventory,
+                                    &snapshot,
+                                    selected,
+                                    &mut self.session,
                                     ui,
-                                    "Selected Phenomenon",
-                                    true,
-                                    |ui| {
-                                        let selected = self.session.context().selected_phenomenon;
-                                        draw_selected_phenomenon_inspector(
-                                            &self.inventory,
-                                            &snapshot,
-                                            selected,
-                                            &mut self.session,
-                                            ui,
-                                        );
-                                    },
                                 );
                             });
                         });
-                    }
+                    });
                 }
-                Page::Scales => {
-                    self.scales_page.draw(
-                        ui,
-                        &snapshot,
-                        self.session.context_mut(),
-                        &mut self.workspace_layout,
-                    );
-                }
-                Page::Fields => {
-                    let (observation, state) = self.session.observation_and_state_mut();
-                    pending_commands = self.fields_page.draw(
-                        ui,
-                        &self.inventory,
-                        &snapshot,
-                        state,
-                        observation,
-                        &mut self.workspace_layout,
-                    );
-                }
-                Page::Phenomena => {
-                    let (observation, state) = self.session.observation_and_state_mut();
-                    pending_commands = self.phenomena_page.draw(
+            }
+            Page::Scales => {
+                self.scales_page.draw(
+                    ui,
+                    &snapshot,
+                    self.session.context_mut(),
+                    &mut self.workspace_layout,
+                );
+            }
+            Page::Fields => {
+                let (observation, state) = self.session.observation_and_state_mut();
+                pending_commands = self.fields_page.draw(
+                    ui,
+                    &self.inventory,
+                    &snapshot,
+                    state,
+                    observation,
+                    &mut self.workspace_layout,
+                );
+            }
+            Page::Phenomena => {
+                let (observation, state) = self.session.observation_and_state_mut();
+                pending_commands = self.phenomena_page.draw(
+                    ui,
+                    &self.inventory,
+                    &snapshot,
+                    state,
+                    observation,
+                    selection,
+                    &mut self.workspace_layout,
+                );
+            }
+            Page::SemanticState => {
+                let (observation, state) = self.session.observation_and_state_mut();
+                pending_edit = self
+                    .semantic_state_page
+                    .draw(
                         ui,
                         &self.inventory,
                         &snapshot,
@@ -346,33 +347,25 @@ impl WorkbenchApp {
                         observation,
                         selection,
                         &mut self.workspace_layout,
-                    );
-                }
-                Page::SemanticState => {
-                    let (observation, state) = self.session.observation_and_state_mut();
-                    pending_edit = self
-                        .semantic_state_page
-                        .draw(
-                            ui,
-                            &self.inventory,
-                            &snapshot,
-                            state,
-                            observation,
-                            selection,
-                            &mut self.workspace_layout,
-                        )
-                        .map(|command| viewport_ui::PendingEdit {
-                            command,
-                            resume_after_success: false,
-                        });
-                }
+                    )
+                    .map(|command| viewport_ui::PendingEdit {
+                        command,
+                        resume_after_success: false,
+                    });
             }
         });
+        let central_panel_rect = central_panel_response.response.rect;
+        self.workspace_layout
+            .paint_splitters(ui, central_panel_rect);
 
+        let divider_overlap = ui.visuals().widgets.noninteractive.bg_stroke.width * 0.5;
         workspace_layout::paint_vertical_divider(
             ui,
             ui.ctx().content_rect().left() + workspace_layout::NAVIGATOR_WIDTH,
-            egui::Rangef::new(ui.ctx().content_rect().top(), central_panel_rect.bottom()),
+            egui::Rangef::new(
+                ui.ctx().content_rect().top(),
+                central_panel_rect.bottom() + divider_overlap,
+            ),
         );
 
         if !pending_commands.is_empty() {

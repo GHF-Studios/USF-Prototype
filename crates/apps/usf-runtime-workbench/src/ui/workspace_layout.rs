@@ -18,6 +18,7 @@ pub struct WorkspaceLayoutState {
     pub inspect_visible: bool,
     pub browse_width: f32,
     pub inspect_width: f32,
+    splitter_xs: [Option<f32>; 2],
 }
 
 impl Default for WorkspaceLayoutState {
@@ -27,6 +28,7 @@ impl Default for WorkspaceLayoutState {
             inspect_visible: true,
             browse_width: 220.0,
             inspect_width: 285.0,
+            splitter_xs: [None, None],
         }
     }
 }
@@ -232,18 +234,28 @@ impl WorkspaceLayoutState {
 
     /// Draw splitters, updating only presentation widths and visibility.
     pub fn interact(&mut self, ui: &mut egui::Ui, panes: &WorkspacePaneRects) {
+        self.splitter_xs = [
+            panes.browse_splitter.map(|rect| rect.center().x),
+            panes.inspect_splitter.map(|rect| rect.center().x),
+        ];
         if let Some(rect) = panes.browse_splitter {
             let response = ui.interact(rect, ui.scope_id().with("browse_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-            paint_vertical_divider(ui, rect.center().x, ui.max_rect().y_range());
             self.browse_width = (self.browse_width + response.drag_delta().x).max(BROWSE_MIN_WIDTH);
         }
         if let Some(rect) = panes.inspect_splitter {
             let response = ui.interact(rect, ui.scope_id().with("inspect_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-            paint_vertical_divider(ui, rect.center().x, ui.max_rect().y_range());
             self.inspect_width =
                 (self.inspect_width - response.drag_delta().x).max(INSPECT_MIN_WIDTH);
+        }
+    }
+
+    pub fn paint_splitters(&self, ui: &egui::Ui, panel_rect: Rect) {
+        let overlap = ui.visuals().widgets.noninteractive.bg_stroke.width * 0.5;
+        let y_range = egui::Rangef::new(panel_rect.top() - overlap, panel_rect.bottom() + overlap);
+        for x in self.splitter_xs.into_iter().flatten() {
+            paint_vertical_divider(ui, x, y_range);
         }
     }
 }
