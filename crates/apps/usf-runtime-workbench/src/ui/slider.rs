@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 #[derive(Clone, Copy)]
 struct DragState {
     last_position: Pos2,
-    locked: bool,
+    relative_motion: bool,
 }
 
 pub struct InfiniteSlider<'a, N: Numeric> {
@@ -69,21 +69,21 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
         if response.drag_started() {
             if let Some(position) = response.interact_pointer_pos() {
                 *self.value = N::from_f64(value_at(position.x, track, min, max, logarithmic));
-                let locked = is_wayland();
-                if locked {
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::CursorGrab(
-                            egui::viewport::CursorGrab::Locked,
-                        ));
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
-                }
+                let relative_motion = is_wayland();
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CursorGrab(if relative_motion {
+                        egui::viewport::CursorGrab::Locked
+                    } else {
+                        egui::viewport::CursorGrab::Confined
+                    }));
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
                 ui.ctx().data_mut(|data| {
                     data.insert_temp(
                         id,
                         DragState {
                             last_position: position,
-                            locked,
+                            relative_motion,
                         },
                     )
                 });
@@ -103,15 +103,13 @@ impl<N: Numeric> egui::Widget for InfiniteSlider<'_, N> {
                 data.remove::<DragState>(id);
                 state
             });
-            if let Some(state) = state {
-                if state.locked {
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::CursorGrab(
-                            egui::viewport::CursorGrab::None,
-                        ));
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
-                }
+            if state.is_some() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CursorGrab(
+                        egui::viewport::CursorGrab::None,
+                    ));
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CursorVisible(true));
             }
         }
         if response.has_focus() {
@@ -188,7 +186,7 @@ fn drag_slider<N: Numeric>(
         return;
     };
     let pointer = response.interact_pointer_pos();
-    let relative_delta = if state.locked {
+    let relative_delta = if state.relative_motion {
         ui.input(|input| {
             input.raw.events.iter().fold(0.0, |sum, event| match event {
                 egui::Event::MouseMoved(delta) => sum + f64::from(delta.x),
@@ -210,7 +208,7 @@ fn drag_slider<N: Numeric>(
     } else {
         pointer_delta
     };
-    let pointer_fallback = state.locked && relative_delta == 0.0 && pointer_delta != 0.0;
+    let pointer_fallback = state.relative_motion && relative_delta == 0.0 && pointer_delta != 0.0;
     if delta_x != 0.0 {
         let fraction_delta = delta_x / f64::from(track.width().max(1.0));
         let current = value.to_f64();
@@ -222,7 +220,7 @@ fn drag_slider<N: Numeric>(
         *value = N::from_f64(next.clamp(min, max));
     }
 
-    if !state.locked || pointer_fallback {
+    if !state.relative_motion || pointer_fallback {
         if let Some(pointer) = pointer {
             if let Some(wrap_to) = wrap_position(ui, pointer) {
                 state.last_position = wrap_to;

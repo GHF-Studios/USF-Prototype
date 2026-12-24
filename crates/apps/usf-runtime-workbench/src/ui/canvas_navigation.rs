@@ -103,8 +103,8 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
                 input.key_down(Key::S),
                 input.key_down(Key::A),
                 input.key_down(Key::D),
-                input.key_down(Key::Q),
-                input.key_down(Key::E),
+                input.modifiers.ctrl,
+                input.key_down(Key::Space),
             ],
             input.stable_dt.min(0.05) as f64,
         )

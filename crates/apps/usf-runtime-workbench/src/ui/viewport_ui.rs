@@ -173,7 +173,7 @@ pub fn draw(
             "{}{}",
             mode_label(view.mode),
             if view.cursor_locked {
-                " · FLY: Z/Esc unlock · WASD/QE move"
+                " · FLY: Z/Esc unlock · WASD · Space up · Ctrl down"
             } else {
                 " · Z: fly"
             }

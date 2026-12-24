@@ -491,7 +491,7 @@ impl FieldsPage {
             painter.text(
                 response.rect.left_bottom() + egui::vec2(12.0, -12.0),
                 egui::Align2::LEFT_BOTTOM,
-                "FLY · Z or Esc to release · WASD + Q/E move · mouse to look",
+                "FLY · Z or Esc to release · WASD · Space up · Ctrl down · mouse to look",
                 egui::FontId::proportional(12.0),
                 egui::Color32::WHITE,
             );
