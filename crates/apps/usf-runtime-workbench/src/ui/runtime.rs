@@ -233,7 +233,7 @@ impl WorkbenchApp {
         let mut requested_page = None;
         egui::Panel::left("workbench_navigator")
             .default_size(workspace_layout::NAVIGATOR_WIDTH)
-            .min_size(48.0)
+            .min_size(workspace_layout::NAVIGATOR_WIDTH)
             .resizable(false)
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
@@ -248,11 +248,11 @@ impl WorkbenchApp {
                         let response = ui.add_enabled(
                             !self.viewport_ui.is_translating(),
                             egui::Button::selectable(self.page == page, "")
-                                .min_size(egui::vec2(34.0, 34.0)),
+                                .min_size(egui::vec2(24.0, 24.0)),
                         );
                         paint_page_icon(
                             ui.painter(),
-                            response.rect.shrink(8.0),
+                            response.rect.shrink(4.0),
                             page,
                             ui.visuals().text_color(),
                         );

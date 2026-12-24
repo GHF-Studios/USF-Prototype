@@ -9,7 +9,7 @@ const MAIN_MIN_WIDTH: f32 = 500.0;
 const BROWSE_MIN_WIDTH: f32 = 160.0;
 const INSPECT_MIN_WIDTH: f32 = 190.0;
 const COMPACT_BREAKPOINT: f32 = 1_050.0;
-pub const NAVIGATOR_WIDTH: f32 = 54.0;
+pub const NAVIGATOR_WIDTH: f32 = 40.0;
 const SPLITTER_WIDTH: f32 = 6.0;
 
 #[derive(Clone, Debug)]

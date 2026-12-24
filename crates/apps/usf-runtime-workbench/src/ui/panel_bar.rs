@@ -14,10 +14,5 @@ pub fn show<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R)
     );
     let result = add_contents(&mut content);
 
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom(),
-        ui.visuals().widgets.noninteractive.bg_stroke,
-    );
     result
 }
