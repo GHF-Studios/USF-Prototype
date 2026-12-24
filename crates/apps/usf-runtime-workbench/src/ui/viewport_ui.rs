@@ -76,7 +76,7 @@ pub fn draw(
     interaction: &mut ViewportUiState,
     running: &mut bool,
 ) -> Option<PendingEdit> {
-    observation.location = view.position.to_vec();
+    observation.location = view.observation_origin().to_vec();
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
     ui.set_min_size(ui.available_size());
     draw_toolbar(ui, view, snapshot, observation);
@@ -87,7 +87,7 @@ pub fn draw(
         ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
     let rect = response.rect;
     canvas_navigation::handle_cursor_navigation(ui, &response, view);
-    observation.location = view.position.to_vec();
+    observation.location = view.observation_origin().to_vec();
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
         rect,
@@ -136,7 +136,7 @@ pub fn draw(
         running,
         &points,
     );
-    observation.location = view.position.to_vec();
+    observation.location = view.observation_origin().to_vec();
 
     if let Some(ActiveGesture::Translate(drag)) = interaction.active.as_ref() {
         if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {

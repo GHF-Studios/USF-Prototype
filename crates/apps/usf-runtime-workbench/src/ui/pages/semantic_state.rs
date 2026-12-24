@@ -52,7 +52,7 @@ impl SemanticStatePage {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 canvas_navigation::handle_canvas(ui, &response, rect, view);
-                observation.location = view.position.to_vec();
+                observation.location = view.observation_origin().to_vec();
                 let output =
                     canvas::draw_instances(&ui.painter_at(rect), rect, view, snapshot, observation);
                 for error in output.errors {
@@ -87,7 +87,7 @@ impl SemanticStatePage {
             if let Some(state) = state {
                 if let (Some(view), Some(extent)) = (&mut self.view, state.spatial_extent) {
                     view.focus_extent(extent.center, extent.radius, 1.0);
-                    observation.location = view.position.to_vec();
+                    observation.location = view.observation_origin().to_vec();
                 }
                 self.last_auto_focused = Some(state.id.clone());
             } else {

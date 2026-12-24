@@ -55,7 +55,7 @@ impl PhenomenaPage {
             {
                 if let Some(view) = &mut self.view {
                     view.focus_extent(extent.center, extent.radius, 1.0);
-                    observation.location = view.position.to_vec();
+                    observation.location = view.observation_origin().to_vec();
                 }
             }
             self.last_auto_focused = observation.selected_phenomenon;
@@ -209,7 +209,7 @@ impl PhenomenaPage {
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             canvas_navigation::handle_canvas(ui, &response, rect, view);
-            observation.location = view.position.to_vec();
+            observation.location = view.observation_origin().to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
             let output = canvas::draw_instances(

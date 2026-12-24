@@ -62,7 +62,7 @@ impl WorkbenchApp {
         viewport.instances =
             crate::ui::visualization::representations::default_world_instances(&initial_snapshot);
         let mut session = session;
-        session.context_mut().location = viewport.position.to_vec();
+        session.context_mut().location = viewport.observation_origin().to_vec();
         Self {
             inventory,
             session,
@@ -355,7 +355,7 @@ impl WorkbenchApp {
             {
                 self.viewport
                     .focus_extent(extent.center, extent.radius, 1.0);
-                self.session.context_mut().location = self.viewport.position.to_vec();
+                self.session.context_mut().location = self.viewport.observation_origin().to_vec();
             }
         }
 

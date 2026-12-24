@@ -535,7 +535,7 @@ impl FieldsPage {
         let available = ui.available_size();
         let (response, painter) = ui.allocate_painter(available, egui::Sense::click_and_drag());
         canvas_navigation::handle_canvas(ui, &response, response.rect, view);
-        observation.location = view.position.to_vec();
+        observation.location = view.observation_origin().to_vec();
         painter.rect_filled(response.rect, 5.0, egui::Color32::from_rgb(18, 24, 33));
         let errors = draw_field_instances(
             &painter,

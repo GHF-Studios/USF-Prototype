@@ -24,7 +24,7 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             }
         });
         ui.separator();
-        ui.label("Observer position");
+        ui.label("Camera position");
         for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(axis);
@@ -36,7 +36,7 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             });
         }
         if view.mode == ViewMode::Perspective {
-            ui.label("Look-at point");
+            ui.label("Observer origin / look-at point");
             for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(axis);
@@ -70,7 +70,7 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             if view.mode == ViewMode::Perspective {
                 keep_focus_on_heading(view);
             } else {
-                view.focus_point = view.position;
+                view.position = view.focus_point;
             }
         } else if view.mode == ViewMode::Perspective
             && (view.focus_point != initial_focus

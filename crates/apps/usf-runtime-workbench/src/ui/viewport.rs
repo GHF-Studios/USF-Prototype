@@ -30,9 +30,10 @@ pub enum ViewMode {
 pub struct ViewState {
     pub mode: ViewMode,
     pub cursor_locked: bool,
-    /// Camera's world-space origin and observation location.
+    /// Camera's world-space position. In perspective mode this is a view-only
+    /// offset from `focus_point`.
     pub position: [f64; 3],
-    /// Persistent world point the perspective camera orbits around.
+    /// World-space observation origin and start of the perspective camera boom.
     pub focus_point: [f64; 3],
     /// Distance from the focus point to the camera, changed by perspective zoom.
     pub boom_length: f64,
@@ -64,6 +65,16 @@ impl Default for ViewState {
 }
 
 impl ViewState {
+    /// The world-space point represented by this observer. In perspective
+    /// mode, the camera position is only an offset used to project that point.
+    pub fn observation_origin(&self) -> [f64; 3] {
+        if self.mode == ViewMode::Perspective {
+            self.focus_point
+        } else {
+            self.position
+        }
+    }
+
     /// Move the observer to a stable orbit around a world-space extent. In
     /// perspective mode the camera stays outside the extent and keeps its
     /// current viewing direction; wheel zoom changes the resulting boom.
