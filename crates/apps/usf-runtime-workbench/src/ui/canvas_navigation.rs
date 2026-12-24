@@ -1,7 +1,7 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::ui::viewport::{
-    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
-    translate_camera_rig, ViewMode, ViewState,
+    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
+    screen_delta_to_world, translate_camera_rig,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -152,6 +152,15 @@ pub fn handle_cursor_navigation(ui: &Ui, response: &Response, view: &mut ViewSta
         let delta = movement.map(|direction| direction / length * speed * dt);
         translate_camera_rig(view, delta);
     }
+    // winit does not implement Locked on X11. Confine to the native window and
+    // warp back into this canvas after reading raw motion to keep the hidden
+    // pointer from crossing into the workbench panels.
+    if uses_x11_cursor_confinement() {
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::CursorPosition(
+                response.rect.center(),
+            ));
+    }
     ui.ctx().request_repaint();
 }
 
@@ -164,9 +173,26 @@ pub fn release_cursor(context: &Context, view: &mut ViewState) {
 fn set_cursor_locked(context: &Context, view: &mut ViewState, locked: bool) {
     view.cursor_locked = locked;
     context.send_viewport_cmd(egui::ViewportCommand::CursorGrab(if locked {
-        egui::viewport::CursorGrab::Locked
+        if uses_x11_cursor_confinement() {
+            egui::viewport::CursorGrab::Confined
+        } else {
+            egui::viewport::CursorGrab::Locked
+        }
     } else {
         egui::viewport::CursorGrab::None
     }));
     context.send_viewport_cmd(egui::ViewportCommand::CursorVisible(!locked));
+}
+
+fn uses_x11_cursor_confinement() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var_os("WINIT_UNIX_BACKEND").is_some_and(|backend| backend == "x11")
+            || (std::env::var_os("WINIT_UNIX_BACKEND").is_none()
+                && std::env::var_os("WAYLAND_DISPLAY").is_none())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }
