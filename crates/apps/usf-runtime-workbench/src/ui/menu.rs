@@ -1,6 +1,8 @@
 //! Menus that stay open while their controls are being adjusted.
 use eframe::egui::{self, IntoAtoms};
 
+pub const TOOLBAR_BUTTON_SIZE: f32 = 24.0;
+
 #[derive(Clone, Copy)]
 pub enum ToolbarIcon {
     Browser,
@@ -63,16 +65,18 @@ pub fn toolbar(
 ) {
     let config = egui::menu::MenuConfig::default()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    let (response, _) =
-        egui::menu::MenuButton::from_button(egui::Button::new("").min_size(egui::vec2(24.0, 24.0)))
-            .config(config)
-            .ui(ui, add_contents);
+    let (response, _) = egui::menu::MenuButton::from_button(
+        egui::Button::new("").min_size(egui::vec2(TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE)),
+    )
+    .config(config)
+    .ui(ui, add_contents);
     paint_icon(ui, response.rect, icon);
     response.on_hover_text(label);
 }
 
 pub fn icon_button(ui: &mut egui::Ui, label: &str, icon: ToolbarIcon) -> egui::Response {
-    let response = ui.add(egui::Button::new("").min_size(egui::vec2(24.0, 24.0)));
+    let response = ui
+        .add(egui::Button::new("").min_size(egui::vec2(TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE)));
     paint_icon(ui, response.rect, icon);
     response.on_hover_text(label)
 }
@@ -83,7 +87,10 @@ pub fn toggle_button(
     icon: ToolbarIcon,
     selected: bool,
 ) -> egui::Response {
-    let response = ui.add(egui::Button::selectable(selected, "").min_size(egui::vec2(24.0, 24.0)));
+    let response = ui.add(
+        egui::Button::selectable(selected, "")
+            .min_size(egui::vec2(TOOLBAR_BUTTON_SIZE, TOOLBAR_BUTTON_SIZE)),
+    );
     paint_icon(ui, response.rect, icon);
     response.on_hover_text(label)
 }

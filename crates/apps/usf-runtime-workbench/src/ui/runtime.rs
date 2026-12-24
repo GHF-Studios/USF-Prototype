@@ -247,8 +247,10 @@ impl WorkbenchApp {
                     ] {
                         let response = ui.add_enabled(
                             !self.viewport_ui.is_translating(),
-                            egui::Button::selectable(self.page == page, "")
-                                .min_size(egui::vec2(24.0, 24.0)),
+                            egui::Button::selectable(self.page == page, "").min_size(egui::vec2(
+                                crate::ui::menu::TOOLBAR_BUTTON_SIZE,
+                                crate::ui::menu::TOOLBAR_BUTTON_SIZE,
+                            )),
                         );
                         paint_page_icon(
                             ui.painter(),
@@ -483,7 +485,13 @@ fn paint_page_icon(painter: &egui::Painter, rect: egui::Rect, page: Page, color:
 }
 
 fn draw_usf_logo(ui: &mut egui::Ui) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(
+            crate::ui::menu::TOOLBAR_BUTTON_SIZE,
+            crate::ui::menu::TOOLBAR_BUTTON_SIZE,
+        ),
+        egui::Sense::hover(),
+    );
     let center = rect.center();
     let color = ui.visuals().strong_text_color();
     let stroke = egui::Stroke::new(1.5, color);
