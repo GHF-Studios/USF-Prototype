@@ -2,7 +2,7 @@
 
 This document records the behavioral meaning of the Core contracts for
 architectural review. It is not a test plan or an endorsement of every
-adjacent tool or integration API as a Core responsibility. Runtime host/exchange and inspection contracts are owned by the runtime workbench app, in `crates/apps/usf-runtime-workbench/src/runtime_api`. Rust graph composition and code generation live in `usf-rust-composition-graph`.
+adjacent tool or integration API as a Core responsibility. Runtime host/exchange and inspection contracts are owned by the runtime workbench app, in `crates/apps/usf-runtime-workbench/src/runtime_api`. POC-specific Bevy installation is authored in `crates/content/usf-poc/src/bevy/`; the generic host remains in `usf-bevy-host`.
 
 ## Storage-independent Field reads
 

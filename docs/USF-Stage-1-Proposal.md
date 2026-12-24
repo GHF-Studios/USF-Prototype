@@ -18,9 +18,9 @@ The proposed envelope for those research scenarios is:
 - a small number of cooperative, authored domain models;
 - one reference backend and one Bevy-backed adapter for the same public scenarios.
 
-These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No graph format, field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: its configured Scale 0–35 traversal and data at Scale 0 were preserved by the boundary migration. Visiting empty scales does not satisfy multiscale research.
+These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: it declares and traverses Scale 0 only. Visiting empty scales would not satisfy multiscale research.
 
-The current boundary keeps `usf-core` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. The workbench runtime protocol lives in `usf-runtime-workbench/src/runtime_api`; Rust graph composition and code generation live in `usf-rust-composition-graph`. The POC owns `SpatialScale`, the Bevy `App`, schedules, resource wrappers, graph adapter, and the two-mass definition. The migration preserves existing POC behavior; it does not by itself complete Stage 1.
+The current boundary keeps `usf-core` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. The workbench runtime protocol lives in `usf-runtime-workbench/src/runtime_api`. `usf-bevy-host` owns the Bevy `App`, World and schedules; the POC owns the two-mass definition and its explicit Rust installation function in `usf-poc/src/bevy/gravity.rs`. Rust graph composition tooling and the separate Definition Workbench have been removed. This boundary decision does not by itself complete Stage 1.
 
 ## 2. Responsibilities that need contracts
 
@@ -105,11 +105,11 @@ pub trait FieldKey {
 | Owner | Current responsibility |
 |---|---|
 | `usf-core` | `FieldKey { type Address: Ord; type Value; }` and `Field<K>` only; backend-free typed storage. |
-| `usf-poc` | `SpatialScale`, universe creation and stepping, seed metadata, private Bevy `App`/World and schedules, resource wrappers, scale policy, graph adapter, and the graph-composed two-mass definition. |
+| `usf-poc` | Gravity content definitions and state, scale policy, and the explicit Rust function that installs the two-mass definition into the generic host. |
 | POC domain code | Gravity, initial facts, POC identity and validation; later scenario-specific propagation, semantic authority, responsibility, and fallback experiments. |
-| Workbenches and POC adapters | Authored graph/editor data, owned presentation snapshots, inspection and commands. |
+| Runtime workbench and POC adapter | Owned presentation snapshots, inspection and live state commands. |
 
-The POC retains typed field initialization and update through the generated graph. Its reverse Scale 35→0 traversal is deliberate computational order, with point masses at Scale 0 only; neither that traversal nor the graph's `SpatialScale` address type creates a core domain contract. Seed metadata stays metadata until a generation experiment defines and implements more.
+The POC's Field initialization and update registration are explicit Rust in `usf-poc/src/bevy/gravity.rs`. Seed metadata stays metadata until a generation experiment defines and implements more.
 
 **Promotion rule:** promote an abstraction into `usf-core` only with concrete reuse evidence and a stable contract smaller/clearer than POC-local implementations. Record the consumers, shared invariant and reduced complexity before extraction. A passing demo, an anticipated second backend, or a name in B01–B08 is insufficient. A successful whole-system scenario may remain entirely POC-local.
 
@@ -152,6 +152,6 @@ The gravity POC computes all source contributions in the same update, so it is a
 | B05 | POC phenomenon IDs are maintained across local scene edits and reset. | Not met; this is not backend representation replacement or public identity continuity. |
 | B06 | Gravity validation returns POC-local errors for invalid settings/records. | Partial local validation only; canonical precedence, unsupported-case policy, and conflict outcomes are absent. |
 | B07 | Some numeric failures return errors; the N-body solver has no general workload cap or tick atomicity contract. | Not met. |
-| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** the current `usf-core` exposes backend-free `FieldKey`/`Field<K>` and narrow runtime host contracts; only addresses require ordering, values need no ordering or Bevy bounds, and the Core has no Bevy dependency. | Workspace checks and tests pass for the current Core/POC seam. This is not alternate-backend equivalence evidence; whole-system evidence remains open. |
+| B08 | **System:** no second backend or second model demonstrates the integrated scenarios. **Core:** the current `usf-core` exposes backend-free Field sampling, identity, and typed mechanism/state contracts, and has no Bevy dependency. | Locked workspace compilation succeeds; tests are not authored or run for this checkpoint. This is not alternate-backend equivalence evidence; whole-system evidence remains open. |
 
-The POC and workspace tests are evidence for the narrow current implementation. Completing B01–B08 remains a broader research target. The runtime command changes instantiated field state and does not change the definition or its compile-time graph. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.
+The POC and workspace compilation are evidence for the narrow current implementation. Completing B01–B08 remains a broader research target. The runtime command changes instantiated state and does not change the authored definition. This draft is grounded in the roadmap gates and scenario table in `docs/USF-Living-Research-Map.md`; it does not mark any research ID complete.

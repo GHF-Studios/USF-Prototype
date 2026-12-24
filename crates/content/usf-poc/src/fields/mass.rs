@@ -1,8 +1,11 @@
 use crate::{
     gravity::{GravityError, Vec3},
-    mass_classifier::MassClassifier,
+    mass_classifier,
 };
-use usf_core::field::FieldRead;
+use usf_core::{
+    definition::{FieldDefinition, FieldDefinitionKind},
+    field::FieldRead,
+};
 
 /// A mass Field that can identify the source locations relevant to its
 /// samples. The gravity Kernel consumes this contract, not PointMass state or
@@ -25,7 +28,7 @@ pub struct MassSource {
 
 impl MassSource {
     pub fn total_mass(self) -> f64 {
-        MassClassifier::classify_sphere(self.radius, self.average_density)
+        mass_classifier::classify_sphere(self.radius, self.average_density)
             .map_or(f64::NAN, |classification| classification.total_mass)
     }
 }
@@ -52,6 +55,21 @@ impl MassField {
             return Err(GravityError::InvalidMassSource);
         }
         Ok(Self { sources })
+    }
+
+    /// Rust-authored description of the mass Field, kept beside its sampling
+    /// implementation and procedural source data.
+    pub fn definition() -> FieldDefinition {
+        FieldDefinition {
+            id: Self::DEFINITION_ID.into(),
+            name: "Mass density".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            address_type: std::any::type_name::<Vec3>().into(),
+            value_type: std::any::type_name::<f64>().into(),
+            description: "Analytical scalar density Field. Uniform spherical sources add where they overlap; no sampled grid is required.".into(),
+            kind: FieldDefinitionKind::Computed,
+            source_field_ids: Vec::new(),
+        }
     }
 }
 

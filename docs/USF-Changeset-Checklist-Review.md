@@ -2,6 +2,8 @@
 
 **Review state:** first evidence pass, 22 December 2026. This is a working traceability record, not an approved architecture or a claim that every absent item should become a Core abstraction.
 
+**Freshness note:** the evidence tables below are a dated 22 December snapshot. The 24 December removal of the Definition Workbench and graph-based composition, and the move to explicit POC-owned Rust installation, are recorded in the latest entry of the [Living Research Map](USF-Living-Research-Map.md) and summarized in [USF-Pseudo-Architecture.md](USF-Pseudo-Architecture.md). Do not read the older table as describing the current workspace tree.
+
 **Checklist:** [`USF-Proposed-Changeset.md`](USF-Proposed-Changeset.md)  
 **Research source and constraint:** [`USF-Living-Research-Map.md`](USF-Living-Research-Map.md), especially P46, R28.5, B08, and the proposed Stage 1 decisions.  
 **Source review:** current `crates/usf-core`, `crates/content/usf-poc`, and `crates/apps/usf-runtime-workbench/src/runtime_api`; experimental ECS example is identified separately from production code.

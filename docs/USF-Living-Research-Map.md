@@ -4,7 +4,13 @@ Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
-## Current implementation evidence — 23 December 2026 (not research closure; test outcomes below are historical)
+## Current implementation evidence — 24 December 2026 (not research closure; test outcomes below are historical)
+
+#### One-hundred-fifteenth consolidation slice — keep authored declarations beside content
+
+The gravity POC's inspectable declarations now live beside their corresponding Rust content: PointMass state, Mass and Gravity Fields, the gravity Kernel, mass and orbital Classifiers, and orbital Semantic State each own their description and typed property/dependency data. The POC inventory is reduced to an explicit assembly list of those declarations. No linker-based discovery or duplicate central schema remains. Stateless mass classification and gravity Field evaluation are plain Rust functions; the orbital Classifier remains an object because its persistence evidence is internal, evolving state. This uses Rust for both declarative data and executable behavior while making state ownership visible.
+
+This slice clarifies the content authoring surface, but the inventory is still descriptive: it does not itself activate or schedule a concept. The runtime workbench still owns the generated gravity-composition calls and app-side POC adapter. Moving executable composition to an explicitly owned POC/integration boundary remains open, as does whether the Core `Kernel` contract should be used by function-authored Kernels or remain an optional contract for stateful implementations. The Core was not changed. No tests were added; Vapor Rust 1.97.0 compiled `usf-poc` and `usf-runtime-workbench` offline, with no warnings after cleanup.
 
 ### Ninety-fourth consolidation slice — keep the POC at Scale 0
 
@@ -2043,3 +2049,11 @@ The mass-bearing Phenomenon now stores a positive radius and nonnegative average
 This is a bounded Scale 0 content change: it adds no octree or other spatial backend, no Core type, and no general semantic-state extent contract. Runtime `SpatialExtent` is an app-facing observation value. It advances the Changeset's spherical-Phenomenon, continuous Field, explicit Field-to-Kernel source, classifier inventory, and semantic visualization requirements, while leaving general Field-source composition and representation transfer open. Existing `PointMass*` Rust identifiers remain legacy names although the authored content ID and UI kind now say spherical mass; a dedicated naming cleanup should be driven by content clarity rather than a broad mechanical rename.
 
 No tests were added or run. The modified Rust files pass formatting, the full workspace passes `cargo check --locked --workspace --offline`, and `git diff --check` passes. The previous executable comparison could not be rerun because its example targets were removed in the earlier cleanup. The desktop workbench was not launched for visual acceptance.
+
+#### One-hundred-seventeenth consolidation slice — remove graph authoring and return composition to the POC
+
+Leslie clarified that the Rust-node graph experiment and the separate Definition Workbench should be removed entirely. This is now reflected in the workspace: the definition editor, graph tooling crate, graph fixtures, runtime build script, and generated composition path are deleted. The existing gravity content is installed through the explicit `usf_poc::bevy::gravity::install` Rust function. That function is in a POC integration module; the generic `usf-bevy-host` still owns the Bevy `App`, `World`, and schedules. The runtime workbench still owns presentation and its state observation/command adapter.
+
+Inspectable concept declarations remain beside their Rust types and behavior (`PointMassState::definition`, Field declarations, Kernel/classifier declarations, and orbital Semantic-State declaration). `definition::inventory` assembles these declarations instead of repeating their metadata. Ordinary structs and functions remain the authoring medium for both declarative data and algorithms; no editor-only representation or build-time code generator is required. The POC now directly depends on the generic Bevy host so its integration module can install content; this makes that compile-time dependency explicit and keeps content wiring out of the UI app.
+
+This removes a complete alternate authoring surface and makes one POC source tree the place to inspect content definitions, initial state, and runtime composition. It does not settle the broader runtime API / Core boundary or add generic authoring infrastructure. No tests were added or run. Vapor Rust 1.97.0 `cargo check --locked --workspace --offline` succeeds, scoped `rustfmt --check` passes, and `git diff --check` reports no whitespace errors.

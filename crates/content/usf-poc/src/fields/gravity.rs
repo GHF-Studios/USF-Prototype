@@ -2,7 +2,10 @@ use crate::{
     fields::mass::MassSource,
     gravity::{GravityError, Vec3},
 };
-use usf_core::field::FieldRead;
+use usf_core::{
+    definition::{FieldDefinition, FieldDefinitionKind},
+    field::FieldRead,
+};
 
 /// Computed vector Field built from the Mass Field's spherical source
 /// definitions. No sampled grid is required.
@@ -17,6 +20,21 @@ impl GravitationalField {
     /// Authored Field dependencies represented by this computed Field.
     pub const SOURCE_FIELD_IDS: &'static [&'static str] =
         &[crate::fields::mass::MassField::DEFINITION_ID];
+
+    /// Rust-authored description of this computed Field, beside its sampling
+    /// behavior and source representation.
+    pub fn definition() -> FieldDefinition {
+        FieldDefinition {
+            id: Self::DEFINITION_ID.into(),
+            name: "Gravitational acceleration".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            address_type: std::any::type_name::<Vec3>().into(),
+            value_type: std::any::type_name::<Vec3>().into(),
+            description: "Continuous acceleration Field derived from uniform spherical mass distributions; optional numerical softening is applied in N-body mode.".into(),
+            kind: FieldDefinitionKind::Computed,
+            source_field_ids: Self::SOURCE_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+        }
+    }
 
     pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {

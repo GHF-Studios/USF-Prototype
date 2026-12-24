@@ -4,6 +4,24 @@ This file records intended behavioral claims for the POC implementation. These
 are POC choices, not general policies imposed by the USF Core. The statements
 below explain design invariants; they do not claim independent verification.
 
+## Authoring map
+
+- `phenomena.rs` owns the PointMass Phenomenon state and its declaration;
+  `fields/` owns Field types and their declarations; `kernels/gravity.rs` owns
+  the gravity algorithm and Kernel declaration; the classifier modules own
+  their classifier data and behavior; `orbital_semantics.rs` owns the orbital
+  Semantic-State value and declaration.
+- `definition.rs` is the pure Rust data for the authored gravity scene and its
+  configuration. `definition/inventory.rs` only gathers the declarations made
+  beside those concepts; it is not a second source of concept metadata.
+- `bevy/gravity.rs` is the POC-to-host integration. It states, in executable
+  Rust, how this content is installed and which evolution callback joins it.
+  `usf-bevy-host` still owns the Bevy app and schedule.
+
+Adding content should mean adding its Rust data/behavior and including its
+declaration in the POC inventory where required. It should not require an
+editor-only schema, generated registration, or UI-owned simulation logic.
+
 ## Phenomena, Fields, and Semantic State
 
 - The gravity POC's authored `GravityDefinition` is held by `GravityPoc` and
@@ -16,9 +34,10 @@ below explain design invariants; they do not claim independent verification.
 
 - A live `PointMass` is a Phenomenon with uniform spherical extent. Its
   identity, radius, average density, position, and velocity belong to
-  Phenomenon state. The POC `MassClassifier` is the canonical derivation of
-  total mass as `4/3 π r³ρ`, consumed by both Phenomenon state and Mass Field
-  source data. The POC does not store Phenomena in a Field.
+  Phenomenon state. The POC's `mass_classifier::classify` function is the
+  canonical derivation of total mass as `4/3 π r³ρ`, consumed by both
+  Phenomenon state and Mass Field source data. The POC does not store
+  Phenomena in a Field.
 - The live point-mass collection is the POC's source of truth for these actors.
   The workbench-facing hierarchy snapshot derives each actor's identity,
   PointMass type, display name, parent, and properties from that state. It is
@@ -255,17 +274,16 @@ below explain design invariants; they do not claim independent verification.
   second Newtonian point-source formula. If either Field sample is invalid,
   the diagnostic ratio is infinite and the handoff still selects the already
   prepared N-body candidate.
-- `GravityKernel` accepts a typed Field instance and rejects it unless its
-  logical ID is the authored mass Field ID. Successful evaluation returns a
+- The `kernels::gravity::evaluate` function accepts a typed Field instance and
+  rejects it unless its logical ID is the authored mass Field ID. Successful evaluation returns a
   `FieldInstance<GravitationalField>` with the gravity Field's stable ID, so
   callers cannot accidentally label this Kernel's result as another Field.
   Its input selects positive softening or unsoftened sphere gravity. These
   are configurations of one authored POC Kernel and one output Field, not
-  separate Kernel definitions. Inventory dependencies are projected from the
-  concrete POC type. The Core `Kernel<Inputs>` contract makes typed
-  evaluation and its output/error explicit, but ID validation remains runtime validation and
-  evaluation does not grant authority to publish the output into Universe
-  state.
+  separate Kernel definitions. Inventory dependencies are authored beside the
+  algorithm and the catalogue lists the function. ID validation remains
+  runtime validation, and evaluation does not grant authority to publish the
+  output into Universe state.
 - The POC installs PointMass Phenomenon state at its authored
   `POINT_MASS_SCALE` (currently Scale 0) before registering evolution through
   `usf-bevy-host`; its runtime traversal currently contains only Scale 0.
@@ -302,8 +320,10 @@ below explain design invariants; they do not claim independent verification.
 - The Bevy host owns the `World` and schedule and hosts `GravityRuntime` as a
   resource. Scheduled evolution stages candidate PointMass Phenomena,
   Semantic State, and GravityRuntime together through the host's candidate
-  system. The workbench adapter then rebuilds the Mass and Gravity Field
-  representations from the accepted state. Runtime Phenomenon and Semantic
+  system. The POC's `bevy::gravity` integration installs the authored Fields,
+  Semantic State, Phenomena, runtime resource, and evolution callback in one
+  readable Rust function. It also prepares and publishes the dependent Field
+  representations after scheduled evolution. Runtime Phenomenon and Semantic
   State edits use POC transition preparation and host publication APIs; the
   POC does not own a second `World` or schedule. Field publication is a
   separate host operation after scheduled evolution, so this is not a general

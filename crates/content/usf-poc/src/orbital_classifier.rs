@@ -5,7 +5,7 @@ use crate::{
     orbit::{self, OrbitPair, OrbitalElements},
 };
 use std::num::NonZeroU8;
-use usf_core::{classifier::Classifier, field::FieldId};
+use usf_core::{classifier::Classifier, definition::ClassifierDefinition, field::FieldId};
 
 /// POC-authored persistence requirement for accepting an elliptic-pair
 /// classification. A nonzero value is required because a candidate must be
@@ -124,6 +124,22 @@ impl OrbitalClassifier {
     /// Phenomenon types this classifier can currently inspect.
     pub const INPUT_PHENOMENON_TYPE_IDS: &'static [&'static str] =
         &[crate::phenomena::POINT_MASS_TYPE_ID];
+
+    /// Rust-authored description of this stateful recognition mechanism.
+    pub fn definition() -> ClassifierDefinition {
+        ClassifierDefinition {
+            id: Self::DEFINITION_ID.into(),
+            name: "Orbital classifier".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            description: "Recognizes persistent, isolated elliptic two-body motion; it does not select or advance an evolution model.".into(),
+            input_field_ids: Self::INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+            input_phenomenon_type_ids: Self::INPUT_PHENOMENON_TYPE_IDS
+                .iter()
+                .map(|id| (*id).into())
+                .collect(),
+            result_rust_type: std::any::type_name::<ClassificationObservation>().into(),
+        }
+    }
 
     pub fn new(definition: OrbitalClassifierDefinition) -> Self {
         Self {

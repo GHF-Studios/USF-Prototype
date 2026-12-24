@@ -2,7 +2,6 @@
 name = "usf-runtime-workbench"
 version = "0.0.1"
 edition = "2021"
-build = "build.rs"
 
 [dependencies]
 usf-core = { path = "../../usf-core" }
@@ -11,10 +10,3 @@ usf-bevy-host = { path = "../../integrations/usf-bevy-host" }
 bevy_app = { version = "0.20", default-features = false, features = ["std"] }
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded"] }
 eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-serde = { version = "1", features = ["derive"] }
-toml = "0.8"
-
-[build-dependencies]
-usf-rust-composition-graph = { path = "../../tools/usf-rust-composition-graph" }
-serde = { version = "1", features = ["derive"] }
-toml = "0.8"

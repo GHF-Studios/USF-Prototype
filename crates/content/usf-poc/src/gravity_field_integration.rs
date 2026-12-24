@@ -2,12 +2,9 @@ use crate::{
     fields::mass::{MassField, MassSource},
     fields::mass_contributors::MassFieldContributors,
     gravity::{GravitationalField, GravityError, GravitySettings, PointMass, Vec3},
-    kernels::gravity::{GravityFieldInputs, GravityKernel},
+    kernels::gravity::{self, GravityFieldInputs},
 };
-use usf_core::{
-    field::{FieldId, FieldInstance, FieldRead},
-    kernel::Kernel,
-};
+use usf_core::field::{FieldId, FieldInstance, FieldRead};
 
 fn contributing_masses<'a>(
     masses: &'a [PointMass],
@@ -69,7 +66,7 @@ pub fn gravity_field_from_mass_field(
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    GravityKernel.evaluate(&GravityFieldInputs {
+    gravity::evaluate(&GravityFieldInputs {
         mass: mass_field,
         gravitational_constant,
         softening,

@@ -22,8 +22,9 @@ use usf_poc::{
     },
 };
 
-use super::super::{POINT_MASS_SCALE, orbital_inspection::ORBITAL_STATE_DEFINITION_ID};
+use super::super::orbital_inspection::ORBITAL_STATE_DEFINITION_ID;
 use super::GravityState;
+use usf_poc::bevy::gravity::POINT_MASS_SCALE;
 
 pub(super) fn snapshot(state: &GravityState, context: &ObservationContext) -> UniverseSnapshot {
     let scale = GravityState::selected_scale(context);
@@ -250,7 +251,7 @@ pub(super) fn point_mass_name(id: usf_core::phenomenon::PhenomenonId) -> String 
 }
 
 pub(super) fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertySnapshot> {
-    let total_mass = usf_poc::mass_classifier::MassClassifier::classify_state(body.state())
+    let total_mass = usf_poc::mass_classifier::classify(body.state())
         .expect("a live spherical mass has a valid mass classification")
         .total_mass;
     vec![

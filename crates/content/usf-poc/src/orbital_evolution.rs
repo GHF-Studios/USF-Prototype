@@ -2,7 +2,7 @@
 
 use crate::{
     gravity::{
-        GravitySettings, PointMass, Vec3, drift_targets, kick_targets, step_masses_from_sources,
+        drift_targets, kick_targets, step_masses_from_sources, GravitySettings, PointMass, Vec3,
     },
     gravity_field_integration::unsoftened_point_mass_gravity_field,
     orbit::{self, OrbitPair, OrbitalElements},

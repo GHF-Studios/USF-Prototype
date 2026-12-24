@@ -2,6 +2,7 @@
 
 use crate::{gravity::Vec3, orbit::OrbitalElements};
 use usf_core::{
+    definition::{DefinitionProperty, SemanticStateDefinition},
     field::FieldId,
     semantic_state::{SemanticState, SemanticStateId},
 };
@@ -81,6 +82,24 @@ pub struct OrbitalSemanticState {
 }
 
 impl OrbitalSemanticState {
+    /// Rust-authored description of the semantic value and its editable data.
+    pub fn definition() -> SemanticStateDefinition {
+        SemanticStateDefinition {
+            id: ORBITAL_STATE_DEFINITION_ID.into(),
+            name: "Orbital semantic state".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            description: "Accepted current-run orbital mode and values used to evolve Phenomena. Classifier evidence and transition diagnostics remain separate.".into(),
+            properties: vec![
+                DefinitionProperty { name: ACTIVE_MODEL_PROPERTY_ID.into(), rust_type: std::any::type_name::<ActiveModel>().into(), description: "Selected evolution regime.".into() },
+                DefinitionProperty { name: PAIR_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<crate::orbit::OrbitPair>>().into(), description: "Recognized pair; absent in trajectory mode.".into() },
+                DefinitionProperty { name: SOURCE_FIELD_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<FieldId>>().into(), description: "Mass Field that produced the recognized pair; absent in trajectory mode.".into() },
+                DefinitionProperty { name: ELEMENTS_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<OrbitalElements>>().into(), description: "Active elliptic elements; absent without a valid orbit.".into() },
+                DefinitionProperty { name: BARYCENTER_PROPERTY_ID.into(), rust_type: std::any::type_name::<Vec3>().into(), description: "Active pair barycenter in world coordinates.".into() },
+                DefinitionProperty { name: BARYCENTER_VELOCITY_PROPERTY_ID.into(), rust_type: std::any::type_name::<Vec3>().into(), description: "Active pair barycenter velocity.".into() },
+            ],
+        }
+    }
+
     /// Whether this accepted POC mode and its subject describe a valid state.
     pub fn is_coherent_with(&self, subject: &OrbitalSemanticSubject) -> bool {
         let mode_matches_subject = match self.active_model {

@@ -1,4 +1,5 @@
-use crate::{gravity::Vec3, mass_classifier::MassClassifier};
+use crate::gravity::Vec3;
+use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
 use usf_core::phenomenon::Phenomenon;
 
 pub use usf_core::phenomenon::PhenomenonId;
@@ -26,8 +27,47 @@ pub struct PointMassState {
 impl PointMassState {
     /// Total mass implied by the spherical extent and average density.
     pub fn mass(&self) -> f64 {
-        MassClassifier::classify_state(self)
+        crate::mass_classifier::classify(self)
             .map_or(f64::NAN, |classification| classification.total_mass)
+    }
+
+    /// Rust-authored description of this Phenomenon type, kept beside its
+    /// state and behavior so the content catalog does not duplicate it.
+    pub fn definition() -> PhenomenonTypeDefinition {
+        PhenomenonTypeDefinition {
+            id: POINT_MASS_TYPE_ID.into(),
+            name: "Uniform-density sphere".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            description: "A spherical mass Phenomenon owns its identity, radius, average density, position, and velocity. Total mass is derived from sphere volume and density.".into(),
+            properties: vec![
+                DefinitionProperty {
+                    name: "mass".into(),
+                    rust_type: std::any::type_name::<f64>().into(),
+                    description: "Derived total mass; read-only.".into(),
+                },
+                DefinitionProperty {
+                    name: POINT_MASS_RADIUS_PROPERTY_ID.into(),
+                    rust_type: std::any::type_name::<f64>().into(),
+                    description: "Finite positive spherical radius in world units.".into(),
+                },
+                DefinitionProperty {
+                    name: POINT_MASS_DENSITY_PROPERTY_ID.into(),
+                    rust_type: std::any::type_name::<f64>().into(),
+                    description: "Finite nonnegative uniform average density.".into(),
+                },
+                DefinitionProperty {
+                    name: POINT_MASS_POSITION_PROPERTY_ID.into(),
+                    rust_type: std::any::type_name::<Vec3>().into(),
+                    description: "Position in world coordinates.".into(),
+                },
+                DefinitionProperty {
+                    name: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
+                    rust_type: std::any::type_name::<Vec3>().into(),
+                    description: "Velocity in world coordinates.".into(),
+                },
+            ],
+            manifested_by_fields: vec![crate::fields::mass::MassField::DEFINITION_ID.into()],
+        }
     }
 }
 

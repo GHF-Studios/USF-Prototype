@@ -6,17 +6,16 @@ use crate::runtime_api::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
-use super::super::POINT_MASS_SCALE;
 use super::{GravityState, PreparedGravityTransition};
+use usf_poc::bevy::gravity::POINT_MASS_SCALE;
 use usf_poc::{
     gravity::{PointMass, Vec3},
     gravity_field_integration::mass_field_sources,
     orbit::OrbitalElements,
     orbital::ELEMENTS_PROPERTY_ID,
     phenomena::{
-        POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        PointMassState, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
-        PointMassState,
     },
 };
 

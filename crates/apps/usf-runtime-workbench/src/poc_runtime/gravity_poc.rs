@@ -16,7 +16,7 @@ mod observation;
 mod trajectory;
 
 use usf_poc::fields::mass_contributors::MassFieldContributors;
-use usf_poc::orbital::{ORBITAL_STATE_INSTANCE_ID, OrbitalSemanticStateInstance};
+use usf_poc::orbital::{OrbitalSemanticStateInstance, ORBITAL_STATE_INSTANCE_ID};
 use usf_poc::{
     definition::GravityDefinition,
     gravity::PointMass,
@@ -24,20 +24,14 @@ use usf_poc::{
     phenomena::PointMassState,
 };
 
-use super::POINT_MASS_SCALE;
-use super::gravity_poc_field_integration as field_integration;
+use usf_poc::bevy::gravity as gravity_host;
+use usf_poc::bevy::gravity::POINT_MASS_SCALE;
 
 fn create_universe(seed: u64, definition: GravityDefinition, scales: &[SpatialScale]) -> Universe {
     Universe::create(
         |context| {
             context.set_spatial_scale_traversal(scales.iter().copied());
-            crate::composition::register(
-                context,
-                definition.settings(),
-                definition.initial_masses().to_vec(),
-                definition.mass_contributors().clone(),
-                definition.orbital_classifier(),
-            );
+            usf_poc::bevy::gravity::install(context, &definition);
         },
         UniverseSeed(seed),
     )
@@ -225,13 +219,19 @@ impl GravityState {
         &mut self,
         prepared: PreparedGravityTransition,
     ) -> Result<(), RuntimeError> {
-        let fields = field_integration::prepare_field_instances(
+        let fields = gravity_host::prepare_fields(
             &prepared.masses,
             &prepared.mass_contributors,
             self.definition.settings(),
             prepared.semantic_state.state().active_model,
-        )?;
-        field_integration::validate_field_publication(&self.universe)?;
+        )
+        .map_err(|error| RuntimeError(format!("Field update failed: {error:?}")))?;
+        if !gravity_host::can_publish_fields(&self.universe) {
+            return Err(RuntimeError(format!(
+                "Field representation type changed at scale {}",
+                POINT_MASS_SCALE.label()
+            )));
+        }
 
         if !self
             .universe
@@ -243,7 +243,7 @@ impl GravityState {
         }
         self.universe
             .replace_phenomena(POINT_MASS_SCALE, prepared.masses.clone());
-        field_integration::publish_field_instances(&mut self.universe, fields);
+        assert!(gravity_host::publish_fields(&mut self.universe, fields));
         self.universe
             .with_resource_mut::<GravityRuntime, _>(|runtime| {
                 runtime.accept(&prepared);
@@ -278,16 +278,22 @@ impl UniverseState for GravityState {
             .point_masses(POINT_MASS_SCALE)
             .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
         let runtime = self.gravity_runtime();
-        let fields = field_integration::prepare_field_instances(
+        let fields = gravity_host::prepare_fields(
             &masses,
-            runtime.mass_contributors(),
+            &runtime.mass_contributors(),
             runtime.settings(),
             self.semantic_state()
                 .expect("the Gravity POC installs its orbital Semantic State")
                 .state()
                 .active_model,
-        )?;
-        field_integration::publish_field_instances(&mut self.universe, fields);
+        )
+        .map_err(|error| RuntimeError(format!("Field update failed: {error:?}")))?;
+        if !gravity_host::publish_fields(&mut self.universe, fields) {
+            return Err(RuntimeError(format!(
+                "Field representation type changed at scale {}",
+                POINT_MASS_SCALE.label()
+            )));
+        }
         self.update_count += 1;
         self.record_current_state();
         Ok(())

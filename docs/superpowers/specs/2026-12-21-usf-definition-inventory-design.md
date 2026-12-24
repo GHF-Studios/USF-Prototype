@@ -12,7 +12,7 @@ At `c339371`, Core has `PhenomenonId`, an identity-only `Phenomenon` trait, type
 
 1. **POC-authored inventory through a small Core description contract — selected.** Core owns only backend-neutral descriptor types and the contract by which a `UniverseDefinition` exposes its inventory. The POC owns its typed definitions, classifier code, and state. One POC definition value is the source used both to enumerate content and instantiate it. This keeps domain meaning in the POC while making the inventory visible through Core.
 2. **A richer, typed definition and registry framework in Core.** This could give future content stronger common structure, but it would put more ontology and schema policy into Core before a second domain demonstrates reuse. Rejected for this pass.
-3. **Infer the inventory from Bevy registration, the composition graph, or runtime snapshots.** These sources describe execution wiring or current values, not the complete authored concepts. They also cannot reliably distinguish semantic state from fields. Rejected.
+3. **Infer the inventory from Bevy registration or runtime snapshots.** These sources describe execution wiring or current values, not the complete authored concepts. They also cannot reliably distinguish semantic state from fields. Rejected.
 
 ## Design
 

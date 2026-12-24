@@ -1,26 +1,16 @@
 use crate::{
     fields::gravity::GravitationalField,
-    fields::mass::{MassField, MassSourceField},
+    fields::mass::{MassField, MassSource, MassSourceField},
     gravity::GravityError,
 };
 use usf_core::{
+    definition::KernelDefinition,
     field::{FieldId, FieldInstance},
-    kernel::Kernel,
 };
 
-/// Typed Rust Kernel over the mass Field's sampling and source-domain
-/// contract. It copies source procedures rather than reconstructing them from
-/// samples, and does not depend on Phenomenon state or Field storage.
-pub struct GravityKernel;
-impl GravityKernel {
-    /// Stable content identity shared with the authored definition inventory.
-    pub const DEFINITION_ID: &'static str = "gravity-interaction";
-    /// Field dependencies consumed by this Kernel.
-    pub const INPUT_FIELD_IDS: &'static [&'static str] =
-        &[crate::fields::mass::MassField::DEFINITION_ID];
-    /// Fields computed by this Kernel.
-    pub const OUTPUT_FIELD_IDS: &'static [&'static str] = &[GravitationalField::DEFINITION_ID];
-}
+pub const DEFINITION_ID: &str = "gravity-interaction";
+pub const INPUT_FIELD_IDS: &[&str] = &[MassField::DEFINITION_ID];
+pub const OUTPUT_FIELD_IDS: &[&str] = &[GravitationalField::DEFINITION_ID];
 
 /// Inputs for softened or exact uniform-sphere evaluation.
 pub struct GravityFieldInputs<'a, F> {
@@ -28,42 +18,56 @@ pub struct GravityFieldInputs<'a, F> {
     /// Newton's gravitational constant; finite and nonnegative.
     pub gravitational_constant: f64,
     /// `Some(value)` uses positive finite softening; `None` uses the exact
-    /// exact uniform-sphere law.
+    /// uniform-sphere law.
     pub softening: Option<f64>,
 }
 
-impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
-where
-    F: MassSourceField,
-{
-    type Output = FieldInstance<GravitationalField>;
-    type Error = GravityError;
-
-    fn evaluate(
-        &mut self,
-        inputs: &GravityFieldInputs<'a, F>,
-    ) -> Result<Self::Output, Self::Error> {
-        if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
-            return Err(GravityError::UnexpectedMassFieldId);
-        }
-        if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
-            return Err(GravityError::InvalidGravitationalConstant);
-        }
-        if let Some(softening) = inputs.softening {
-            if !softening.is_finite() || softening <= 0.0 {
-                return Err(GravityError::InvalidSettings);
-            }
-        }
-        evaluate_sources(
-            inputs.mass.representation().mass_sources(),
-            inputs.gravitational_constant,
-            inputs.softening,
-        )
+/// Declarative information about the gravity Kernel, beside its algorithm.
+pub fn definition() -> KernelDefinition {
+    KernelDefinition {
+        id: DEFINITION_ID.into(),
+        name: "Gravity interaction".into(),
+        rust_type: std::any::type_name::<
+            fn(
+                &GravityFieldInputs<'static, MassField>,
+            ) -> Result<FieldInstance<GravitationalField>, GravityError>,
+        >()
+        .into(),
+        description: "Copies spherical source procedures from the mass Field into a gravitational-acceleration Field.".into(),
+        input_field_ids: INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+        input_phenomenon_type_ids: Vec::new(),
+        output_field_ids: OUTPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
     }
 }
 
+/// Build the gravitational Field from the procedural source data exposed by
+/// the same Mass Field instance used by the rest of the POC.
+pub fn evaluate<F>(
+    inputs: &GravityFieldInputs<'_, F>,
+) -> Result<FieldInstance<GravitationalField>, GravityError>
+where
+    F: MassSourceField,
+{
+    if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
+        return Err(GravityError::UnexpectedMassFieldId);
+    }
+    if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
+        return Err(GravityError::InvalidGravitationalConstant);
+    }
+    if let Some(softening) = inputs.softening {
+        if !softening.is_finite() || softening <= 0.0 {
+            return Err(GravityError::InvalidSettings);
+        }
+    }
+    evaluate_sources(
+        inputs.mass.representation().mass_sources(),
+        inputs.gravitational_constant,
+        inputs.softening,
+    )
+}
+
 fn evaluate_sources(
-    mass_sources: &[crate::fields::mass::MassSource],
+    mass_sources: &[MassSource],
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {

@@ -1,10 +1,12 @@
-# USF Workbench Design
+# USF Runtime Workbench Design
 
-> This is an earlier proposal. Its package names and adapter layout have been superseded by [the current architecture checkpoint](USF-Pseudo-Architecture.md) and [Workbench Direction](USF-Workbench-Direction.md). Keep it as design history; use those documents for current behavior.
+This document covers the runtime workbench only. POC definitions and simulation logic live in `usf-poc`; this app observes and edits instantiated state through its runtime adapter. There is no separate definition-authoring app.
+
+This is an early workbench direction, not a complete description of the current UI. Use [the current architecture checkpoint](USF-Pseudo-Architecture.md) for package ownership and the [Living Research Map](USF-Living-Research-Map.md) for the dated implementation record.
 
 ## Scope
 
-This document describes the runtime POC workbench (`usf-poc-workbench`), including its internal UI shell. The compile-time Node authoring tool is a separate executable, `usf-definition-workbench`; it does not share runtime navigation, state, or editor pages.
+The runtime workbench is a place to inspect and manipulate a developing USF universe while watching its simulation. Its UI is downstream of the Core and selected POC content.
 
 ## Purpose
 
@@ -21,7 +23,7 @@ The workbench is a place to inspect and manipulate a developing USF universe whi
 
 ## Technical direction
 
-Use eframe/egui as the native workbench host and retain the current headless Bevy App as the simulation backend. The POC runtime adapter owns the `Universe` and advances it through the public host-update API. Keep the UI shell in its internal module in `usf-poc-workbench`; do not add UI dependencies or Bevy reflection to the USF core. Node registration and Rust composition belong to `usf-definition-workbench`, before runtime.
+Use eframe/egui as the native workbench host and retain the headless Bevy App as the simulation backend. The runtime adapter owns the host `Universe` and advances it through the host API. Keep UI dependencies out of USF Core. Authored simulation definitions and POC-to-host installation are Rust modules in `usf-poc`.
 
 Start with a typed adapter for the existing gravity experiment. Do not add a universal runtime reflection registry, a Kernel abstraction, a global coordinate ontology, or placeholder runtime objects for Phenomena and Semantic State. Generalize the inspection seam only after a second real model needs it.
 

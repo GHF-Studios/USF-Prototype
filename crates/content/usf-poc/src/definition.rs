@@ -1,8 +1,8 @@
 use crate::{
     fields::mass_contributors::MassFieldContributors,
-    gravity::{GravityError, GravitySettings, Vec3, validate_point_masses},
+    gravity::{validate_point_masses, GravityError, GravitySettings, Vec3},
     orbital_classifier::OrbitalClassifierDefinition,
-    phenomena::{MASS_A_ID, MASS_B_ID, PointMassPhenomenon, PointMassState},
+    phenomena::{PointMassPhenomenon, PointMassState, MASS_A_ID, MASS_B_ID},
 };
 use std::collections::BTreeSet;
 

@@ -14,10 +14,10 @@ use usf_core::classifier::Classifier;
 use usf_core::field::FieldId;
 
 use super::{
-    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier, OrbitalClassifierDefinition,
     model_selection::{self, KeplerSelection, NBodySelection},
     semantics::{ActiveModel, OrbitalDiagnostics, OrbitalProvenance, OrbitalSemanticStateInstance},
+    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
+    OrbitalClassifier, OrbitalClassifierDefinition,
 };
 
 /// POC integration coordinator joining classification, model selection, and

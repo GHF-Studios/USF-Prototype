@@ -1,3 +1,4 @@
+pub mod bevy;
 pub mod definition;
 pub mod fields;
 pub mod gravity;
