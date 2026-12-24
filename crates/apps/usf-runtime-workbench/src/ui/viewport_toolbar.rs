@@ -18,6 +18,7 @@ pub fn draw(
         layout.draw_menu(ui);
         view_controls::draw_menu(ui, view);
         view_controls::draw_camera_menu(ui, view, selection, snapshot, observation);
+        crate::ui::selection::draw_menu(ui, selection, observation, snapshot);
         controls::draw_layers_menu(ui, &mut view.instances, snapshot, observation);
         additional(ui);
     });

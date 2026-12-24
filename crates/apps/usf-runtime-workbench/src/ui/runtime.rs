@@ -172,12 +172,6 @@ impl WorkbenchApp {
                             self.next_update = Instant::now() + UPDATE_INTERVAL;
                         }
                     });
-                    crate::ui::selection::draw_menu(
-                        ui,
-                        selection,
-                        self.session.context_mut(),
-                        &snapshot,
-                    );
                 });
             });
         });
