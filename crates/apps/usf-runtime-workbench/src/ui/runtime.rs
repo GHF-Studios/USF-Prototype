@@ -110,7 +110,6 @@ impl eframe::App for WorkbenchApp {
 impl WorkbenchApp {
     fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
-        let selection_before_ui = self.session.context().selected_phenomenon;
         if self.page != Page::Universe {
             canvas_navigation::release_cursor(&context, &mut self.viewport);
         }
@@ -246,8 +245,9 @@ impl WorkbenchApp {
                         ui,
                         &mut self.workspace_layout,
                         &mut self.viewport,
+                        &mut self.selection,
                         &snapshot,
-                        self.session.context(),
+                        self.session.context_mut(),
                         |ui| {
                             crate::ui::menu::toolbar(
                                 ui,
@@ -300,6 +300,7 @@ impl WorkbenchApp {
                     &self.inventory,
                     &snapshot,
                     self.session.context_mut(),
+                    &mut self.selection,
                     &mut self.workspace_layout,
                 );
             }
@@ -321,6 +322,7 @@ impl WorkbenchApp {
                         &self.inventory,
                         &snapshot,
                         self.session.context_mut(),
+                        &mut self.selection,
                         &mut self.workspace_layout,
                     )
                     .map(|command| viewport_ui::PendingEdit {
@@ -359,19 +361,10 @@ impl WorkbenchApp {
         if self.session.context().selected_phenomenon != self.selection.focused() {
             let focused = self.session.context().selected_phenomenon;
             self.selection.focus_only(focused);
-        }
-        let focused = self.selection.focused();
-        if focused != selection_before_ui {
-            if let Some(extent) = focused
-                .and_then(|id| snapshot.phenomena.iter().find(|item| item.id == id))
-                .and_then(|item| item.spatial_extent)
-            {
-                self.viewport
-                    .focus_extent(extent.center, extent.radius, 1.0);
-                self.session.context_mut().location = self.viewport.observation_origin().to_vec();
+            if self.page != Page::SemanticState {
+                self.selection.select_semantic_state(None);
             }
         }
-
         if reset {
             self.session.reset();
             self.running = false;

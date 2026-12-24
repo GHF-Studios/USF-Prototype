@@ -1,12 +1,63 @@
 //! Workbench-owned selection. Core observation remains focused on one Phenomenon.
+use crate::runtime_api::{ObservationContext, UniverseSnapshot};
+use eframe::egui;
 use std::collections::BTreeSet;
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SelectionState {
     selected: BTreeSet<PhenomenonId>,
     anchor: Option<PhenomenonId>,
     focused: Option<PhenomenonId>,
+    semantic_state: Option<SemanticStateId>,
+}
+
+/// Shared workbench selection menu. Selection remains independent of camera
+/// state; camera tracking consumes these selected identities.
+pub fn draw_menu(
+    ui: &mut egui::Ui,
+    selection: &mut SelectionState,
+    observation: &mut ObservationContext,
+    snapshot: &UniverseSnapshot,
+) {
+    crate::ui::menu::toolbar(
+        ui,
+        "Selection",
+        crate::ui::menu::ToolbarIcon::Selection,
+        |ui| {
+            if let Some(id) = observation.selected_phenomenon {
+                let label = snapshot
+                    .phenomena
+                    .iter()
+                    .find(|item| item.id == id)
+                    .map_or_else(
+                        || format!("Phenomenon #{}", id.get()),
+                        |item| item.name.clone(),
+                    );
+                ui.label(format!("Phenomenon · {label}"));
+            } else {
+                ui.weak("No Phenomenon selected");
+            }
+            if let Some(id) = selection.semantic_state() {
+                let label = snapshot
+                    .semantic_states
+                    .iter()
+                    .find(|item| &item.id == id)
+                    .map_or_else(
+                        || id.as_str().to_owned(),
+                        |item| format!("{} · {}", item.definition_id, id.as_str()),
+                    );
+                ui.label(format!("Semantic State · {label}"));
+            } else {
+                ui.weak("No Semantic State selected");
+            }
+            ui.separator();
+            if ui.button("Clear selection").clicked() {
+                observation.selected_phenomenon = None;
+                selection.clear();
+            }
+        },
+    );
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +68,24 @@ pub struct SelectionSummary {
 }
 
 impl SelectionState {
+    pub fn semantic_state(&self) -> Option<&SemanticStateId> {
+        self.semantic_state.as_ref()
+    }
+
+    pub fn select_semantic_state(&mut self, id: Option<SemanticStateId>) {
+        self.semantic_state = id;
+    }
+
+    pub fn reconcile_semantic_state(&mut self, snapshot: &UniverseSnapshot) {
+        if self
+            .semantic_state
+            .as_ref()
+            .is_some_and(|id| !snapshot.semantic_states.iter().any(|state| &state.id == id))
+        {
+            self.semantic_state = None;
+        }
+    }
+
     pub fn summary(&self) -> SelectionSummary {
         let selected = self.selected.iter().copied().collect::<Vec<_>>();
         SelectionSummary {

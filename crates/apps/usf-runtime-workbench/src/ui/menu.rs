@@ -5,6 +5,8 @@ use eframe::egui::{self, IntoAtoms};
 pub enum ToolbarIcon {
     Panes,
     View,
+    Camera,
+    Selection,
     Layers,
     Samples,
 }
@@ -75,6 +77,29 @@ pub fn toolbar(
                 ],
                 stroke,
             );
+        }
+        ToolbarIcon::Camera => {
+            painter.circle_stroke(center, 5.0, stroke);
+            painter.circle_filled(center, 1.8, color);
+            painter.line_segment(
+                [
+                    egui::pos2(center.x, icon_rect.top()),
+                    egui::pos2(center.x, center.y - 5.0),
+                ],
+                stroke,
+            );
+        }
+        ToolbarIcon::Selection => {
+            let corners = [
+                icon_rect.left_top(),
+                icon_rect.right_top(),
+                icon_rect.right_bottom(),
+                icon_rect.left_bottom(),
+            ];
+            for corner in corners {
+                painter.circle_filled(corner, 1.8, color);
+            }
+            painter.rect_stroke(icon_rect.shrink(2.0), 1.0, stroke, egui::StrokeKind::Inside);
         }
         ToolbarIcon::Layers => {
             for offset in [-3.0, 1.0, 5.0] {

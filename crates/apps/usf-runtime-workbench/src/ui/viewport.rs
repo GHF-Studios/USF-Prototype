@@ -1,8 +1,9 @@
-use crate::runtime_api::FieldProbe;
+use crate::runtime_api::{FieldProbe, UniverseSnapshot};
 pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewInstance;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 const MAX_PROBE_COUNT_PER_AXIS: usize = 15;
 const MAX_PROBE_HALF_EXTENT: f64 = 1.0e9;
@@ -27,11 +28,21 @@ pub enum ViewMode {
     Perspective,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CameraTarget {
+    Phenomenon(PhenomenonId),
+    SemanticState(SemanticStateId),
+}
+
 /// A viewport's camera pose, perspective boom, and projection.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
     pub cursor_locked: bool,
+    /// Camera follows the selected subject until the user pans or flies.
+    pub tracking_enabled: bool,
+    pub tracking_target: Option<CameraTarget>,
+    target_needs_framing: bool,
     /// Camera's world-space position. In perspective mode this is a view-only
     /// offset from `focus_point`.
     pub position: [f64; 3],
@@ -53,6 +64,9 @@ impl Default for ViewState {
         Self {
             mode: ViewMode::Perspective,
             cursor_locked: false,
+            tracking_enabled: true,
+            tracking_target: None,
+            target_needs_framing: false,
             position: [11.956_262, -11.956_262, 6.172_16],
             focus_point: [0.0; 3],
             boom_length: 18.0,
@@ -67,6 +81,54 @@ impl Default for ViewState {
 }
 
 impl ViewState {
+    pub fn set_tracking_target(&mut self, target: Option<CameraTarget>) {
+        if !self.tracking_enabled || self.tracking_target == target {
+            return;
+        }
+        self.target_needs_framing = target.is_some();
+        self.tracking_target = target;
+    }
+
+    /// Follow the live center of the selected extent while preserving the
+    /// user's current boom length or orthographic range.
+    pub fn update_tracking(&mut self, snapshot: &UniverseSnapshot, aspect: f32) {
+        if !self.tracking_enabled {
+            return;
+        }
+        let Some(target) = self.tracking_target.as_ref() else {
+            return;
+        };
+        if !target_exists(snapshot, target) {
+            self.tracking_target = None;
+            self.target_needs_framing = false;
+            return;
+        }
+        let Some(extent) = target_extent(snapshot, target) else {
+            return;
+        };
+        if self.target_needs_framing {
+            self.focus_extent(extent.center, extent.radius, aspect);
+            self.target_needs_framing = false;
+            return;
+        }
+        match self.mode {
+            ViewMode::Perspective => {
+                self.focus_point = extent.center;
+                place_camera_on_boom(self);
+            }
+            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+                self.position = extent.center;
+                self.focus_point = extent.center;
+            }
+        }
+    }
+
+    pub fn release_tracking(&mut self) {
+        self.tracking_enabled = false;
+        self.tracking_target = None;
+        self.target_needs_framing = false;
+    }
+
     /// The world-space point represented by this observer. In perspective
     /// mode, the camera position is only an offset used to project that point.
     pub fn observation_origin(&self) -> [f64; 3] {
@@ -105,6 +167,33 @@ impl ViewState {
                 self.position = std::array::from_fn(|axis| extent[axis] - forward[axis] * distance);
             }
         }
+    }
+}
+
+fn target_exists(snapshot: &UniverseSnapshot, target: &CameraTarget) -> bool {
+    match target {
+        CameraTarget::Phenomenon(id) => snapshot.phenomena.iter().any(|item| item.id == *id),
+        CameraTarget::SemanticState(id) => {
+            snapshot.semantic_states.iter().any(|item| &item.id == id)
+        }
+    }
+}
+
+fn target_extent(
+    snapshot: &UniverseSnapshot,
+    target: &CameraTarget,
+) -> Option<crate::runtime_api::SpatialExtent> {
+    match target {
+        CameraTarget::Phenomenon(id) => snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.id == *id)
+            .and_then(|item| item.spatial_extent),
+        CameraTarget::SemanticState(id) => snapshot
+            .semantic_states
+            .iter()
+            .find(|item| &item.id == id)
+            .and_then(|item| item.spatial_extent),
     }
 }
 
@@ -419,6 +508,9 @@ pub(crate) fn place_camera_on_boom(view: &mut ViewState) {
 }
 
 pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
+    if delta.iter().any(|value| value.is_finite() && *value != 0.0) {
+        view.release_tracking();
+    }
     for (position, delta) in view.position.iter_mut().zip(delta) {
         *position += delta;
     }

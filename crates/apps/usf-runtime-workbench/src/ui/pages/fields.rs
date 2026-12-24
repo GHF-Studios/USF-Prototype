@@ -7,6 +7,7 @@ use crate::runtime_api::{
 use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
+    ui::selection::SelectionState,
     ui::viewport::ViewState,
     ui::visualization::{
         Dataset, SourceIdentity,
@@ -141,6 +142,7 @@ impl FieldsPage {
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
+        selection: &mut SelectionState,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
@@ -154,23 +156,31 @@ impl FieldsPage {
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             if let Some(view) = &mut self.view {
-                crate::ui::viewport_toolbar::draw(ui, layout, view, snapshot, observation, |ui| {
-                    crate::ui::menu::toolbar(
-                        ui,
-                        "Sampling",
-                        crate::ui::menu::ToolbarIcon::Samples,
-                        |ui| {
-                            if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-                                ui.checkbox(
-                                    &mut self.sample_across_probe_grid,
-                                    "Sample across probe grid",
-                                );
-                            } else {
-                                ui.weak("Select a computed source to configure probes.");
-                            }
-                        },
-                    );
-                });
+                crate::ui::viewport_toolbar::draw(
+                    ui,
+                    layout,
+                    view,
+                    selection,
+                    snapshot,
+                    observation,
+                    |ui| {
+                        crate::ui::menu::toolbar(
+                            ui,
+                            "Sampling",
+                            crate::ui::menu::ToolbarIcon::Samples,
+                            |ui| {
+                                if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
+                                    ui.checkbox(
+                                        &mut self.sample_across_probe_grid,
+                                        "Sample across probe grid",
+                                    );
+                                } else {
+                                    ui.weak("Select a computed source to configure probes.");
+                                }
+                            },
+                        );
+                    },
+                );
             }
             self.draw_visualization(ui, snapshot, observation);
         });
@@ -532,6 +542,7 @@ impl FieldsPage {
             view,
             crate::ui::viewport_canvas::Interaction::Camera,
         );
+        view.update_tracking(snapshot, frame.rect.width() / frame.rect.height().max(1.0));
         let response = &frame.response;
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();

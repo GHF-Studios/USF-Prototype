@@ -3,8 +3,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
 
 use crate::ui::viewport::{
-    place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
-    ViewState,
+    ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
+    translate_camera_rig,
 };
 
 const POINT_RADIUS: f32 = 8.0;
@@ -12,7 +12,7 @@ const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
 
-use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
+use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -79,6 +79,7 @@ pub fn draw(
     let frame =
         crate::ui::viewport_canvas::begin(ui, view, crate::ui::viewport_canvas::Interaction::Tools);
     let rect = frame.rect;
+    view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
     let response = &frame.response;
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();

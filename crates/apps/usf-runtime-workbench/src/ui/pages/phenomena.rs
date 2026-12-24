@@ -30,7 +30,6 @@ struct DisplayRow {
 #[derive(Default)]
 pub struct PhenomenaPage {
     view: Option<ViewState>,
-    last_auto_focused: Option<PhenomenonId>,
     filter: String,
     apply_feedback: ActionFeedback,
 }
@@ -53,19 +52,6 @@ impl PhenomenaPage {
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_view(snapshot);
-        if observation.selected_phenomenon != self.last_auto_focused {
-            if let Some(extent) = observation
-                .selected_phenomenon
-                .and_then(|id| snapshot.phenomena.iter().find(|item| item.id == id))
-                .and_then(|item| item.spatial_extent)
-            {
-                if let Some(view) = &mut self.view {
-                    view.focus_extent(extent.center, extent.radius, 1.0);
-                    observation.location = view.observation_origin().to_vec();
-                }
-            }
-            self.last_auto_focused = observation.selected_phenomenon;
-        }
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -82,7 +68,15 @@ impl PhenomenaPage {
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
             if let Some(view) = &mut self.view {
-                crate::ui::viewport_toolbar::draw(ui, layout, view, snapshot, observation, |_| {});
+                crate::ui::viewport_toolbar::draw(
+                    ui,
+                    layout,
+                    view,
+                    selection,
+                    snapshot,
+                    observation,
+                    |_| {},
+                );
             }
             self.draw_spatial(ui, snapshot, observation, selection);
         });
@@ -233,6 +227,7 @@ impl PhenomenaPage {
                 crate::ui::viewport_canvas::Interaction::Camera,
             );
             let rect = frame.rect;
+            view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
             let response = &frame.response;
             observation.location = view.observation_origin().to_vec();
             let render_view =
