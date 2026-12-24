@@ -8,7 +8,7 @@ use crate::{
     ui::canvas_navigation,
     ui::selection::SelectionState,
     ui::viewport::ViewState,
-    ui::visualization::representations::{canvas, default_world_instances},
+    ui::visualization::representations::{canvas, default_world_composition},
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui::{self, Pos2};
@@ -88,7 +88,7 @@ impl SemanticStatePage {
                 let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
                 view_observation.location = observation.location.clone();
-                let output = canvas::draw_instances_with_selection(
+                let output = canvas::draw_composition_with_selection(
                     &frame.painter,
                     rect,
                     view,
@@ -198,7 +198,7 @@ impl SemanticStatePage {
             return;
         }
         let mut view = ViewState::default();
-        view.instances = default_world_instances(snapshot);
+        view.composition = default_world_composition(snapshot);
         self.view = Some(view);
     }
 }

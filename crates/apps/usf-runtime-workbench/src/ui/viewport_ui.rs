@@ -90,7 +90,7 @@ pub fn draw(
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
 
-    let canvas = canvas::draw_instances(painter, rect, view, snapshot, observation, state);
+    let canvas = canvas::draw_composition(painter, rect, view, snapshot, observation, state);
     let points: Vec<PointView> = canvas
         .points
         .into_iter()
@@ -105,12 +105,14 @@ pub fn draw(
         .collect();
 
     let empty_state = if canvas.errors.is_empty() {
-        if !view.instances.iter().any(|instance| instance.visible) {
+        if !view.composition.layers.iter().any(|layer| layer.visible) {
             Some("No visible layers. Enable a layer in Layers.".to_owned())
         } else if points.is_empty()
-            && view.instances.iter().any(|instance| {
-                instance.visible && instance.provider.id == ProviderId::PhenomenonPoints
-            })
+            && view
+                .composition
+                .layers
+                .iter()
+                .any(|layer| layer.visible && layer.source.id() == ProviderId::PhenomenonPoints)
         {
             Some("No Phenomena to display for this observation.".to_owned())
         } else {
@@ -230,10 +232,11 @@ fn handle_input(
     }
     let mut pending_edit = None;
     let point_property = view
-        .instances
+        .composition
+        .layers
         .iter()
-        .find(|instance| instance.visible && instance.provider.id == ProviderId::PhenomenonPoints)
-        .and_then(|instance| instance.provider.property_id.clone());
+        .find(|layer| layer.visible && layer.source.id() == ProviderId::PhenomenonPoints)
+        .and_then(|layer| layer.source.point_property().map(str::to_owned));
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {

@@ -1,10 +1,97 @@
 //! Workbench-only presentation data. Source identity and values stay in their
 //! source domains; projection and drawing belong to representation consumers.
+pub mod provider_config;
 pub mod providers;
 pub mod representations;
 
 use crate::runtime_api::{InspectableValue, TrajectoryKind, TrajectorySnapshot};
 use usf_core::phenomenon::PhenomenonId;
+
+/// Workbench-selected world locations at which a computed Field is sampled.
+/// This query config belongs to the provider request, not the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SamplingPlane {
+    Volume,
+    Xy,
+    Xz,
+    Yz,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldSamplingLayout {
+    pub plane: SamplingPlane,
+    pub half_extent: [f64; 3],
+    pub counts: [usize; 3],
+}
+
+impl Default for FieldSamplingLayout {
+    fn default() -> Self {
+        Self {
+            plane: SamplingPlane::Volume,
+            half_extent: [8.0; 3],
+            counts: [5; 3],
+        }
+    }
+}
+
+impl FieldSamplingLayout {
+    pub fn locations(self, origin: [f64; 3]) -> Vec<[f64; 3]> {
+        let counts = self.counts.map(|count| count.clamp(1, 15));
+        let half_extent = self.half_extent.map(|extent| {
+            if extent.is_finite() {
+                extent.abs().min(1.0e9)
+            } else {
+                0.0
+            }
+        });
+        let spacing = std::array::from_fn::<_, 3, _>(|axis| {
+            if counts[axis] > 1 && half_extent[axis] > 0.0 {
+                2.0 * half_extent[axis] / (counts[axis] - 1) as f64
+            } else {
+                1.0
+            }
+        });
+        let center = std::array::from_fn::<_, 3, _>(|axis| {
+            let coordinate = if origin[axis].is_finite() {
+                origin[axis]
+            } else {
+                0.0
+            };
+            (coordinate / spacing[axis]).round() * spacing[axis]
+        });
+        let fixed_axis = match self.plane {
+            SamplingPlane::Xy => Some(2),
+            SamplingPlane::Xz => Some(1),
+            SamplingPlane::Yz => Some(0),
+            SamplingPlane::Volume => None,
+        };
+        let ranges = std::array::from_fn::<_, 3, _>(|axis| {
+            if fixed_axis == Some(axis) {
+                1
+            } else {
+                counts[axis]
+            }
+        });
+        let mut locations = Vec::with_capacity(ranges.into_iter().product());
+        for z in 0..ranges[2] {
+            for y in 0..ranges[1] {
+                for x in 0..ranges[0] {
+                    let indices = [x, y, z];
+                    locations.push(std::array::from_fn(|axis| {
+                        if fixed_axis == Some(axis) || counts[axis] == 1 {
+                            center[axis]
+                        } else {
+                            let fraction =
+                                indices[axis] as f64 / (counts[axis] - 1) as f64 * 2.0 - 1.0;
+                            center[axis] + fraction * half_extent[axis]
+                        }
+                    }));
+                }
+            }
+        }
+        locations
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatasetKind {
@@ -109,7 +196,7 @@ impl Dataset {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct VisualizationData {
-    pub provider: providers::ProviderRequest,
+    pub source: providers::ProviderRequest,
     pub label: String,
     pub description: String,
     /// None means no content-declared unit. Never infer physical units here.

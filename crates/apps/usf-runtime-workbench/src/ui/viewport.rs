@@ -1,5 +1,5 @@
 use crate::runtime_api::UniverseSnapshot;
-use crate::ui::visualization::representations::ViewInstance;
+use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
 use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
@@ -62,7 +62,7 @@ pub struct ViewState {
     pub pitch: f64,
     pub vertical_fov_degrees: f64,
     pub movement_speed: f64,
-    pub instances: Vec<ViewInstance>,
+    pub composition: ViewportComposition,
 }
 
 impl Default for ViewState {
@@ -82,7 +82,7 @@ impl Default for ViewState {
             pitch: 0.35,
             vertical_fov_degrees: 60.0,
             movement_speed: 14.4,
-            instances: Vec::new(),
+            composition: ViewportComposition::default(),
         }
     }
 }

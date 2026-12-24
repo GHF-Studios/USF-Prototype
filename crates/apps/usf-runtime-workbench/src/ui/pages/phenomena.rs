@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
+    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
     ui::visualization::{
-        Dataset,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{canvas, default_world_instances},
+        representations::{canvas, default_world_composition},
+        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -211,16 +211,19 @@ impl PhenomenaPage {
         selection: &SelectionState,
     ) {
         if let Some(view) = &mut self.view {
-            view.instances
+            view.composition
+                .layers
                 .iter_mut()
-                .filter(|instance| {
+                .filter(|layer| {
                     matches!(
-                        instance.provider.id,
+                        layer.source.id(),
                         ProviderId::PhenomenonPoints | ProviderId::Trajectories
                     )
                 })
-                .for_each(|instance| {
-                    instance.provider.phenomenon_id = observation.selected_phenomenon
+                .for_each(|layer| {
+                    layer
+                        .source
+                        .set_phenomenon_filter(observation.selected_phenomenon)
                 });
             let selected_ids = selection.summary().selected;
             let frame = crate::ui::viewport_canvas::begin(
@@ -234,7 +237,7 @@ impl PhenomenaPage {
             observation.location = view.observation_origin().to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
-            let output = canvas::draw_instances(
+            let output = canvas::draw_composition(
                 &frame.painter,
                 rect,
                 &render_view,
@@ -258,10 +261,11 @@ impl PhenomenaPage {
                 }
             }
             let point_property = view
-                .instances
+                .composition
+                .layers
                 .iter()
-                .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
-                .and_then(|instance| instance.provider.property_id.as_deref());
+                .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
+                .and_then(|layer| layer.source.point_property());
             let has_point = snapshot_has_spatial_point(snapshot, None, point_property);
             let selected_present = snapshot
                 .phenomena
@@ -287,43 +291,44 @@ impl PhenomenaPage {
             return;
         }
         let mut view = ViewState::default();
-        view.instances = default_world_instances(snapshot);
+        view.composition = default_world_composition(snapshot);
         self.view = Some(view);
     }
 }
 
 /// Clone the persisted page view and expand only per-Phenomenon representations for
 /// a multi-selection. Core observations remain focused on one Phenomenon, while this
-/// local preview can show the full selected set without persisting generated instances.
+/// local preview can show the full selected set without persisting generated layers.
 fn view_with_selected_phenomena(
     view: &ViewState,
     selected: &[PhenomenonId],
     focused: Option<PhenomenonId>,
 ) -> ViewState {
     let mut render_view = view.clone();
-    render_view.instances = view
-        .instances
+    render_view.composition.layers = view
+        .composition
+        .layers
         .iter()
-        .flat_map(|instance| {
+        .flat_map(|layer| {
             let is_per_phenomenon = matches!(
-                instance.provider.id,
+                layer.source.id(),
                 ProviderId::PhenomenonPoints | ProviderId::Trajectories
             );
             if is_per_phenomenon && selected.len() > 1 {
                 selected
                     .iter()
                     .map(|id| {
-                        let mut selected_instance = instance.clone();
-                        selected_instance.provider.phenomenon_id = Some(*id);
-                        selected_instance
+                        let mut selected_layer = layer.clone();
+                        selected_layer.source.set_phenomenon_filter(Some(*id));
+                        selected_layer
                     })
                     .collect::<Vec<_>>()
             } else {
-                let mut focused_instance = instance.clone();
+                let mut focused_layer = layer.clone();
                 if is_per_phenomenon {
-                    focused_instance.provider.phenomenon_id = focused;
+                    focused_layer.source.set_phenomenon_filter(focused);
                 }
-                vec![focused_instance]
+                vec![focused_layer]
             }
         })
         .collect();
@@ -394,12 +399,8 @@ fn selected_positions(
             providers::provide(
                 snapshot,
                 &context,
-                &ProviderRequest {
-                    id: ProviderId::PhenomenonPoints,
-                    field_id: None,
-                    address: None,
-                    property_id: Some(property_id.into()),
-                    position_property_id: None,
+                &ProviderRequest::PhenomenonPoints {
+                    property_id: property_id.into(),
                     phenomenon_id: Some(*id),
                 },
             )
@@ -479,10 +480,11 @@ fn draw_details(
     crate::ui::inspector::show(ui, "phenomena_details", |ui| {
         let selected_ids = selection.summary().selected;
         let point_property = view
-            .instances
+            .composition
+            .layers
             .iter()
-            .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
-            .and_then(|instance| instance.provider.property_id.as_deref());
+            .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
+            .and_then(|layer| layer.source.point_property());
         let frame_positions =
             selected_positions(snapshot, observation, &selected_ids, point_property);
         let mut frame_requested = false;
@@ -598,10 +600,11 @@ fn draw_details(
             .filter(|path| path.phenomenon_id == id)
             .count();
         let point_property = view
-            .instances
+            .composition
+            .layers
             .iter()
-            .find(|instance| instance.provider.id == ProviderId::PhenomenonPoints)
-            .and_then(|instance| instance.provider.property_id.as_deref());
+            .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
+            .and_then(|layer| layer.source.point_property());
         let has_point = snapshot_has_spatial_point(snapshot, Some(id), point_property);
         if paths > 0 || !has_point {
             crate::ui::inspector::section(
@@ -743,12 +746,8 @@ fn snapshot_has_spatial_point(
     providers::provide(
         snapshot,
         &context,
-        &ProviderRequest {
-            id: ProviderId::PhenomenonPoints,
-            field_id: None,
-            address: None,
-            property_id: Some(property_id.into()),
-            position_property_id: None,
+        &ProviderRequest::PhenomenonPoints {
+            property_id: property_id.into(),
             phenomenon_id: selected,
         },
     )

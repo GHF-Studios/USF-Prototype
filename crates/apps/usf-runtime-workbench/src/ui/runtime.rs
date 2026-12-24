@@ -65,9 +65,10 @@ impl WorkbenchApp {
     pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
         let initial_snapshot = session.observe();
         let mut viewport = ViewState::default();
-        viewport.instances = crate::ui::visualization::representations::default_universe_instances(
-            &initial_snapshot,
-        );
+        viewport.composition =
+            crate::ui::visualization::representations::default_universe_composition(
+                &initial_snapshot,
+            );
         let mut session = session;
         session.context_mut().location = viewport.observation_origin().to_vec();
         Self {

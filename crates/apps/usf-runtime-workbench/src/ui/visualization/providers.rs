@@ -69,54 +69,68 @@ impl ProviderId {
         }
     }
 }
-/// A selected provider and optional explicit field/address/Phenomenon. POC adapters use the
-/// observation scale when no explicit address is supplied; stored fields require
-/// their exact address. Computed requests may omit the address to include all.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProviderRequest {
-    pub id: ProviderId,
-    pub field_id: Option<String>,
-    pub address: Option<String>,
-    /// Property selected for content-defined Phenomenon vector projection.
-    pub property_id: Option<String>,
-    /// Vector base property selected for content-defined vector projection.
-    pub position_property_id: Option<String>,
-    /// Optional typed selection filter for providers that expose per-Phenomenon data.
-    pub phenomenon_id: Option<PhenomenonId>,
+/// A configured source for one visualization. Each source carries only the
+/// parameters that source can use; stored values, sampled Fields and
+/// Phenomenon projections cannot be assembled from unrelated optional fields.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProviderRequest {
+    CoordinateFrame,
+    StoredField {
+        field_id: String,
+        address: String,
+    },
+    PhenomenonPoints {
+        property_id: String,
+        phenomenon_id: Option<PhenomenonId>,
+    },
+    PhenomenonVectors {
+        position_property_id: String,
+        property_id: String,
+        phenomenon_id: Option<PhenomenonId>,
+    },
+    ComputedVectors {
+        field_id: String,
+        /// None samples at the current observation scale.
+        address: Option<String>,
+        sampling: FieldSamplingLayout,
+    },
+    ComputedScalars {
+        field_id: String,
+        /// None samples at the current observation scale.
+        address: Option<String>,
+        sampling: FieldSamplingLayout,
+    },
+    Trajectories {
+        phenomenon_id: Option<PhenomenonId>,
+    },
 }
 impl ProviderRequest {
-    pub fn new(id: ProviderId) -> Self {
-        Self {
-            id,
-            field_id: None,
-            address: None,
-            property_id: None,
-            position_property_id: None,
-            phenomenon_id: None,
+    pub fn id(&self) -> ProviderId {
+        match self {
+            Self::CoordinateFrame => ProviderId::CoordinateFrame,
+            Self::StoredField { .. } => ProviderId::StoredField,
+            Self::PhenomenonPoints { .. } => ProviderId::PhenomenonPoints,
+            Self::PhenomenonVectors { .. } => ProviderId::PhenomenonVectors,
+            Self::ComputedVectors { .. } => ProviderId::ComputedVectors,
+            Self::ComputedScalars { .. } => ProviderId::ComputedScalars,
+            Self::Trajectories { .. } => ProviderId::Trajectories,
         }
     }
-    pub fn stored(field_id: impl Into<String>, address: impl Into<String>) -> Self {
-        Self {
-            id: ProviderId::StoredField,
-            field_id: Some(field_id.into()),
-            address: Some(address.into()),
-            property_id: None,
-            position_property_id: None,
-            phenomenon_id: None,
+    pub fn kind(&self) -> DatasetKind {
+        self.id().kind()
+    }
+    pub fn set_phenomenon_filter(&mut self, selected: Option<PhenomenonId>) {
+        match self {
+            Self::PhenomenonPoints { phenomenon_id, .. }
+            | Self::PhenomenonVectors { phenomenon_id, .. }
+            | Self::Trajectories { phenomenon_id } => *phenomenon_id = selected,
+            _ => {}
         }
     }
-    pub fn computed(
-        id: ProviderId,
-        field_id: impl Into<String>,
-        address: impl Into<String>,
-    ) -> Self {
-        Self {
-            id,
-            field_id: Some(field_id.into()),
-            address: Some(address.into()),
-            property_id: None,
-            position_property_id: None,
-            phenomenon_id: None,
+    pub fn point_property(&self) -> Option<&str> {
+        match self {
+            Self::PhenomenonPoints { property_id, .. } => Some(property_id),
+            _ => None,
         }
     }
 }
@@ -235,7 +249,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None, None, None)
+    provide_with_camera(snapshot, context, request, None, None)
 }
 
 pub fn provide_for_view(
@@ -243,7 +257,6 @@ pub fn provide_for_view(
     context: &ObservationContext,
     request: &ProviderRequest,
     camera_position: [f64; 3],
-    field_sampling: super::representations::FieldSamplingLayout,
     state: &dyn UniverseState,
 ) -> Result<VisualizationData, String> {
     provide_with_camera(
@@ -251,7 +264,6 @@ pub fn provide_for_view(
         context,
         request,
         Some(camera_position),
-        Some(field_sampling),
         Some(state),
     )
 }
@@ -261,18 +273,17 @@ fn provide_with_camera(
     context: &ObservationContext,
     request: &ProviderRequest,
     camera_position: Option<[f64; 3]>,
-    field_sampling: Option<super::representations::FieldSamplingLayout>,
     state: Option<&dyn UniverseState>,
 ) -> Result<VisualizationData, String> {
     let mut label = PROVIDERS
         .iter()
-        .find(|item| item.id == request.id)
+        .find(|item| item.id == request.id())
         .map(|item| item.label)
         .unwrap_or("Visualization")
         .to_owned();
     let mut description = String::new();
-    let data = match request.id {
-        ProviderId::CoordinateFrame => {
+    let data = match request {
+        ProviderRequest::CoordinateFrame => {
             let boom_origin = std::array::from_fn(|axis| {
                 context
                     .location
@@ -286,14 +297,9 @@ fn provide_with_camera(
                 camera_position.unwrap_or(boom_origin),
             ))
         }
-        ProviderId::StoredField => {
-            let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;
-            let address = request
-                .address
-                .as_deref()
-                .ok_or("Choose a stored address")?;
+        ProviderRequest::StoredField { field_id, address } => {
             let value = field_value(snapshot, field_id, address)?.clone();
-            if let Some(field) = snapshot.fields.iter().find(|field| field.id == field_id) {
+            if let Some(field) = snapshot.fields.iter().find(|field| field.id == *field_id) {
                 label = field.name.clone();
             }
             Dataset::StoredValues(vec![StoredValue {
@@ -304,69 +310,53 @@ fn provide_with_camera(
                 value,
             }])
         }
-        ProviderId::PhenomenonPoints => Dataset::WorldPoints(
-            points(
-                snapshot,
-                request
-                    .property_id
-                    .as_deref()
-                    .ok_or("Choose a Phenomenon vector property")?,
-            )?
-            .into_iter()
-            .filter(|point| {
-                request
-                    .phenomenon_id
-                    .is_none_or(|id| point.phenomenon_id == Some(id))
-            })
-            .collect(),
+        ProviderRequest::PhenomenonPoints {
+            property_id,
+            phenomenon_id,
+        } => Dataset::WorldPoints(
+            points(snapshot, property_id)?
+                .into_iter()
+                .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
+                .collect(),
         ),
-        ProviderId::PhenomenonVectors => Dataset::WorldVectors(
-            vectors(
-                snapshot,
-                request
-                    .position_property_id
-                    .as_deref()
-                    .ok_or("Choose a Phenomenon position property")?,
-                request
-                    .property_id
-                    .as_deref()
-                    .ok_or("Choose a Phenomenon vector property")?,
-            )?
-            .into_iter()
-            .filter(|sample| {
-                request
-                    .phenomenon_id
-                    .is_none_or(|id| sample.phenomenon_id == Some(id))
-            })
-            .collect(),
+        ProviderRequest::PhenomenonVectors {
+            position_property_id,
+            property_id,
+            phenomenon_id,
+        } => Dataset::WorldVectors(
+            vectors(snapshot, position_property_id, property_id)?
+                .into_iter()
+                .filter(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)))
+                .collect(),
         ),
-        ProviderId::ComputedVectors | ProviderId::ComputedScalars => {
-            let field_id = request
-                .field_id
-                .as_deref()
-                .ok_or("Choose a computed field")?;
+        ProviderRequest::ComputedVectors {
+            field_id,
+            address: selected_address,
+            sampling,
+        }
+        | ProviderRequest::ComputedScalars {
+            field_id,
+            address: selected_address,
+            sampling,
+        } => {
             let field = snapshot
                 .fields
                 .iter()
-                .find(|field| field.id == field_id)
+                .find(|field| field.id == *field_id)
                 .ok_or_else(|| {
                     format!("Field `{field_id}` is unavailable at the selected scale.")
                 })?;
             label = field.name.clone();
             description = field.representation.clone();
-            let address = request
-                .address
+            let address = selected_address
                 .as_deref()
                 .or(context.scale.as_deref())
                 .unwrap_or("0");
             let center = vector(&context.location).unwrap_or([0.0; 3]);
-            let locations = field_sampling
-                .ok_or("Computed Field sampling needs a representation layout")?
-                .locations(center);
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            for location in locations {
+            for location in sampling.locations(center) {
                 let result = state
                     .sample_field(field_id, address, &location)
                     .map_err(|error| error.to_string())?
@@ -377,7 +367,7 @@ fn provide_with_camera(
                     field_id: field_id.into(),
                     address: address.into(),
                 };
-                if request.id == ProviderId::ComputedVectors {
+                if matches!(request, ProviderRequest::ComputedVectors { .. }) {
                     vectors.push(WorldSample {
                         source,
                         phenomenon_id: None,
@@ -394,19 +384,19 @@ fn provide_with_camera(
                     });
                 }
             }
-            if request.id == ProviderId::ComputedVectors {
+            if matches!(request, ProviderRequest::ComputedVectors { .. }) {
                 Dataset::WorldVectors(vectors)
             } else {
                 Dataset::WorldScalars(scalars)
             }
         }
-        ProviderId::Trajectories => Dataset::Trajectories(trajectories(
+        ProviderRequest::Trajectories { phenomenon_id } => Dataset::Trajectories(trajectories(
             snapshot,
-            request.phenomenon_id.or(context.selected_phenomenon),
+            phenomenon_id.or(context.selected_phenomenon),
         )),
     };
     Ok(VisualizationData {
-        provider: request.clone(),
+        source: request.clone(),
         label,
         description,
         declared_unit: None,

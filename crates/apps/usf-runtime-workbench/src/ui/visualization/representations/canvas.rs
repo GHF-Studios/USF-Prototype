@@ -12,7 +12,7 @@ pub struct CanvasOutput {
 }
 
 /// Shared by the Universe and inspection pages; each pane supplies its own view.
-pub fn draw_instances(
+pub fn draw_composition(
     painter: &egui::Painter,
     rect: Rect,
     view: &ViewState,
@@ -20,7 +20,7 @@ pub fn draw_instances(
     observation: &ObservationContext,
     state: &dyn UniverseState,
 ) -> CanvasOutput {
-    draw_instances_with_selection(
+    draw_composition_with_selection(
         painter,
         rect,
         view,
@@ -33,7 +33,7 @@ pub fn draw_instances(
 
 /// Render provider data from the complete observation context while allowing
 /// a page to keep another tab's Phenomenon selection out of its presentation.
-pub fn draw_instances_with_selection(
+pub fn draw_composition_with_selection(
     painter: &egui::Painter,
     rect: Rect,
     view: &ViewState,
@@ -43,30 +43,23 @@ pub fn draw_instances_with_selection(
     selected_phenomenon: Option<PhenomenonId>,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
-    for instance in &view.instances {
-        if !instance.visible {
+    for layer in &view.composition.layers {
+        if !layer.visible {
             continue;
         }
-        let result = provide_for_view(
-            snapshot,
-            observation,
-            &instance.provider,
-            view.position,
-            instance.field_sampling,
-            state,
-        )
-        .and_then(|data| {
-            instance.validate(&data)?;
-            draw_single(
-                painter,
-                rect,
-                view,
-                &data,
-                instance.settings,
-                selected_phenomenon,
-                &mut output.points,
-            )
-        });
+        let result = provide_for_view(snapshot, observation, &layer.source, view.position, state)
+            .and_then(|data| {
+                layer.validate(&data)?;
+                draw_single(
+                    painter,
+                    rect,
+                    view,
+                    &data,
+                    layer.representation,
+                    selected_phenomenon,
+                    &mut output.points,
+                )
+            });
         if let Err(error) = result {
             output.errors.push(error);
         }

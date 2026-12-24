@@ -11,9 +11,11 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, SourceIdentity,
         providers::{self, ProviderId, ProviderRequest},
-        representations::{MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas},
+        representations::{
+            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
+        },
+        Dataset, FieldSamplingLayout, SourceIdentity,
     },
     ui::{browser, workspace_layout},
 };
@@ -42,12 +44,27 @@ enum SourceChoice {
 impl SourceChoice {
     fn request(&self) -> ProviderRequest {
         match self {
-            Self::Stored { field_id, address } => ProviderRequest::stored(field_id, address),
+            Self::Stored { field_id, address } => ProviderRequest::StoredField {
+                field_id: field_id.clone(),
+                address: address.clone(),
+            },
             Self::Computed {
                 provider,
                 field_id,
                 address,
-            } => ProviderRequest::computed(*provider, field_id, address),
+            } => match provider {
+                ProviderId::ComputedVectors => ProviderRequest::ComputedVectors {
+                    field_id: field_id.clone(),
+                    address: Some(address.clone()),
+                    sampling: FieldSamplingLayout::default(),
+                },
+                ProviderId::ComputedScalars => ProviderRequest::ComputedScalars {
+                    field_id: field_id.clone(),
+                    address: Some(address.clone()),
+                    sampling: FieldSamplingLayout::default(),
+                },
+                _ => unreachable!("Field source choices only contain computed providers"),
+            },
         }
     }
 
@@ -85,6 +102,7 @@ pub struct FieldsPage {
     selected: Option<SourceChoice>,
     browser_section: FieldBrowserSection,
     view: Option<ViewState>,
+    browser_layer: Option<ViewportLayerId>,
     source_error: Option<String>,
     apply_feedback: ActionFeedback,
 }
@@ -95,6 +113,7 @@ impl Default for FieldsPage {
             selected: None,
             browser_section: FieldBrowserSection::Fields,
             view: None,
+            browser_layer: None,
             source_error: None,
             apply_feedback: ActionFeedback::default(),
         }
@@ -168,37 +187,60 @@ impl FieldsPage {
     }
 
     fn reset_view(&mut self) {
-        let cursor_locked = self.view.as_ref().is_some_and(|view| view.cursor_locked);
-        let mut view = ViewState::default();
-        view.cursor_locked = cursor_locked;
-        view.instances.clear();
-        if let Ok(grid) = ViewInstance::new(
-            ProviderRequest::new(ProviderId::CoordinateFrame),
-            MethodId::Grid,
-        ) {
-            view.instances.push(grid);
+        let selected_source = self.selected.as_ref().and_then(|choice| match choice {
+            SourceChoice::Computed { provider, .. } => Some((
+                choice.request(),
+                match provider {
+                    ProviderId::ComputedVectors => MethodId::Vectors,
+                    ProviderId::ComputedScalars => MethodId::Scalars,
+                    _ => unreachable!("Field source choices only contain computed providers"),
+                },
+            )),
+            SourceChoice::Stored { .. } => None,
+        });
+
+        if self.view.is_none() {
+            let mut view = ViewState::default();
+            if let Ok(grid) = ViewportLayer::new(ProviderRequest::CoordinateFrame, MethodId::Grid) {
+                view.composition.layers.push(grid);
+            }
+            self.view = Some(view);
         }
-        if let Some(SourceChoice::Computed {
-            provider,
-            field_id,
-            address,
-            ..
-        }) = &self.selected
-        {
-            let method = match provider {
-                ProviderId::ComputedVectors => MethodId::Vectors,
-                ProviderId::ComputedScalars => MethodId::Scalars,
-                _ => {
-                    self.view = Some(view);
-                    return;
+        let Some(view) = self.view.as_mut() else {
+            return;
+        };
+
+        if let Some((source, method)) = selected_source {
+            let existing = self.browser_layer.and_then(|id| {
+                view.composition
+                    .layers
+                    .iter_mut()
+                    .find(|layer| layer.id() == id)
+            });
+            if let Some(layer) = existing {
+                let mut source = source;
+                match (&layer.source, &mut source) {
+                    (
+                        ProviderRequest::ComputedVectors {
+                            sampling: current, ..
+                        },
+                        ProviderRequest::ComputedVectors { sampling, .. },
+                    )
+                    | (
+                        ProviderRequest::ComputedScalars {
+                            sampling: current, ..
+                        },
+                        ProviderRequest::ComputedScalars { sampling, .. },
+                    ) => *sampling = *current,
+                    _ => {}
                 }
-            };
-            if let Ok(mut instance) = ViewInstance::new(
-                ProviderRequest::computed(*provider, field_id, address),
-                method,
-            ) {
-                if provider == &ProviderId::ComputedVectors {
-                    instance.settings =
+                layer.source = source;
+                if layer.representation.method() != method {
+                    layer.representation = method.default_settings();
+                }
+            } else if let Ok(mut layer) = ViewportLayer::new(source, method) {
+                if method == MethodId::Vectors {
+                    layer.representation =
                         crate::ui::visualization::representations::MethodSettings::Vectors(
                             VectorSettings {
                                 length_mode: VectorLengthMode::DirectionOnly,
@@ -208,10 +250,12 @@ impl FieldsPage {
                             },
                         );
                 }
-                view.instances.push(instance);
+                self.browser_layer = Some(layer.id());
+                view.composition.layers.push(layer);
             }
+        } else if let Some(id) = self.browser_layer.take() {
+            view.composition.remove_layer(id);
         }
-        self.view = Some(view);
     }
 
     fn draw_navigator(
@@ -474,7 +518,7 @@ impl FieldsPage {
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();
         let errors =
-            draw_field_instances(painter, response.rect, view, snapshot, observation, state);
+            draw_field_composition(painter, response.rect, view, snapshot, observation, state);
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -572,7 +616,7 @@ fn computed_choices(
         .collect()
 }
 
-fn draw_field_instances(
+fn draw_field_composition(
     painter: &egui::Painter,
     rect: egui::Rect,
     view: &ViewState,
@@ -580,7 +624,7 @@ fn draw_field_instances(
     observation: &ObservationContext,
     state: &dyn UniverseState,
 ) -> Vec<String> {
-    canvas::draw_instances(painter, rect, view, snapshot, observation, state).errors
+    canvas::draw_composition(painter, rect, view, snapshot, observation, state).errors
 }
 
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {

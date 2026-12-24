@@ -8,8 +8,8 @@ pub mod points;
 pub mod scalars;
 pub mod vectors;
 
-use super::{DatasetKind, VisualizationData, providers::ProviderRequest};
-use crate::runtime_api::{InspectableValue, UniverseSnapshot};
+use super::{provider_config, providers::ProviderRequest, DatasetKind, VisualizationData};
+use crate::runtime_api::UniverseSnapshot;
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -134,237 +134,131 @@ impl MethodId {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ViewportLayerId(u64);
+
 #[derive(Clone, Debug, PartialEq)]
-pub struct ViewInstance {
-    pub provider: ProviderRequest,
+pub struct ViewportLayer {
+    pub id: ViewportLayerId,
+    pub source: ProviderRequest,
     pub visible: bool,
-    pub settings: MethodSettings,
-    pub field_sampling: FieldSamplingLayout,
+    pub representation: MethodSettings,
 }
 
-/// A representation's optional strategy for choosing addresses in a Field.
-/// It is presentation configuration, not part of Universe observation state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SamplingPlane {
-    Volume,
-    Xy,
-    Xz,
-    Yz,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FieldSamplingLayout {
-    pub plane: SamplingPlane,
-    pub half_extent: [f64; 3],
-    pub counts: [usize; 3],
-}
-
-impl Default for FieldSamplingLayout {
-    fn default() -> Self {
-        Self {
-            plane: SamplingPlane::Volume,
-            half_extent: [8.0; 3],
-            counts: [5; 3],
+impl ViewportLayer {
+    pub fn new(source: ProviderRequest, method: MethodId) -> Result<Self, String> {
+        if !method.accepts(source.kind()) {
+            return Err("Provider and representation are incompatible".into());
         }
-    }
-}
-
-impl FieldSamplingLayout {
-    pub fn locations(self, origin: [f64; 3]) -> Vec<[f64; 3]> {
-        let counts = self.counts.map(|count| count.clamp(1, 15));
-        let half_extent = self.half_extent.map(|extent| {
-            if extent.is_finite() {
-                extent.abs().min(1.0e9)
-            } else {
-                0.0
-            }
-        });
-        let spacing = std::array::from_fn::<_, 3, _>(|axis| {
-            if counts[axis] > 1 && half_extent[axis] > 0.0 {
-                2.0 * half_extent[axis] / (counts[axis] - 1) as f64
-            } else {
-                1.0
-            }
-        });
-        let center = std::array::from_fn::<_, 3, _>(|axis| {
-            let coordinate = if origin[axis].is_finite() {
-                origin[axis]
-            } else {
-                0.0
-            };
-            (coordinate / spacing[axis]).round() * spacing[axis]
-        });
-        let fixed_axis = match self.plane {
-            SamplingPlane::Xy => Some(2),
-            SamplingPlane::Xz => Some(1),
-            SamplingPlane::Yz => Some(0),
-            SamplingPlane::Volume => None,
-        };
-        let ranges = std::array::from_fn::<_, 3, _>(|axis| {
-            if fixed_axis == Some(axis) {
-                1
-            } else {
-                counts[axis]
-            }
-        });
-        let mut locations = Vec::with_capacity(ranges.into_iter().product());
-        for z in 0..ranges[2] {
-            for y in 0..ranges[1] {
-                for x in 0..ranges[0] {
-                    let indices = [x, y, z];
-                    locations.push(std::array::from_fn(|axis| {
-                        if fixed_axis == Some(axis) || counts[axis] == 1 {
-                            center[axis]
-                        } else {
-                            let fraction =
-                                indices[axis] as f64 / (counts[axis] - 1) as f64 * 2.0 - 1.0;
-                            center[axis] + fraction * half_extent[axis]
-                        }
-                    }));
-                }
-            }
-        }
-        locations
-    }
-}
-impl ViewInstance {
-    pub fn new(provider: ProviderRequest, method: MethodId) -> Result<Self, String> {
-        if !method.accepts(provider.id.kind()) {
-            return Err("Provider and method are incompatible".into());
-        }
+        static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
-            provider,
+            id: ViewportLayerId(NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
+            source,
             visible: true,
-            settings: method.default_settings(),
-            field_sampling: FieldSamplingLayout::default(),
+            representation: method.default_settings(),
         })
     }
+
     pub fn validate(&self, data: &VisualizationData) -> Result<(), String> {
-        if self.provider != data.provider
-            || method(self.settings.method()).accepts != data.data.kind()
+        if self.source != data.source
+            || method(self.representation.method()).accepts != data.data.kind()
         {
-            return Err("Dataset source or kind does not match this view".into());
+            return Err("Source or dataset kind does not match this representation".into());
         }
         Ok(())
     }
+
+    pub fn id(&self) -> ViewportLayerId {
+        self.id
+    }
 }
 
-pub(super) fn observed_vector_properties(snapshot: &UniverseSnapshot) -> Vec<String> {
-    let mut properties = Vec::new();
-    for property in snapshot
-        .phenomena
-        .iter()
-        .flat_map(|phenomenon| &phenomenon.properties)
-    {
-        if matches!(&property.value, InspectableValue::Vector(values) if values.len() == 3 && values.iter().all(|value| value.is_finite()))
-            && !properties.contains(&property.id)
-        {
-            properties.push(property.id.clone());
+/// A viewport's ordered set of presentation layers. Each layer binds a data
+/// request to a representation and controls whether that result participates
+/// in drawing and hit-testing. Layer order is therefore part of presentation
+/// behavior, not an ordering of simulation sources or execution.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ViewportComposition {
+    pub layers: Vec<ViewportLayer>,
+}
+
+impl ViewportComposition {
+    pub fn move_layer(&mut self, id: ViewportLayerId, offset: isize) {
+        let Some(index) = self.layers.iter().position(|item| item.id == id) else {
+            return;
+        };
+        let target = (index as isize + offset)
+            .clamp(0, self.layers.len().saturating_sub(1) as isize) as usize;
+        if target != index {
+            let layer = self.layers.remove(index);
+            self.layers.insert(target, layer);
         }
     }
-    properties
+
+    pub fn remove_layer(&mut self, id: ViewportLayerId) {
+        self.layers.retain(|layer| layer.id != id);
+    }
 }
 
 /// Defaults are workbench presentation choices, separate from provider data.
-pub fn default_world_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
-    build_world_instances(snapshot, false)
+pub fn default_world_composition(snapshot: &UniverseSnapshot) -> ViewportComposition {
+    build_world_composition(snapshot, false)
 }
 
-/// Universe starts with one layer for each computed Field value kind it can
-/// render. Other world views show Phenomena and trajectories by default.
-pub fn default_universe_instances(snapshot: &UniverseSnapshot) -> Vec<ViewInstance> {
-    build_world_instances(snapshot, true)
+/// Universe starts with renderable computed Field sources as well as the
+/// Phenomena and trajectory layers used by other world views.
+pub fn default_universe_composition(snapshot: &UniverseSnapshot) -> ViewportComposition {
+    build_world_composition(snapshot, true)
 }
 
-fn build_world_instances(
+fn build_world_composition(
     snapshot: &UniverseSnapshot,
     include_computed_fields: bool,
-) -> Vec<ViewInstance> {
-    use super::providers::ProviderId;
-    let mut defaults = vec![(
-        ProviderRequest::new(ProviderId::CoordinateFrame),
-        MethodId::Grid,
-        true,
-    )];
-
-    // Core snapshots expose value types, not spatial roles. The first observed
-    // 3D vector is a display default, not an asserted position contract.
-    let vector_properties = observed_vector_properties(snapshot);
-    if let Some(position_property) = vector_properties.first() {
-        defaults.push((
-            ProviderRequest {
-                id: ProviderId::PhenomenonPoints,
-                property_id: Some(position_property.clone()),
-                ..ProviderRequest::new(ProviderId::PhenomenonPoints)
-            },
-            MethodId::Points,
-            true,
-        ));
-        if let Some(vector_property) = vector_properties.get(1) {
-            defaults.push((
-                ProviderRequest {
-                    id: ProviderId::PhenomenonVectors,
-                    property_id: Some(vector_property.clone()),
-                    position_property_id: Some(position_property.clone()),
-                    ..ProviderRequest::new(ProviderId::PhenomenonVectors)
-                },
-                MethodId::Vectors,
-                false,
-            ));
-        }
+) -> ViewportComposition {
+    let mut defaults = vec![(ProviderRequest::CoordinateFrame, MethodId::Grid, true)];
+    if let Some(source) =
+        provider_config::default_request(super::providers::ProviderId::PhenomenonPoints, snapshot)
+    {
+        defaults.push((source, MethodId::Points, true));
+    }
+    if let Some(source) =
+        provider_config::default_request(super::providers::ProviderId::PhenomenonVectors, snapshot)
+    {
+        defaults.push((source, MethodId::Vectors, false));
     }
 
     if include_computed_fields {
-        let vector_field = snapshot
-            .fields
-            .iter()
-            .find(|field| field.value_type.ends_with("Vec3"));
-        if let Some(field) = vector_field {
-            let provider = ProviderRequest {
-                id: ProviderId::ComputedVectors,
-                field_id: Some(field.id.clone()),
-                address: None,
-                property_id: None,
-                position_property_id: None,
-                phenomenon_id: None,
-            };
-            defaults.push((provider.clone(), MethodId::Vectors, true));
-            defaults.push((provider, MethodId::Magnitudes, false));
+        if let Some(source) = provider_config::default_request(
+            super::providers::ProviderId::ComputedVectors,
+            snapshot,
+        ) {
+            defaults.push((source.clone(), MethodId::Vectors, true));
+            defaults.push((source, MethodId::Magnitudes, false));
         }
-        if let Some(field) = snapshot
-            .fields
-            .iter()
-            .find(|field| field.value_type == std::any::type_name::<f64>())
-        {
-            defaults.push((
-                ProviderRequest {
-                    id: ProviderId::ComputedScalars,
-                    field_id: Some(field.id.clone()),
-                    address: None,
-                    property_id: None,
-                    position_property_id: None,
-                    phenomenon_id: None,
-                },
-                MethodId::Scalars,
-                true,
-            ));
+        if let Some(source) = provider_config::default_request(
+            super::providers::ProviderId::ComputedScalars,
+            snapshot,
+        ) {
+            defaults.push((source, MethodId::Scalars, true));
         }
     }
     defaults.push((
-        ProviderRequest::new(ProviderId::Trajectories),
+        provider_config::default_request(super::providers::ProviderId::Trajectories, snapshot)
+            .expect("trajectories do not require a default source"),
         MethodId::Paths,
         true,
     ));
 
-    defaults
+    let layers = defaults
         .into_iter()
-        .map(|(provider, method, visible)| {
-            let mut instance = ViewInstance::new(provider, method)
-                .expect("default layer pairs a compatible provider and representation");
-            instance.visible = visible;
-            instance
+        .map(|(source, method, visible)| {
+            let mut layer = ViewportLayer::new(source, method)
+                .expect("default source and representation are compatible");
+            layer.visible = visible;
+            layer
         })
-        .collect()
+        .collect();
+    ViewportComposition { layers }
 }
 
 pub(crate) fn draw_single(
