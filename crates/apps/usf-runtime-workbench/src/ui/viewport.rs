@@ -96,8 +96,8 @@ impl ViewState {
 }
 
 /// Workbench-owned world-space sample lattice. Its definition is independent
-/// of projection, camera, and panel dimensions; all viewport modes inspect the
-/// same points until this configuration is deliberately changed.
+/// of projection and panel dimensions. The camera selects the nearby lattice
+/// neighborhood, while each probe remains on a world-aligned sample position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProbeGridConfig {
     pub layout: ProbeLayout,
@@ -140,13 +140,16 @@ impl ProbeGridConfig {
             .map(|count| count.clamp(1, MAX_PROBE_COUNT_PER_AXIS));
         let observer = finite_center(observer_position);
         let offset = finite_center(self.observer_offset);
-        let center: [f64; 3] = std::array::from_fn(|axis| observer[axis] + offset[axis]);
+        let observer_center: [f64; 3] = std::array::from_fn(|axis| observer[axis] + offset[axis]);
         let extents = self.half_extent.map(|extent| {
             if extent.is_finite() {
                 extent.abs().min(MAX_PROBE_HALF_EXTENT)
             } else {
                 0.0
             }
+        });
+        let center: [f64; 3] = std::array::from_fn(|axis| {
+            anchored_probe_center(observer_center[axis], extents[axis], counts[axis])
         });
         let coordinates = std::array::from_fn::<_, 3, _>(|axis| {
             let count = counts[axis];
@@ -197,6 +200,15 @@ impl ProbeGridConfig {
         }
         probes
     }
+}
+
+fn anchored_probe_center(observer: f64, half_extent: f64, count: usize) -> f64 {
+    let spacing = if count > 1 && half_extent > 0.0 {
+        2.0 * half_extent / (count - 1) as f64
+    } else {
+        WORLD_GRID_CHUNK_SIZE
+    };
+    (observer / spacing).round() * spacing
 }
 
 /// A bounded neighborhood of small, world-aligned cube chunks around the observer.
