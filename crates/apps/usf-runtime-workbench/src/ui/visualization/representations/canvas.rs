@@ -1,7 +1,7 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
 use super::{InteractivePoint, draw_single};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
-use crate::{ui::viewport::ViewState, ui::visualization::providers::provide};
+use crate::{ui::viewport::ViewState, ui::visualization::providers::provide_for_view};
 use eframe::egui::{self, Rect};
 
 #[derive(Default)]
@@ -23,18 +23,19 @@ pub fn draw_instances(
         if !instance.visible {
             continue;
         }
-        let result = provide(snapshot, observation, &instance.provider).and_then(|data| {
-            instance.validate(&data)?;
-            draw_single(
-                painter,
-                rect,
-                view,
-                &data,
-                instance.settings,
-                observation.selected_phenomenon,
-                &mut output.points,
-            )
-        });
+        let result = provide_for_view(snapshot, observation, &instance.provider, view.position)
+            .and_then(|data| {
+                instance.validate(&data)?;
+                draw_single(
+                    painter,
+                    rect,
+                    view,
+                    &data,
+                    instance.settings,
+                    observation.selected_phenomenon,
+                    &mut output.points,
+                )
+            });
         if let Err(error) = result {
             output.errors.push(error);
         }

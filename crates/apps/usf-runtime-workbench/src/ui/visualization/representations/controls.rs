@@ -1,7 +1,7 @@
 //! Shared controls for configured world representations, independent of pages.
-use super::{compatible_methods, method, observed_vector_properties, ViewInstance};
+use super::{ViewInstance, compatible_methods, method, observed_vector_properties};
 use crate::runtime_api::{ObservationContext, UniverseSnapshot};
-use crate::ui::visualization::providers::{ProviderId, ProviderRequest, PROVIDERS};
+use crate::ui::visualization::providers::{PROVIDERS, ProviderId, ProviderRequest};
 use eframe::egui;
 
 /// Keep layer controls in a menu so they cannot consume canvas space.
@@ -12,9 +12,10 @@ pub fn draw_layers_menu(
     observation: &ObservationContext,
 ) {
     let visible = instances.iter().filter(|instance| instance.visible).count();
-    crate::ui::menu::persistent(
+    crate::ui::menu::toolbar(
         ui,
-        format!("Layers · {visible}/{} visible", instances.len()),
+        &format!("Layers · {visible}/{}", instances.len()),
+        crate::ui::menu::ToolbarIcon::Layers,
         |ui| {
             ui.set_min_width(280.0);
             egui::ScrollArea::vertical()

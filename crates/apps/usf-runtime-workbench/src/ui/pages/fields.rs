@@ -9,11 +9,11 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
+        Dataset, SourceIdentity,
         providers::{self, ProbeSelection, ProviderId, ProviderRequest},
         representations::{
-            canvas, controls, MethodId, VectorLengthMode, VectorSettings, ViewInstance,
+            MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas, controls,
         },
-        Dataset, SourceIdentity,
     },
     ui::workspace_layout::{self, vertical_scroll},
 };
@@ -160,16 +160,21 @@ impl FieldsPage {
                 if let Some(view) = &mut self.view {
                     crate::ui::view_controls::draw_menu(ui, view);
                 }
-                crate::ui::menu::persistent(ui, "Sampling", |ui| {
-                    if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
-                        ui.checkbox(
-                            &mut self.sample_across_probe_grid,
-                            "Sample across probe grid",
-                        );
-                    } else {
-                        ui.weak("Select a computed source to configure probes.");
-                    }
-                });
+                crate::ui::menu::toolbar(
+                    ui,
+                    "Sampling",
+                    crate::ui::menu::ToolbarIcon::Samples,
+                    |ui| {
+                        if matches!(self.selected, Some(SourceChoice::Computed { .. })) {
+                            ui.checkbox(
+                                &mut self.sample_across_probe_grid,
+                                "Sample across probe grid",
+                            );
+                        } else {
+                            ui.weak("Select a computed source to configure probes.");
+                        }
+                    },
+                );
             });
             self.draw_visualization(ui, snapshot, observation);
         });

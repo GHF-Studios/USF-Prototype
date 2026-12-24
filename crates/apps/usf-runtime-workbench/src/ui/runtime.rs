@@ -238,9 +238,12 @@ impl WorkbenchApp {
                     ui.set_min_size(panes.view.size());
                     ui.horizontal(|ui| {
                         self.workspace_layout.draw_menu(ui);
-                        crate::ui::menu::persistent(ui, "Field samples", |ui| {
-                            draw_probe_controls(&mut self.probe_grid, ui)
-                        });
+                        crate::ui::menu::toolbar(
+                            ui,
+                            "Samples",
+                            crate::ui::menu::ToolbarIcon::Samples,
+                            |ui| draw_probe_controls(&mut self.probe_grid, ui),
+                        );
                     });
                     pending_edit = viewport_ui::draw(
                         ui,

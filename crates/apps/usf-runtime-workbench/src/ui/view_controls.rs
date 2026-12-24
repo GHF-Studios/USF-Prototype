@@ -1,10 +1,10 @@
 //! One consistent mode and camera menu for every world view.
-use crate::ui::viewport::{keep_focus_on_heading, place_camera_on_boom, ViewMode, ViewState};
+use crate::ui::viewport::{ViewMode, ViewState, keep_focus_on_heading, place_camera_on_boom};
 use eframe::egui;
 
 pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
-    crate::ui::menu::persistent(ui, format!("View · {}", mode_label(view.mode)), |ui| {
-        ui.set_min_width(220.0);
+    crate::ui::menu::toolbar(ui, "View", crate::ui::menu::ToolbarIcon::View, |ui| {
+        ui.set_min_width(440.0);
         ui.weak("3D: left drag orbits the look-at point; Ctrl+wheel changes boom distance. Press Z for free camera movement.");
         let initial_mode = view.mode;
         let initial_position = view.position;
@@ -24,47 +24,55 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             }
         });
         ui.separator();
-        ui.label("Camera position");
-        for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(axis);
+        ui.horizontal(|ui| {
+            ui.label("Camera");
+            for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                 ui.add(
                     egui::DragValue::new(&mut view.position[index])
+                        .prefix(format!("{axis} "))
                         .speed(0.05)
                         .max_decimals(5),
                 );
-            });
-        }
+            }
+        });
         if view.mode == ViewMode::Perspective {
-            ui.label("Observer origin / look-at point");
-            for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(axis);
+            ui.horizontal(|ui| {
+                ui.label("Origin");
+                for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                     ui.add(
                         egui::DragValue::new(&mut view.focus_point[index])
+                            .prefix(format!("{axis} "))
                             .speed(0.05)
                             .max_decimals(5),
                     );
-                });
-            }
-            ui.add(egui::Slider::new(&mut view.boom_length, 0.1..=1.0e4).text("Boom distance"));
-            ui.add(
-                egui::Slider::new(&mut view.vertical_fov_degrees, 15.0..=110.0)
-                    .text("Field of view"),
-            );
-            ui.add(egui::Slider::new(&mut view.movement_speed, 0.1..=100.0).text("Fly speed"));
-            ui.add(
-                egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
-                    .text("Yaw"),
-            );
-            ui.add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
+                }
+            });
+            ui.columns(2, |columns| {
+                columns[0].add(egui::Slider::new(&mut view.boom_length, 0.1..=1.0e4).text("Boom"));
+                columns[1].add(
+                    egui::Slider::new(&mut view.vertical_fov_degrees, 15.0..=110.0).text("FOV"),
+                );
+            });
+            ui.columns(3, |columns| {
+                columns[0].add(
+                    egui::Slider::new(&mut view.movement_speed, 0.1..=100.0).text("Fly speed"),
+                );
+                columns[1].add(
+                    egui::Slider::new(&mut view.yaw, -std::f64::consts::PI..=std::f64::consts::PI)
+                        .text("Yaw"),
+                );
+                columns[2].add(egui::Slider::new(&mut view.pitch, -1.5..=1.5).text("Pitch"));
+            });
         } else {
-            ui.add(
-                egui::DragValue::new(&mut view.range)
-                    .speed(0.1)
-                    .range(0.01..=1.0e6)
-                    .prefix("Half range "),
-            );
+            ui.horizontal(|ui| {
+                ui.label("View span");
+                ui.add(
+                    egui::DragValue::new(&mut view.range)
+                        .speed(0.1)
+                        .range(0.01..=1.0e6)
+                        .prefix("Half range "),
+                );
+            });
         }
         if view.mode != initial_mode {
             if view.mode == ViewMode::Perspective {
@@ -86,13 +94,4 @@ pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
             }
         }
     });
-}
-
-fn mode_label(mode: ViewMode) -> &'static str {
-    match mode {
-        ViewMode::Xy => "X / Y",
-        ViewMode::Xz => "X / Z",
-        ViewMode::Yz => "Y / Z",
-        ViewMode::Perspective => "3D",
-    }
 }

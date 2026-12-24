@@ -77,7 +77,7 @@ impl WorkspaceLayoutState {
 
     /// Show the one shared control for changing Browse and Inspect visibility.
     pub fn draw_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::persistent(ui, "Panes", |ui| {
+        crate::ui::menu::toolbar(ui, "Panes", crate::ui::menu::ToolbarIcon::Panes, |ui| {
             ui.checkbox(&mut self.browse_visible, "Browse");
             ui.checkbox(&mut self.inspect_visible, "Inspect");
         });

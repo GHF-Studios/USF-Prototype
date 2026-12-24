@@ -257,6 +257,24 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
+    provide_with_camera(snapshot, context, request, None)
+}
+
+pub fn provide_for_view(
+    snapshot: &UniverseSnapshot,
+    context: &ObservationContext,
+    request: &ProviderRequest,
+    camera_position: [f64; 3],
+) -> Result<VisualizationData, String> {
+    provide_with_camera(snapshot, context, request, Some(camera_position))
+}
+
+fn provide_with_camera(
+    snapshot: &UniverseSnapshot,
+    context: &ObservationContext,
+    request: &ProviderRequest,
+    camera_position: Option<[f64; 3]>,
+) -> Result<VisualizationData, String> {
     let mut label = PROVIDERS
         .iter()
         .find(|item| item.id == request.id)
@@ -266,7 +284,7 @@ pub fn provide(
     let mut description = String::new();
     let data = match request.id {
         ProviderId::CoordinateFrame => {
-            let origin = std::array::from_fn(|axis| {
+            let boom_origin = std::array::from_fn(|axis| {
                 context
                     .location
                     .get(axis)
@@ -274,7 +292,10 @@ pub fn provide(
                     .filter(|value| value.is_finite())
                     .unwrap_or(0.0)
             });
-            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(origin))
+            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(
+                boom_origin,
+                camera_position.unwrap_or(boom_origin),
+            ))
         }
         ProviderId::StoredField => {
             let field_id = request.field_id.as_deref().ok_or("Choose a stored field")?;
