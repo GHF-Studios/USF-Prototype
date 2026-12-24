@@ -17,27 +17,22 @@ impl ScalesPage {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
-                ui.heading("Scales");
+                let browser = crate::ui::browser::Browser::new("Scales", "scale_list");
+                browser.header(ui);
                 ui.label("Choose the scale used by the shared observation context.");
-                egui::ScrollArea::vertical()
-                    .id_salt("scale_list")
-                    .max_height(ui.available_height())
-                    .show(ui, |ui| {
-                        if snapshot.scales.is_empty() {
-                            ui.weak("This snapshot exposes no scales.");
+                browser.scroll(ui, |ui| {
+                    if snapshot.scales.is_empty() {
+                        ui.weak("This snapshot exposes no scales.");
+                    }
+                    for scale in &snapshot.scales {
+                        if ui
+                            .selectable_label(observation.scale.as_deref() == Some(scale), scale)
+                            .clicked()
+                        {
+                            select_scale(observation, scale, snapshot);
                         }
-                        for scale in &snapshot.scales {
-                            if ui
-                                .selectable_label(
-                                    observation.scale.as_deref() == Some(scale),
-                                    scale,
-                                )
-                                .clicked()
-                            {
-                                select_scale(observation, scale, snapshot);
-                            }
-                        }
-                    });
+                    }
+                });
             });
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {

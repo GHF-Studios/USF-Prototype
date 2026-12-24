@@ -1,4 +1,5 @@
 mod action_feedback;
+mod browser;
 mod canvas_navigation;
 mod inspector;
 mod menu;

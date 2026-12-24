@@ -9,11 +9,11 @@ use crate::{
     ui::canvas_navigation,
     ui::viewport::ViewState,
     ui::visualization::{
-        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
-        representations::{canvas, MethodId, VectorLengthMode, VectorSettings, ViewInstance},
         Dataset, SourceIdentity,
+        providers::{self, ProbeSelection, ProviderId, ProviderRequest},
+        representations::{MethodId, VectorLengthMode, VectorSettings, ViewInstance, canvas},
     },
-    ui::workspace_layout::{self, vertical_scroll},
+    ui::{browser, workspace_layout},
 };
 use eframe::egui;
 
@@ -255,10 +255,8 @@ impl FieldsPage {
         observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
-        ui.horizontal(|ui| {
-            ui.strong("Browser");
-            ui.weak("Fields");
-        });
+        let browser = browser::Browser::new("Fields", "fields_browser");
+        browser.header(ui);
         ui.horizontal(|ui| {
             ui.selectable_value(
                 &mut self.browser_section,
@@ -273,7 +271,7 @@ impl FieldsPage {
         });
         ui.separator();
         let section = self.browser_section;
-        vertical_scroll(ui, "fields_browser", |ui| match section {
+        browser.scroll(ui, |ui| match section {
             FieldBrowserSection::Samples => {
                 ui.weak(format!("{} definitions", inventory.fields.len()));
                 let physical_fields = snapshot.fields.iter();

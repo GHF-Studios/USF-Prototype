@@ -497,57 +497,49 @@ fn draw_universe_browse(
     selection: &mut SelectionState,
     ui: &mut egui::Ui,
 ) {
-    egui::ScrollArea::vertical()
-        .id_salt("universe_browse")
-        .max_height(ui.available_height())
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.strong("Browser");
-                ui.weak("Universe");
-            });
-            ui.separator();
-            ui.label("Scale");
-            egui::ComboBox::from_id_salt("universe_scale")
-                .selected_text(observation.scale.as_deref().unwrap_or("0"))
-                .show_ui(ui, |ui| {
-                    for scale in &snapshot.scales {
-                        ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
-                    }
-                });
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.heading("Phenomena");
-                ui.label(format!("{} selected", selection.summary().count));
-                if ui.small_button("Clear").clicked() {
-                    selection.clear();
-                    observation.selected_phenomenon = None;
+    crate::ui::browser::Browser::new("Universe", "universe_browse").show(ui, |ui| {
+        ui.label("Scale");
+        egui::ComboBox::from_id_salt("universe_scale")
+            .selected_text(observation.scale.as_deref().unwrap_or("0"))
+            .show_ui(ui, |ui| {
+                for scale in &snapshot.scales {
+                    ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
                 }
             });
-            let displayed = snapshot
-                .phenomena
-                .iter()
-                .map(|phenomenon| phenomenon.id)
-                .collect::<Vec<_>>();
-            for phenomenon in &snapshot.phenomena {
-                if ui
-                    .selectable_label(
-                        selection.contains(phenomenon.id),
-                        format!("{} · {}", phenomenon.name, phenomenon.kind),
-                    )
-                    .clicked()
-                {
-                    let modifiers = ui.input(|input| input.modifiers);
-                    if modifiers.shift {
-                        selection.extend_range(phenomenon.id, &displayed);
-                    } else if modifiers.command || modifiers.ctrl {
-                        selection.toggle(phenomenon.id);
-                    } else {
-                        selection.select_only(phenomenon.id);
-                    }
-                    observation.selected_phenomenon = selection.focused();
-                }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.heading("Phenomena");
+            ui.label(format!("{} selected", selection.summary().count));
+            if ui.small_button("Clear").clicked() {
+                selection.clear();
+                observation.selected_phenomenon = None;
             }
         });
+        let displayed = snapshot
+            .phenomena
+            .iter()
+            .map(|phenomenon| phenomenon.id)
+            .collect::<Vec<_>>();
+        for phenomenon in &snapshot.phenomena {
+            if ui
+                .selectable_label(
+                    selection.contains(phenomenon.id),
+                    format!("{} · {}", phenomenon.name, phenomenon.kind),
+                )
+                .clicked()
+            {
+                let modifiers = ui.input(|input| input.modifiers);
+                if modifiers.shift {
+                    selection.extend_range(phenomenon.id, &displayed);
+                } else if modifiers.command || modifiers.ctrl {
+                    selection.toggle(phenomenon.id);
+                } else {
+                    selection.select_only(phenomenon.id);
+                }
+                observation.selected_phenomenon = selection.focused();
+            }
+        }
+    });
 }
 
 fn draw_probe_controls(config: &mut ProbeGridConfig, ui: &mut egui::Ui) {

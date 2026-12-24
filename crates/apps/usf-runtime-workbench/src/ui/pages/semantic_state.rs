@@ -148,32 +148,29 @@ fn draw_state_list(
     snapshot: &UniverseSnapshot,
     selected: &mut Option<SemanticStateId>,
 ) {
-    ui.heading("Semantic State");
+    let browser = crate::ui::browser::Browser::new("Semantic State", "semantic_state_list");
+    browser.header(ui);
     ui.label(format!("{} declarations", inventory.semantic_states.len()));
-    ui.separator();
-    egui::ScrollArea::vertical()
-        .id_salt("semantic_state_list")
-        .max_height(ui.available_height())
-        .show(ui, |ui| {
-            for state in &snapshot.semantic_states {
-                let name = inventory
-                    .semantic_states
-                    .iter()
-                    .find(|definition| definition.id == state.definition_id)
-                    .map_or(state.definition_id.as_str(), |definition| {
-                        definition.name.as_str()
-                    });
-                if ui
-                    .selectable_label(
-                        selected.as_ref() == Some(&state.id),
-                        format!("{name} · {} subject(s)", state.subject_ids.len()),
-                    )
-                    .clicked()
-                {
-                    *selected = Some(state.id.clone());
-                }
+    browser.scroll(ui, |ui| {
+        for state in &snapshot.semantic_states {
+            let name = inventory
+                .semantic_states
+                .iter()
+                .find(|definition| definition.id == state.definition_id)
+                .map_or(state.definition_id.as_str(), |definition| {
+                    definition.name.as_str()
+                });
+            if ui
+                .selectable_label(
+                    selected.as_ref() == Some(&state.id),
+                    format!("{name} · {} subject(s)", state.subject_ids.len()),
+                )
+                .clicked()
+            {
+                *selected = Some(state.id.clone());
             }
-        });
+        }
+    });
 }
 
 fn draw_state_details(
