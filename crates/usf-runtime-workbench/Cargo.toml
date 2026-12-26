@@ -1,0 +1,9 @@
+[package]
+name = "usf-runtime-workbench"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+usf-core = { path = "../usf-core" }
+usf-poc = { path = "../usf-poc" }
+usf-runtime-workbench-ui = { path = "../usf-runtime-workbench-ui" }

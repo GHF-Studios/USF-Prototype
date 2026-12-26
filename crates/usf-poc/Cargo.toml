@@ -1,0 +1,9 @@
+[package]
+name = "usf-poc"
+version = "0.0.13"
+edition = "2021"
+
+[dependencies]
+usf-core = { path = "../usf-core" }
+usf-bevy-host = { path = "../usf-bevy-host" }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std"] }

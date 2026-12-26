@@ -2,7 +2,13 @@
 
 This document records the behavioral meaning of the Core contracts for
 architectural review. It is not a test plan or an endorsement of every
-adjacent tool or integration API as a Core responsibility. Runtime host/exchange and inspection contracts are owned by the runtime workbench app, in `crates/apps/usf-runtime-workbench/src/runtime_api`. POC-specific Bevy installation is authored in `crates/content/usf-poc/src/bevy/`; the generic host remains in `usf-bevy-host`.
+adjacent tool or integration API as a Core responsibility. Core owns the
+backend-neutral `UniverseDefinition` and `UniverseState` lifecycle contracts.
+Observation, Field sampling requests, and runtime mutation exchange belong to
+`usf-bevy-host`; eframe presentation belongs to
+`usf-runtime-workbench-ui`. POC-specific Bevy installation is authored in
+`crates/usf-poc/usf-content/`; the generic host owns the Bevy app,
+World, and schedules.
 
 ## Storage-independent Field reads
 
@@ -36,22 +42,17 @@ adjacent tool or integration API as a Core responsibility. Runtime host/exchange
 - Scheduling, constructing inputs, coordinating mechanisms, and publishing
   authoritative state transitions remain content/runtime integration work.
 
-## Content definition descriptions
-
-- `DefinitionInventory` and its descriptor records define a small, data-only
-  vocabulary for describing authored Phenomenon types, Fields, Kernels,
-  Classifiers, and Semantic State schemas. They do not register or execute
-  those concepts, inspect Rust implementations, or validate that declared
-  dependencies match runtime behavior.
-- Content owns each concrete inventory. The gravity POC builds its inventory
-  from the same IDs and type declarations used by its implementations. This
-  reduces duplicate identity declarations, but does not make descriptive
-  strings or implementation behavior compiler-verified.
-
-Runtime snapshot/command invariants are documented at
-`crates/apps/usf-runtime-workbench/src/runtime_api/INVARIANTS.md`; they are app integration contracts rather than Core language contracts. The app protocol returns Core's data-only descriptors, while the POC authors the concrete inventory. Struct construction, enum
-round-trips, and snapshot fields that merely mirror their declared Rust shape
-are intentionally not tested on their own.
+`UniverseDefinition` creates one concrete `UniverseState`; Core does not
+require that state to use Bevy or any other runtime backend. `step` advances
+the content-defined Universe once and `reset` restores its initial state.
+Each definition also declares its own scale identity type and scale domains.
+Core does not interpret those values as spatial magnitude, hierarchy, or
+execution order; host/content integrations choose those meanings explicitly.
+Core does not define how tools observe that state, sample a Field, or request
+a mutation. Those operations, their owned exchange values, and data-only
+inspection descriptions are integration contracts, not Core language
+concepts. The POC owns content descriptions and behavior; the workbench UI
+consumes the host interaction contract.
 
 ## Scope
 

@@ -1,0 +1,341 @@
+use crate::{
+    fields::integration::mass_field_from_point_masses,
+    math::Vec3,
+    usf_content::fields::{
+        gravity::GravitationalField,
+        mass::{MassContribution, MassContributionField, MassField, MassFieldError},
+    },
+    usf_content::phenomena::point_mass::PointMass,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use usf_bevy_host::definition::KernelDefinition;
+use usf_core::{
+    field::{FieldId, FieldInstance, FieldRead},
+    kernel::Kernel,
+    phenomenon::PhenomenonId,
+};
+
+/// Errors raised by the POC's gravity Field and evolution algorithm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GravityError {
+    InvalidSettings,
+    InvalidBody(PhenomenonId),
+    DuplicatePhenomenonId(PhenomenonId),
+    InvalidMassContribution,
+    InvalidMassSample,
+    UnexpectedMassFieldId,
+    InvalidSamplePosition,
+    InvalidGravitationalConstant,
+    SingularUnsoftenedSample,
+    NumericalOverflow,
+    IdSpaceExhausted,
+    MissingMassSample,
+    MassField(MassFieldError),
+}
+
+impl From<MassFieldError> for GravityError {
+    fn from(error: MassFieldError) -> Self {
+        Self::MassField(error)
+    }
+}
+
+pub const DEFINITION_ID: &str = "gravity-interaction";
+pub const INPUT_FIELD_IDS: &[&str] = &[MassField::DEFINITION_ID];
+pub const OUTPUT_FIELD_IDS: &[&str] = &[GravitationalField::DEFINITION_ID];
+
+/// Numerical controls for this POC's gravity integration.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GravitySettings {
+    pub dt: f64,
+    pub gravitational_constant: f64,
+    pub softening: f64,
+}
+
+impl Default for GravitySettings {
+    fn default() -> Self {
+        Self {
+            dt: 0.01,
+            gravitational_constant: 1.0,
+            softening: 0.1,
+        }
+    }
+}
+
+impl GravitySettings {
+    pub fn is_valid(self) -> bool {
+        let softening_squared = self.softening * self.softening;
+        let minimum_denominator = softening_squared.powf(1.5);
+        self.dt.is_finite()
+            && self.dt > 0.0
+            && self.gravitational_constant.is_finite()
+            && self.gravitational_constant >= 0.0
+            && self.softening.is_finite()
+            && self.softening > 0.0
+            && softening_squared.is_finite()
+            && softening_squared > 0.0
+            && minimum_denominator.is_finite()
+            && minimum_denominator > 0.0
+    }
+}
+
+pub(crate) struct DriftedTarget {
+    body: PointMass,
+    initial_acceleration: Vec3,
+}
+
+/// Inputs for softened or exact uniform-sphere evaluation.
+pub struct GravityFieldInputs<'a, F> {
+    pub mass: &'a FieldInstance<F>,
+    /// Newton's gravitational constant; finite and nonnegative.
+    pub gravitational_constant: f64,
+    /// `Some(value)` uses positive finite softening; `None` uses the exact
+    /// uniform-sphere law.
+    pub softening: Option<f64>,
+}
+
+/// Stateless authored mechanism that evaluates the gravitational Field from
+/// the mass Field's exposed procedures.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GravityKernel;
+
+/// Declarative information about the gravity Kernel, beside its algorithm.
+pub fn definition() -> KernelDefinition {
+    KernelDefinition {
+        id: DEFINITION_ID.into(),
+        name: "Gravity interaction".into(),
+        rust_type: std::any::type_name::<GravityKernel>().into(),
+        description: "Copies identified spherical procedures from the mass Field into a gravitational-acceleration Field.".into(),
+        input_field_ids: INPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+        input_phenomenon_type_ids: Vec::new(),
+        output_field_ids: OUTPUT_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
+    }
+}
+
+impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
+where
+    F: MassContributionField,
+{
+    type Output = FieldInstance<GravitationalField>;
+    type Error = GravityError;
+
+    /// Build the gravitational Field from procedures exposed by the same
+    /// Mass Field instance used by the rest of the POC.
+    fn evaluate(
+        &mut self,
+        inputs: &GravityFieldInputs<'a, F>,
+    ) -> Result<Self::Output, Self::Error> {
+        if inputs.mass.id().as_str() != MassField::DEFINITION_ID {
+            return Err(GravityError::UnexpectedMassFieldId);
+        }
+        if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
+            return Err(GravityError::InvalidGravitationalConstant);
+        }
+        if let Some(softening) = inputs.softening {
+            if !softening.is_finite() || softening <= 0.0 {
+                return Err(GravityError::InvalidSettings);
+            }
+        }
+        evaluate_sources(
+            inputs.mass.representation().contributions(),
+            inputs.gravitational_constant,
+            inputs.softening,
+        )
+    }
+}
+
+/// Advance the POC's target Phenomena under a Field sourced by the selected
+/// Phenomena. Source membership and evolution membership are independent.
+pub(crate) fn evolve(
+    targets: &[PointMass],
+    sources: &[PointMass],
+    settings: GravitySettings,
+) -> Result<Vec<PointMass>, GravityError> {
+    validate_settings(settings)?;
+    validate_point_masses(targets)?;
+    validate_point_masses(sources)?;
+    let initial_field = point_mass_field(sources, settings)?;
+    let drifted = drift_targets(targets, &initial_field, settings.dt)?;
+    let moved_by_id = drifted
+        .iter()
+        .map(|target| (target.body.id(), &target.body))
+        .collect::<BTreeMap<_, _>>();
+    let moved_sources = sources
+        .iter()
+        .map(|source| {
+            moved_by_id
+                .get(&source.id())
+                .map_or_else(|| source.clone(), |moved| (*moved).clone())
+        })
+        .collect::<Vec<_>>();
+    let next_field = point_mass_field(&moved_sources, settings)?;
+    kick_targets(drifted, &next_field, settings.dt)
+}
+
+/// Apply the position half of velocity-Verlet using one computed gravity Field.
+pub(crate) fn drift_targets<F>(
+    targets: &[PointMass],
+    field: &F,
+    dt: f64,
+) -> Result<Vec<DriftedTarget>, GravityError>
+where
+    F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
+{
+    if !dt.is_finite() || dt <= 0.0 {
+        return Err(GravityError::InvalidSettings);
+    }
+    validate_point_masses(targets)?;
+    let acceleration = targets
+        .iter()
+        .map(|body| {
+            field
+                .sample(&body.state().position)?
+                .ok_or(GravityError::MissingMassSample)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let half_dt_squared = 0.5 * dt * dt;
+    let drifted = targets
+        .iter()
+        .zip(&acceleration)
+        .map(|(body, initial_acceleration)| {
+            let mut body = body.clone();
+            body.state_mut().position = body
+                .state()
+                .position
+                .add(body.state().velocity.scale(dt))
+                .add(initial_acceleration.scale(half_dt_squared));
+            DriftedTarget {
+                body,
+                initial_acceleration: *initial_acceleration,
+            }
+        })
+        .collect::<Vec<_>>();
+    if drifted
+        .iter()
+        .any(|target| !target.body.state().position.is_finite())
+    {
+        return Err(GravityError::NumericalOverflow);
+    }
+    Ok(drifted)
+}
+
+/// Apply the velocity half of velocity-Verlet using the final gravity Field.
+pub(crate) fn kick_targets<F>(
+    drifted: Vec<DriftedTarget>,
+    field: &F,
+    dt: f64,
+) -> Result<Vec<PointMass>, GravityError>
+where
+    F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
+{
+    if !dt.is_finite() || dt <= 0.0 {
+        return Err(GravityError::InvalidSettings);
+    }
+    let next_acceleration = drifted
+        .iter()
+        .map(|target| {
+            field
+                .sample(&target.body.state().position)?
+                .ok_or(GravityError::MissingMassSample)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    drifted
+        .into_iter()
+        .zip(next_acceleration)
+        .map(|(target, after)| {
+            let mut updated = target.body;
+            updated.state_mut().velocity = updated
+                .state()
+                .velocity
+                .add(target.initial_acceleration.add(after).scale(0.5 * dt));
+            updated
+                .state()
+                .velocity
+                .is_finite()
+                .then_some(updated)
+                .ok_or(GravityError::NumericalOverflow)
+        })
+        .collect()
+}
+
+pub(crate) fn validate_point_masses(bodies: &[PointMass]) -> Result<(), GravityError> {
+    let mut ids = BTreeSet::new();
+    for body in bodies {
+        if !body.state().radius.is_finite()
+            || body.state().radius <= 0.0
+            || !body.state().radius.powi(2).is_finite()
+            || !body.state().average_density.is_finite()
+            || body.state().average_density < 0.0
+            || body.state().mass().is_none()
+            || !body.state().position.is_finite()
+            || !body.state().velocity.is_finite()
+        {
+            return Err(GravityError::InvalidBody(body.id()));
+        }
+        if !ids.insert(body.id()) {
+            return Err(GravityError::DuplicatePhenomenonId(body.id()));
+        }
+    }
+    Ok(())
+}
+
+fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
+    settings
+        .is_valid()
+        .then_some(())
+        .ok_or(GravityError::InvalidSettings)
+}
+
+fn point_mass_field(
+    sources: &[PointMass],
+    settings: GravitySettings,
+) -> Result<FieldInstance<GravitationalField>, GravityError> {
+    let mass = mass_field_from_point_masses(sources)?;
+    GravityKernel.evaluate(&GravityFieldInputs {
+        mass: &mass,
+        gravitational_constant: settings.gravitational_constant,
+        softening: Some(settings.softening),
+    })
+}
+
+pub(crate) fn unsoftened_point_mass_field(
+    sources: &[PointMass],
+    gravitational_constant: f64,
+) -> Result<FieldInstance<GravitationalField>, GravityError> {
+    let mass = mass_field_from_point_masses(sources)?;
+    GravityKernel.evaluate(&GravityFieldInputs {
+        mass: &mass,
+        gravitational_constant,
+        softening: None,
+    })
+}
+
+pub(crate) fn sample_unsoftened_field(
+    sources: &[PointMass],
+    gravitational_constant: f64,
+    position: Vec3,
+) -> Result<Vec3, GravityError> {
+    unsoftened_point_mass_field(sources, gravitational_constant)?
+        .sample(&position)
+        .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
+}
+
+fn evaluate_sources(
+    contributions: &[MassContribution],
+    gravitational_constant: f64,
+    softening: Option<f64>,
+) -> Result<FieldInstance<GravitationalField>, GravityError> {
+    if contributions
+        .iter()
+        .any(|contribution| !contribution.is_valid())
+    {
+        return Err(GravityError::InvalidMassContribution);
+    }
+    Ok(FieldInstance::new(
+        FieldId::new(GravitationalField::DEFINITION_ID),
+        GravitationalField {
+            contributions: contributions.to_vec(),
+            gravitational_constant,
+            softening,
+        },
+    ))
+}

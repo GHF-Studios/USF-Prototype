@@ -1,0 +1,394 @@
+//! POC-specific projection of gravity state into runtime observation snapshots.
+
+use usf_bevy_host::runtime_interface::{
+    FieldContributionSnapshot, FieldEntrySnapshot, FieldSnapshot, InspectableValue,
+    MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot, PhenomenonSnapshot,
+    SemanticStateSnapshot, SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent,
+    UniverseSnapshot,
+};
+use usf_core::field::{FieldId, FieldInstance, FieldRead};
+
+use crate::{
+    orbit::OrbitalCoordinator,
+    usf_content::{
+        fields::{
+            gravity::GravitationalField,
+            mass::{MassContributionField, MassField},
+        },
+        phenomena::point_mass::{
+            PointMass, MASS_A_ID, MASS_B_ID, POINT_MASS_DENSITY_PROPERTY_ID,
+            POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID,
+            POINT_MASS_VELOCITY_PROPERTY_ID,
+        },
+        relations::mass_field_sources::MassFieldSources,
+        semantic_states::orbit::OrbitalSemanticStateInstance,
+    },
+};
+
+use super::PocUniverseState;
+use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITION_ID;
+use crate::usf_content::universes::poc::POINT_MASS_SCALE;
+
+pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
+    let scale = PocUniverseState::selected_scale(context);
+    let transition = state.transition_state();
+    let semantic = transition.coordinator();
+    let sources = transition.mass_sources();
+    let semantic_state = state
+        .semantic_state()
+        .expect("the Gravity POC installs its orbital Semantic State");
+    let masses = state
+        .point_masses(POINT_MASS_SCALE)
+        .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+    let scale_labels = state
+        .runtime
+        .spatial_scales()
+        .iter()
+        .map(|scale| scale.label().to_string())
+        .collect();
+    let phenomena = phenomenon_snapshots(&masses);
+    let spatial_extent = aggregate_extent(&phenomena);
+
+    UniverseSnapshot {
+        seed: state.seed,
+        update_count: state.update_count,
+        status: simulation_status(semantic, transition.step_error()),
+        scales: scale_labels,
+        spatial_extent,
+        fields: field_snapshots(state, scale),
+        field_contributions: field_contribution_snapshots(state, sources),
+        semantic_states: semantic_state_snapshots(&semantic_state, &masses),
+        mechanism_states: mechanism_state_snapshots(&transition),
+        phenomena,
+        trajectories: super::trajectory_observation::snapshots(
+            &state.history,
+            &masses,
+            state.definition.settings(),
+            semantic,
+            &semantic_state,
+            sources,
+        ),
+    }
+}
+
+fn mechanism_state_snapshots(
+    transition: &crate::runtime::transition::PocTransitionState,
+) -> Vec<MechanismStateSnapshot> {
+    let progress = transition.coordinator().classifier.progress();
+    vec![MechanismStateSnapshot {
+        definition_id: crate::usf_content::classifiers::orbit::OrbitalClassifier::DEFINITION_ID
+            .into(),
+        value: InspectableValue::Record {
+            type_name: std::any::type_name::<
+                crate::usf_content::classifiers::orbit::ClassificationProgress,
+            >()
+            .into(),
+            fields: vec![
+                (
+                    "pair".into(),
+                    progress.pair.map_or(InspectableValue::None, |pair| {
+                        InspectableValue::Sequence(vec![
+                            InspectableValue::PhenomenonRef(pair.first),
+                            InspectableValue::PhenomenonRef(pair.second),
+                        ])
+                    }),
+                ),
+                (
+                    "source_field".into(),
+                    progress
+                        .source_field
+                        .map_or(InspectableValue::None, |field| {
+                            InspectableValue::Text(field.as_str().into())
+                        }),
+                ),
+                (
+                    "consecutive_observations".into(),
+                    InspectableValue::Scalar(progress.consecutive_observations.into()),
+                ),
+                (
+                    "required_observations".into(),
+                    InspectableValue::Scalar(progress.required_observations.into()),
+                ),
+            ],
+        },
+    }]
+}
+
+fn field_snapshots(
+    state: &PocUniverseState,
+    scale: Option<super::SpatialScale>,
+) -> Vec<FieldSnapshot> {
+    let Some(scale) = scale else {
+        return Vec::new();
+    };
+    let label = scale.label().to_string();
+    let mass = state
+        .runtime
+        .field_instance::<MassField>(&FieldId::new(MassField::DEFINITION_ID), scale)
+        .map(|field| mass_field_snapshot(field, &label));
+    let gravity = state
+        .runtime
+        .field_instance::<GravitationalField>(
+            &FieldId::new(GravitationalField::DEFINITION_ID),
+            scale,
+        )
+        .map(|field| {
+            let definition = GravitationalField::definition();
+            FieldSnapshot {
+                id: field.id().as_str().into(),
+                scale: label,
+                name: definition.name,
+                representation: definition.description,
+                address_type: definition.address_type,
+                value_type: definition.value_type,
+                entries: Vec::new(),
+            }
+        });
+    [mass, gravity].into_iter().flatten().collect()
+}
+
+fn field_contribution_snapshots(
+    state: &PocUniverseState,
+    sources: &MassFieldSources,
+) -> Vec<FieldContributionSnapshot> {
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    let procedures = state
+        .runtime
+        .field_instance::<MassField>(&field_id, POINT_MASS_SCALE)
+        .map(|field| {
+            field
+                .representation()
+                .contributions()
+                .iter()
+                .map(|contribution| InspectableValue::Record {
+                    type_name: "UniformSphereMassProcedure".into(),
+                    fields: vec![
+                        (
+                            "source_phenomenon".into(),
+                            InspectableValue::PhenomenonRef(contribution.source_phenomenon_id),
+                        ),
+                        (
+                            "center".into(),
+                            InspectableValue::Vector(contribution.position.0.to_vec()),
+                        ),
+                        (
+                            "radius".into(),
+                            InspectableValue::Scalar(contribution.radius),
+                        ),
+                        (
+                            "average_density".into(),
+                            InspectableValue::Scalar(contribution.average_density),
+                        ),
+                        (
+                            "total_mass".into(),
+                            contribution
+                                .total_mass()
+                                .map_or(InspectableValue::None, InspectableValue::Scalar),
+                        ),
+                    ],
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    vec![FieldContributionSnapshot {
+        field_id: MassField::DEFINITION_ID.into(),
+        source_phenomenon_ids: sources.ids().iter().copied().collect(),
+        editable_source_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
+        procedures,
+    }]
+}
+
+fn semantic_state_snapshots(
+    state: &OrbitalSemanticStateInstance,
+    masses: &[PointMass],
+) -> Vec<SemanticStateSnapshot> {
+    vec![SemanticStateSnapshot {
+        id: state.id().clone(),
+        definition_id: ORBITAL_CLASSIFICATION_DEFINITION_ID.into(),
+        subject: semantic_subject_snapshot(state.subject()),
+        spatial_extent: orbital_spatial_extent(state, masses),
+        value: super::semantic_state_projection::orbital_semantic_state_value(state),
+        editable_property_ids: vec![
+            crate::usf_content::semantic_states::orbit::ELEMENTS_PROPERTY_ID.into(),
+        ],
+    }]
+}
+
+pub(super) fn semantic_subject_snapshot(
+    subject: &crate::usf_content::semantic_states::orbit::OrbitalClassificationSubject,
+) -> SemanticSubjectSnapshot {
+    use crate::usf_content::semantic_states::orbit::OrbitalClassificationSubject;
+
+    match subject {
+        OrbitalClassificationSubject::Universe => SemanticSubjectSnapshot::Universe,
+        OrbitalClassificationSubject::Pair { source_field, pair } => {
+            SemanticSubjectSnapshot::Relationship {
+                kind: "orbit-under-field".into(),
+                participants: vec![
+                    SemanticSubjectParticipant::Phenomenon(pair.first),
+                    SemanticSubjectParticipant::Phenomenon(pair.second),
+                    SemanticSubjectParticipant::Field(source_field.as_str().into()),
+                ],
+            }
+        }
+    }
+}
+
+fn orbital_spatial_extent(
+    state: &OrbitalSemanticStateInstance,
+    masses: &[PointMass],
+) -> Option<SpatialExtent> {
+    let pair = state.subject().pair()?;
+    let crate::usf_content::semantic_states::orbit::OrbitalClassification::EllipticPair {
+        elements,
+        barycenter,
+        ..
+    } = state.state()
+    else {
+        return None;
+    };
+    let first = masses.iter().find(|mass| mass.id() == pair.first)?;
+    let second = masses.iter().find(|mass| mass.id() == pair.second)?;
+    let first_mass = first.state().mass()?;
+    let second_mass = second.state().mass()?;
+    let total_mass = first_mass + second_mass;
+    if !total_mass.is_finite() || total_mass <= 0.0 {
+        return None;
+    }
+    let maximum_separation = elements.semi_major_axis * (1.0 + elements.eccentricity);
+    let radius = (maximum_separation * second_mass / total_mass + first.state().radius)
+        .max(maximum_separation * first_mass / total_mass + second.state().radius);
+    radius.is_finite().then_some(SpatialExtent {
+        center: barycenter.0,
+        radius,
+    })
+}
+
+fn simulation_status(
+    semantic: &OrbitalCoordinator,
+    error: Option<&crate::transition_error::OrbitalTransitionError>,
+) -> String {
+    error.map_or_else(
+        || {
+            format!(
+                "Ready · {} · perturbation ratio {:.3e}",
+                semantic.diagnostics.reason, semantic.diagnostics.perturbation_ratio
+            )
+        },
+        |error| format!("Simulation step failed: {error}"),
+    )
+}
+
+pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {
+    let definition = MassField::definition();
+    let entries = field
+        .representation()
+        .contributions()
+        .iter()
+        .map(|contribution| contribution.position)
+        .map(|position| {
+            let value = field
+                .sample(&position)
+                .expect("installed Mass Field source locations are valid")
+                .expect("Mass Field defines a value at every source location");
+            FieldEntrySnapshot {
+                address: format!("{:?}", position.0),
+                value: InspectableValue::Scalar(value),
+            }
+        })
+        .collect();
+    FieldSnapshot {
+        id: field.id().as_str().into(),
+        scale: scale.into(),
+        name: definition.name,
+        representation: definition.description,
+        address_type: definition.address_type,
+        value_type: definition.value_type,
+        entries,
+    }
+}
+
+pub(super) fn phenomenon_snapshots(bodies: &[PointMass]) -> Vec<PhenomenonSnapshot> {
+    let definition = crate::usf_content::phenomena::point_mass::PointMassState::definition();
+    let body_snapshots = bodies
+        .iter()
+        .map(|body| PhenomenonSnapshot {
+            id: body.id(),
+            type_id: Some(POINT_MASS_TYPE_ID.into()),
+            properties: point_mass_properties(body),
+            name: point_mass_name(body.id()),
+            kind: definition.name.clone(),
+            parent_id: None,
+            spatial_extent: Some(SpatialExtent {
+                center: body.state().position.0,
+                radius: body.state().radius,
+            }),
+            representation_targets: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    body_snapshots
+}
+
+fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<SpatialExtent> {
+    let mut spheres = phenomena.iter().filter_map(|item| item.spatial_extent);
+    let first = spheres.next()?;
+    let mut minimum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] - first.radius);
+    let mut maximum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] + first.radius);
+    for sphere in spheres {
+        for axis in 0..3 {
+            minimum[axis] = minimum[axis].min(sphere.center[axis] - sphere.radius);
+            maximum[axis] = maximum[axis].max(sphere.center[axis] + sphere.radius);
+        }
+    }
+    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+    let radius = phenomena
+        .iter()
+        .filter_map(|item| item.spatial_extent)
+        .map(|sphere| {
+            let distance_squared: f64 = (0..3)
+                .map(|axis| (sphere.center[axis] - center[axis]).powi(2))
+                .sum();
+            distance_squared.sqrt() + sphere.radius
+        })
+        .fold(0.0, f64::max);
+    Some(SpatialExtent { center, radius })
+}
+
+pub(super) fn point_mass_name(id: usf_core::phenomenon::PhenomenonId) -> String {
+    match id {
+        MASS_A_ID => "Mass A".into(),
+        MASS_B_ID => "Mass B".into(),
+        _ => format!("Mass {}", id.get()),
+    }
+}
+
+pub(super) fn point_mass_properties(body: &PointMass) -> Vec<PhenomenonPropertySnapshot> {
+    let total_mass = crate::usf_content::classifiers::mass::classify(body.state())
+        .expect("a live spherical mass has a valid mass classification")
+        .total_mass;
+    vec![
+        PhenomenonPropertySnapshot {
+            id: "mass".into(),
+            value: InspectableValue::Opaque {
+                type_name: "Derived mass".into(),
+                summary: format!("{total_mass:.8} · radius and average density"),
+            },
+        },
+        PhenomenonPropertySnapshot {
+            id: POINT_MASS_RADIUS_PROPERTY_ID.into(),
+            value: InspectableValue::Scalar(body.state().radius),
+        },
+        PhenomenonPropertySnapshot {
+            id: POINT_MASS_DENSITY_PROPERTY_ID.into(),
+            value: InspectableValue::Scalar(body.state().average_density),
+        },
+        PhenomenonPropertySnapshot {
+            id: POINT_MASS_POSITION_PROPERTY_ID.into(),
+            value: InspectableValue::Vector(body.state().position.0.to_vec()),
+        },
+        PhenomenonPropertySnapshot {
+            id: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
+            value: InspectableValue::Vector(body.state().velocity.0.to_vec()),
+        },
+    ]
+}

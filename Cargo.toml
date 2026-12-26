@@ -1,9 +1,10 @@
 [workspace]
 members = [
     "crates/usf-core",
-    "crates/content/usf-poc",
-    "crates/integrations/usf-bevy-host",
-    "crates/apps/usf-runtime-workbench",
+    "crates/usf-poc",
+    "crates/usf-bevy-host",
+    "crates/usf-runtime-workbench",
+    "crates/usf-runtime-workbench-ui",
 ]
-default-members = ["crates/apps/usf-runtime-workbench"]
+default-members = ["crates/usf-runtime-workbench"]
 resolver = "2"

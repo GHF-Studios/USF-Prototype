@@ -2770,12 +2770,18 @@ dependencies = [
 name = "usf-runtime-workbench"
 version = "0.0.1"
 dependencies = [
- "bevy_app",
- "bevy_ecs",
+ "usf-core",
+ "usf-poc",
+ "usf-runtime-workbench-ui",
+]
+
+[[package]]
+name = "usf-runtime-workbench-ui"
+version = "0.0.1"
+dependencies = [
  "eframe",
  "usf-bevy-host",
  "usf-core",
- "usf-poc",
 ]
 
 [[package]]

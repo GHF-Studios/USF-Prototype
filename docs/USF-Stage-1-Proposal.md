@@ -1,6 +1,6 @@
 # USF Stage 1 — Provisional Architecture Proposal
 
-**Status:** working proposal; Stage 0 is open. Runtime host and state exchange currently live in the app-owned `runtime_api` module of `usf-runtime-workbench`; this location does not claim an external reusable host API. `usf-core` contains the fundamental semantic contracts. Whole-system runtime semantics and scenario decisions remain open.
+**Status:** working proposal; Stage 0 is open. `usf-core` owns backend-neutral Universe definition/state lifecycle and fundamental semantic contracts. `usf-bevy-host` owns Bevy execution and the repo-local runtime interaction contract. The eframe UI lives in `usf-runtime-workbench-ui`; `usf-runtime-workbench` composes it with the statically linked POC. Whole-system runtime semantics and scenario decisions remain open.
 
 This document turns the Living Research Map's Stage 1 gate into a reviewable whole-system experiment. B01–B08 retain their research meaning. POC scenario evidence and reusable core guarantees are separate: implementing a scenario in `usf-poc` does not establish a contract in `usf-core`. The earlier integrated-baseline rationale is retained below; its responsibilities are research obligations for the experiment, not a required core API.
 
@@ -20,7 +20,7 @@ The proposed envelope for those research scenarios is:
 
 These are whole-system scope proposals only. The address, cadence, generation rule, model composition policy, and execution limits remain undecided. No field grid, ECS schema, scheduler schema, or storage representation is implied. This scenario envelope does not replace the current gravity experiment: it declares and traverses Scale 0 only. Visiting empty scales would not satisfy multiscale research.
 
-The current boundary keeps `usf-core` backend-free and small, with typed Field access, Phenomenon identity, and authored definition inventory. The workbench runtime protocol lives in `usf-runtime-workbench/src/runtime_api`. `usf-bevy-host` owns the Bevy `App`, World and schedules; the POC owns the two-mass definition and its explicit Rust installation function in `usf-poc/src/bevy/gravity.rs`. Rust graph composition tooling and the separate Definition Workbench have been removed. This boundary decision does not by itself complete Stage 1.
+The current boundary keeps `usf-core` backend-free and small, with typed Field access, Phenomenon identity, authored definition inventory, and Universe lifecycle contracts. The host runtime protocol lives in `usf-bevy-host::runtime_interface`; it is not part of Core ontology or an external portability claim. The UI library is separate from the app composition root. The POC owns its two-mass definition and explicit Rust installation under `usf-poc/usf-content/universes/`. Rust graph composition tooling and the separate Definition Workbench have been removed. This boundary decision does not by itself complete Stage 1.
 
 ## 2. Responsibilities that need contracts
 

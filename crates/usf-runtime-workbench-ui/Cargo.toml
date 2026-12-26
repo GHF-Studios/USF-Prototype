@@ -1,0 +1,9 @@
+[package]
+name = "usf-runtime-workbench-ui"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+usf-core = { path = "../usf-core" }
+usf-bevy-host = { path = "../usf-bevy-host" }
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }

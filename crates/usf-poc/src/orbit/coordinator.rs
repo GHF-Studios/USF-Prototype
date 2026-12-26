@@ -1,0 +1,421 @@
+//! POC integration joining classification, model selection, and candidate
+//! evolution. Accepted classifications live in Semantic State; the selected
+//! evolution model is coordinator state. Both advance through one prepared
+//! transition.
+
+use super::{
+    evolution::{self, KeplerState},
+    mechanics::{OrbitPair, OrbitalElements},
+};
+use crate::{
+    transition_error::{OrbitalTransitionError, TransitionStateError},
+    usf_content::{
+        kernels::gravity::{self as gravity_kernel, GravitySettings},
+        phenomena::point_mass::PointMass,
+    },
+};
+use usf_core::classifier::Classifier;
+use usf_core::field::FieldId;
+
+use super::model_selection::{
+    self as model_selection, ActiveModel, KeplerSelection, NBodySelection,
+};
+use crate::usf_content::classifiers::orbit::{
+    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
+    OrbitalClassifier, OrbitalClassifierDefinition,
+};
+use crate::usf_content::semantic_states::orbit::{
+    OrbitalClassification, OrbitalClassificationSubject, OrbitalDiagnostics, OrbitalProvenance,
+    OrbitalSemanticStateInstance,
+};
+
+/// POC integration coordinator joining classification, model selection, and
+/// candidate evolution at the state-transition boundary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrbitalCoordinator {
+    pub classifier: OrbitalClassifier,
+    pub diagnostics: OrbitalDiagnostics,
+    pub provenance: OrbitalProvenance,
+    active_model: ActiveModel,
+}
+
+/// A complete POC transition candidate. The caller publishes physical state,
+/// accepted classification, selected model, classifier memory, and dependent
+/// Fields together only after preparation succeeds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedOrbitalStep {
+    pub masses: Vec<PointMass>,
+    pub coordinator: OrbitalCoordinator,
+    pub semantic_state: OrbitalSemanticStateInstance,
+}
+
+impl OrbitalCoordinator {
+    pub fn new(classifier_definition: OrbitalClassifierDefinition) -> Self {
+        Self {
+            classifier: OrbitalClassifier::new(classifier_definition),
+            diagnostics: OrbitalDiagnostics {
+                perturbation_ratio: 0.0,
+                reason: "Waiting for stable two-body elliptic motion".into(),
+            },
+            provenance: OrbitalProvenance {
+                simulation_time: 0.0,
+                segment_id: 0,
+            },
+            active_model: ActiveModel::SoftenedNBody,
+        }
+    }
+
+    pub(crate) const fn active_model(&self) -> ActiveModel {
+        self.active_model
+    }
+
+    /// Validate the POC's current policy coupling between a classification
+    /// and its selected evolution model before publishing either one.
+    pub(crate) fn is_coherent_with(&self, semantic_state: &OrbitalSemanticStateInstance) -> bool {
+        let classification_is_orbit = matches!(
+            semantic_state.state(),
+            OrbitalClassification::EllipticPair { .. }
+        );
+        let model_is_kepler = self.active_model == ActiveModel::KeplerTwoBody;
+        semantic_state
+            .state()
+            .is_coherent_with(semantic_state.subject())
+            && classification_is_orbit == model_is_kepler
+    }
+
+    /// Prepare one physical and semantic transition without changing this
+    /// coordinator. The caller owns the publication decision.
+    pub fn prepare_step(
+        &self,
+        semantic_state: &OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+        ensure_transition_coherence(self, semantic_state)?;
+        let mut coordinator = self.clone();
+        let mut semantic_state = semantic_state.clone();
+        let masses =
+            coordinator.advance(&mut semantic_state, masses, source_field, sources, settings)?;
+        ensure_transition_coherence(&coordinator, &semantic_state)?;
+        Ok(PreparedOrbitalStep {
+            masses,
+            coordinator,
+            semantic_state,
+        })
+    }
+
+    /// Candidate elements are derived from the latest state immediately before
+    /// a handoff. This mutates only the private candidate in `prepare_step`.
+    fn advance(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+        if self.active_model == ActiveModel::KeplerTwoBody {
+            return self.advance_kepler(semantic_state, masses, source_field, sources, settings);
+        }
+
+        let next = evolution::advance_n_body(masses, sources, settings)?;
+        self.provenance.simulation_time += settings.dt;
+        self.classify_n_body_step(semantic_state, source_field, sources, settings, &next);
+        Ok(next)
+    }
+
+    fn advance_kepler(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+        let pair = semantic_state.subject().pair().ok_or(
+            OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
+        )?;
+        match model_selection::during_kepler(
+            pair,
+            semantic_state.subject().source_field(),
+            source_field,
+            masses,
+            sources,
+        ) {
+            KeplerSelection::ReturnToNBody(pair) => {
+                // Build the replacement first: failure leaves the orbit active.
+                let next = evolution::advance_n_body(masses, sources, settings)?;
+                self.diagnostics.perturbation_ratio =
+                    differential_perturbation_ratio(pair, sources, settings.gravitational_constant);
+                self.leave_orbit(
+                    semantic_state,
+                    "external Phenomena require full N-body trajectories; differential influence recorded",
+                );
+                self.provenance.simulation_time += settings.dt;
+                Ok(next)
+            }
+            KeplerSelection::Continue(pair) => {
+                let OrbitalClassification::EllipticPair {
+                    elements,
+                    barycenter,
+                    barycenter_velocity,
+                } = semantic_state.state()
+                else {
+                    return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                        TransitionStateError::NoActiveElements,
+                    ));
+                };
+                let (next, evolved) = evolution::advance_kepler(
+                    KeplerState {
+                        pair,
+                        elements: *elements,
+                        barycenter: *barycenter,
+                        barycenter_velocity: *barycenter_velocity,
+                    },
+                    masses,
+                    settings,
+                )?;
+                if let OrbitalClassification::EllipticPair {
+                    elements,
+                    barycenter,
+                    barycenter_velocity,
+                } = semantic_state.state_mut()
+                {
+                    *elements = evolved.elements;
+                    *barycenter = evolved.barycenter;
+                    *barycenter_velocity = evolved.barycenter_velocity;
+                }
+                self.provenance.simulation_time += settings.dt;
+                Ok(next)
+            }
+        }
+    }
+
+    fn classify_n_body_step(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+        next: &[PointMass],
+    ) {
+        let observation = if model_selection::has_isolated_two_body_sources(next, sources) {
+            let classified = sources
+                .iter()
+                .filter(|source| source.state().mass().is_some_and(|mass| mass > 0.0))
+                .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
+                .collect::<Vec<_>>();
+            self.classifier.classify(&OrbitalClassificationInputs {
+                source_field: source_field.clone(),
+                masses: &classified,
+                gravitational_constant: settings.gravitational_constant,
+            })
+        } else {
+            self.classifier.reset();
+            ClassificationObservation::NoCandidate {
+                reason: "Trajectory mode: the mass Field is not an isolated two-body source set"
+                    .into(),
+            }
+        };
+
+        self.diagnostics.perturbation_ratio = 0.0;
+        self.diagnostics.reason = observation.reason().to_owned();
+        match model_selection::after_n_body(&observation) {
+            NBodySelection::Continue => {}
+            NBodySelection::EnterKepler(classification) => {
+                self.enter_orbit(semantic_state, classification);
+            }
+        }
+    }
+
+    pub fn prepare_element_edit(
+        &self,
+        semantic_state: &OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        source_field: &FieldId,
+        sources: &[PointMass],
+        settings: GravitySettings,
+        elements: OrbitalElements,
+    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+        ensure_transition_coherence(self, semantic_state)?;
+        let mut coordinator = self.clone();
+        let mut semantic_state = semantic_state.clone();
+        if coordinator.active_model != ActiveModel::KeplerTwoBody {
+            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                TransitionStateError::ElementEditRequiresActiveOrbit,
+            ));
+        }
+        let pair = semantic_state.subject().pair().ok_or(
+            OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
+        )?;
+        if matches!(
+            model_selection::during_kepler(
+                pair,
+                semantic_state.subject().source_field(),
+                source_field,
+                masses,
+                sources,
+            ),
+            KeplerSelection::ReturnToNBody(_)
+        ) {
+            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                TransitionStateError::NoActivePair,
+            ));
+        }
+        let OrbitalClassification::EllipticPair {
+            elements: current_elements,
+            barycenter,
+            barycenter_velocity,
+        } = semantic_state.state()
+        else {
+            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                TransitionStateError::NoActiveElements,
+            ));
+        };
+        let next = evolution::apply_elements(
+            KeplerState {
+                pair,
+                elements: *current_elements,
+                barycenter: *barycenter,
+                barycenter_velocity: *barycenter_velocity,
+            },
+            masses,
+            settings.gravitational_constant,
+            elements,
+        )?;
+        if let OrbitalClassification::EllipticPair {
+            elements: current_elements,
+            ..
+        } = semantic_state.state_mut()
+        {
+            *current_elements = elements;
+        }
+        ensure_transition_coherence(&coordinator, &semantic_state)?;
+        coordinator.provenance.segment_id = coordinator.provenance.segment_id.saturating_add(1);
+        coordinator.diagnostics.reason = "Orbital elements edited; current state updated".into();
+        Ok(PreparedOrbitalStep {
+            masses: next,
+            coordinator,
+            semantic_state,
+        })
+    }
+
+    fn enter_orbit(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        classification: EllipticPairClassification,
+    ) {
+        *semantic_state.subject_mut() = OrbitalClassificationSubject::Pair {
+            source_field: classification.source_field,
+            pair: classification.pair,
+        };
+        *semantic_state.state_mut() = OrbitalClassification::EllipticPair {
+            elements: classification.elements,
+            barycenter: classification.barycenter,
+            barycenter_velocity: classification.barycenter_velocity,
+        };
+        self.active_model = ActiveModel::KeplerTwoBody;
+        self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
+    }
+
+    fn leave_orbit(&mut self, semantic_state: &mut OrbitalSemanticStateInstance, reason: &str) {
+        *semantic_state.subject_mut() = OrbitalClassificationSubject::Universe;
+        *semantic_state.state_mut() = OrbitalClassification::GravitationalTrajectory;
+        self.active_model = ActiveModel::SoftenedNBody;
+        self.classifier.reset();
+        self.diagnostics.reason = reason.into();
+        self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
+    }
+
+    pub fn reset_for_discontinuity(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        reason: &str,
+    ) {
+        *semantic_state.subject_mut() = OrbitalClassificationSubject::Universe;
+        *semantic_state.state_mut() = OrbitalClassification::GravitationalTrajectory;
+        self.active_model = ActiveModel::SoftenedNBody;
+        self.classifier.reset();
+        self.diagnostics.perturbation_ratio = 0.0;
+        self.diagnostics.reason = reason.into();
+        self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
+    }
+
+    pub fn note_external_bodies_added(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        masses: &[PointMass],
+        gravitational_constant: f64,
+    ) {
+        if let Some(pair) = semantic_state.subject().pair() {
+            self.diagnostics.perturbation_ratio =
+                differential_perturbation_ratio(pair, masses, gravitational_constant);
+        }
+        self.leave_orbit(
+            semantic_state,
+            "external Phenomena require full N-body trajectories; differential influence recorded",
+        );
+    }
+}
+
+fn ensure_transition_coherence(
+    coordinator: &OrbitalCoordinator,
+    semantic_state: &OrbitalSemanticStateInstance,
+) -> Result<(), OrbitalTransitionError> {
+    if coordinator.is_coherent_with(semantic_state) {
+        Ok(())
+    } else {
+        Err(OrbitalTransitionError::InvalidCoordinatorState(
+            TransitionStateError::InconsistentSemanticState,
+        ))
+    }
+}
+
+fn differential_perturbation_ratio(
+    pair: OrbitPair,
+    masses: &[PointMass],
+    gravitational_constant: f64,
+) -> f64 {
+    let Some(first) = masses.iter().find(|body| body.id() == pair.first) else {
+        return f64::INFINITY;
+    };
+    let Some(second) = masses.iter().find(|body| body.id() == pair.second) else {
+        return f64::INFINITY;
+    };
+    let separation = second
+        .state()
+        .position
+        .subtract(first.state().position)
+        .magnitude();
+    let (Some(first_mass), Some(second_mass)) = (first.state().mass(), second.state().mass())
+    else {
+        return f64::INFINITY;
+    };
+    let reference = gravitational_constant * (first_mass + second_mass) / separation.powi(2);
+    if !reference.is_finite() || reference <= f64::MIN_POSITIVE {
+        return f64::INFINITY;
+    }
+    let external_sources = masses
+        .iter()
+        .filter(|body| body.id() != pair.first && body.id() != pair.second)
+        .cloned()
+        .collect::<Vec<_>>();
+    let first_acceleration = gravity_kernel::sample_unsoftened_field(
+        &external_sources,
+        gravitational_constant,
+        first.state().position,
+    );
+    let second_acceleration = gravity_kernel::sample_unsoftened_field(
+        &external_sources,
+        gravitational_constant,
+        second.state().position,
+    );
+    let (Ok(first_acceleration), Ok(second_acceleration)) =
+        (first_acceleration, second_acceleration)
+    else {
+        return f64::INFINITY;
+    };
+    second_acceleration.subtract(first_acceleration).magnitude() / reference
+}
