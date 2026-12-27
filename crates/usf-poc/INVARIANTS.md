@@ -36,7 +36,10 @@ current implementation; unresolved ontology is called out explicitly.
   `FieldRepresentation<MassField>` and
   `FieldRepresentation<GravitationalField>` components. Their representations
   are analytical procedures, not sampled grids. The same spherical procedure
-  values feed Mass Field sampling and the derived Gravity Field.
+  values feed Mass Field sampling and the derived Gravity Field. A
+  `FieldRepresentation<R>` contains one `FieldInstance<R>`; field preparation
+  already returns that complete instance, so installation and publication must
+  not wrap it in another `FieldInstance`.
 - The accepted orbital classification is an
   `AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>`
   component. Orbital classifier evidence, active evolution model, source

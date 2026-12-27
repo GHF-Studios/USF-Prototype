@@ -3,21 +3,21 @@
 //! This module adapts the POC's content types to the USF ECS substrate. The
 //! mass, gravity, and orbital algorithms remain in their content modules.
 
-use usf_app::{exclusive_system, App, Update};
+use usf_app::{App, Update, exclusive_system};
 use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
     phenomenon::PhenomenonId,
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     Entity, EntityRef, TableStorage, WorldMut, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
     runtime::transition::{
-        prepare_field_instances, PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
+        PocTransitionState, PreparedFieldInstances, PreparedPocTransition, prepare_field_instances,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -27,7 +27,7 @@ use crate::{
             Velocity,
         },
         semantic_states::orbit::{
-            OrbitalClassification, OrbitalClassificationSubject, ORBITAL_CLASSIFICATION_INSTANCE_ID,
+            ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification, OrbitalClassificationSubject,
         },
         universes::poc::PocUniverseDefinition,
     },
@@ -68,14 +68,8 @@ pub(crate) fn install(
         ));
     }
 
-    world.spawn(FieldRepresentation::new(FieldInstance::new(
-        FieldId::new(MassField::DEFINITION_ID),
-        mass_field,
-    )));
-    world.spawn(FieldRepresentation::new(FieldInstance::new(
-        FieldId::new(GravitationalField::DEFINITION_ID),
-        gravity_field,
-    )));
+    world.spawn(FieldRepresentation::new(mass_field));
+    world.spawn(FieldRepresentation::new(gravity_field));
     world.spawn(AcceptedSemanticState::new(
         definition.initial_semantic_state(),
     ));

@@ -11,11 +11,11 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
+        Dataset, FieldSamplingLayout, SourceIdentity,
         providers::{self, ProviderId, ProviderRequest},
         representations::{
-            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
+            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
         },
-        Dataset, FieldSamplingLayout, SourceIdentity,
     },
     ui::{browser, workspace_layout},
 };
@@ -255,6 +255,53 @@ impl FieldsPage {
         }
     }
 
+    fn draw_field_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        inventory: &DefinitionInventory,
+        field: &crate::runtime::FieldSnapshot,
+    ) {
+        ui.label(format!("Scale {} · {}", field.scale, field.representation));
+        let definition = inventory.fields.iter().find(|item| item.id == field.id);
+        if let Some(definition) = definition.filter(|item| !item.description.is_empty()) {
+            ui.add(egui::Label::new(&definition.description).truncate())
+                .on_hover_text(&definition.description);
+        }
+        let computed = definition
+            .is_some_and(|item| item.kind == usf_core::definition::FieldDefinitionKind::Computed);
+        if field.entries.is_empty() {
+            ui.weak(if computed {
+                "No sample addresses are included in this observation."
+            } else {
+                "No stored addresses are available."
+            });
+        } else if computed {
+            ui.weak("Sample addresses");
+            for entry in &field.entries {
+                ui.horizontal(|ui| {
+                    ui.monospace(&entry.address);
+                    ui.label(short_value(&entry.value));
+                });
+            }
+        } else {
+            for entry in &field.entries {
+                let choice = SourceChoice::Stored {
+                    field_id: field.id.clone(),
+                    address: entry.address.clone(),
+                };
+                if ui
+                    .selectable_label(
+                        self.selected.as_ref() == Some(&choice),
+                        format!("{} · {}", entry.address, short_value(&entry.value)),
+                    )
+                    .clicked()
+                {
+                    self.select(choice);
+                }
+            }
+        }
+    }
+
     fn draw_navigator(
         &mut self,
         ui: &mut egui::Ui,
@@ -281,57 +328,32 @@ impl FieldsPage {
         browser.scroll(ui, |ui| match section {
             FieldBrowserSection::Fields => {
                 ui.weak(format!("{} definitions", inventory.fields.len()));
-                let physical_fields = snapshot.fields.iter();
-                if physical_fields.clone().next().is_none() {
-                    ui.label("No stored Field representations at this scale.");
-                }
-                for field in physical_fields {
-                    ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
-                        ui.label(format!("Scale {} · {}", field.scale, field.representation));
-                        if let Some(definition) =
-                            inventory.fields.iter().find(|item| item.id == field.id)
-                        {
-                            if !definition.description.is_empty() {
-                                ui.add(egui::Label::new(&definition.description).truncate())
-                                    .on_hover_text(&definition.description);
-                            }
-                        }
-                        if field.entries.is_empty() {
-                            ui.weak(
-                                "No enumerable entries; choose the Field to render its values.",
-                            );
-                        }
-                        for entry in &field.entries {
-                            let choice = SourceChoice::Stored {
-                                field_id: field.id.clone(),
-                                address: entry.address.clone(),
-                            };
-                            if ui
-                                .selectable_label(
-                                    self.selected.as_ref() == Some(&choice),
-                                    format!("{} · {}", entry.address, short_value(&entry.value)),
-                                )
-                                .clicked()
-                            {
-                                self.select(choice);
-                            }
-                        }
-                    });
-                }
-                ui.separator();
-                ui.strong("Computed Fields");
                 let choices = computed_choices(inventory, snapshot);
-                if choices.is_empty() {
-                    ui.weak("No renderable computed Fields at this scale.");
+                if snapshot.fields.is_empty() {
+                    ui.label("No Fields are installed at this scale.");
                 }
-                for choice in choices {
-                    let label = choice.label(snapshot);
-                    if ui
-                        .selectable_label(self.selected.as_ref() == Some(&choice), label)
-                        .clicked()
-                    {
-                        self.select(choice);
-                    }
+                for field in &snapshot.fields {
+                    ui.push_id(("field", field.id.as_str()), |ui| {
+                        let computed = choices.iter().find(|choice| {
+                            matches!(choice, SourceChoice::Computed { field_id, .. } if field_id == &field.id)
+                        });
+                        if let Some(choice) = computed {
+                            let label = format!("{} · {}", field.name, field.value_type);
+                            let response = ui.selectable_label(self.selected.as_ref() == Some(choice), label);
+                            if response.clicked() {
+                                self.select(choice.clone());
+                            }
+                            response.on_hover_text(format!("Scale {} · {}", field.scale, field.representation));
+                        }
+                        let details_label = if computed.is_some() {
+                            "Field details".to_owned()
+                        } else {
+                            format!("{} · {}", field.name, field.value_type)
+                        };
+                        ui.collapsing(details_label, |ui| {
+                            self.draw_field_details(ui, inventory, field);
+                        });
+                    });
                 }
             }
             FieldBrowserSection::Contributions => {
