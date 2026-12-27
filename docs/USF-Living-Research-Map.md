@@ -8,6 +8,8 @@ A cumulative research inventory, not an approved architecture or exhaustive hist
 
 This checkpoint starts a research and discussion pass, not an implementation plan. The USF-Core/POC repository and USF-ECS prototype now contain substantial working machinery, but their existence does not settle whether the mechanisms express the intended USF ontology. Keep three evidence levels separate: a facility exists in a prototype; a USF-facing meaning has been proposed; that meaning has been agreed and demonstrated by content. Do not promote one level into another.
 
+The supporting evidence, competing models, current source paths, and proposed sequential discussion order are collected in [USF-Vision-Discussion-Research.md](USF-Vision-Discussion-Research.md). That brief is a discussion aid, not a second architecture authority; this map remains the cumulative research inventory.
+
 ### Current evidence and boundary tensions
 
 - **Scale:** Core UniverseDefinition requires a definition-owned scale identity type and scale-domain list, without assigning ontology. usf-bevy-host currently supplies SpatialScale(i32), and its traversal both sets ScaleContext and runs ScaleUpdate in a declared order. The POC uses only Scale 0. USF-ECS provides broad schedule composition, but the semantic dialect example does not yet show how a USF scale domain relates to those schedules. Thus the generic Core identity, the host’s spatial interpretation, and scheduling policy are currently distinct in theory but coupled in the host. The old 71-index traversal is gone; that does not resolve what Scale means.
