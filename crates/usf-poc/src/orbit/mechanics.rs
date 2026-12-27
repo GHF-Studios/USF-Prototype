@@ -3,7 +3,7 @@
 
 use crate::{
     math::Vec3,
-    usf_content::phenomena::point_mass::{PhenomenonId, PointMass},
+    usf_content::phenomena::point_mass::{PhenomenonId, PointMassBody},
 };
 
 const EPSILON: f64 = 1.0e-10;
@@ -106,7 +106,7 @@ pub enum OrbitError {
 /// state. Circular/equatorial singular angles use zero conventions.
 pub fn elements_from_state(
     pair: OrbitPair,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     gravitational_constant: f64,
 ) -> Result<(OrbitalElements, Vec3, Vec3), OrbitError> {
     if !gravitational_constant.is_finite() || gravitational_constant <= 0.0 {
@@ -235,13 +235,13 @@ pub fn elements_from_state(
 /// barycentric body states. Pair order is canonical by Phenomenon ID.
 pub fn pair_state_at(
     pair: OrbitPair,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     elements: OrbitalElements,
     barycenter: Vec3,
     barycenter_velocity: Vec3,
     gravitational_constant: f64,
     elapsed_seconds: f64,
-) -> Result<[PointMass; 2], OrbitError> {
+) -> Result<[PointMassBody; 2], OrbitError> {
     if !elements.is_valid()
         || !barycenter.is_finite()
         || !barycenter_velocity.is_finite()
@@ -284,7 +284,7 @@ pub fn pair_state_at(
     let current_barycenter = barycenter.add(barycenter_velocity.scale(elapsed_seconds));
     let first_mass_fraction = first_mass / total;
     let second_mass_fraction = second_mass / total;
-    let a = PointMass::new(
+    let a = PointMassBody::new(
         pair.first,
         crate::usf_content::phenomena::point_mass::PointMassState {
             radius: first.state().radius,
@@ -293,7 +293,7 @@ pub fn pair_state_at(
             velocity: barycenter_velocity.subtract(v.scale(second_mass_fraction)),
         },
     );
-    let b = PointMass::new(
+    let b = PointMassBody::new(
         pair.second,
         crate::usf_content::phenomena::point_mass::PointMassState {
             radius: second.state().radius,
@@ -312,7 +312,7 @@ pub fn pair_state_at(
     Ok([a, b])
 }
 
-fn unique_member(masses: &[PointMass], id: PhenomenonId) -> Result<&PointMass, OrbitError> {
+fn unique_member(masses: &[PointMassBody], id: PhenomenonId) -> Result<&PointMassBody, OrbitError> {
     let mut matching = masses.iter().filter(|mass| mass.id() == id);
     let member = matching.next().ok_or(OrbitError::MissingMember)?;
     if matching.next().is_some() {

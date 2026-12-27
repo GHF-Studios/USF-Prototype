@@ -6,14 +6,14 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use usf_bevy_host::runtime_interface::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 use usf_core::phenomenon::PhenomenonId;
+use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
     fields::integration::mass_field_sources,
     orbit::{mechanics, OrbitalCoordinator},
     usf_content::{
-        kernels::gravity::GravitySettings, phenomena::point_mass::PointMass,
+        kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,
         relations::mass_field_sources::MassFieldSources,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -28,12 +28,12 @@ pub(super) struct Frame {
     pub(super) simulation_time: f64,
     pub(super) segment_id: u64,
     pub(super) model: &'static str,
-    pub(super) masses: Vec<PointMass>,
+    pub(super) masses: Vec<PointMassBody>,
 }
 
 pub(super) fn snapshots(
     history: &VecDeque<Frame>,
-    current: &[PointMass],
+    current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
@@ -85,7 +85,7 @@ fn history_snapshots(history: &VecDeque<Frame>) -> Vec<TrajectorySnapshot> {
 }
 
 fn prediction_snapshots(
-    current: &[PointMass],
+    current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
@@ -144,7 +144,7 @@ fn prediction_snapshots(
 }
 
 fn ideal_orbit_snapshots(
-    current: &[PointMass],
+    current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,

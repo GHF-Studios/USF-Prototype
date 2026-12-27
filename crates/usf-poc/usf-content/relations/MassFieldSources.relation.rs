@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use usf_core::phenomenon::PhenomenonId;
 
-/// PointMass Phenomena selected to contribute to the POC's mass Field.
+/// PointMassBody Phenomena selected to contribute to the POC's mass Field.
 ///
 /// This is a content-authored Field-to-Phenomenon relation. An empty set means
 /// that no Phenomena contribute; it does not mean "all".

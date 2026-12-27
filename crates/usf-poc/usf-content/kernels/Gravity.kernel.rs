@@ -5,10 +5,10 @@ use crate::{
         gravity::GravitationalField,
         mass::{MassContribution, MassContributionField, MassField, MassFieldError},
     },
-    usf_content::phenomena::point_mass::PointMass,
+    usf_content::phenomena::point_mass::PointMassBody,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use usf_bevy_host::definition::KernelDefinition;
+use usf_core::definition::KernelDefinition;
 use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
     kernel::Kernel,
@@ -79,7 +79,7 @@ impl GravitySettings {
 }
 
 pub(crate) struct DriftedTarget {
-    body: PointMass,
+    body: PointMassBody,
     initial_acceleration: Vec3,
 }
 
@@ -146,10 +146,10 @@ where
 /// Advance the POC's target Phenomena under a Field sourced by the selected
 /// Phenomena. Source membership and evolution membership are independent.
 pub(crate) fn evolve(
-    targets: &[PointMass],
-    sources: &[PointMass],
+    targets: &[PointMassBody],
+    sources: &[PointMassBody],
     settings: GravitySettings,
-) -> Result<Vec<PointMass>, GravityError> {
+) -> Result<Vec<PointMassBody>, GravityError> {
     validate_settings(settings)?;
     validate_point_masses(targets)?;
     validate_point_masses(sources)?;
@@ -173,7 +173,7 @@ pub(crate) fn evolve(
 
 /// Apply the position half of velocity-Verlet using one computed gravity Field.
 pub(crate) fn drift_targets<F>(
-    targets: &[PointMass],
+    targets: &[PointMassBody],
     field: &F,
     dt: f64,
 ) -> Result<Vec<DriftedTarget>, GravityError>
@@ -223,7 +223,7 @@ pub(crate) fn kick_targets<F>(
     drifted: Vec<DriftedTarget>,
     field: &F,
     dt: f64,
-) -> Result<Vec<PointMass>, GravityError>
+) -> Result<Vec<PointMassBody>, GravityError>
 where
     F: FieldRead<Address = Vec3, Value = Vec3, Error = GravityError>,
 {
@@ -257,7 +257,7 @@ where
         .collect()
 }
 
-pub(crate) fn validate_point_masses(bodies: &[PointMass]) -> Result<(), GravityError> {
+pub(crate) fn validate_point_masses(bodies: &[PointMassBody]) -> Result<(), GravityError> {
     let mut ids = BTreeSet::new();
     for body in bodies {
         if !body.state().radius.is_finite()
@@ -286,7 +286,7 @@ fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
 }
 
 fn point_mass_field(
-    sources: &[PointMass],
+    sources: &[PointMassBody],
     settings: GravitySettings,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
@@ -298,7 +298,7 @@ fn point_mass_field(
 }
 
 pub(crate) fn unsoftened_point_mass_field(
-    sources: &[PointMass],
+    sources: &[PointMassBody],
     gravitational_constant: f64,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
     let mass = mass_field_from_point_masses(sources)?;
@@ -310,7 +310,7 @@ pub(crate) fn unsoftened_point_mass_field(
 }
 
 pub(crate) fn sample_unsoftened_field(
-    sources: &[PointMass],
+    sources: &[PointMassBody],
     gravitational_constant: f64,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {

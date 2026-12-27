@@ -1,0 +1,33 @@
+[package]
+name = "usf-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+
+[features]
+default = ["std", "reflection", "error_panic_hook", "async_executor", "backtrace", "multi_threaded"]
+std = ["bevy_app/std", "bevy_ecs/std", "usf-ecs/std"]
+reflection = ["bevy_app/bevy_reflect", "usf-ecs/reflection"]
+async_executor = ["usf-ecs/async_executor"]
+backtrace = ["usf-ecs/backtrace"]
+multi_threaded = ["usf-ecs/multi_threaded"]
+debug = ["usf-ecs/debug"]
+serialize = ["usf-ecs/serialize"]
+detailed_trace = ["usf-ecs/detailed_trace"]
+track_location = ["usf-ecs/track_location"]
+debug_stepping = ["bevy_app/bevy_debug_stepping", "bevy_ecs/bevy_debug_stepping"]
+critical-section = ["bevy_app/critical-section", "usf-ecs/critical-section"]
+error_panic_hook = ["bevy_app/error_panic_hook"]
+hotpatching = ["bevy_app/hotpatching", "usf-ecs/hotpatching"]
+reflect_auto_register = ["bevy_app/reflect_auto_register", "usf-ecs/reflect_auto_register"]
+reflect_functions = ["bevy_app/reflect_functions", "usf-ecs/reflect_functions"]
+trace = ["bevy_app/trace", "usf-ecs/trace"]
+web = ["bevy_app/web"]
+
+[dependencies]
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+usf-ecs = { workspace = true, default-features = false }
+variadics_please.workspace = true
+usf-ecs-macros = { path = "../usf-ecs-macros" }

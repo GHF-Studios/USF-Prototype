@@ -8,7 +8,7 @@ use crate::{
         ORBITAL_CLASSIFICATION_TYPE_NAME, PAIR_PROPERTY_ID, SOURCE_FIELD_PROPERTY_ID,
     },
 };
-use usf_bevy_host::runtime_interface::InspectableValue;
+use usf_core::runtime::InspectableValue;
 
 /// Project the POC semantic value to the shared runtime inspection contract.
 pub(super) fn orbital_semantic_state_value(

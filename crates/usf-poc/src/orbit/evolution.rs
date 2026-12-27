@@ -6,7 +6,7 @@ use crate::{
     transition_error::OrbitalTransitionError,
     usf_content::{
         kernels::gravity::{self as gravity_kernel, GravitySettings},
-        phenomena::point_mass::PointMass,
+        phenomena::point_mass::PointMassBody,
     },
 };
 
@@ -19,18 +19,18 @@ pub(crate) struct KeplerState {
 }
 
 pub(crate) fn advance_n_body(
-    masses: &[PointMass],
-    sources: &[PointMass],
+    masses: &[PointMassBody],
+    sources: &[PointMassBody],
     settings: GravitySettings,
-) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
     gravity_kernel::evolve(masses, sources, settings).map_err(Into::into)
 }
 
 pub(crate) fn advance_kepler(
     state: KeplerState,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     settings: GravitySettings,
-) -> Result<(Vec<PointMass>, KeplerState), OrbitalTransitionError> {
+) -> Result<(Vec<PointMassBody>, KeplerState), OrbitalTransitionError> {
     let pair_masses = pair_members(state.pair, masses)?;
     let propagated = orbit::pair_state_at(
         state.pair,
@@ -92,10 +92,10 @@ pub(crate) fn advance_kepler(
 
 pub(crate) fn apply_elements(
     state: KeplerState,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     gravitational_constant: f64,
     elements: OrbitalElements,
-) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
     if !elements.is_valid() {
         return Err(OrbitalTransitionError::Orbit(
             orbit::OrbitError::InvalidInput,
@@ -123,8 +123,8 @@ pub(crate) fn apply_elements(
 
 fn pair_members(
     pair: OrbitPair,
-    masses: &[PointMass],
-) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+    masses: &[PointMassBody],
+) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
     let first = masses
         .iter()
         .find(|body| body.id() == pair.first)
@@ -140,7 +140,7 @@ fn pair_members(
 
 fn orbital_mean_motion(
     elements: OrbitalElements,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     gravitational_constant: f64,
 ) -> Result<f64, OrbitError> {
     let mass_sum = masses

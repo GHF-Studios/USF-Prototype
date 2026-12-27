@@ -6,13 +6,13 @@ use crate::{
     usf_content::{
         fields::{gravity::GravitationalField, mass::MassField},
         kernels::gravity::{self, GravityError, GravityFieldInputs, GravitySettings},
-        phenomena::point_mass::PointMass,
+        phenomena::point_mass::PointMassBody,
         relations::mass_field_sources::MassFieldSources,
     },
 };
 
 pub(crate) fn prepare_field_instances(
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     sources: &MassFieldSources,
     settings: GravitySettings,
     active_model: ActiveModel,

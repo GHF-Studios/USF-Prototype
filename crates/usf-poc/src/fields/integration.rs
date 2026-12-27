@@ -1,18 +1,18 @@
 use crate::usf_content::{
     fields::mass::{MassContribution, MassField, MassFieldError},
-    phenomena::point_mass::PointMass,
+    phenomena::point_mass::PointMassBody,
     relations::mass_field_sources::MassFieldSources,
 };
 use usf_core::field::{FieldId, FieldInstance};
 
 fn contributing_masses<'a>(
-    masses: &'a [PointMass],
+    masses: &'a [PointMassBody],
     sources: &'a MassFieldSources,
-) -> impl Iterator<Item = &'a PointMass> + 'a {
+) -> impl Iterator<Item = &'a PointMassBody> + 'a {
     masses.iter().filter(|mass| sources.contains(mass.id()))
 }
 
-fn mass_contribution(mass: &PointMass) -> MassContribution {
+fn mass_contribution(mass: &PointMassBody) -> MassContribution {
     MassContribution {
         source_phenomenon_id: mass.id(),
         position: mass.state().position,
@@ -21,15 +21,18 @@ fn mass_contribution(mass: &PointMass) -> MassContribution {
     }
 }
 
-/// Project the Mass Field source relation onto live PointMass Phenomena.
+/// Project the Mass Field source relation onto live PointMassBody Phenomena.
 /// Non-members remain valid evolution targets; this only chooses Field sources.
-pub fn mass_field_sources(masses: &[PointMass], sources: &MassFieldSources) -> Vec<PointMass> {
+pub fn mass_field_sources(
+    masses: &[PointMassBody],
+    sources: &MassFieldSources,
+) -> Vec<PointMassBody> {
     contributing_masses(masses, sources).cloned().collect()
 }
 
-/// Project selected PointMass Phenomena into the mass Field input.
+/// Project selected PointMassBody Phenomena into the mass Field input.
 pub fn mass_field_contributions(
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     sources: &MassFieldSources,
 ) -> Vec<MassContribution> {
     contributing_masses(masses, sources)
@@ -37,9 +40,9 @@ pub fn mass_field_contributions(
         .collect()
 }
 
-/// Build the authored mass Field from the selected PointMass contributions.
+/// Build the authored mass Field from the selected PointMassBody contributions.
 pub fn mass_field_from_point_masses(
-    sources: &[PointMass],
+    sources: &[PointMassBody],
 ) -> Result<FieldInstance<MassField>, MassFieldError> {
     mass_field_from_contributions(sources.iter().map(mass_contribution))
 }

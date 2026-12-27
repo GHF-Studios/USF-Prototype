@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use usf_bevy_host::runtime_interface::{
+use usf_core::runtime::{
     InspectableValue, PhenomenonPropertyValue, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
 };
 
@@ -13,7 +13,7 @@ use crate::{
     orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
-            PointMass, PointMassState, POINT_MASS_DENSITY_PROPERTY_ID,
+            PointMassBody, PointMassState, POINT_MASS_DENSITY_PROPERTY_ID,
             POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID,
             POINT_MASS_VELOCITY_PROPERTY_ID,
         },
@@ -33,7 +33,7 @@ pub(super) fn apply(
         } => {
             let mut candidate = state
                 .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
                 let sources = state.mass_sources();
@@ -51,7 +51,7 @@ pub(super) fn apply(
             phenomenon_id: _,
             type_id,
         } => Err(RuntimeError(format!(
-            "no representation change from PointMass is defined for `{type_id}`"
+            "no representation change from PointMassBody is defined for `{type_id}`"
         ))),
         RuntimeCommand::CreatePhenomenon {
             type_id,
@@ -64,7 +64,7 @@ pub(super) fn apply(
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
             let mut candidate = state
                 .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
             match type_id.as_str() {
                 POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
@@ -85,7 +85,7 @@ pub(super) fn apply(
             state.require_mass_phenomenon(phenomenon_id)?;
             let candidate = state
                 .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0")
+                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0")
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
@@ -115,7 +115,7 @@ pub(super) fn apply(
             let elements = parse_orbital_elements(elements_value)?;
             let masses = state
                 .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
             if subject != super::observation::semantic_subject_snapshot(semantic_state.subject())
                 || semantic_state.subject().pair().is_none()
             {
@@ -127,7 +127,7 @@ pub(super) fn apply(
                 .transition_state()
                 .prepare_element_edit(&masses, &semantic_state, elements)
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            crate::bevy_integration::publish_transition(&mut state.runtime, prepared)
+            crate::execution::publish_transition(&mut state.runtime, prepared)
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
@@ -151,7 +151,7 @@ pub(super) fn apply(
             if changed {
                 let masses = state
                     .point_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs PointMass Phenomena at Scale 0");
+                    .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
                 state.replace_masses(
                     masses,
                     next_sources,
@@ -162,7 +162,7 @@ pub(super) fn apply(
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
-            "PointMass duplication requires CreatePhenomenon with copied properties".into(),
+            "PointMassBody duplication requires CreatePhenomenon with copied properties".into(),
         )),
     }
 }
@@ -218,7 +218,7 @@ fn orbital_elements_edit(
 pub(super) fn parse_point_mass_properties(
     phenomenon: usf_core::phenomenon::PhenomenonId,
     properties: Vec<PhenomenonPropertyValue>,
-) -> Result<PointMass, RuntimeError> {
+) -> Result<PointMassBody, RuntimeError> {
     let mut radius = None;
     let mut average_density = None;
     let mut position = None;
@@ -240,12 +240,16 @@ pub(super) fn parse_point_mass_properties(
             }
             (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(value)) => {
                 if position.replace(value).is_some() {
-                    return Err(RuntimeError("duplicate PointMass field `position`".into()));
+                    return Err(RuntimeError(
+                        "duplicate PointMassBody field `position`".into(),
+                    ));
                 }
             }
             (POINT_MASS_VELOCITY_PROPERTY_ID, InspectableValue::Vector(value)) => {
                 if velocity.replace(value).is_some() {
-                    return Err(RuntimeError("duplicate PointMass field `velocity`".into()));
+                    return Err(RuntimeError(
+                        "duplicate PointMassBody field `velocity`".into(),
+                    ));
                 }
             }
             ("phenomenon", _) => {
@@ -261,12 +265,12 @@ pub(super) fn parse_point_mass_properties(
                 _,
             ) => {
                 return Err(RuntimeError(format!(
-                    "invalid PointMass field `{property_id}`"
+                    "invalid PointMassBody field `{property_id}`"
                 )));
             }
             _ => {
                 return Err(RuntimeError(format!(
-                    "unknown PointMass field `{}`",
+                    "unknown PointMassBody field `{}`",
                     property_id
                 )));
             }
@@ -278,7 +282,7 @@ pub(super) fn parse_point_mass_properties(
         average_density
             .ok_or_else(|| RuntimeError("missing sphere field `average_density`".into()))?,
     )?;
-    Ok(PointMass::new(
+    Ok(PointMassBody::new(
         phenomenon,
         PointMassState {
             radius,
@@ -286,19 +290,19 @@ pub(super) fn parse_point_mass_properties(
             position: parse_vector(
                 "position",
                 position
-                    .ok_or_else(|| RuntimeError("missing PointMass field `position`".into()))?,
+                    .ok_or_else(|| RuntimeError("missing PointMassBody field `position`".into()))?,
             )?,
             velocity: parse_vector(
                 "velocity",
                 velocity
-                    .ok_or_else(|| RuntimeError("missing PointMass field `velocity`".into()))?,
+                    .ok_or_else(|| RuntimeError("missing PointMassBody field `velocity`".into()))?,
             )?,
         },
     ))
 }
 
 fn set_point_mass_property(
-    body: &mut PointMass,
+    body: &mut PointMassBody,
     property_id: &str,
     value: InspectableValue,
 ) -> Result<(), RuntimeError> {
@@ -320,12 +324,12 @@ fn set_point_mass_property(
         | (POINT_MASS_POSITION_PROPERTY_ID, _)
         | (POINT_MASS_VELOCITY_PROPERTY_ID, _) => {
             return Err(RuntimeError(format!(
-                "invalid PointMass field `{property_id}`"
+                "invalid PointMassBody field `{property_id}`"
             )));
         }
         _ => {
             return Err(RuntimeError(format!(
-                "unknown PointMass property `{property_id}`"
+                "unknown PointMassBody property `{property_id}`"
             )));
         }
     }
@@ -335,12 +339,12 @@ fn set_point_mass_property(
 fn parse_vector(name: &str, values: Vec<f64>) -> Result<Vec3, RuntimeError> {
     let axes: [f64; 3] = values.try_into().map_err(|_| {
         RuntimeError(format!(
-            "PointMass `{name}` must have exactly three coordinates"
+            "PointMassBody `{name}` must have exactly three coordinates"
         ))
     })?;
     if !axes.iter().all(|axis| axis.is_finite()) {
         return Err(RuntimeError(format!(
-            "PointMass `{name}` coordinates must be finite"
+            "PointMassBody `{name}` coordinates must be finite"
         )));
     }
     Ok(Vec3(axes))

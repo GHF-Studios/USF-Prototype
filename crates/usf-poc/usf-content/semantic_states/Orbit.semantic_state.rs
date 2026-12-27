@@ -1,7 +1,7 @@
 //! Content-defined orbital semantic state and transition diagnostics.
 
 use crate::orbit::mechanics::{OrbitPair, OrbitalElements};
-use usf_bevy_host::definition::{DefinitionProperty, SemanticStateDefinition};
+use usf_core::definition::{DefinitionProperty, SemanticStateDefinition};
 use usf_core::{
     field::FieldId,
     semantic_state::{SemanticState, SemanticStateId},

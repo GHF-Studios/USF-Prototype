@@ -622,7 +622,7 @@ fn draw_details(
 pub(crate) fn draw_property_controls(
     ui: &mut egui::Ui,
     item: &PhenomenonSnapshot,
-    definition: Option<&usf_bevy_host::definition::PhenomenonTypeDefinition>,
+    definition: Option<&usf_core::definition::PhenomenonTypeDefinition>,
 ) -> Vec<RuntimeCommand> {
     let mut pending = Vec::new();
     ui.push_id(item.id.get(), |ui| {

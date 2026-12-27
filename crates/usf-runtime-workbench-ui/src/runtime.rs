@@ -1,2 +1,2 @@
-pub use usf_bevy_host::definition::DefinitionInventory;
-pub use usf_bevy_host::runtime_interface::*;
+pub use usf_core::definition::DefinitionInventory;
+pub use usf_core::runtime::*;

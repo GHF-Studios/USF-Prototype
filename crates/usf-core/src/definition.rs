@@ -1,8 +1,8 @@
 //! Owned descriptions exchanged between hosted content and runtime tools.
 //!
-//! These are inspection values, not simulation identities or executable
-//! bindings. They live at the host boundary so Core remains limited to
-//! backend-neutral simulation contracts.
+//! These are authored descriptions for backend-neutral inspection. They are
+//! not simulation identities or executable bindings; content owns the Rust
+//! implementations, while this contract gives tools a stable description.
 
 /// Explicit authored descriptions exposed by one Universe Definition.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

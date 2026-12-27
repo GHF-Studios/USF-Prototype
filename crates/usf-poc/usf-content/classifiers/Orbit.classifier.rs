@@ -3,10 +3,10 @@
 use crate::{
     math::Vec3,
     orbit::mechanics::{self as orbit, OrbitPair, OrbitalElements},
-    usf_content::phenomena::point_mass::PointMass,
+    usf_content::phenomena::point_mass::PointMassBody,
 };
 use std::num::NonZeroU8;
-use usf_bevy_host::definition::ClassifierDefinition;
+use usf_core::definition::ClassifierDefinition;
 use usf_core::{classifier::Classifier, field::FieldId};
 
 /// POC-authored persistence requirement for accepting an elliptic-pair
@@ -103,7 +103,7 @@ impl ClassificationObservation {
 /// The subset and model parameter consumed by orbital recognition.
 pub struct OrbitalClassificationInputs<'a> {
     pub source_field: FieldId,
-    pub masses: &'a [PointMass],
+    pub masses: &'a [PointMassBody],
     pub gravitational_constant: f64,
 }
 

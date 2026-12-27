@@ -1,15 +1,16 @@
 use std::collections::VecDeque;
 
 use commands::apply as apply_command;
-use usf_bevy_host::definition::DefinitionInventory;
-use usf_bevy_host::{
-    runtime_interface::{
+use usf_app::{App, Update};
+use usf_core::{
+    definition::DefinitionInventory,
+    runtime::{
         InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
         RuntimeError, UniverseSnapshot,
     },
-    BevyEcsRuntime, SpatialScale, UniverseSeed,
 };
 use usf_core::{field::FieldRead, UniverseDefinition, UniverseState};
+use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
 mod commands;
@@ -21,29 +22,26 @@ mod semantic_state_projection;
 mod trajectory_observation;
 
 use crate::usf_content::relations::mass_field_sources::MassFieldSources;
-use crate::usf_content::semantic_states::orbit::{
-    OrbitalSemanticStateInstance, ORBITAL_CLASSIFICATION_INSTANCE_ID,
-};
+use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::usf_content::universes::poc::POINT_MASS_SCALE;
 use crate::{
     runtime::transition::PocTransitionState,
-    usf_content::universes::poc::PocUniverseDefinition,
-    usf_content::{phenomena::point_mass::PointMass, phenomena::point_mass::PointMassState},
+    usf_content::phenomena::point_mass::PointMassBody,
+    usf_content::universes::poc::{PocScale, PocUniverseDefinition},
 };
 
-fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> BevyEcsRuntime {
-    BevyEcsRuntime::create(
-        |context| {
-            context.set_spatial_scale_traversal(definition.scale_domains().iter().copied());
-            crate::bevy_integration::install(context, &definition);
-        },
-        UniverseSeed(seed),
-    )
+fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
+    let mut app = App::new();
+    definition
+        .install(seed, &mut app.world_mut())
+        .expect("validated POC composition installs into a fresh USF App");
+    crate::execution::register(&mut app);
+    app
 }
 
 impl UniverseDefinition for PocUniverseDefinition {
     type State = PocUniverseState;
-    type Scale = SpatialScale;
+    type Scale = PocScale;
 
     fn scale_domains(&self) -> &[Self::Scale] {
         PocUniverseDefinition::scale_domains(self)
@@ -57,7 +55,7 @@ impl UniverseDefinition for PocUniverseDefinition {
 pub struct PocUniverseState {
     seed: u64,
     definition: PocUniverseDefinition,
-    runtime: BevyEcsRuntime,
+    runtime: App,
     update_count: u64,
     next_phenomenon_id: u64,
     history: VecDeque<trajectory_observation::Frame>,
@@ -84,12 +82,12 @@ impl PocUniverseState {
         self.history.clear();
     }
 
-    fn selected_scale(context: &ObservationContext) -> Option<SpatialScale> {
+    fn selected_scale(context: &ObservationContext) -> Option<PocScale> {
         let label = match context.scale.as_deref() {
             Some(value) => value.parse::<i32>().ok()?,
             None => POINT_MASS_SCALE.label(),
         };
-        Some(SpatialScale::new(label))
+        Some(PocScale::new(label))
     }
 
     fn sample_field(
@@ -105,46 +103,51 @@ impl PocUniverseState {
         }
         let scale = scale
             .parse::<i32>()
-            .map(SpatialScale::new)
+            .map(PocScale::new)
             .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
+        if scale != POINT_MASS_SCALE {
+            return Err(RuntimeError(format!(
+                "No fields are installed at POC scale `{}`.",
+                scale.label()
+            )));
+        }
         let position = crate::math::Vec3([location[0], location[1], location[2]]);
         match field_id {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
                 let id = usf_core::field::FieldId::new(field_id);
-                self.runtime
-                    .field_instance::<crate::usf_content::fields::mass::MassField>(&id, scale)
-                    .ok_or_else(|| {
-                        RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
-                    })?
-                    .sample(&position)
-                    .map(|value| value.map(InspectableValue::Scalar))
-                    .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
+                crate::execution::field_instance::<crate::usf_content::fields::mass::MassField>(
+                    &self.runtime.world(),
+                    id.as_str(),
+                )
+                .ok_or_else(|| {
+                    RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
+                })?
+                .sample(&position)
+                .map(|value| value.map(InspectableValue::Scalar))
+                .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
             }
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
                 let id = usf_core::field::FieldId::new(field_id);
-                self.runtime
-                    .field_instance::<crate::usf_content::fields::gravity::GravitationalField>(
-                        &id, scale,
-                    )
-                    .ok_or_else(|| {
-                        RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
-                    })?
-                    .sample(&position)
-                    .map(|value| value.map(|vector| InspectableValue::Vector(vector.0.to_vec())))
-                    .map_err(|error| {
-                        RuntimeError(format!("Gravity Field sampling failed: {error:?}"))
-                    })
+                crate::execution::field_instance::<
+                    crate::usf_content::fields::gravity::GravitationalField,
+                >(&self.runtime.world(), id.as_str())
+                .ok_or_else(|| {
+                    RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
+                })?
+                .sample(&position)
+                .map(|value| value.map(|vector| InspectableValue::Vector(vector.0.to_vec())))
+                .map_err(|error| RuntimeError(format!("Gravity Field sampling failed: {error:?}")))
             }
             _ => Ok(None),
         }
     }
 
-    fn point_masses(&self, scale: SpatialScale) -> Option<Vec<PointMass>> {
-        self.runtime.phenomena::<PointMassState>(scale)
+    fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
+        (scale == POINT_MASS_SCALE).then(|| crate::execution::point_masses(self.runtime.world()))
     }
 
     fn transition_state(&self) -> PocTransitionState {
-        crate::bevy_integration::transition_state(&self.runtime)
+        crate::execution::transition_state(&self.runtime)
     }
 
     fn coordinator(&self) -> crate::orbit::OrbitalCoordinator {
@@ -157,7 +160,7 @@ impl PocUniverseState {
 
     fn replace_masses(
         &mut self,
-        masses: Vec<PointMass>,
+        masses: Vec<PointMassBody>,
         sources: MassFieldSources,
         discontinuity_reason: Option<&str>,
     ) -> Result<(), RuntimeError> {
@@ -174,7 +177,7 @@ impl PocUniverseState {
                 discontinuity_reason,
             )
             .map_err(|error| RuntimeError(error.to_string()))?;
-        crate::bevy_integration::publish_transition(&mut self.runtime, prepared)
+        crate::execution::publish_transition(&mut self.runtime, prepared)
             .map_err(|error| RuntimeError(error.to_string()))
     }
 }
@@ -216,8 +219,8 @@ impl UniverseState for PocUniverseState {
     type Error = RuntimeError;
 
     fn step(&mut self) -> Result<(), Self::Error> {
-        self.runtime.update();
-        if let Some(error) = crate::bevy_integration::step_error(&self.runtime) {
+        self.runtime.run_schedule(Update);
+        if let Some(error) = crate::execution::step_error(&self.runtime) {
             return Err(RuntimeError(error.to_string()));
         }
         self.update_count += 1;
@@ -265,11 +268,6 @@ impl PocUniverseState {
     }
 
     fn semantic_state(&self) -> Option<OrbitalSemanticStateInstance> {
-        self.runtime
-            .semantic_state(
-                &usf_core::semantic_state::SemanticStateId::new(ORBITAL_CLASSIFICATION_INSTANCE_ID),
-                POINT_MASS_SCALE,
-            )
-            .cloned()
+        crate::execution::orbital_semantic_state(self.runtime.world())
     }
 }

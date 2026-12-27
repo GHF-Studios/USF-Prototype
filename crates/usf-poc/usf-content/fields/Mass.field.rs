@@ -1,5 +1,5 @@
 use crate::{math::Vec3, usf_content::classifiers::mass as mass_classifier};
-use usf_bevy_host::definition::{FieldDefinition, FieldDefinitionKind};
+use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::FieldRead;
 
 /// A mass Field that exposes its procedural contributions to compatible
@@ -49,6 +49,7 @@ impl MassContribution {
 
 /// Analytical scalar density Field composed from uniform spherical sources.
 /// Overlapping spheres add density; there is no stored grid.
+#[derive(Clone)]
 pub struct MassField {
     contributions: Vec<MassContribution>,
 }

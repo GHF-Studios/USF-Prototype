@@ -1,7 +1,7 @@
 //! Runtime interaction contract for hosted Universe content.
 
 use crate::definition::DefinitionInventory;
-use usf_core::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseState};
+use crate::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseState};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -12,7 +12,7 @@ pub struct ObservationContext {
     pub selected_phenomenon: Option<PhenomenonId>,
 }
 
-/// Observation and mutation operations exposed by content hosted through Bevy.
+/// Observation and mutation operations exposed by one authored Universe.
 pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     /// Descriptions belonging to the exact authored definition that created
     /// this runtime state.

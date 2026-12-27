@@ -2,13 +2,11 @@
 
 This document records the behavioral meaning of the Core contracts for
 architectural review. It is not a test plan or an endorsement of every
-adjacent tool or integration API as a Core responsibility. Core owns the
-backend-neutral `UniverseDefinition` and `UniverseState` lifecycle contracts.
-Observation, Field sampling requests, and runtime mutation exchange belong to
-`usf-bevy-host`; eframe presentation belongs to
-`usf-runtime-workbench-ui`. POC-specific Bevy installation is authored in
-`crates/usf-poc/usf-content/`; the generic host owns the Bevy app,
-World, and schedules.
+adjacent tool or integration API as a Core responsibility. Core owns
+backend-neutral simulation contracts and the typed, data-only exchange used by
+runtime tools. The POC owns content definitions, observations, and command
+semantics; `usf-ecs` and `usf-app` provide Bevy-backed execution; the workbench
+UI presents the Core exchange without depending on Bevy or POC types.
 
 ## Storage-independent Field reads
 
@@ -48,11 +46,13 @@ the content-defined Universe once and `reset` restores its initial state.
 Each definition also declares its own scale identity type and scale domains.
 Core does not interpret those values as spatial magnitude, hierarchy, or
 execution order; host/content integrations choose those meanings explicitly.
-Core does not define how tools observe that state, sample a Field, or request
-a mutation. Those operations, their owned exchange values, and data-only
-inspection descriptions are integration contracts, not Core language
-concepts. The POC owns content descriptions and behavior; the workbench UI
-consumes the host interaction contract.
+`RuntimeAccess` is a backend-neutral exchange contract layered on the
+`UniverseState` lifecycle. It defines owned observation, sampling, command,
+and description values, but does not choose how content validates or applies
+commands, how a Field represents data, or how the UI renders a snapshot. The
+POC owns those concrete projections and mutation rules. These app-facing
+contracts live in Core so the workbench UI needs no POC- or backend-specific
+dependency; they are not themselves a universal simulation ontology.
 
 ## Scope
 

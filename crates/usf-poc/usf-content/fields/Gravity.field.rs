@@ -2,11 +2,12 @@ use crate::{
     math::Vec3, usf_content::fields::mass::MassContribution,
     usf_content::kernels::gravity::GravityError,
 };
-use usf_bevy_host::definition::{FieldDefinition, FieldDefinitionKind};
+use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::FieldRead;
 
 /// Computed vector Field built from the Mass Field's identified spherical
 /// procedures. No sampled grid is required.
+#[derive(Clone)]
 pub struct GravitationalField {
     pub(crate) contributions: Vec<MassContribution>,
     pub(crate) gravitational_constant: f64,

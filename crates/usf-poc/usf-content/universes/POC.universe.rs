@@ -4,7 +4,7 @@ use crate::{
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         kernels::gravity::{self, GravityError, GravitySettings},
-        phenomena::point_mass::{PointMass, PointMassState, MASS_A_ID, MASS_B_ID},
+        phenomena::point_mass::{PointMass, PointMassBody, PointMassState, MASS_A_ID, MASS_B_ID},
         relations::mass_field_sources::MassFieldSources,
         semantic_states::orbit::{
             initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
@@ -12,10 +12,27 @@ use crate::{
     },
 };
 use std::collections::BTreeSet;
-use usf_bevy_host::{definition::DefinitionInventory, SpatialScale};
+use usf_core::definition::DefinitionInventory;
 use usf_core::{field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId};
+use usf_ecs::semantic::UniverseComposition;
+use usf_ecs::WorldMut;
 
-pub const POINT_MASS_SCALE: SpatialScale = SpatialScale::new(0);
+/// The POC's single declared scale. Core gives this identity no spatial or
+/// scheduling interpretation; the current content chooses the integer label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PocScale(i32);
+
+impl PocScale {
+    pub const fn new(label: i32) -> Self {
+        Self(label)
+    }
+
+    pub const fn label(self) -> i32 {
+        self.0
+    }
+}
+
+pub const POINT_MASS_SCALE: PocScale = PocScale::new(0);
 
 /// Authored categories that make up this POC Universe.
 ///
@@ -33,7 +50,7 @@ pub struct PocContent {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocPhenomena {
-    pub point_masses: Vec<PointMass>,
+    pub point_masses: Vec<PointMassBody>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,7 +80,7 @@ pub struct PocSemanticStates {
 /// Validated authored configuration for one POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocUniverseDefinition {
-    scale_domains: [SpatialScale; 1],
+    scale_domains: [PocScale; 1],
     content: PocContent,
 }
 
@@ -116,7 +133,7 @@ impl PocUniverseDefinition {
         Self::new(
             GravitySettings::default(),
             vec![
-                PointMass::new(
+                PointMassBody::new(
                     MASS_A_ID,
                     PointMassState {
                         radius: 0.1,
@@ -125,7 +142,7 @@ impl PocUniverseDefinition {
                         velocity: Vec3([0.0, -0.5, 0.0]),
                     },
                 ),
-                PointMass::new(
+                PointMassBody::new(
                     MASS_B_ID,
                     PointMassState {
                         radius: 0.1,
@@ -141,9 +158,9 @@ impl PocUniverseDefinition {
 
     pub fn new(
         settings: GravitySettings,
-        initial_masses: Vec<PointMass>,
+        initial_masses: Vec<PointMassBody>,
     ) -> Result<Self, PocUniverseError> {
-        let mass_sources = MassFieldSources::new(initial_masses.iter().map(PointMass::id));
+        let mass_sources = MassFieldSources::new(initial_masses.iter().map(PointMassBody::id));
         Self::from_content(PocContent {
             phenomena: PocPhenomena {
                 point_masses: initial_masses,
@@ -174,7 +191,7 @@ impl PocUniverseDefinition {
         &self.content
     }
 
-    pub fn scale_domains(&self) -> &[SpatialScale] {
+    pub fn scale_domains(&self) -> &[PocScale] {
         &self.scale_domains
     }
 
@@ -187,7 +204,7 @@ impl PocUniverseDefinition {
         self.content.classifiers.orbital
     }
 
-    pub fn initial_masses(&self) -> &[PointMass] {
+    pub fn initial_masses(&self) -> &[PointMassBody] {
         &self.content.phenomena.point_masses
     }
 
@@ -260,7 +277,7 @@ impl PocUniverseDefinition {
     /// these descriptions do not discover or install executable content.
     pub fn inventory(&self) -> DefinitionInventory {
         DefinitionInventory {
-            phenomenon_types: vec![PointMassState::definition()],
+            phenomenon_types: vec![PointMass::definition()],
             fields: vec![
                 crate::usf_content::fields::mass::MassField::definition(),
                 crate::usf_content::fields::gravity::GravitationalField::definition(),
@@ -274,6 +291,19 @@ impl PocUniverseDefinition {
                 crate::usf_content::semantic_states::orbit::OrbitalClassification::definition(),
             ],
         }
+    }
+}
+
+impl UniverseComposition for PocUniverseDefinition {
+    type Scale = PocScale;
+    type InstallError = PocUniverseError;
+
+    fn scale_domains(&self) -> &[Self::Scale] {
+        self.scale_domains()
+    }
+
+    fn install(&self, seed: u64, world: &mut WorldMut<'_>) -> Result<(), Self::InstallError> {
+        crate::execution::install(world, self, seed)
     }
 }
 
@@ -292,7 +322,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         Err(GravityError::InvalidBody(id)) => {
             return Err(PocUniverseError::InvalidPhenomenonState(id));
         }
-        Err(_) => unreachable!("PointMass validation only returns identity/state errors"),
+        Err(_) => unreachable!("PointMassBody validation only returns identity/state errors"),
     }
     if let Some(unknown) = mass_sources.ids().iter().find(|id| {
         !initial_masses

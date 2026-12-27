@@ -1,6 +1,6 @@
 use crate::usf_content::phenomena::point_mass::PointMassState;
-use usf_bevy_host::definition::ClassifierDefinition;
 use usf_core::classifier::Classifier;
+use usf_core::definition::ClassifierDefinition;
 
 pub const DEFINITION_ID: &str = "spherical-mass-classifier";
 pub const INPUT_PHENOMENON_TYPE_IDS: &[&str] =
@@ -58,7 +58,7 @@ pub fn classify_sphere(radius: f64, average_density: f64) -> Option<MassClassifi
     })
 }
 
-/// Classify a PointMass state without constructing a classifier object.
+/// Classify a PointMassBody state without constructing a classifier object.
 pub fn classify(state: &PointMassState) -> Option<MassClassification> {
     MassClassifier.classify(state)
 }

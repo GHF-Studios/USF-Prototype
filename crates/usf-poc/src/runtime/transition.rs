@@ -7,7 +7,7 @@ use crate::{
     transition_error::OrbitalTransitionError,
     usf_content::{
         kernels::gravity::{self as gravity_kernel, GravitySettings},
-        phenomena::point_mass::PointMass,
+        phenomena::point_mass::PointMassBody,
         relations::mass_field_sources::MassFieldSources,
         semantic_states::orbit::OrbitalSemanticStateInstance,
         universes::poc::PocUniverseDefinition,
@@ -21,7 +21,7 @@ mod fields;
 pub(crate) use fields::{prepare_field_instances, PreparedFieldInstances};
 
 /// Mutable state used by the POC's gravity evolution and orbit classification.
-/// The Bevy integration stores this POC-owned value in its private resource wrapper.
+/// The POC's USF ECS integration stores this value in its transition resource.
 #[derive(Clone)]
 pub struct PocTransitionState {
     coordinator: OrbitalCoordinator,
@@ -32,7 +32,7 @@ pub struct PocTransitionState {
 
 /// A prepared POC transition awaiting Field preflight and publication.
 pub struct PreparedPocTransition {
-    pub masses: Vec<PointMass>,
+    pub masses: Vec<PointMassBody>,
     pub semantic_state: OrbitalSemanticStateInstance,
     pub coordinator: OrbitalCoordinator,
     pub mass_sources: MassFieldSources,
@@ -63,7 +63,7 @@ impl PocTransitionState {
     /// Prepare one transition without changing hosted state or coordinator state.
     pub(crate) fn prepare_step(
         &self,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         semantic_state: &OrbitalSemanticStateInstance,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
         let sources = mass_field_sources(masses, &self.mass_sources);
@@ -89,9 +89,9 @@ impl PocTransitionState {
     /// Resolve a Phenomenon or mass-membership edit against current orbital state.
     pub fn prepare_mass_edit(
         &self,
-        current_masses: &[PointMass],
+        current_masses: &[PointMassBody],
         current_semantic_state: &OrbitalSemanticStateInstance,
-        candidate_masses: Vec<PointMass>,
+        candidate_masses: Vec<PointMassBody>,
         next_sources: MassFieldSources,
         discontinuity_reason: Option<&str>,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
@@ -142,7 +142,7 @@ impl PocTransitionState {
     /// accepted-state changes.
     pub(crate) fn prepare_element_edit(
         &self,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         semantic_state: &OrbitalSemanticStateInstance,
         elements: crate::orbit::mechanics::OrbitalElements,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
@@ -183,7 +183,7 @@ impl PocTransitionState {
     }
 }
 
-fn same_phenomena(current: &[PointMass], candidate: &[PointMass]) -> bool {
+fn same_phenomena(current: &[PointMassBody], candidate: &[PointMassBody]) -> bool {
     current.len() == candidate.len()
         && current
             .iter()
@@ -191,7 +191,7 @@ fn same_phenomena(current: &[PointMass], candidate: &[PointMass]) -> bool {
             .all(|(current, candidate)| current.id() == candidate.id())
 }
 
-fn influencing_sources(masses: &[PointMass], sources: &MassFieldSources) -> Vec<PointMass> {
+fn influencing_sources(masses: &[PointMassBody], sources: &MassFieldSources) -> Vec<PointMassBody> {
     mass_field_sources(masses, sources)
         .into_iter()
         .filter(|mass| mass.state().mass().is_some_and(|mass| mass > 0.0))

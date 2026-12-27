@@ -11,7 +11,7 @@ use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
     usf_content::{
         kernels::gravity::{self as gravity_kernel, GravitySettings},
-        phenomena::point_mass::PointMass,
+        phenomena::point_mass::PointMassBody,
     },
 };
 use usf_core::classifier::Classifier;
@@ -44,7 +44,7 @@ pub struct OrbitalCoordinator {
 /// Fields together only after preparation succeeds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreparedOrbitalStep {
-    pub masses: Vec<PointMass>,
+    pub masses: Vec<PointMassBody>,
     pub coordinator: OrbitalCoordinator,
     pub semantic_state: OrbitalSemanticStateInstance,
 }
@@ -88,9 +88,9 @@ impl OrbitalCoordinator {
     pub fn prepare_step(
         &self,
         semantic_state: &OrbitalSemanticStateInstance,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         source_field: &FieldId,
-        sources: &[PointMass],
+        sources: &[PointMassBody],
         settings: GravitySettings,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
         ensure_transition_coherence(self, semantic_state)?;
@@ -111,11 +111,11 @@ impl OrbitalCoordinator {
     fn advance(
         &mut self,
         semantic_state: &mut OrbitalSemanticStateInstance,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         source_field: &FieldId,
-        sources: &[PointMass],
+        sources: &[PointMassBody],
         settings: GravitySettings,
-    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
         if self.active_model == ActiveModel::KeplerTwoBody {
             return self.advance_kepler(semantic_state, masses, source_field, sources, settings);
         }
@@ -129,11 +129,11 @@ impl OrbitalCoordinator {
     fn advance_kepler(
         &mut self,
         semantic_state: &mut OrbitalSemanticStateInstance,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         source_field: &FieldId,
-        sources: &[PointMass],
+        sources: &[PointMassBody],
         settings: GravitySettings,
-    ) -> Result<Vec<PointMass>, OrbitalTransitionError> {
+    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
         let pair = semantic_state.subject().pair().ok_or(
             OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
         )?;
@@ -197,9 +197,9 @@ impl OrbitalCoordinator {
         &mut self,
         semantic_state: &mut OrbitalSemanticStateInstance,
         source_field: &FieldId,
-        sources: &[PointMass],
+        sources: &[PointMassBody],
         settings: GravitySettings,
-        next: &[PointMass],
+        next: &[PointMassBody],
     ) {
         let observation = if model_selection::has_isolated_two_body_sources(next, sources) {
             let classified = sources
@@ -233,9 +233,9 @@ impl OrbitalCoordinator {
     pub fn prepare_element_edit(
         &self,
         semantic_state: &OrbitalSemanticStateInstance,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         source_field: &FieldId,
-        sources: &[PointMass],
+        sources: &[PointMassBody],
         settings: GravitySettings,
         elements: OrbitalElements,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
@@ -346,7 +346,7 @@ impl OrbitalCoordinator {
     pub fn note_external_bodies_added(
         &mut self,
         semantic_state: &mut OrbitalSemanticStateInstance,
-        masses: &[PointMass],
+        masses: &[PointMassBody],
         gravitational_constant: f64,
     ) {
         if let Some(pair) = semantic_state.subject().pair() {
@@ -375,7 +375,7 @@ fn ensure_transition_coherence(
 
 fn differential_perturbation_ratio(
     pair: OrbitPair,
-    masses: &[PointMass],
+    masses: &[PointMassBody],
     gravitational_constant: f64,
 ) -> f64 {
     let Some(first) = masses.iter().find(|body| body.id() == pair.first) else {

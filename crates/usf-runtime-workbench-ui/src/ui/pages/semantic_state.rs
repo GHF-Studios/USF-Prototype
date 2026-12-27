@@ -409,7 +409,7 @@ fn draw_root_value(
     ui: &mut egui::Ui,
     value: &mut InspectableValue,
     editable_property_ids: &[String],
-    declared_properties: &[usf_bevy_host::definition::DefinitionProperty],
+    declared_properties: &[usf_core::definition::DefinitionProperty],
 ) -> bool {
     let InspectableValue::Record { type_name, fields } = value else {
         return draw_value(ui, value, false);

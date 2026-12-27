@@ -605,7 +605,7 @@ fn computed_choices(
         .fields
         .iter()
         .filter_map(|definition| {
-            if definition.kind != usf_bevy_host::FieldDefinitionKind::Computed {
+            if definition.kind != usf_core::definition::FieldDefinitionKind::Computed {
                 return None;
             }
             let provider = if definition.value_type == std::any::type_name::<f64>() {

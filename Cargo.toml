@@ -2,9 +2,18 @@
 members = [
     "crates/usf-core",
     "crates/usf-poc",
-    "crates/usf-bevy-host",
+    "crates/usf-ecs",
+    "crates/usf-app",
+    "crates/usf-ecs-macros",
     "crates/usf-runtime-workbench",
     "crates/usf-runtime-workbench-ui",
 ]
 default-members = ["crates/usf-runtime-workbench"]
 resolver = "2"
+
+[workspace.dependencies]
+bevy_ecs = { version = "=0.20.1", default-features = false }
+bevy_app = { version = "=0.20.1", default-features = false }
+variadics_please = "2.0.0"
+usf-core = { path = "crates/usf-core" }
+usf-ecs = { path = "crates/usf-ecs", default-features = false }
