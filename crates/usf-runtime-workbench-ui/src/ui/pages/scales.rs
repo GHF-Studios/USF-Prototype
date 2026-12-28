@@ -18,7 +18,6 @@ impl ScalesPage {
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
                 let browser = crate::ui::browser::Browser::new("scale_list");
-                ui.label("Choose the scale used by the shared observation context.");
                 browser.scroll(ui, |ui| {
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
@@ -39,7 +38,6 @@ impl ScalesPage {
             egui::CollapsingHeader::new("Scale domains")
                 .default_open(true)
                 .show(ui, |ui| {
-                    ui.weak("One fixed host tick publishes every scale together. Each scale maps that same interval into its own local coordinates and solver durations.");
                     egui::Grid::new("scale_domain_overview")
                         .striped(true)
                         .num_columns(5)
@@ -51,7 +49,8 @@ impl ScalesPage {
                             ui.strong("Rate now");
                             ui.end_row();
                             for context in &snapshot.scale_contexts {
-                                let selected = context.scale == selected_scale(snapshot, observation);
+                                let selected =
+                                    context.scale == selected_scale(snapshot, observation);
                                 if ui.selectable_label(selected, &context.scale).clicked() {
                                     select_scale(observation, &context.scale, snapshot);
                                 }
@@ -99,7 +98,6 @@ impl ScalesPage {
                     context.canonical_time_unit,
                 ));
             }
-            ui.label(format!("Field values · update {}", snapshot.update_count));
             let fields = snapshot.fields.iter().collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");

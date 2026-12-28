@@ -1,11 +1,11 @@
 use crate::runtime::UniverseSnapshot;
-use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewportComposition;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
-use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
-const WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
+const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
 /// Hard radius in chunk centers: at most 343 candidates, fewer after spherical culling.
 const WORLD_GRID_CHUNK_RADIUS: i64 = 3;
@@ -239,25 +239,28 @@ pub fn world_grid_lines(boom_origin: [f64; 3], camera_position: [f64; 3]) -> Vec
         .map(|coordinate| coordinate.clamp(-MAX_GRID_WORLD_COORDINATE, MAX_GRID_WORLD_COORDINATE));
     let camera_position = finite_center(camera_position)
         .map(|coordinate| coordinate.clamp(-MAX_GRID_WORLD_COORDINATE, MAX_GRID_WORLD_COORDINATE));
-    let base = boom_origin.map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).floor() as i64);
+    let camera_distance = length(subtract(camera_position, boom_origin));
+    let chunk_size = world_grid_chunk_size(camera_distance);
+    let base = boom_origin.map(|coordinate| (coordinate / chunk_size).floor() as i64);
     let mut edges = BTreeMap::<(usize, i64, i64, i64), f32>::new();
-    let load_radius = WORLD_GRID_CHUNK_SIZE * WORLD_GRID_CHUNK_RADIUS as f64;
+    let load_radius = chunk_size * WORLD_GRID_CHUNK_RADIUS as f64;
+    let (fade_start, fade_end) = if camera_distance > load_radius {
+        (camera_distance - load_radius, camera_distance + load_radius)
+    } else {
+        (WORLD_GRID_FADE_START_DISTANCE, WORLD_GRID_FADE_END_DISTANCE)
+    };
 
     for z in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
         for y in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
             for x in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
                 let cell = [base[0] + x, base[1] + y, base[2] + z];
-                let center = cell.map(|index| (index as f64 + 0.5) * WORLD_GRID_CHUNK_SIZE);
+                let center = cell.map(|index| (index as f64 + 0.5) * chunk_size);
                 let origin_distance = length(subtract(center, boom_origin));
                 if origin_distance > load_radius {
                     continue;
                 }
                 let camera_distance = length(subtract(center, camera_position));
-                let fade = grid_chunk_fade(
-                    camera_distance,
-                    WORLD_GRID_FADE_START_DISTANCE,
-                    WORLD_GRID_FADE_END_DISTANCE,
-                );
+                let fade = grid_chunk_fade(camera_distance, fade_start, fade_end);
                 for axis in 0..3 {
                     let (first_axis, second_axis) = grid_other_axes(axis);
                     for first_side in 0..=1 {
@@ -276,15 +279,14 @@ pub fn world_grid_lines(boom_origin: [f64; 3], camera_position: [f64; 3]) -> Vec
         }
     }
 
-    let nearest =
-        camera_position.map(|coordinate| (coordinate / WORLD_GRID_CHUNK_SIZE).round() as i64);
+    let nearest = camera_position.map(|coordinate| (coordinate / chunk_size).round() as i64);
     edges
         .into_iter()
         .map(|((axis, x, y, z), opacity)| {
             let indices = [x, y, z];
-            let start = indices.map(|index| index as f64 * WORLD_GRID_CHUNK_SIZE);
+            let start = indices.map(|index| index as f64 * chunk_size);
             let mut end = start;
-            end[axis] += WORLD_GRID_CHUNK_SIZE;
+            end[axis] += chunk_size;
             let (first_axis, second_axis) = grid_other_axes(axis);
             let major = indices[first_axis] == nearest[first_axis]
                 && indices[second_axis] == nearest[second_axis];
@@ -297,6 +299,16 @@ pub fn world_grid_lines(boom_origin: [f64; 3], camera_position: [f64; 3]) -> Vec
             }
         })
         .collect()
+}
+
+fn world_grid_chunk_size(camera_distance: f64) -> f64 {
+    let desired = (camera_distance / 5.0).max(MIN_WORLD_GRID_CHUNK_SIZE);
+    let magnitude = 10.0_f64.powf(desired.log10().floor());
+    [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|step| step * magnitude)
+        .find(|step| *step >= desired)
+        .unwrap_or(10.0 * magnitude)
 }
 
 fn grid_other_axes(axis: usize) -> (usize, usize) {

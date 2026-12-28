@@ -20,6 +20,9 @@ pub enum SamplingPlane {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FieldSamplingLayout {
     pub plane: SamplingPlane,
+    /// Follow the observed spatial extent of the currently selected scale.
+    pub fit_scale_extent: bool,
+    /// Used when scale fitting is disabled.
     pub half_extent: [f64; 3],
     pub counts: [usize; 3],
 }
@@ -28,16 +31,25 @@ impl Default for FieldSamplingLayout {
     fn default() -> Self {
         Self {
             plane: SamplingPlane::Volume,
+            fit_scale_extent: true,
             half_extent: [8.0; 3],
-            counts: [5; 3],
+            counts: [9; 3],
         }
     }
 }
 
 impl FieldSamplingLayout {
-    pub fn locations(self, origin: [f64; 3]) -> Vec<[f64; 3]> {
+    pub fn locations(self, origin: [f64; 3], scale_radius: Option<f64>) -> Vec<[f64; 3]> {
         let counts = self.counts.map(|count| count.clamp(1, 15));
-        let half_extent = self.half_extent.map(|extent| {
+        let fitted_half_extent = scale_radius
+            .filter(|radius| radius.is_finite() && *radius > 0.0)
+            .map_or(self.half_extent, |radius| [radius * 1.25; 3]);
+        let configured_half_extent = if self.fit_scale_extent {
+            fitted_half_extent
+        } else {
+            self.half_extent
+        };
+        let half_extent = configured_half_extent.map(|extent| {
             if extent.is_finite() {
                 extent.abs().min(1.0e9)
             } else {

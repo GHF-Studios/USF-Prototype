@@ -346,7 +346,8 @@ fn provide_with_camera(
                 .unwrap_or("0");
             let center = vector(&context.location).unwrap_or([0.0; 3]);
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
-            let locations = sampling.locations(center);
+            let locations =
+                sampling.locations(center, snapshot.spatial_extent.map(|extent| extent.radius));
             let addresses = locations
                 .iter()
                 .map(|location| &location[..])

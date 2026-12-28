@@ -1,13 +1,12 @@
 //! The Display menu edits viewport composition; providers and methods own
 //! their respective source and rendering controls.
 use super::{
-    compatible_methods, method, MethodId, ViewportComposition, ViewportLayer, ViewportLayerId,
+    MethodId, ViewportComposition, ViewportLayer, ViewportLayerId, compatible_methods, method,
 };
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::{
-    provider_config,
+    DatasetKind, provider_config,
     providers::{ProviderId, ProviderRequest},
-    DatasetKind,
 };
 use eframe::egui;
 

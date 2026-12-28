@@ -205,10 +205,20 @@ fn draw_computed_field(
     if let Some(address) = address {
         ui.text_edit_singleline(address);
     }
-    ui.collapsing("Sampling region", |ui| draw_sampling_layout(ui, sampling));
+    ui.collapsing("Sampling region", |ui| {
+        draw_sampling_layout(
+            ui,
+            sampling,
+            snapshot.spatial_extent.map(|extent| extent.radius),
+        );
+    });
 }
 
-fn draw_sampling_layout(ui: &mut egui::Ui, sampling: &mut FieldSamplingLayout) {
+fn draw_sampling_layout(
+    ui: &mut egui::Ui,
+    sampling: &mut FieldSamplingLayout,
+    scale_radius: Option<f64>,
+) {
     crate::ui::menu::selection(
         ui,
         match sampling.plane {
@@ -225,21 +235,33 @@ fn draw_sampling_layout(ui: &mut egui::Ui, sampling: &mut FieldSamplingLayout) {
             (SamplingPlane::Yz, "YZ plane"),
         ],
     );
+    ui.checkbox(&mut sampling.fit_scale_extent, "Fit selected scale");
+    if sampling.fit_scale_extent {
+        if let Some(radius) = scale_radius.filter(|radius| radius.is_finite() && *radius > 0.0) {
+            ui.weak(format!("Half-width: {:.4e} world units", radius * 1.25));
+        } else {
+            ui.weak("No spatial extent is available; using the manual region.");
+        }
+    }
     for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
         ui.horizontal(|ui| {
             ui.label(label);
-            ui.add(
-                crate::ui::numeric_field::WrappedDragValue::new(&mut sampling.half_extent[axis])
+            ui.add_enabled_ui(!sampling.fit_scale_extent, |ui| {
+                ui.add(
+                    crate::ui::numeric_field::WrappedDragValue::new(
+                        &mut sampling.half_extent[axis],
+                    )
                     .speed(0.1)
-                    .range(0.0..=1.0e6),
-            );
+                    .range(0.0..=1.0e9),
+                );
+            });
             ui.add(
                 crate::ui::numeric_field::WrappedDragValue::new(&mut sampling.counts[axis])
                     .range(1..=15),
             );
         });
     }
-    let locations = sampling.locations([0.0; 3]).len();
+    let locations = sampling.locations([0.0; 3], scale_radius).len();
     ui.weak(format!("{locations} addresses per render"));
 }
 
