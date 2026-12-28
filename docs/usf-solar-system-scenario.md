@@ -106,6 +106,12 @@ mean was about 5.9x under 1 ms on this host. These are batch averages, not
 per-tick tail latency or a cross-machine guarantee. Repeat on intended target
 hardware and profile major phases before claiming a general budget is met.
 
+After the small-source exact/pairwise gravity optimization, the same Release
+protocol measured `47.6 µs/tick` mean, `47.3 µs` median batch mean, `50.5 µs`
+p95 batch mean, and `53.0 µs` slowest batch mean. This is about 3.2x below the
+first local mean and about 21x below 1 ms on the same host. It is still a local
+batch average, not a cross-machine guarantee.
+
 ## Paused Workbench observation cost
 
 A temporary headless diagnostic separately measured `RuntimeAccess::observe`

@@ -36,6 +36,13 @@ met. This separates per-tick runtime from the longer offline numerical
 convergence probes, which execute many ticks only to compare accumulated error.
 Detailed boundary and evidence: [`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
 
+The same 20,000-transition Release protocol was rerun after small-source exact
+pair evaluation: `47.6 µs/tick` mean, `47.3 µs` median batch mean, `50.5 µs`
+p95 batch mean, and `53.0 µs` slowest batch mean, versus the earlier `153.9
+µs/tick` baseline. This is a local result only; intended-hardware and accuracy
+checks remain open. The detailed scenario note records both the tick and
+paused-observation evidence.
+
 The paused-workbench diagnosis is a separate budget. A headless diagnostic of
 the current 36-body state measured a 1.08 ms initial observation and 2.60 ms
 observation after 520 steps in Release; Debug measured 31.42 ms and 35.77 ms.
