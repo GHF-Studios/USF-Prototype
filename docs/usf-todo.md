@@ -58,6 +58,8 @@
 ## 4. Mechanisms, relationships, and authority
 
 - [ ] Keep Classifier process/working memory distinct from accepted classification-shaped Semantic State.
+- [x] Keep orbital transition diagnostics and trajectory provenance with the POC coordinator rather than in the accepted orbital Semantic-State definition.
+- [x] Keep POC solver/coordinator modules crate-private; expose the mathematical values needed to author accepted orbital Semantic State through the POC content module.
 - [ ] Keep Classifier, Kernel, Field, Phenomenon, and Semantic-State types content-authored and inspectable as focused Rust units; avoid implying that a name/descriptor is executable behavior.
 - [ ] State how mechanisms obtain relevant participants, form typed candidate changes, and indicate applicability without making every mechanism globally authoritative.
 - [ ] Keep one authored POC composition responsible for resolving and publishing a coherent accepted transition; do not imply Core can guarantee domain coherence for arbitrary content.

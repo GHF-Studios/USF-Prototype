@@ -25,14 +25,31 @@ use crate::usf_content::classifiers::orbit::{
     OrbitalClassifier, OrbitalClassifierDefinition,
 };
 use crate::usf_content::semantic_states::orbit::{
-    OrbitalClassification, OrbitalClassificationSubject, OrbitalDiagnostics, OrbitalProvenance,
-    OrbitalSemanticStateInstance,
+    OrbitalClassification, OrbitalClassificationSubject, OrbitalSemanticStateInstance,
 };
+
+/// Runtime diagnostics about an orbital classification process. This is not
+/// part of the accepted orbital Semantic State value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrbitalDiagnostics {
+    /// Differential external acceleration divided by the pair's mutual
+    /// acceleration when a pair was evaluated; `None` means no pair metric
+    /// was computed for this observation.
+    pub perturbation_ratio: Option<f64>,
+    pub reason: String,
+}
+
+/// Runtime time and trajectory-segment provenance for the coordinator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrbitalProvenance {
+    pub simulation_time: f64,
+    pub segment_id: u64,
+}
 
 /// POC integration coordinator joining classification, model selection, and
 /// candidate evolution at the state-transition boundary.
 #[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalCoordinator {
+pub(crate) struct OrbitalCoordinator {
     pub classifier: OrbitalClassifier,
     pub diagnostics: OrbitalDiagnostics,
     pub provenance: OrbitalProvenance,
@@ -43,7 +60,7 @@ pub struct OrbitalCoordinator {
 /// accepted classification, selected model, classifier memory, and dependent
 /// Fields together only after preparation succeeds.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PreparedOrbitalStep {
+pub(crate) struct PreparedOrbitalStep {
     pub masses: Vec<PointMassBody>,
     pub coordinator: OrbitalCoordinator,
     pub semantic_state: OrbitalSemanticStateInstance,

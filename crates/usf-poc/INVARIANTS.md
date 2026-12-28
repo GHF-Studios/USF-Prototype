@@ -117,6 +117,8 @@ are not universal policies imposed by USF Core or USF ECS.
 - Orbital classification remains separate from physical evolution. Entering or
   leaving an orbital model must preserve the current accepted position and
   velocity rather than snapping bodies to fitted geometry.
+  The accepted orbital classification is the Semantic State; classifier
+  diagnostics and simulation-segment provenance stay in coordinator state.
   A perturbation ratio is present only after the POC evaluates it for a pair;
   a multi-body trajectory with no selected pair reports the metric as not
   evaluated rather than claiming a measured zero.

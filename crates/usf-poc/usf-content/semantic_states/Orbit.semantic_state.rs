@@ -1,6 +1,6 @@
-//! Content-defined orbital semantic state and transition diagnostics.
+//! Content-defined accepted orbital Semantic State.
 
-use crate::orbit::mechanics::{OrbitPair, OrbitalElements};
+pub use crate::orbit::mechanics::{OrbitPair, OrbitalElements};
 use usf_core::definition::{DefinitionProperty, SemanticStateDefinition};
 use usf_core::{
     field::FieldId,
@@ -97,23 +97,6 @@ impl OrbitalClassification {
 /// Core identity paired with the POC's accepted orbital classification.
 pub type OrbitalSemanticStateInstance =
     SemanticState<OrbitalClassification, OrbitalClassificationSubject>;
-
-/// Recognition diagnostics, kept outside the semantic classification value.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalDiagnostics {
-    /// Differential external acceleration divided by the pair's mutual
-    /// acceleration when a pair was evaluated; `None` means no pair metric
-    /// was computed for this observation.
-    pub perturbation_ratio: Option<f64>,
-    pub reason: String,
-}
-
-/// Time and trajectory provenance for this runtime instance.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalProvenance {
-    pub simulation_time: f64,
-    pub segment_id: u64,
-}
 
 pub fn initial_orbital_semantic_state(
     classification: OrbitalClassification,
