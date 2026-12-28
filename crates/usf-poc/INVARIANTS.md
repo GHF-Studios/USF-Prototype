@@ -112,6 +112,11 @@ are not universal policies imposed by USF Core or USF ECS.
 - Orbital classification remains separate from physical evolution. Entering or
   leaving an orbital model must preserve the current accepted position and
   velocity rather than snapping bodies to fitted geometry.
+  A temporary probe of the default two-mass scenario observed an accepted pair
+  classification on tick 3; over the first 100 transitions, the largest
+  per-step position-coordinate change was `0.005` and velocity-coordinate
+  change was `0.002499612`. These are observed values for this scenario, not
+  general tolerances.
 
 ## Deliberate limits
 
