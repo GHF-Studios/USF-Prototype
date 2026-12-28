@@ -71,6 +71,7 @@
 - [ ] Keep typed POC content, gravitational laws, orbital classification policy, scenario data, and cross-layer transition decisions out of Core.
 - [ ] Promote a new Core contract only when a concrete content scenario needs it and the contract clarifies a behavior/invariant used beyond one POC implementation.
 - [ ] Keep Bevy ECS/App scheduling and hosting in the USF ECS/App substrate; do not confuse the host runtime with the Universe's domain definition.
+- [x] Give the POC ECS integration separate named modules for initial installation, schedule/tick orchestration, read-only ECS projection, and accepted publication. Keep the publication preflight and write sequence under one POC authority.
 - [ ] Keep workbench runtime observations and commands downstream of Core and the POC; it may request supported state changes but cannot rebuild authoritative Fields or invent simulation semantics.
 
 ## 6. Workbench and review quality

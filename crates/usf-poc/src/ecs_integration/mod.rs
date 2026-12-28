@@ -1,123 +1,46 @@
-//! The POC's concrete USF ECS installation, observation, and transition boundary.
+//! POC ECS integration facade and accepted-publication boundary.
+
+mod install;
+mod observe;
+mod schedule;
 
 use std::collections::{BTreeMap, BTreeSet};
-use usf_app::{App, Update, exclusive_system};
-use usf_core::{
-    field::{FieldId, FieldInstance, FieldRead},
-    phenomenon::PhenomenonId,
-    semantic_state::SemanticStateId,
-};
+use usf_app::App;
+use usf_core::{phenomenon::PhenomenonId, semantic_state::SemanticStateId};
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldMut, WorldRef,
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    semantic::{AcceptedSemanticState, FieldRepresentation},
+    TableStorage, WorldMut,
 };
 
 use crate::{
-    orbit::model_selection::ActiveModel,
     runtime::transition::{
-        MassParticipantChange, PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
-        prepare_field_instances,
+        prepare_field_instances, MassParticipantChange, PocTransitionState, PreparedFieldInstances,
+        PreparedPocTransition,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
-        fields::{
-            gravity::GravitationalField,
-            mass::{MassContribution, MassContributionField, MassField},
-        },
-        phenomena::point_mass::{
-            AverageDensity, PhenomenonName, PointMass, PointMassBody, Position, SphericalExtent,
-            Velocity,
-        },
+        fields::{gravity::GravitationalField, mass::MassField},
+        phenomena::point_mass::{AverageDensity, PointMass, Position, SphericalExtent, Velocity},
         semantic_states::{
             orbit::{
-                ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification,
-                OrbitalClassificationSubject,
+                OrbitalClassification, OrbitalClassificationSubject,
+                ORBITAL_CLASSIFICATION_INSTANCE_ID,
             },
             spherical_mass::SphericalMass,
         },
-        universes::poc::PocUniverseDefinition,
     },
 };
 
+pub(crate) use install::install;
+pub(crate) use observe::{
+    current_mass_procedures, field_instance, orbital_semantic_state, point_mass_names,
+    point_masses_from_semantics, transition_state,
+};
+use observe::{field_entity, mass_semantic_entities, orbital_semantic_entity, point_mass_entities};
+pub(crate) use schedule::register;
+
 /// Stateful POC mechanisms and update bookkeeping stored in the USF ECS.
 pub(crate) struct PocTransitionResource(pub(crate) PocTransitionState);
-
-pub(crate) fn install(
-    world: &mut WorldMut<'_>,
-    definition: &PocUniverseDefinition,
-    seed: u64,
-) -> Result<(), crate::usf_content::universes::poc::PocUniverseError> {
-    let procedures = definition.initial_mass_procedures();
-    let mut transition = PocTransitionState::new(definition);
-    let mass_states = transition
-        .classify_initial_procedures(&procedures)
-        .expect("validated bootstrap procedure must classify in the initial transition");
-
-    let (mass_field, gravity_field) = prepare_field_instances(
-        &procedures,
-        definition.content().fields.mass_baseline_density,
-        definition.content().fields.gravity_baseline_acceleration,
-        definition.settings(),
-        ActiveModel::SoftenedNBody,
-    )
-    .map_err(|error| {
-        crate::usf_content::universes::poc::PocUniverseError::InvalidFieldConfiguration(error)
-    })?
-    .into_fields();
-
-    world.insert_resource(seed);
-    world.insert_resource(PocTransitionResource(transition));
-
-    for accepted in &mass_states {
-        world.spawn(AcceptedSemanticState::new(accepted.clone()));
-        world.spawn(PointMass::manifestation(
-            *accepted.subject(),
-            definition
-                .initial_phenomenon_name(*accepted.subject())
-                .map(str::to_owned)
-                .unwrap_or_else(|| format!("Spherical mass {}", accepted.subject().get())),
-            *accepted.state(),
-        ));
-    }
-    world.spawn(FieldRepresentation::new(mass_field));
-    world.spawn(FieldRepresentation::new(gravity_field));
-    world.spawn(AcceptedSemanticState::new(
-        definition.initial_semantic_state(),
-    ));
-    Ok(())
-}
-
-pub(crate) fn register(app: &mut App) {
-    app.add_systems(Update, exclusive_system(advance_poc));
-}
-
-fn advance_poc(world: &mut WorldMut<'_>) {
-    prepare_and_publish_tick(world)
-        .expect("the POC cannot advance without a coherent accepted transition");
-}
-
-fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTransitionError> {
-    let masses = point_masses_from_semantics(world.as_ref());
-    let semantic = orbital_semantic_state(world.as_ref())
-        .ok_or(OrbitalTransitionError::SemanticStateNotInstalled)?;
-    let transition = world
-        .get_resource::<PocTransitionResource>()
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
-        .0
-        .clone();
-    let current_procedures = current_mass_procedures(&world.as_ref())?;
-    let prepared = transition.prepare_step(&masses, &semantic)?;
-    let next_procedures = prepared.procedures_after(&current_procedures)?;
-    let fields = prepare_field_instances(
-        &next_procedures,
-        transition.mass_baseline_density(),
-        transition.gravity_baseline_acceleration(),
-        transition.settings(),
-        prepared.coordinator.active_model(),
-    )
-    .map_err(OrbitalTransitionError::Gravity)?;
-    publish_prepared_transition(world, prepared, fields)
-}
 
 fn publish_prepared_transition(
     world: &mut WorldMut<'_>,
@@ -301,126 +224,6 @@ fn publish_prepared_transition(
     Ok(())
 }
 
-fn mass_semantic_entities(world: &WorldRef<'_>) -> Vec<(PhenomenonId, Entity)> {
-    world
-        .entities()
-        .filter_map(|entity| {
-            let entity_ref = world.entity(entity);
-            let accepted = entity_ref
-                .get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()?;
-            Some((*accepted.state().subject(), entity))
-        })
-        .collect()
-}
-
-fn point_mass_entities(world: &WorldRef<'_>) -> Vec<(PhenomenonId, Entity)> {
-    world
-        .entities()
-        .filter_map(|entity| {
-            let entity_ref = world.entity(entity);
-            let phenomenon = entity_ref.get::<Phenomenon<PointMass>, TableStorage>()?;
-            Some((phenomenon.id(), entity))
-        })
-        .collect()
-}
-
-pub(crate) fn point_masses_from_semantics(world: WorldRef<'_>) -> Vec<PointMassBody> {
-    let mut masses = world
-        .entities()
-        .filter_map(|entity| {
-            let entity_ref = world.entity(entity);
-            let accepted = entity_ref
-                .get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()?;
-            Some(PointMassBody::new(
-                *accepted.state().subject(),
-                *accepted.state().state(),
-            ))
-        })
-        .collect::<Vec<_>>();
-    masses.sort_by_key(PointMassBody::id);
-    masses
-}
-
-pub(crate) fn point_mass_names(world: WorldRef<'_>) -> BTreeMap<PhenomenonId, String> {
-    world
-        .entities()
-        .filter_map(|entity| {
-            let entity_ref = world.entity(entity);
-            let phenomenon = entity_ref.get::<Phenomenon<PointMass>, TableStorage>()?;
-            let name = entity_ref.get::<PhenomenonName, TableStorage>()?;
-            Some((phenomenon.id(), name.0.clone()))
-        })
-        .collect()
-}
-
-fn orbital_semantic_entity(world: &WorldRef<'_>) -> Option<Entity> {
-    one_entity(world, |entity| {
-        entity
-            .get::<
-                AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>,
-                TableStorage,
-            >()
-            .is_some_and(|accepted| {
-                accepted.state().id()
-                    == &SemanticStateId::new(ORBITAL_CLASSIFICATION_INSTANCE_ID)
-            })
-    })
-}
-
-pub(crate) fn orbital_semantic_state(
-    world: WorldRef<'_>,
-) -> Option<crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance> {
-    let entity = orbital_semantic_entity(&world)?;
-    world
-        .entity(entity)
-        .get::<
-            AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>,
-            TableStorage,
-        >()
-        .map(|accepted| accepted.state().clone())
-}
-
-fn one_entity(world: &WorldRef<'_>, matches: impl Fn(&EntityRef<'_>) -> bool) -> Option<Entity> {
-    let mut matching = world
-        .entities()
-        .filter(|entity| matches(&world.entity(*entity)));
-    let entity = matching.next()?;
-    matching.next().is_none().then_some(entity)
-}
-
-fn field_entity<R>(world: &WorldRef<'_>, id: &str) -> Result<Entity, OrbitalTransitionError>
-where
-    R: FieldRead + Send + Sync + 'static,
-{
-    let id = FieldId::new(id);
-    one_entity(world, |entity| {
-        entity
-            .get::<FieldRepresentation<R>, TableStorage>()
-            .is_some_and(|field| field.id() == &id)
-    })
-    .ok_or(OrbitalTransitionError::FieldRepresentationChanged)
-}
-
-pub(crate) fn field_instance<R>(world: &WorldRef<'_>, id: &str) -> Option<FieldInstance<R>>
-where
-    R: FieldRead + Clone + Send + Sync + 'static,
-{
-    let id = FieldId::new(id);
-    let entity = field_entity::<R>(world, id.as_str()).ok()?;
-    world
-        .entity(entity)
-        .get::<FieldRepresentation<R>, TableStorage>()
-        .map(|field| FieldInstance::new(id, field.representation().clone()))
-}
-
-fn current_mass_procedures(
-    world: &WorldRef<'_>,
-) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
-    let field = field_instance::<MassField>(world, MassField::DEFINITION_ID)
-        .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
-    Ok(field.representation().contributions().to_vec())
-}
-
 pub(crate) fn publish_transition(
     app: &mut App,
     prepared: PreparedPocTransition,
@@ -442,12 +245,4 @@ pub(crate) fn publish_transition(
         .map_err(OrbitalTransitionError::Gravity)?
     };
     publish_prepared_transition(&mut app.world_mut(), prepared, fields)
-}
-
-pub(crate) fn transition_state(app: &App) -> PocTransitionState {
-    app.world()
-        .get_resource::<PocTransitionResource>()
-        .expect("the POC App installs transition state")
-        .0
-        .clone()
 }
