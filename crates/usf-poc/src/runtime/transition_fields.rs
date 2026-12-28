@@ -13,6 +13,10 @@ use crate::{
 
 pub(crate) fn prepare_field_instances(
     procedures: &[MassContribution],
+    related_scale_mass: &[(
+        crate::usf_content::universes::poc::PocScale,
+        MassContribution,
+    )],
     mass_baseline_density: f64,
     gravity_baseline_acceleration: Vec3,
     settings: GravitySettings,
@@ -28,6 +32,7 @@ pub(crate) fn prepare_field_instances(
         baseline_acceleration: gravity_baseline_acceleration,
         gravitational_constant: settings.gravitational_constant,
         softening,
+        related_scale_mass,
     })?;
     Ok(PreparedFieldInstances(mass, gravity))
 }

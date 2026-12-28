@@ -21,24 +21,23 @@ use crate::{
         },
         phenomena::point_mass::{AverageDensity, PointMass, Position, SphericalExtent, Velocity},
         semantic_states::{
-            orbit::{
-                ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification,
-                OrbitalClassificationSubject,
-            },
+            orbit::{OrbitalClassification, OrbitalClassificationSubject},
             spherical_mass::SphericalMass,
         },
+        universes::poc::PocScale,
     },
 };
 
 use super::{
     observe::{
         current_mass_procedures, field_entity, mass_semantic_entities, orbital_semantic_entity,
-        point_mass_entities,
+        point_mass_entities, point_masses_from_semantics,
     },
-    resources::PocTransitionResource,
+    resources::{PocScaleComposition, PocSimulationClock, PocTransitionResource},
 };
 
 struct PublicationEntities {
+    scale: PocScale,
     orbital: Entity,
     mass_field: Entity,
     gravity_field: Entity,
@@ -48,20 +47,39 @@ struct PublicationEntities {
 
 pub(crate) fn publish_prepared_transition(
     world: &mut WorldMut<'_>,
+    scale: PocScale,
     prepared: PreparedPocTransition,
     fields: PreparedFieldInstances,
 ) -> Result<(), OrbitalTransitionError> {
-    let entities = preflight(&world.as_ref(), &prepared)?;
-    publish_mass_changes(world, &prepared, &entities);
-    publish_dependent_state(world, prepared, fields, entities);
+    publish_prepared_transitions(world, vec![(scale, prepared, fields)])
+}
+
+/// Preflight every scale before the first accepted write, then publish the
+/// complete candidate set under the single POC transition authority.
+pub(crate) fn publish_prepared_transitions(
+    world: &mut WorldMut<'_>,
+    candidates: Vec<(PocScale, PreparedPocTransition, PreparedFieldInstances)>,
+) -> Result<(), OrbitalTransitionError> {
+    let entities = candidates
+        .iter()
+        .map(|(scale, prepared, _)| preflight(&world.as_ref(), *scale, prepared))
+        .collect::<Result<Vec<_>, _>>()?;
+    for ((_, prepared, _), entities) in candidates.iter().zip(&entities) {
+        publish_mass_changes(world, prepared, entities);
+    }
+    for ((_, prepared, fields), entities) in candidates.into_iter().zip(entities) {
+        publish_dependent_state(world, prepared, fields, entities);
+    }
     Ok(())
 }
 
 fn preflight(
     world: &WorldRef<'_>,
+    scale: PocScale,
     prepared: &PreparedPocTransition,
 ) -> Result<PublicationEntities, OrbitalTransitionError> {
-    let orbital_id = SemanticStateId::new(ORBITAL_CLASSIFICATION_INSTANCE_ID);
+    let orbital_id =
+        SemanticStateId::new(format!("orbital-classification/scale-{}", scale.label()));
     if prepared.semantic_state.id() != &orbital_id
         || !prepared
             .coordinator
@@ -70,16 +88,16 @@ fn preflight(
         return Err(OrbitalTransitionError::IncoherentSemanticState);
     }
 
-    let orbital =
-        orbital_semantic_entity(world).ok_or(OrbitalTransitionError::SemanticStateNotInstalled)?;
-    let mass_field = field_entity::<MassField>(world, MassField::DEFINITION_ID)?;
+    let orbital = orbital_semantic_entity(world, scale)
+        .ok_or(OrbitalTransitionError::SemanticStateNotInstalled)?;
+    let mass_field = field_entity::<MassField>(world, MassField::DEFINITION_ID, scale)?;
     let gravity_field =
-        field_entity::<GravitationalField>(world, GravitationalField::DEFINITION_ID)?;
-    let semantic_rows = mass_semantic_entities(world);
-    let phenomenon_rows = point_mass_entities(world);
+        field_entity::<GravitationalField>(world, GravitationalField::DEFINITION_ID, scale)?;
+    let semantic_rows = mass_semantic_entities(world, scale);
+    let phenomenon_rows = point_mass_entities(world, scale);
     let semantic_by_id = semantic_rows.iter().copied().collect::<BTreeMap<_, _>>();
     let phenomenon_by_id = phenomenon_rows.iter().copied().collect::<BTreeMap<_, _>>();
-    let current_procedures = current_mass_procedures(world)?;
+    let current_procedures = current_mass_procedures(world, scale)?;
     let semantic_ids = semantic_by_id.keys().copied().collect::<BTreeSet<_>>();
     let procedures_by_id = procedure_map(&current_procedures)?;
     if semantic_by_id.len() != semantic_rows.len()
@@ -91,10 +109,14 @@ fn preflight(
     }
     validate_change_set(&prepared.mass_changes, &semantic_by_id, &phenomenon_by_id)?;
     validate_current_participants(world, &semantic_by_id, &phenomenon_by_id, &procedures_by_id)?;
-    if world.get_resource::<PocTransitionResource>().is_none() {
+    if world
+        .get_resource::<PocTransitionResource>()
+        .is_none_or(|resource| !resource.0.contains_key(&scale))
+    {
         return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
     }
     Ok(PublicationEntities {
+        scale,
         orbital,
         mass_field,
         gravity_field,
@@ -210,7 +232,10 @@ fn publish_mass_changes(
                         .expect("preflight checked mass Semantic State")
                         .state_mut() = semantic_state.clone();
                 } else {
-                    world.spawn(AcceptedSemanticState::new(semantic_state.clone()));
+                    world.spawn((
+                        crate::usf_content::universes::poc::PocScaleMembership(entities.scale),
+                        AcceptedSemanticState::new(semantic_state.clone()),
+                    ));
                 }
 
                 let state = semantic_state.state();
@@ -235,10 +260,20 @@ fn publish_mass_changes(
                         .expect("preflight")
                         .0 = state.average_density;
                 } else {
-                    world.spawn(PointMass::manifestation(
-                        id,
-                        format!("Spherical mass {}", id.get()),
-                        *state,
+                    let (phenomenon, name, position, velocity, extent, density) =
+                        PointMass::manifestation(
+                            id,
+                            format!("Spherical mass {}", id.get()),
+                            *state,
+                        );
+                    world.spawn((
+                        crate::usf_content::universes::poc::PocScaleMembership(entities.scale),
+                        phenomenon,
+                        name,
+                        position,
+                        velocity,
+                        extent,
+                        density,
                     ));
                 }
             }
@@ -277,28 +312,158 @@ fn publish_dependent_state(
         .get_resource_mut::<PocTransitionResource>()
         .expect("preflight checked transition state")
         .0
+        .get_mut(&entities.scale)
+        .expect("preflight checked scale transition state")
         .accept(&prepared);
 }
 
 pub(crate) fn publish_transition(
     app: &mut App,
+    scale: PocScale,
     prepared: PreparedPocTransition,
 ) -> Result<(), OrbitalTransitionError> {
-    let fields = {
+    let (fields, dependent_gravity_fields) = {
         let world = app.world();
+        let composition = world
+            .get_resource::<PocScaleComposition>()
+            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        let canonical_epoch = world
+            .get_resource::<PocSimulationClock>()
+            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
+            .0;
+        let candidate_bodies = composition
+            .scales
+            .iter()
+            .map(|&candidate_scale| {
+                let bodies = if candidate_scale == scale {
+                    prepared.masses.clone()
+                } else {
+                    point_masses_from_semantics(app.world(), candidate_scale)
+                };
+                (candidate_scale, bodies)
+            })
+            .collect::<BTreeMap<_, _>>();
+        super::schedule::validate_scale_relations(
+            &candidate_bodies,
+            &composition.relations,
+            &composition
+                .content
+                .iter()
+                .map(|(&candidate_scale, content)| (candidate_scale, content.spacetime))
+                .collect(),
+            canonical_epoch,
+        )?;
         let transition = world
             .get_resource::<PocTransitionResource>()
+            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
+            .0
+            .get(&scale)
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
-        let current_procedures = current_mass_procedures(&world)?;
+        let current_procedures = current_mass_procedures(&world, scale)?;
         let next_procedures = prepared.procedures_after(&current_procedures)?;
-        prepare_field_instances(
+        let scale_content = composition
+            .content
+            .get(&scale)
+            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        let parent_environment = composition
+            .relations
+            .iter()
+            .find(|relation| relation.detail_scale == scale)
+            .map(|relation| {
+                let parent_contributions =
+                    current_mass_procedures(&world, relation.aggregate_scale)?;
+                let parent_mapping = composition
+                    .content
+                    .get(&relation.aggregate_scale)
+                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?
+                    .spacetime;
+                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
+                    relation,
+                    &parent_contributions,
+                    &next_procedures,
+                    parent_mapping,
+                    scale_content.spacetime,
+                    canonical_epoch,
+                    transition.settings(),
+                    transition.gravity_baseline_acceleration(),
+                )
+                .map_err(OrbitalTransitionError::Gravity)
+            })
+            .transpose()?;
+        let fields = prepare_field_instances(
             &next_procedures,
-            transition.0.mass_baseline_density(),
-            transition.0.gravity_baseline_acceleration(),
-            transition.0.settings(),
+            parent_environment
+                .as_ref()
+                .map_or(&[][..], |environment| environment.procedures.as_slice()),
+            transition.mass_baseline_density(),
+            parent_environment
+                .as_ref()
+                .map_or(transition.gravity_baseline_acceleration(), |environment| {
+                    environment.baseline_acceleration
+                }),
+            transition.settings(),
             prepared.coordinator.active_model(),
         )
-        .map_err(OrbitalTransitionError::Gravity)?
+        .map_err(OrbitalTransitionError::Gravity)?;
+
+        // A parent edit also changes its children's imported gravity procedures.
+        // Prepare dependent Fields and resolve every destination before publishing
+        // any accepted state, so a failed dependent build cannot leave a mixed
+        // cross-scale snapshot.
+        let mut dependent = Vec::new();
+        for relation in composition
+            .relations
+            .iter()
+            .filter(|relation| relation.aggregate_scale == scale)
+        {
+            let detail_content = composition
+                .content
+                .get(&relation.detail_scale)
+                .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+            let detail_transition = world
+                .get_resource::<PocTransitionResource>()
+                .and_then(|resource| resource.0.get(&relation.detail_scale))
+                .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+            let detail_procedures = current_mass_procedures(&world, relation.detail_scale)?;
+            let environment =
+                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
+                    relation,
+                    &next_procedures,
+                    &detail_procedures,
+                    scale_content.spacetime,
+                    detail_content.spacetime,
+                    canonical_epoch,
+                    detail_transition.settings(),
+                    detail_transition.gravity_baseline_acceleration(),
+                )
+                .map_err(OrbitalTransitionError::Gravity)?;
+            let (_, gravity_field) = prepare_field_instances(
+                &detail_procedures,
+                &environment.procedures,
+                detail_transition.mass_baseline_density(),
+                environment.baseline_acceleration,
+                detail_transition.settings(),
+                detail_transition.coordinator().active_model(),
+            )
+            .map_err(OrbitalTransitionError::Gravity)?
+            .into_fields();
+            let entity = field_entity::<GravitationalField>(
+                &world,
+                GravitationalField::DEFINITION_ID,
+                relation.detail_scale,
+            )?;
+            dependent.push((entity, gravity_field));
+        }
+        (fields, dependent)
     };
-    publish_prepared_transition(&mut app.world_mut(), prepared, fields)
+    let mut world = app.world_mut();
+    publish_prepared_transition(&mut world, scale, prepared, fields)?;
+    for (entity, gravity_field) in dependent_gravity_fields {
+        *world
+            .entity_mut(entity)
+            .get_mut::<FieldRepresentation<GravitationalField>, TableStorage>()
+            .expect("dependent Gravity Field destinations were preflighted") =
+            FieldRepresentation::new(gravity_field);
+    }
+    Ok(())
 }

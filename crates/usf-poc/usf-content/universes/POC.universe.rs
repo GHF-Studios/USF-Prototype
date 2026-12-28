@@ -1,3 +1,6 @@
+use crate::spacetime::{
+    CanonicalPosition, CanonicalTime, LocalPosition, LocalTime, SpacetimeMap, TimeDifferential,
+};
 use crate::{
     math::Vec3,
     usf_content::{
@@ -6,9 +9,7 @@ use crate::{
         kernels::gravity::{self, GravityError, GravitySettings},
         phenomena::point_mass::PointMass,
         semantic_states::{
-            orbit::{
-                initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
-            },
+            orbit::{OrbitalClassification, OrbitalSemanticStateInstance},
             spherical_mass,
         },
     },
@@ -16,9 +17,10 @@ use crate::{
 use std::collections::BTreeSet;
 use usf_core::definition::DefinitionInventory;
 use usf_core::{classifier::Classifier, field::Field, kernel::Kernel, phenomenon::PhenomenonId};
+use usf_ecs::Component;
 
-/// The POC's single declared scale. Core gives this identity no spatial or
-/// scheduling interpretation; the current content chooses the integer label.
+/// A POC-declared scale identity. Core gives this value no spatial or
+/// scheduling interpretation; content chooses its label and meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PocScale(i32);
 
@@ -34,14 +36,157 @@ impl PocScale {
 
 pub const POC_SCALE: PocScale = PocScale::new(0);
 
+/// Associates one hosted POC participant with the authored scale domain that
+/// owns its state. This is POC content semantics, not an ECS scheduling hint.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocScaleMembership(pub PocScale);
+
 /// Homogeneous authored categories for the POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocContent {
+    /// Canonical host-time interval advanced by one accepted POC transition.
+    /// Each scale maps this interval into its own local clock and may use a
+    /// distinct solver substep count.
+    pub canonical_step: f64,
+    /// Unit used by the canonical host clock and `canonical_step`.
+    pub canonical_time_unit: &'static str,
+    /// One homogeneous authored content bucket per scale domain.
+    pub scales: Vec<PocScaleContent>,
+    /// Explicit aggregate-to-detail representation links across domains.
+    pub scale_relations: Vec<PocScaleRelation>,
+}
+
+/// Authored participants and mechanisms interpreted within one scale domain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PocScaleContent {
+    pub scale: PocScale,
+    pub parent: Option<PocScale>,
+    pub spacetime: ScaleSpacetime,
     pub fields: PocFields,
     pub phenomena: PocPhenomena,
     pub kernels: PocKernels,
     pub classifiers: PocClassifiers,
     pub semantic_states: PocSemanticStates,
+}
+
+/// Constant-rate local clock and local length coordinates for one authored scale.
+///
+/// `local_time = local_epoch + clock_unit_scale * semantic_time_rate *
+/// (canonical_time - canonical_epoch)`.
+/// `clock_unit_scale` converts canonical clock units to local clock units;
+/// `semantic_time_rate` then changes how quickly the local domain progresses.
+/// This semantic rate is not relativistic proper time. `spatial_unit` is the
+/// canonical length represented by one local coordinate unit. These are
+/// coordinate mappings; they do not assert physical curvature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScaleSpacetime {
+    pub canonical_epoch: f64,
+    pub local_epoch: f64,
+    /// Local time units per canonical time unit (for example seconds/day).
+    pub clock_unit_scale: f64,
+    /// Dimensionless authored semantic-time progression relative to unit conversion.
+    pub semantic_time_rate: f64,
+    pub spatial_unit: f64,
+    /// Name of the local coordinate unit (for example `km`).
+    pub spatial_unit_name: &'static str,
+    /// Name of the local clock unit (for example `s`).
+    pub time_unit_name: &'static str,
+    /// Number of local solver substeps for one canonical POC transition.
+    pub solver_substeps: u32,
+}
+
+impl ScaleSpacetime {
+    pub const IDENTITY: Self = Self {
+        canonical_epoch: 0.0,
+        local_epoch: 0.0,
+        clock_unit_scale: 1.0,
+        semantic_time_rate: 1.0,
+        spatial_unit: 1.0,
+        spatial_unit_name: "world unit",
+        time_unit_name: "canonical time unit",
+        solver_substeps: 1,
+    };
+
+    pub fn is_valid(self) -> bool {
+        self.canonical_epoch.is_finite()
+            && self.local_epoch.is_finite()
+            && self.clock_unit_scale.is_finite()
+            && self.clock_unit_scale > 0.0
+            && self.semantic_time_rate.is_finite()
+            && self.semantic_time_rate > 0.0
+            && self.local_time_rate().is_finite()
+            && self.spatial_unit.is_finite()
+            && self.spatial_unit > 0.0
+            && self.solver_substeps > 0
+    }
+
+    pub fn local_time(self, canonical_time: f64) -> Option<f64> {
+        self.is_valid()
+            .then_some(
+                self.local_epoch + self.local_time_rate() * (canonical_time - self.canonical_epoch),
+            )
+            .filter(|time| time.is_finite())
+    }
+
+    pub fn canonical_time(self, local_time: f64) -> Option<f64> {
+        self.is_valid()
+            .then_some(
+                self.canonical_epoch + (local_time - self.local_epoch) / self.local_time_rate(),
+            )
+            .filter(|time| time.is_finite())
+    }
+
+    /// Local clock units advanced per canonical clock unit after semantic
+    /// progression is applied.
+    pub fn local_time_rate(self) -> f64 {
+        self.clock_unit_scale * self.semantic_time_rate
+    }
+}
+
+/// A scale's configured affine chart is also the first concrete USF-Poc use
+/// of the coordinate-map contract. It changes units and clocks, while leaving
+/// metric geometry Euclidean and the chart origin fixed.
+impl SpacetimeMap for ScaleSpacetime {
+    fn map_time(&self, canonical: CanonicalTime) -> TimeDifferential {
+        TimeDifferential {
+            local_time: LocalTime(self.local_time(canonical.0).unwrap_or(f64::NAN)),
+            rate: self.local_time_rate(),
+            rate_acceleration: 0.0,
+        }
+    }
+
+    fn map_position(&self, at: LocalPosition, _time: LocalTime) -> CanonicalPosition {
+        CanonicalPosition(at.0.scale(self.spatial_unit))
+    }
+
+    fn map_spatial_tangent(&self, _at: LocalPosition, _time: LocalTime, tangent: Vec3) -> Vec3 {
+        tangent.scale(self.spatial_unit)
+    }
+
+    fn spatial_curvature(&self, _at: LocalPosition, _time: LocalTime, _direction: Vec3) -> Vec3 {
+        Vec3([0.0; 3])
+    }
+
+    fn mixed_position_time(&self, _at: LocalPosition, _time: LocalTime, _direction: Vec3) -> Vec3 {
+        Vec3([0.0; 3])
+    }
+
+    fn frame_acceleration(&self, _at: LocalPosition, _time: LocalTime) -> Vec3 {
+        Vec3([0.0; 3])
+    }
+
+    fn frame_velocity(&self, _at: LocalPosition, _time: LocalTime) -> Vec3 {
+        Vec3([0.0; 3])
+    }
+}
+
+/// A coarse Phenomenon represented by a set of finer-scale Phenomena.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PocScaleRelation {
+    pub aggregate_scale: PocScale,
+    pub aggregate: PhenomenonId,
+    pub detail_scale: PocScale,
+    pub members: Vec<PhenomenonId>,
 }
 
 /// Initial Field-originating procedures without explicit rich creation data.
@@ -87,7 +232,7 @@ pub struct PocSemanticStates {
 /// Validated content definition for one POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocUniverseDefinition {
-    scale_domains: [PocScale; 1],
+    scale_domains: Vec<PocScale>,
     content: PocContent,
 }
 
@@ -99,6 +244,14 @@ pub enum PocUniverseError {
     InvalidMassProcedure(PhenomenonId),
     EmptyPhenomenonName(PhenomenonId),
     InvalidFieldConfiguration(GravityError),
+    EmptyScaleDomains,
+    InvalidCanonicalStep,
+    InvalidCanonicalTimeUnit,
+    DuplicateScaleDomain(PocScale),
+    MissingParentScale(PocScale),
+    CyclicScaleHierarchy(PocScale),
+    InvalidScaleSpacetime(PocScale),
+    InvalidScaleRelation,
 }
 
 impl std::fmt::Display for PocUniverseError {
@@ -120,6 +273,40 @@ impl std::fmt::Display for PocUniverseError {
             Self::InvalidFieldConfiguration(error) => {
                 write!(formatter, "invalid initial mass/gravity Field: {error:?}")
             }
+            Self::EmptyScaleDomains => formatter.write_str("Universe has no scale domains"),
+            Self::InvalidCanonicalStep => {
+                formatter.write_str("canonical host step must be finite and positive")
+            }
+            Self::InvalidCanonicalTimeUnit => {
+                formatter.write_str("canonical time unit must not be empty")
+            }
+            Self::DuplicateScaleDomain(scale) => {
+                write!(formatter, "duplicate POC scale domain {}", scale.label())
+            }
+            Self::MissingParentScale(scale) => {
+                write!(
+                    formatter,
+                    "POC scale {} refers to a missing parent",
+                    scale.label()
+                )
+            }
+            Self::CyclicScaleHierarchy(scale) => {
+                write!(
+                    formatter,
+                    "POC scale hierarchy contains a cycle at {}",
+                    scale.label()
+                )
+            }
+            Self::InvalidScaleSpacetime(scale) => {
+                write!(
+                    formatter,
+                    "invalid spacetime mapping for POC scale {}",
+                    scale.label()
+                )
+            }
+            Self::InvalidScaleRelation => {
+                formatter.write_str("invalid aggregate-to-detail scale relation")
+            }
         }
     }
 }
@@ -129,8 +316,14 @@ impl std::error::Error for PocUniverseError {}
 impl PocUniverseDefinition {
     pub fn from_content(content: PocContent) -> Result<Self, PocUniverseError> {
         validate_initial_configuration(&content)?;
+        let mut scale_domains = content
+            .scales
+            .iter()
+            .map(|scale| scale.scale)
+            .collect::<Vec<_>>();
+        scale_domains.sort_by_key(|scale| scale_depth(&content, *scale));
         Ok(Self {
-            scale_domains: [POC_SCALE],
+            scale_domains,
             content,
         })
     }
@@ -143,45 +336,93 @@ impl PocUniverseDefinition {
         &self.scale_domains
     }
 
-    pub fn initial_mass_procedures(&self) -> Vec<MassContribution> {
+    pub fn scale_relations(&self) -> &[PocScaleRelation] {
+        &self.content.scale_relations
+    }
+
+    pub fn scale_content(&self, scale: PocScale) -> Option<&PocScaleContent> {
         self.content
-            .fields
-            .mass
+            .scales
             .iter()
-            .copied()
-            .chain(
-                self.content
-                    .phenomena
-                    .spherical_mass_creations
-                    .iter()
-                    .map(|creation| creation.procedure),
-            )
+            .find(|content| content.scale == scale)
+    }
+
+    pub fn initial_mass_procedures(&self) -> Vec<MassContribution> {
+        self.initial_mass_procedures_at(POC_SCALE)
+    }
+
+    pub fn initial_mass_procedures_at(&self, scale: PocScale) -> Vec<MassContribution> {
+        self.scale_content(scale)
+            .into_iter()
+            .flat_map(|content| {
+                content.fields.mass.iter().copied().chain(
+                    content
+                        .phenomena
+                        .spherical_mass_creations
+                        .iter()
+                        .map(|creation| creation.procedure),
+                )
+            })
             .collect()
     }
 
     pub fn initial_phenomenon_name(&self, id: PhenomenonId) -> Option<&str> {
-        self.content
-            .phenomena
-            .spherical_mass_creations
-            .iter()
-            .find(|creation| creation.procedure.identity == id)
-            .map(|creation| creation.name.as_str())
+        self.content.scales.iter().find_map(|content| {
+            content
+                .phenomena
+                .spherical_mass_creations
+                .iter()
+                .find(|creation| creation.procedure.identity == id)
+                .map(|creation| creation.name.as_str())
+        })
     }
 
     pub fn settings(&self) -> GravitySettings {
-        self.content.kernels.gravity
+        self.settings_at(POC_SCALE)
+    }
+
+    pub fn settings_at(&self, scale: PocScale) -> GravitySettings {
+        self.scale_content(scale)
+            .expect("POC scale domain exists")
+            .kernels
+            .gravity
     }
 
     pub fn mass_classifier(&self) -> crate::usf_content::classifiers::mass::MassClassifier {
-        self.content.classifiers.mass.clone()
+        self.mass_classifier_at(POC_SCALE)
+    }
+
+    pub fn mass_classifier_at(
+        &self,
+        scale: PocScale,
+    ) -> crate::usf_content::classifiers::mass::MassClassifier {
+        self.scale_content(scale)
+            .expect("POC scale domain exists")
+            .classifiers
+            .mass
+            .clone()
     }
 
     pub fn orbital_classifier(&self) -> OrbitalClassifierDefinition {
-        self.content.classifiers.orbital
+        self.orbital_classifier_at(POC_SCALE)
     }
 
-    pub fn initial_semantic_state(&self) -> OrbitalSemanticStateInstance {
-        initial_orbital_semantic_state(self.content.semantic_states.orbital.clone())
+    pub fn orbital_classifier_at(&self, scale: PocScale) -> OrbitalClassifierDefinition {
+        self.scale_content(scale)
+            .expect("POC scale domain exists")
+            .classifiers
+            .orbital
+    }
+
+    pub fn initial_semantic_state_at(&self, scale: PocScale) -> OrbitalSemanticStateInstance {
+        crate::usf_content::semantic_states::orbit::initial_orbital_semantic_state_at(
+            scale.label(),
+            self.scale_content(scale)
+                .expect("POC scale domain exists")
+                .semantic_states
+                .orbital
+                .clone(),
+        )
     }
 
     /// Descriptions and install behavior both derive from these same named
@@ -193,7 +434,10 @@ impl PocUniverseDefinition {
                 MassField::definition(),
                 crate::usf_content::fields::gravity::GravitationalField::definition(),
             ],
-            kernels: vec![crate::usf_content::kernels::gravity::definition()],
+            kernels: vec![
+                crate::usf_content::kernels::gravity::definition(),
+                crate::usf_content::kernels::scale_gravity::ScaleGravityKernel::definition(),
+            ],
             classifiers: vec![
                 crate::usf_content::classifiers::mass::definition(),
                 crate::usf_content::classifiers::orbit::OrbitalClassifier::definition(),
@@ -207,6 +451,229 @@ impl PocUniverseDefinition {
 }
 
 fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUniverseError> {
+    if content.scales.is_empty() {
+        return Err(PocUniverseError::EmptyScaleDomains);
+    }
+    if !content.canonical_step.is_finite() || content.canonical_step <= 0.0 {
+        return Err(PocUniverseError::InvalidCanonicalStep);
+    }
+    if content.canonical_time_unit.trim().is_empty() {
+        return Err(PocUniverseError::InvalidCanonicalTimeUnit);
+    }
+    let mut scales = BTreeSet::new();
+    let mut identities = BTreeSet::new();
+    for domain in &content.scales {
+        if !scales.insert(domain.scale) {
+            return Err(PocUniverseError::DuplicateScaleDomain(domain.scale));
+        }
+        if !domain.spacetime.is_valid() {
+            return Err(PocUniverseError::InvalidScaleSpacetime(domain.scale));
+        }
+        if domain.parent.is_some_and(|parent| {
+            !content
+                .scales
+                .iter()
+                .any(|candidate| candidate.scale == parent)
+        }) {
+            return Err(PocUniverseError::MissingParentScale(domain.scale));
+        }
+        if domain.parent.is_some_and(|parent| parent == domain.scale) {
+            return Err(PocUniverseError::CyclicScaleHierarchy(domain.scale));
+        }
+        validate_scale_content(domain)?;
+        for identity in domain
+            .fields
+            .mass
+            .iter()
+            .map(|procedure| procedure.identity)
+            .chain(
+                domain
+                    .phenomena
+                    .spherical_mass_creations
+                    .iter()
+                    .map(|creation| creation.procedure.identity),
+            )
+        {
+            if !identities.insert(identity) {
+                return Err(PocUniverseError::DuplicateMassProcedure(identity));
+            }
+        }
+    }
+    for domain in &content.scales {
+        let mut ancestors = BTreeSet::new();
+        ancestors.insert(domain.scale);
+        let mut ancestor = domain.parent;
+        while let Some(scale) = ancestor {
+            if !ancestors.insert(scale) {
+                return Err(PocUniverseError::CyclicScaleHierarchy(domain.scale));
+            }
+            ancestor = content
+                .scales
+                .iter()
+                .find(|candidate| candidate.scale == scale)
+                .and_then(|candidate| candidate.parent);
+        }
+    }
+    let mut relation_keys = BTreeSet::new();
+    let mut detail_domains = BTreeSet::new();
+    for relation in &content.scale_relations {
+        let members = relation.members.iter().copied().collect::<BTreeSet<_>>();
+        let relation_key = (
+            relation.aggregate_scale,
+            relation.aggregate,
+            relation.detail_scale,
+        );
+        if relation.members.is_empty()
+            || members.len() != relation.members.len()
+            || !relation_keys.insert(relation_key)
+            || !detail_domains.insert(relation.detail_scale)
+            || relation.aggregate_scale == relation.detail_scale
+            || !content
+                .scales
+                .iter()
+                .any(|scale| scale.scale == relation.aggregate_scale)
+            || !content
+                .scales
+                .iter()
+                .any(|scale| scale.scale == relation.detail_scale)
+            || !content.scales.iter().any(|scale| {
+                scale.scale == relation.aggregate_scale
+                    && scale.parent.is_none()
+                    && scale
+                        .phenomena
+                        .spherical_mass_creations
+                        .iter()
+                        .any(|creation| creation.procedure.identity == relation.aggregate)
+            })
+            || !content.scales.iter().any(|scale| {
+                scale.scale == relation.detail_scale
+                    && scale.parent == Some(relation.aggregate_scale)
+                    && relation.members.iter().all(|member| {
+                        scale
+                            .phenomena
+                            .spherical_mass_creations
+                            .iter()
+                            .any(|creation| creation.procedure.identity == *member)
+                    })
+            })
+        {
+            return Err(PocUniverseError::InvalidScaleRelation);
+        }
+    }
+
+    for relation in &content.scale_relations {
+        let aggregate = content
+            .scales
+            .iter()
+            .find(|scale| scale.scale == relation.aggregate_scale)
+            .and_then(|scale| {
+                scale
+                    .phenomena
+                    .spherical_mass_creations
+                    .iter()
+                    .find(|creation| creation.procedure.identity == relation.aggregate)
+            })
+            .expect("structural scale relation validation found aggregate");
+        let detail = content
+            .scales
+            .iter()
+            .find(|scale| scale.scale == relation.detail_scale)
+            .expect("structural scale relation validation found detail domain");
+
+        let mut detail_mass = 0.0;
+        let mut weighted_position = Vec3([0.0; 3]);
+        let mut weighted_velocity = Vec3([0.0; 3]);
+        let mut position_moment = 0.0;
+        let mut velocity_moment = 0.0;
+        for member in &relation.members {
+            let procedure = detail
+                .phenomena
+                .spherical_mass_creations
+                .iter()
+                .find(|creation| creation.procedure.identity == *member)
+                .expect("structural scale relation validation found each member")
+                .procedure;
+            let mass = procedure
+                .total_mass()
+                .expect("mass procedure was validated");
+            detail_mass += mass;
+            weighted_position = weighted_position.add(procedure.position.scale(mass));
+            weighted_velocity = weighted_velocity.add(procedure.velocity.scale(mass));
+            position_moment += mass * procedure.position.magnitude();
+            velocity_moment += mass * procedure.velocity.magnitude();
+        }
+
+        let aggregate_mass = aggregate
+            .procedure
+            .total_mass()
+            .expect("aggregate mass procedure was validated");
+        let mass_scale = aggregate_mass.max(detail_mass);
+        if !mass_scale.is_finite()
+            || mass_scale <= 0.0
+            || !detail_mass.is_finite()
+            || !weighted_position.is_finite()
+            || !weighted_velocity.is_finite()
+            || !position_moment.is_finite()
+            || !velocity_moment.is_finite()
+        {
+            return Err(PocUniverseError::InvalidScaleRelation);
+        }
+        let relative_mass_error = (aggregate_mass - detail_mass).abs() / mass_scale;
+        let position_balance = relative_balance_error(weighted_position, position_moment);
+        let velocity_balance = relative_balance_error(weighted_velocity, velocity_moment);
+        if relative_mass_error > 1.0e-10 || position_balance > 1.0e-10 || velocity_balance > 1.0e-10
+        {
+            return Err(PocUniverseError::InvalidScaleRelation);
+        }
+    }
+
+    for domain in &content.scales {
+        let local_elapsed = domain.kernels.gravity.dt * f64::from(domain.spacetime.solver_substeps);
+        let expected_local_elapsed = domain.spacetime.local_time_rate() * content.canonical_step;
+        if !local_elapsed.is_finite()
+            || !expected_local_elapsed.is_finite()
+            || (local_elapsed - expected_local_elapsed).abs()
+                > expected_local_elapsed.abs().max(1.0) * 1.0e-12
+        {
+            return Err(PocUniverseError::InvalidScaleSpacetime(domain.scale));
+        }
+    }
+    Ok(())
+}
+
+/// Relative residual of a mass-weighted centre (or velocity centre) in a
+/// detail chart whose origin is authored to follow its aggregate. Normalizing
+/// by the sum of magnitudes makes this invariant independent of the scale's
+/// length/time units and rejects a common non-zero offset as well as a bad
+/// barycentre. A zero moment is valid only when the residual is also zero.
+fn relative_balance_error(weighted_sum: Vec3, moment: f64) -> f64 {
+    let residual = weighted_sum.magnitude();
+    if moment == 0.0 {
+        if residual == 0.0 { 0.0 } else { f64::INFINITY }
+    } else {
+        residual / moment
+    }
+}
+
+fn scale_depth(content: &PocContent, scale: PocScale) -> usize {
+    let mut depth = 0;
+    let mut cursor = content
+        .scales
+        .iter()
+        .find(|domain| domain.scale == scale)
+        .and_then(|domain| domain.parent);
+    while let Some(parent) = cursor {
+        depth += 1;
+        cursor = content
+            .scales
+            .iter()
+            .find(|domain| domain.scale == parent)
+            .and_then(|domain| domain.parent);
+    }
+    depth
+}
+
+fn validate_scale_content(content: &PocScaleContent) -> Result<(), PocUniverseError> {
     let settings = content.kernels.gravity;
     if !settings.is_valid() {
         return Err(PocUniverseError::InvalidGravitySettings);
@@ -258,6 +725,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             baseline_acceleration: content.fields.gravity_baseline_acceleration,
             gravitational_constant: settings.gravitational_constant,
             softening: Some(settings.softening),
+            related_scale_mass: &[],
         })
         .map_err(PocUniverseError::InvalidFieldConfiguration)?;
 

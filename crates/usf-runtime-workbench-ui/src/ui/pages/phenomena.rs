@@ -518,6 +518,16 @@ fn draw_details(
         ui.strong(&item.name);
         ui.weak(definition.map_or(item.kind.as_str(), |ty| ty.name.as_str()));
         ui.monospace(format!("#{}", item.id.get()));
+        if let Some(context) = snapshot
+            .scale_contexts
+            .iter()
+            .find(|context| context.scale == item.scale)
+        {
+            ui.weak(format!(
+                "Scale {} · frame {} · position in {} · time in {}",
+                item.scale, context.coordinate_frame, context.spatial_unit, context.time_unit
+            ));
+        }
         if let Some(definition) = definition {
             if !definition.description.is_empty() {
                 ui.label(&definition.description);
@@ -704,6 +714,7 @@ pub(crate) fn draw_property_controls(
 fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
     Some(RuntimeCommand::CreatePhenomenon {
         type_id: item.type_id.clone()?,
+        scale: item.scale.clone(),
         properties: item
             .properties
             .iter()

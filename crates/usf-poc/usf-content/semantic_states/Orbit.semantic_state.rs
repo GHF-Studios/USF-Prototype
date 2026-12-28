@@ -8,7 +8,6 @@ use usf_core::{
 };
 
 pub const ORBITAL_CLASSIFICATION_DEFINITION_ID: &str = "orbital-classification";
-pub const ORBITAL_CLASSIFICATION_INSTANCE_ID: &str = "orbital-classification/primary";
 pub const ORBITAL_CLASSIFICATION_TYPE_NAME: &str = "OrbitalClassification";
 pub const CLASSIFICATION_PROPERTY_ID: &str = "classification";
 pub const PAIR_PROPERTY_ID: &str = "pair";
@@ -98,11 +97,15 @@ impl OrbitalClassification {
 pub type OrbitalSemanticStateInstance =
     SemanticState<OrbitalClassification, OrbitalClassificationSubject>;
 
-pub fn initial_orbital_semantic_state(
+/// Build the orbital Semantic State instance for one POC scale. Scale is part
+/// of instance identity because each domain has independent classifier memory
+/// and accepted orbital meaning.
+pub fn initial_orbital_semantic_state_at(
+    scale: i32,
     classification: OrbitalClassification,
 ) -> OrbitalSemanticStateInstance {
     SemanticState::new(
-        SemanticStateId::new(ORBITAL_CLASSIFICATION_INSTANCE_ID),
+        SemanticStateId::new(format!("orbital-classification/scale-{scale}")),
         OrbitalClassificationSubject::Universe,
         classification,
     )

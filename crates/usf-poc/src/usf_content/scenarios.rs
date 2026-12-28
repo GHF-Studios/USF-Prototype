@@ -1,3 +1,7 @@
+#[path = "../../usf-content/scenarios/HyperbolicPair.scenario.rs"]
+pub mod hyperbolic_pair;
+#[path = "../../usf-content/scenarios/NestedEarthMoon.scenario.rs"]
+mod nested_earth_moon;
 #[path = "../../usf-content/scenarios/SolarSystem.scenario.rs"]
 mod solar_system;
 #[path = "../../usf-content/scenarios/TwoMassDemo.scenario.rs"]
@@ -10,15 +14,17 @@ use super::universes::poc::{PocUniverseDefinition, PocUniverseError};
 pub enum PocScenario {
     TwoMassDemo,
     SolarSystem,
+    NestedEarthMoon,
 }
 
 impl PocScenario {
-    pub const ALL: &'static [Self] = &[Self::TwoMassDemo, Self::SolarSystem];
+    pub const ALL: &'static [Self] = &[Self::TwoMassDemo, Self::SolarSystem, Self::NestedEarthMoon];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::TwoMassDemo => "Two-mass demonstration",
             Self::SolarSystem => "Solar System · 36 bodies",
+            Self::NestedEarthMoon => "Nested Earth–Moon scales",
         }
     }
 
@@ -28,6 +34,9 @@ impl PocScenario {
             Self::SolarSystem => {
                 "A same-epoch JPL state-vector import for planets, major moons, and dwarf planets."
             }
+            Self::NestedEarthMoon => {
+                "Sun plus an Earth–Moon aggregate at parent scale; Earth and Moon evolve in a km/second barycentric child domain."
+            }
         }
     }
 
@@ -35,6 +44,7 @@ impl PocScenario {
         match self {
             Self::TwoMassDemo => two_mass_demo::definition(),
             Self::SolarSystem => solar_system::definition(),
+            Self::NestedEarthMoon => nested_earth_moon::definition(),
         }
     }
 }

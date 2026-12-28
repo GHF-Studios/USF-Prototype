@@ -378,6 +378,7 @@ impl FieldsPage {
                                 {
                                     pending.push(RuntimeCommand::RemoveFieldContribution {
                                         field_id: contribution.field_id.clone(),
+                                        scale: contribution.scale.clone(),
                                         procedure_id: procedure.id.clone(),
                                     });
                                 }

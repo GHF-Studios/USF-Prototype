@@ -1,11 +1,12 @@
 //! POC-specific projection of accepted Universe state into runtime observations.
 
+use std::collections::VecDeque;
 use usf_core::field::{Field, FieldId, FieldInstance};
 use usf_core::runtime::{
     FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
     InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,
-    PhenomenonSnapshot, SemanticStateSnapshot, SemanticSubjectParticipant, SemanticSubjectSnapshot,
-    SpatialExtent, UniverseSnapshot,
+    PhenomenonSnapshot, ScaleObservationContext, SemanticStateSnapshot, SemanticSubjectParticipant,
+    SemanticSubjectSnapshot, SpatialExtent, UniverseSnapshot,
 };
 
 use crate::{
@@ -16,8 +17,9 @@ use crate::{
             mass::{MassField, MassFieldProcedure},
         },
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -25,26 +27,30 @@ use crate::{
 
 use super::PocUniverseState;
 use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITION_ID;
-use crate::usf_content::universes::poc::POC_SCALE;
+use crate::usf_content::universes::poc::PocScale;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
-    let scale = PocUniverseState::selected_scale(context);
-    let transition = state.transition_state();
+    let scale = state
+        .selected_scale(context)
+        .unwrap_or_else(|| state.definition.scale_domains()[0]);
+    let transition = state.transition_state_at(scale);
     let semantic = transition.coordinator();
     let semantic_state = state
-        .semantic_state()
+        .semantic_state_at(scale)
         .expect("the POC installs its orbital Semantic State");
     let masses = state
-        .point_masses(POC_SCALE)
-        .expect("the POC installs PointMass Phenomena at Scale 0");
-    let names = crate::ecs_integration::point_mass_names(state.runtime.world());
+        .point_masses(scale)
+        .expect("the selected POC scale is installed");
+    let names = crate::ecs_integration::point_mass_names(state.runtime.world(), scale);
+    let empty_history = VecDeque::new();
+    let history = state.history.get(&scale).unwrap_or(&empty_history);
     let scale_labels = state
         .definition
         .scale_domains()
         .iter()
         .map(|scale| scale.label().to_string())
         .collect();
-    let phenomena = phenomenon_snapshots(&masses, &names);
+    let phenomena = phenomenon_snapshots(scale, &masses, &names);
     let spatial_extent = aggregate_extent(&phenomena);
 
     UniverseSnapshot {
@@ -52,16 +58,19 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         update_count: state.update_count,
         status: simulation_status(semantic),
         scales: scale_labels,
+        scale_contexts: scale_contexts(state),
+        selected_scale: Some(scale.label().to_string()),
         spatial_extent,
         fields: field_snapshots(state, scale),
-        field_contributions: field_contribution_snapshots(state),
-        semantic_states: semantic_state_snapshots(&semantic_state, &masses),
-        mechanism_states: mechanism_state_snapshots(&transition),
+        field_contributions: field_contribution_snapshots(state, scale),
+        semantic_states: semantic_state_snapshots(scale, &semantic_state, &masses),
+        mechanism_states: mechanism_state_snapshots(scale, &transition),
         phenomena,
         trajectories: super::trajectory_observation::snapshots(
-            &state.history,
+            history,
+            scale.label().to_string(),
             &masses,
-            state.definition.settings(),
+            state.definition.settings_at(scale),
             semantic,
             &semantic_state,
             transition.gravity_baseline_acceleration(),
@@ -69,13 +78,65 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     }
 }
 
+fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
+    let epoch = state
+        .runtime
+        .world()
+        .get_resource::<crate::ecs_integration::PocSimulationClock>()
+        .map_or(0.0, |clock| clock.0);
+    let canonical_spatial_unit = state
+        .definition
+        .scale_domains()
+        .iter()
+        .filter_map(|&scale| state.definition.scale_content(scale))
+        .find(|content| content.parent.is_none())
+        .map(|content| content.spacetime.spatial_unit_name)
+        .unwrap_or("canonical length");
+    state
+        .definition
+        .scale_domains()
+        .iter()
+        .filter_map(|&scale| {
+            let content = state.definition.scale_content(scale)?;
+            let mapping = content.spacetime;
+            let coordinate_origin = state
+                .definition
+                .scale_relations()
+                .iter()
+                .find(|relation| relation.detail_scale == scale)
+                .map(|relation| relation.aggregate);
+            Some(ScaleObservationContext {
+                scale: scale.label().to_string(),
+                parent_scale: content.parent.map(|parent| parent.label().to_string()),
+                canonical_epoch: epoch,
+                local_epoch: mapping.local_time(epoch)?,
+                local_time_rate: mapping.local_time_rate(),
+                clock_unit_scale: mapping.clock_unit_scale,
+                semantic_time_rate: mapping.semantic_time_rate,
+                canonical_length_per_local_unit: mapping.spatial_unit,
+                coordinate_origin,
+                coordinate_frame: coordinate_origin.map_or_else(
+                    || format!("scale-{}", scale.label()),
+                    |origin| format!("relative-to-phenomenon-{}", origin.get()),
+                ),
+                spatial_unit: mapping.spatial_unit_name.into(),
+                time_unit: mapping.time_unit_name.into(),
+                canonical_spatial_unit: canonical_spatial_unit.into(),
+                canonical_time_unit: state.definition.content().canonical_time_unit.into(),
+            })
+        })
+        .collect()
+}
+
 fn mechanism_state_snapshots(
+    scale: PocScale,
     transition: &crate::runtime::transition::PocTransitionState,
 ) -> Vec<MechanismStateSnapshot> {
     let progress = transition.coordinator().classifier.progress();
     vec![MechanismStateSnapshot {
         definition_id: crate::usf_content::classifiers::orbit::OrbitalClassifier::DEFINITION_ID
             .into(),
+        scale: scale.label().to_string(),
         value: InspectableValue::Record {
             type_name: std::any::type_name::<
                 crate::usf_content::classifiers::orbit::ClassificationProgress,
@@ -112,22 +173,18 @@ fn mechanism_state_snapshots(
     }]
 }
 
-fn field_snapshots(
-    state: &PocUniverseState,
-    scale: Option<crate::usf_content::universes::poc::PocScale>,
-) -> Vec<FieldSnapshot> {
-    let Some(scale) = scale.filter(|scale| *scale == POC_SCALE) else {
-        return Vec::new();
-    };
+fn field_snapshots(state: &PocUniverseState, scale: PocScale) -> Vec<FieldSnapshot> {
     let label = scale.label().to_string();
     let mass = crate::ecs_integration::field_instance::<MassField>(
         &state.runtime.world(),
         FieldId::new(MassField::DEFINITION_ID).as_str(),
+        scale,
     )
     .map(|field| mass_field_snapshot(&field, &label));
     let gravity = crate::ecs_integration::field_instance::<GravitationalField>(
         &state.runtime.world(),
         FieldId::new(GravitationalField::DEFINITION_ID).as_str(),
+        scale,
     )
     .map(|field| {
         let definition = GravitationalField::definition();
@@ -144,11 +201,15 @@ fn field_snapshots(
     [mass, gravity].into_iter().flatten().collect()
 }
 
-fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributionSnapshot> {
+fn field_contribution_snapshots(
+    state: &PocUniverseState,
+    scale: PocScale,
+) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
     let procedures = crate::ecs_integration::field_instance::<MassField>(
         &state.runtime.world(),
         field_id.as_str(),
+        scale,
     )
     .map(|field| {
         field
@@ -197,12 +258,14 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
     .unwrap_or_default();
     let mut snapshots = vec![FieldContributionSnapshot {
         field_id: MassField::DEFINITION_ID.into(),
+        scale: scale.label().to_string(),
         procedures,
     }];
     let gravity_id = FieldId::new(GravitationalField::DEFINITION_ID);
     if let Some(field) = crate::ecs_integration::field_instance::<GravitationalField>(
         &state.runtime.world(),
         gravity_id.as_str(),
+        scale,
     ) {
         let procedures = field
             .procedures()
@@ -239,10 +302,44 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
                         ],
                     },
                 },
+                GravityFieldProcedure::RelatedScaleMass {
+                    source_scale,
+                    contribution,
+                } => FieldProcedureSnapshot {
+                    id: format!(
+                        "scale-{}/{}",
+                        source_scale.label(),
+                        contribution.identity.get()
+                    ),
+                    value: InspectableValue::Record {
+                        type_name: "RelatedScaleMassGravityInfluence".into(),
+                        fields: vec![
+                            (
+                                "source_scale".into(),
+                                InspectableValue::Scalar(source_scale.label() as f64),
+                            ),
+                            (
+                                "center_in_local_frame".into(),
+                                InspectableValue::Vector(contribution.position.0.to_vec()),
+                            ),
+                            (
+                                "radius_in_local_units".into(),
+                                InspectableValue::Scalar(contribution.radius),
+                            ),
+                            (
+                                "total_mass".into(),
+                                contribution
+                                    .total_mass()
+                                    .map_or(InspectableValue::None, InspectableValue::Scalar),
+                            ),
+                        ],
+                    },
+                },
             })
             .collect();
         snapshots.push(FieldContributionSnapshot {
             field_id: GravitationalField::DEFINITION_ID.into(),
+            scale: scale.label().to_string(),
             procedures,
         });
     }
@@ -250,6 +347,7 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
 }
 
 fn semantic_state_snapshots(
+    scale: PocScale,
     state: &OrbitalSemanticStateInstance,
     masses: &[PointMassBody],
 ) -> Vec<SemanticStateSnapshot> {
@@ -263,6 +361,7 @@ fn semantic_state_snapshots(
             let mass = body.state();
             SemanticStateSnapshot {
                 id: semantic.id().clone(),
+                scale: scale.label().to_string(),
                 definition_id: crate::usf_content::semantic_states::spherical_mass::DEFINITION_ID
                     .into(),
                 subject: SemanticSubjectSnapshot::Phenomenon(body.id()),
@@ -301,6 +400,7 @@ fn semantic_state_snapshots(
         .collect::<Vec<_>>();
     snapshots.push(SemanticStateSnapshot {
         id: state.id().clone(),
+        scale: scale.label().to_string(),
         definition_id: ORBITAL_CLASSIFICATION_DEFINITION_ID.into(),
         subject: semantic_subject_snapshot(state.subject()),
         spatial_extent: orbital_spatial_extent(state, masses),
@@ -399,6 +499,7 @@ pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str)
 }
 
 pub(super) fn phenomenon_snapshots(
+    scale: PocScale,
     bodies: &[PointMassBody],
     names: &std::collections::BTreeMap<usf_core::phenomenon::PhenomenonId, String>,
 ) -> Vec<PhenomenonSnapshot> {
@@ -407,6 +508,7 @@ pub(super) fn phenomenon_snapshots(
         .iter()
         .map(|body| PhenomenonSnapshot {
             id: body.id(),
+            scale: scale.label().to_string(),
             type_id: Some(POINT_MASS_TYPE_ID.into()),
             properties: point_mass_properties(body),
             name: names

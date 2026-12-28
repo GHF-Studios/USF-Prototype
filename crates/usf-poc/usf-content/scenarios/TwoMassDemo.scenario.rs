@@ -7,8 +7,9 @@ use crate::{
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocSemanticStates,
-            PocUniverseDefinition, PocUniverseError, SphericalMassCreation,
+            POC_SCALE, PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena,
+            PocScaleContent, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
+            PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
     },
 };
@@ -21,41 +22,49 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let radius = 0.1_f64;
     let density = 3.0 / (4.0 * std::f64::consts::PI * radius.powi(3));
     PocUniverseDefinition::from_content(PocContent {
-        fields: PocFields {
-            mass_baseline_density: 0.0,
-            gravity_baseline_acceleration: Vec3([0.0; 3]),
-            mass: Vec::new(),
-        },
-        phenomena: PocPhenomena {
-            spherical_mass_creations: vec![
-                creation(
-                    "Mass A",
-                    MASS_A_ID,
-                    Vec3([-1.0, 0.0, 0.0]),
-                    Vec3([0.0, -0.5, 0.0]),
-                    radius,
-                    density,
-                ),
-                creation(
-                    "Mass B",
-                    MASS_B_ID,
-                    Vec3([1.0, 0.0, 0.0]),
-                    Vec3([0.0, 0.5, 0.0]),
-                    radius,
-                    density,
-                ),
-            ],
-        },
-        kernels: PocKernels {
-            gravity: GravitySettings::default(),
-        },
-        classifiers: PocClassifiers {
-            mass: Default::default(),
-            orbital: OrbitalClassifierDefinition::default(),
-        },
-        semantic_states: PocSemanticStates {
-            orbital: OrbitalClassification::GravitationalTrajectory,
-        },
+        canonical_step: GravitySettings::default().dt,
+        canonical_time_unit: "simulation time unit",
+        scales: vec![PocScaleContent {
+            scale: POC_SCALE,
+            parent: None,
+            spacetime: ScaleSpacetime::IDENTITY,
+            fields: PocFields {
+                mass_baseline_density: 0.0,
+                gravity_baseline_acceleration: Vec3([0.0; 3]),
+                mass: Vec::new(),
+            },
+            phenomena: PocPhenomena {
+                spherical_mass_creations: vec![
+                    creation(
+                        "Mass A",
+                        MASS_A_ID,
+                        Vec3([-1.0, 0.0, 0.0]),
+                        Vec3([0.0, -0.5, 0.0]),
+                        radius,
+                        density,
+                    ),
+                    creation(
+                        "Mass B",
+                        MASS_B_ID,
+                        Vec3([1.0, 0.0, 0.0]),
+                        Vec3([0.0, 0.5, 0.0]),
+                        radius,
+                        density,
+                    ),
+                ],
+            },
+            kernels: PocKernels {
+                gravity: GravitySettings::default(),
+            },
+            classifiers: PocClassifiers {
+                mass: Default::default(),
+                orbital: OrbitalClassifierDefinition::default(),
+            },
+            semantic_states: PocSemanticStates {
+                orbital: OrbitalClassification::GravitationalTrajectory,
+            },
+        }],
+        scale_relations: Vec::<PocScaleRelation>::new(),
     })
 }
 

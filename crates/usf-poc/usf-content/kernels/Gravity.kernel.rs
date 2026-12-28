@@ -1,8 +1,8 @@
 use crate::{
     fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
     fields::spatial_index::{
-        direct_acceleration_samples, direct_pair_accelerations, SphericalMassIndex,
-        SphericalMassSource, DIRECT_SOURCE_LIMIT,
+        DIRECT_SOURCE_LIMIT, SphericalMassIndex, SphericalMassSource, direct_acceleration_samples,
+        direct_pair_accelerations,
     },
     math::Vec3,
     usf_content::fields::{
@@ -105,6 +105,11 @@ pub struct GravityFieldInputs<'a, F: Field> {
     /// `Some(value)` uses positive finite softening; `None` uses the exact
     /// uniform-sphere law.
     pub softening: Option<f64>,
+    /// Scale-related mass procedures expressed in the output Field's chart.
+    pub related_scale_mass: &'a [(
+        crate::usf_content::universes::poc::PocScale,
+        MassContribution,
+    )],
 }
 
 /// Stateless authored mechanism that evaluates the gravitational Field from
@@ -166,6 +171,7 @@ where
         }
         evaluate_sources(
             &mass_procedures,
+            inputs.related_scale_mass,
             inputs.baseline_acceleration,
             inputs.gravitational_constant,
             inputs.softening,
@@ -339,6 +345,30 @@ fn acceleration_samples<S: SphericalMassSource>(
     .map_err(|_| GravityError::NumericalOverflow)
 }
 
+/// Sample an external-only procedural source set for the POC's scale-coupling
+/// frame calculation. These sources are not Phenomena owned by the recipient
+/// scale and therefore do not pass through its Mass Field classifier.
+pub(crate) fn external_acceleration_samples(
+    sources: &[MassContribution],
+    positions: &[Vec3],
+    settings: GravitySettings,
+) -> Result<Vec<Vec3>, GravityError> {
+    validate_settings(settings)?;
+    if sources.iter().any(|source| !source.is_valid())
+        || positions.iter().any(|position| !position.is_finite())
+    {
+        return Err(GravityError::InvalidMassContribution);
+    }
+    direct_acceleration_samples(
+        sources,
+        positions,
+        settings.gravitational_constant,
+        Some(settings.softening),
+        Vec3([0.0; 3]),
+    )
+    .map_err(|_| GravityError::NumericalOverflow)
+}
+
 fn same_id_sequence(first: &[PointMassBody], second: &[PointMassBody]) -> bool {
     first.len() == second.len()
         && first
@@ -472,6 +502,7 @@ fn point_mass_field(
         baseline_acceleration,
         gravitational_constant: settings.gravitational_constant,
         softening: Some(settings.softening),
+        related_scale_mass: &[],
     })
 }
 
@@ -486,6 +517,7 @@ pub(crate) fn unsoftened_point_mass_field(
         baseline_acceleration,
         gravitational_constant,
         softening: None,
+        related_scale_mass: &[],
     })
 }
 
@@ -502,6 +534,10 @@ pub(crate) fn sample_unsoftened_field(
 
 fn evaluate_sources(
     mass_procedures: &[MassContribution],
+    related_scale_mass: &[(
+        crate::usf_content::universes::poc::PocScale,
+        MassContribution,
+    )],
     baseline_acceleration: Vec3,
     gravitational_constant: f64,
     softening: Option<f64>,
@@ -512,7 +548,13 @@ fn evaluate_sources(
     {
         return Err(GravityError::InvalidMassContribution);
     }
-    let mut procedures = Vec::with_capacity(mass_procedures.len() + 1);
+    if related_scale_mass
+        .iter()
+        .any(|(_, contribution)| !contribution.is_valid())
+    {
+        return Err(GravityError::InvalidMassContribution);
+    }
+    let mut procedures = Vec::with_capacity(mass_procedures.len() + related_scale_mass.len() + 1);
     procedures.push(GravityFieldProcedure::BaselineAcceleration(
         baseline_acceleration,
     ));
@@ -521,6 +563,16 @@ fn evaluate_sources(
             .iter()
             .copied()
             .map(GravityFieldProcedure::SphericalMass),
+    );
+    procedures.extend(
+        related_scale_mass
+            .iter()
+            .map(
+                |(source_scale, contribution)| GravityFieldProcedure::RelatedScaleMass {
+                    source_scale: *source_scale,
+                    contribution: *contribution,
+                },
+            ),
     );
     let spatial_index =
         SphericalMassIndex::new(&procedures).map_err(|_| GravityError::NumericalOverflow)?;

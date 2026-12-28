@@ -5,16 +5,17 @@ use crate::{
         kernels::gravity::GravitySettings,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocSemanticStates,
-            PocUniverseDefinition, PocUniverseError, SphericalMassCreation,
+            POC_SCALE, PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena,
+            PocScaleContent, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
+            PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
     },
 };
 use usf_core::phenomenon::PhenomenonId;
 
-const AU_KM: f64 = 149_597_870.700;
-const SOLAR_GM_KM3_PER_S2: f64 = 132_712_440_041.2794;
-const SOLAR_G_AU3_PER_DAY2: f64 = 0.000_295_912_208_284_119_56;
+pub(super) const AU_KM: f64 = 149_597_870.700;
+pub(super) const SOLAR_GM_KM3_PER_S2: f64 = 132_712_440_041.2794;
+pub(super) const SOLAR_G_AU3_PER_DAY2: f64 = 0.000_295_912_208_284_119_56;
 
 /// Geometric barycentric states from JPL Horizons, all at JDTDB 2461406.5
 /// (2027-01-01 00:00 TDB), in J2000 ecliptic coordinates, AU and AU/day.
@@ -23,7 +24,7 @@ const SOLAR_G_AU3_PER_DAY2: f64 = 0.000_295_912_208_284_119_56;
 // Keep one compact row per authored body so the source remains a reviewable
 // data table instead of rustfmt expanding each vector across many lines.
 #[rustfmt::skip]
-const BODIES: &[SolarBody] = &[
+pub(super) const BODIES: &[SolarBody] = &[
     // Sun, Mercury, Venus, Earth, and Moon: DE441.
     body("Sun", SOLAR_GM_KM3_PER_S2, 695_700.0, [-7.061367687002532e-4, -4.872630031372872e-3, 8.295173903324299e-5], [5.583110313303771e-6, 3.330074283393645e-6, -1.219129647868549e-7]),
     body("Mercury", 22_031.868551, 2_439.4, [6.793556083630634e-2, -4.561900056069470e-1, -4.309616832912022e-2], [2.217720349953851e-2, 5.675644081328189e-3, -1.570047565976143e-3]),
@@ -72,12 +73,12 @@ const BODIES: &[SolarBody] = &[
 ];
 
 #[derive(Clone, Copy)]
-struct SolarBody {
-    name: &'static str,
-    gm_km3_per_second2: f64,
-    radius_km: f64,
-    position_au: [f64; 3],
-    velocity_au_per_day: [f64; 3],
+pub(super) struct SolarBody {
+    pub(super) name: &'static str,
+    pub(super) gm_km3_per_second2: f64,
+    pub(super) radius_km: f64,
+    pub(super) position_au: [f64; 3],
+    pub(super) velocity_au_per_day: [f64; 3],
 }
 
 const fn body(
@@ -118,27 +119,35 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
         .collect();
 
     PocUniverseDefinition::from_content(PocContent {
-        fields: PocFields {
-            mass_baseline_density: 0.0,
-            gravity_baseline_acceleration: Vec3([0.0; 3]),
-            mass: Vec::new(),
-        },
-        phenomena: PocPhenomena {
-            spherical_mass_creations: creations,
-        },
-        kernels: PocKernels {
-            gravity: GravitySettings {
-                dt: 0.01,
-                gravitational_constant: SOLAR_G_AU3_PER_DAY2,
-                softening: 1.0e-9,
+        canonical_step: 0.01,
+        canonical_time_unit: "day",
+        scales: vec![PocScaleContent {
+            scale: POC_SCALE,
+            parent: None,
+            spacetime: ScaleSpacetime::IDENTITY,
+            fields: PocFields {
+                mass_baseline_density: 0.0,
+                gravity_baseline_acceleration: Vec3([0.0; 3]),
+                mass: Vec::new(),
             },
-        },
-        classifiers: PocClassifiers {
-            mass: Default::default(),
-            orbital: Default::default(),
-        },
-        semantic_states: PocSemanticStates {
-            orbital: OrbitalClassification::GravitationalTrajectory,
-        },
+            phenomena: PocPhenomena {
+                spherical_mass_creations: creations,
+            },
+            kernels: PocKernels {
+                gravity: GravitySettings {
+                    dt: 0.01,
+                    gravitational_constant: SOLAR_G_AU3_PER_DAY2,
+                    softening: 1.0e-9,
+                },
+            },
+            classifiers: PocClassifiers {
+                mass: Default::default(),
+                orbital: Default::default(),
+            },
+            semantic_states: PocSemanticStates {
+                orbital: OrbitalClassification::GravitationalTrajectory,
+            },
+        }],
+        scale_relations: Vec::<PocScaleRelation>::new(),
     })
 }

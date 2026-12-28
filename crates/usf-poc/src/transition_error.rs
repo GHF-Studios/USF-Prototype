@@ -8,6 +8,7 @@ pub enum OrbitalTransitionError {
     Orbit(OrbitError),
     InvalidCoordinatorState(TransitionStateError),
     CandidatePhenomenonSetChanged,
+    ScaleRelationMismatch,
     SemanticStateNotInstalled,
     IncoherentSemanticState,
     FieldRepresentationChanged,
@@ -32,6 +33,9 @@ impl std::fmt::Display for OrbitalTransitionError {
             Self::CandidatePhenomenonSetChanged => {
                 formatter.write_str("candidate Phenomenon identities do not match live state")
             }
+            Self::ScaleRelationMismatch => formatter.write_str(
+                "candidate scale representations do not preserve their authored relation",
+            ),
             Self::SemanticStateNotInstalled => {
                 formatter.write_str("orbital Semantic State is not installed")
             }

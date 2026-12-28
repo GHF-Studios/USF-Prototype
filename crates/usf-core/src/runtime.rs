@@ -1,7 +1,7 @@
 //! Runtime interaction contract for hosted Universe content.
 
 use crate::definition::DefinitionInventory;
-use crate::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseState};
+use crate::{UniverseState, phenomenon::PhenomenonId, semantic_state::SemanticStateId};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,6 +67,8 @@ pub enum RuntimeCommand {
     },
     CreatePhenomenon {
         type_id: String,
+        /// Scale-local destination for the new manifestation.
+        scale: String,
         properties: Vec<PhenomenonPropertyValue>,
     },
     RemovePhenomenon {
@@ -82,6 +84,7 @@ pub enum RuntimeCommand {
     /// state must change with it.
     RemoveFieldContribution {
         field_id: String,
+        scale: String,
         procedure_id: String,
     },
     /// Request a content-validated change to one observed semantic-state
@@ -141,6 +144,12 @@ pub struct UniverseSnapshot {
     pub update_count: u64,
     pub status: String,
     pub scales: Vec<String>,
+    /// Scale-local clock and coordinate context at the observed canonical
+    /// epoch. Snapshot values belonging to a scale use that scale's local
+    /// coordinate frame unless their content says otherwise.
+    pub scale_contexts: Vec<ScaleObservationContext>,
+    /// The scale selected by this observation request, if any.
+    pub selected_scale: Option<String>,
     /// Bounds of the observed Universe context, if content can derive them.
     pub spatial_extent: Option<SpatialExtent>,
     pub fields: Vec<FieldSnapshot>,
@@ -159,6 +168,7 @@ pub struct UniverseSnapshot {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MechanismStateSnapshot {
     pub definition_id: String,
+    pub scale: String,
     pub value: InspectableValue,
 }
 
@@ -172,6 +182,7 @@ pub struct SemanticStateSnapshot {
     pub id: SemanticStateId,
     /// ID of the authored semantic-state definition describing this value.
     pub definition_id: String,
+    pub scale: String,
     pub subject: SemanticSubjectSnapshot,
     /// Content-derived world-space bound when this semantic value describes
     /// a spatial region, such as a recognized orbit.
@@ -215,6 +226,8 @@ pub struct TrajectoryPoint {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrajectorySnapshot {
     pub phenomenon_id: PhenomenonId,
+    /// Scale-local time and coordinate values of all points in this path.
+    pub scale: String,
     /// Content-defined segment identity, stable within this run. Segment IDs
     /// change at reset, discontinuous edits, and model handoffs.
     pub segment_id: u64,
@@ -256,6 +269,7 @@ pub struct FieldSnapshot {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldContributionSnapshot {
     pub field_id: String,
+    pub scale: String,
     /// Current procedures are inspectable data, not a sampled grid.
     pub procedures: Vec<FieldProcedureSnapshot>,
 }
@@ -295,6 +309,8 @@ pub enum InspectableValue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhenomenonSnapshot {
     pub id: PhenomenonId,
+    /// Scale-local coordinates and state ownership for this manifestation.
+    pub scale: String,
     /// Optional authored type identity; no Core validation is implied.
     pub type_id: Option<String>,
     pub properties: Vec<PhenomenonPropertySnapshot>,
@@ -306,6 +322,33 @@ pub struct PhenomenonSnapshot {
     /// Content-supported representations this instance can transition to
     /// while retaining its logical identity.
     pub representation_targets: Vec<PhenomenonRepresentationTarget>,
+}
+
+/// Content-provided mapping context for one scale domain at one observation.
+/// This describes coordinates and clock projection; it does not assert a
+/// physical metric or relativistic proper time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScaleObservationContext {
+    pub scale: String,
+    pub parent_scale: Option<String>,
+    pub canonical_epoch: f64,
+    pub local_epoch: f64,
+    /// Local time units elapsed per canonical time unit after semantic progression.
+    pub local_time_rate: f64,
+    /// Unit conversion from canonical clock units to local clock units.
+    pub clock_unit_scale: f64,
+    /// Dimensionless content-authored progression relative to that unit conversion.
+    pub semantic_time_rate: f64,
+    /// Canonical length units represented by one local spatial unit.
+    pub canonical_length_per_local_unit: f64,
+    /// Human-readable coordinate origin, when a nested domain has one.
+    pub coordinate_origin: Option<PhenomenonId>,
+    /// Content-defined coordinate frame identity.
+    pub coordinate_frame: String,
+    pub spatial_unit: String,
+    pub time_unit: String,
+    pub canonical_spatial_unit: String,
+    pub canonical_time_unit: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

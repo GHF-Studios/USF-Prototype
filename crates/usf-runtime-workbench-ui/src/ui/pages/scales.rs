@@ -38,6 +38,21 @@ impl ScalesPage {
             ui.set_min_size(panes.view.size());
             let scale = selected_scale(snapshot, observation);
             ui.label(format!("Field values · Scale {scale}"));
+            if let Some(context) = scale_context(snapshot, scale) {
+                ui.weak(format!(
+                    "Frame {} · 1 {} = {:.6e} {} · local time {:.6} {} · {:.6} {} per {} (semantic rate {:.3}×)",
+                    context.coordinate_frame,
+                    context.spatial_unit,
+                    context.canonical_length_per_local_unit,
+                    context.canonical_spatial_unit,
+                    context.local_epoch,
+                    context.time_unit,
+                    context.local_time_rate,
+                    context.time_unit,
+                    context.canonical_time_unit,
+                    context.semantic_time_rate,
+                ));
+            }
             let fields = snapshot.fields.iter().collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
@@ -110,6 +125,16 @@ fn select_scale(observation: &mut ObservationContext, scale: &str, snapshot: &Un
     if snapshot.scales.iter().any(|available| available == scale) {
         observation.scale = Some(scale.to_owned());
     }
+}
+
+fn scale_context<'a>(
+    snapshot: &'a UniverseSnapshot,
+    scale: &str,
+) -> Option<&'a crate::runtime::ScaleObservationContext> {
+    snapshot
+        .scale_contexts
+        .iter()
+        .find(|context| context.scale == scale)
 }
 
 fn field_value_state(entry_count: usize) -> &'static str {

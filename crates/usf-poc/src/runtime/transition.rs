@@ -21,7 +21,7 @@ use usf_core::{classifier::Classifier, field::FieldId};
 #[path = "transition_fields.rs"]
 mod fields;
 
-pub(crate) use fields::{prepare_field_instances, PreparedFieldInstances};
+pub(crate) use fields::{PreparedFieldInstances, prepare_field_instances};
 
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]
@@ -39,6 +39,7 @@ pub struct PreparedPocTransition {
     pub semantic_state: OrbitalSemanticStateInstance,
     pub coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
+    pub masses: Vec<PointMassBody>,
 }
 
 /// A POC-authored accepted change to one logical mass participant and the
@@ -123,14 +124,30 @@ impl PreparedPocTransition {
 }
 
 impl PocTransitionState {
-    pub fn new(definition: &PocUniverseDefinition) -> Self {
+    pub fn new(
+        definition: &PocUniverseDefinition,
+        scale: crate::usf_content::universes::poc::PocScale,
+    ) -> Self {
+        let scale_content = definition
+            .scale_content(scale)
+            .expect("POC scale domain exists");
+        let mut coordinator = OrbitalCoordinator::new(definition.orbital_classifier_at(scale));
+        coordinator.provenance.simulation_time = scale_content
+            .spacetime
+            .local_time(0.0)
+            .expect("validated POC clock maps canonical epoch zero");
         Self {
-            coordinator: OrbitalCoordinator::new(definition.orbital_classifier()),
-            mass_classifier: definition.mass_classifier(),
-            settings: definition.settings(),
-            mass_baseline_density: definition.content().fields.mass_baseline_density,
+            coordinator,
+            mass_classifier: definition.mass_classifier_at(scale),
+            settings: definition.settings_at(scale),
+            mass_baseline_density: definition
+                .scale_content(scale)
+                .expect("POC scale domain exists")
+                .fields
+                .mass_baseline_density,
             gravity_baseline_acceleration: definition
-                .content()
+                .scale_content(scale)
+                .expect("POC scale domain exists")
                 .fields
                 .gravity_baseline_acceleration,
         }
@@ -167,14 +184,37 @@ impl PocTransitionState {
         masses: &[PointMassBody],
         semantic_state: &OrbitalSemanticStateInstance,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
+        self.prepare_step_with_environment(
+            masses,
+            semantic_state,
+            &[],
+            self.gravity_baseline_acceleration,
+        )
+    }
+
+    /// Prepare one detail-scale transition using related-scale sources as
+    /// additional Gravity Field procedures. Only the local `masses` are
+    /// evolved or classified at this scale.
+    pub(crate) fn prepare_step_with_environment(
+        &self,
+        masses: &[PointMassBody],
+        semantic_state: &OrbitalSemanticStateInstance,
+        external_sources: &[PointMassBody],
+        baseline_acceleration: crate::math::Vec3,
+    ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
         let field_id = FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
+        let sources = masses
+            .iter()
+            .chain(external_sources)
+            .cloned()
+            .collect::<Vec<_>>();
         let prepared = self.coordinator.prepare_step(
             semantic_state,
             masses,
             &field_id,
-            masses,
+            &sources,
             self.settings,
-            self.gravity_baseline_acceleration,
+            baseline_acceleration,
         )?;
         if !same_phenomena(masses, &prepared.masses) {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
@@ -251,6 +291,24 @@ impl PocTransitionState {
         self.mass_classifier = prepared.mass_classifier.clone();
     }
 
+    /// Finish a multi-substep candidate against the originally accepted state.
+    /// The caller accumulates all local substeps on a private clone, then this
+    /// rebuilds the final delta relative to the live ECS participants.
+    pub(crate) fn finish_candidate(
+        &self,
+        current: &[PointMassBody],
+        masses: Vec<PointMassBody>,
+        semantic_state: OrbitalSemanticStateInstance,
+    ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
+        prepared_transition(
+            current,
+            masses,
+            semantic_state,
+            self.coordinator.clone(),
+            self.mass_classifier.clone(),
+        )
+    }
+
     pub const fn settings(&self) -> GravitySettings {
         self.settings
     }
@@ -283,6 +341,7 @@ fn prepared_transition(
             }
         }
         return Ok(PreparedPocTransition {
+            masses,
             mass_changes: changes,
             semantic_state,
             coordinator,
@@ -321,6 +380,7 @@ fn prepared_transition(
         }
     }
     Ok(PreparedPocTransition {
+        masses,
         mass_changes: changes,
         semantic_state,
         coordinator,

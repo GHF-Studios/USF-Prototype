@@ -1,7 +1,8 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
@@ -9,7 +10,6 @@ use usf_core::{
         RuntimeError, UniverseSnapshot,
     },
 };
-use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
@@ -25,7 +25,7 @@ use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{PocScale, PocUniverseDefinition, POC_SCALE},
+    usf_content::universes::poc::{POC_SCALE, PocScale, PocUniverseDefinition},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
@@ -56,7 +56,7 @@ pub struct PocUniverseState {
     runtime: App,
     update_count: u64,
     next_phenomenon_id: u64,
-    history: VecDeque<trajectory_observation::Frame>,
+    history: BTreeMap<PocScale, VecDeque<trajectory_observation::Frame>>,
 }
 
 impl PocUniverseState {
@@ -69,7 +69,7 @@ impl PocUniverseState {
             runtime,
             update_count: 0,
             next_phenomenon_id,
-            history: VecDeque::new(),
+            history: BTreeMap::new(),
         }
     }
 
@@ -80,12 +80,13 @@ impl PocUniverseState {
         self.history.clear();
     }
 
-    fn selected_scale(context: &ObservationContext) -> Option<PocScale> {
+    fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
         let label = match context.scale.as_deref() {
             Some(value) => value.parse::<i32>().ok()?,
             None => POC_SCALE.label(),
         };
-        Some(PocScale::new(label))
+        let scale = PocScale::new(label);
+        self.definition.scale_content(scale).map(|_| scale)
     }
 
     fn sample_field(
@@ -103,7 +104,7 @@ impl PocUniverseState {
             .parse::<i32>()
             .map(PocScale::new)
             .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
-        if scale != POC_SCALE {
+        if self.definition.scale_content(scale).is_none() {
             return Err(RuntimeError(format!(
                 "No fields are installed at POC scale `{}`.",
                 scale.label()
@@ -116,6 +117,7 @@ impl PocUniverseState {
                     &self.runtime.world(),
                     field_id,
                     &position,
+                    scale,
                 )
                 .ok_or_else(|| {
                     RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
@@ -126,7 +128,7 @@ impl PocUniverseState {
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field::<
                     crate::usf_content::fields::gravity::GravitationalField,
-                >(&self.runtime.world(), field_id, &position)
+                >(&self.runtime.world(), field_id, &position, scale)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
                 })?
@@ -147,7 +149,7 @@ impl PocUniverseState {
             .parse::<i32>()
             .map(PocScale::new)
             .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
-        if scale != POC_SCALE {
+        if self.definition.scale_content(scale).is_none() {
             return Err(RuntimeError(format!(
                 "No fields are installed at POC scale `{}`.",
                 scale.label()
@@ -170,7 +172,7 @@ impl PocUniverseState {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field_batch::<
                     crate::usf_content::fields::mass::MassField,
-                >(&world, field_id, positions)
+                >(&world, field_id, positions, scale)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
                 })?
@@ -185,7 +187,7 @@ impl PocUniverseState {
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field_batch::<
                     crate::usf_content::fields::gravity::GravitationalField,
-                >(&world, field_id, positions)
+                >(&world, field_id, positions, scale)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
                 })?
@@ -204,44 +206,60 @@ impl PocUniverseState {
     }
 
     fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
-        (scale == POC_SCALE)
-            .then(|| crate::ecs_integration::point_masses_from_semantics(self.runtime.world()))
+        self.definition.scale_content(scale).map(|_| {
+            crate::ecs_integration::point_masses_from_semantics(self.runtime.world(), scale)
+        })
     }
 
-    fn transition_state(&self) -> PocTransitionState {
-        crate::ecs_integration::transition_state(&self.runtime)
+    fn scale_domains(&self) -> &[PocScale] {
+        self.definition.scale_domains()
     }
 
-    fn coordinator(&self) -> crate::orbit::OrbitalCoordinator {
-        self.transition_state().coordinator().clone()
+    fn scale_for_phenomenon(&self, id: usf_core::phenomenon::PhenomenonId) -> Option<PocScale> {
+        self.scale_domains().iter().copied().find(|&scale| {
+            self.point_masses(scale)
+                .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id))
+        })
+    }
+
+    fn scale_for_semantic_state(
+        &self,
+        id: &usf_core::semantic_state::SemanticStateId,
+    ) -> Option<PocScale> {
+        self.scale_domains().iter().copied().find(|&scale| {
+            self.semantic_state_at(scale)
+                .is_some_and(|state| state.id() == id)
+        })
+    }
+
+    fn transition_state_at(&self, scale: PocScale) -> PocTransitionState {
+        crate::ecs_integration::transition_state_at(&self.runtime, scale)
     }
 
     fn replace_masses(
         &mut self,
+        scale: PocScale,
         masses: Vec<PointMassBody>,
         discontinuity_reason: Option<&str>,
     ) -> Result<(), RuntimeError> {
         let semantic = self
-            .semantic_state()
+            .semantic_state_at(scale)
             .expect("the POC installs its orbital Semantic State");
-        let transition = self.transition_state();
+        let current_masses = self.point_masses(scale).unwrap_or_default();
+        let transition = self.transition_state_at(scale);
         let prepared = transition
-            .prepare_mass_edit(
-                &self.point_masses(POC_SCALE).unwrap_or_default(),
-                &semantic,
-                masses,
-                discontinuity_reason,
-            )
+            .prepare_mass_edit(&current_masses, &semantic, masses, discontinuity_reason)
             .map_err(|error| RuntimeError(error.to_string()))?;
-        crate::ecs_integration::publish_transition(&mut self.runtime, prepared)
+        crate::ecs_integration::publish_transition(&mut self.runtime, scale, prepared)
             .map_err(|error| RuntimeError(error.to_string()))
     }
 }
 
 fn next_phenomenon_id(definition: &PocUniverseDefinition) -> u64 {
     definition
-        .initial_mass_procedures()
+        .scale_domains()
         .iter()
+        .flat_map(|&scale| definition.initial_mass_procedures_at(scale))
         .map(|procedure| procedure.identity.get())
         .max()
         .unwrap_or(0)
@@ -297,18 +315,21 @@ impl UniverseState for PocUniverseState {
 
 impl PocUniverseState {
     fn record_current_state(&mut self) {
-        let Some(masses) = self.point_masses(POC_SCALE) else {
-            return;
-        };
-        let semantic = self.coordinator();
-        self.history.push_back(trajectory_observation::Frame {
-            simulation_time: semantic.provenance.simulation_time,
-            segment_id: semantic.provenance.segment_id,
-            model: semantic.active_model().identifier(),
-            masses,
-        });
-        while self.history.len() > trajectory_observation::MAX_HISTORY_FRAMES {
-            self.history.pop_front();
+        for &scale in self.definition.scale_domains() {
+            let Some(masses) = self.point_masses(scale) else {
+                continue;
+            };
+            let semantic = self.transition_state_at(scale).coordinator().clone();
+            let history = self.history.entry(scale).or_default();
+            history.push_back(trajectory_observation::Frame {
+                simulation_time: semantic.provenance.simulation_time,
+                segment_id: semantic.provenance.segment_id,
+                model: semantic.active_model().identifier(),
+                masses,
+            });
+            while history.len() > trajectory_observation::MAX_HISTORY_FRAMES {
+                history.pop_front();
+            }
         }
     }
 
@@ -316,9 +337,10 @@ impl PocUniverseState {
         &self,
         id: usf_core::phenomenon::PhenomenonId,
     ) -> Result<(), RuntimeError> {
-        let is_point_mass = self
-            .point_masses(POC_SCALE)
-            .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id));
+        let is_point_mass = self.scale_domains().iter().any(|&scale| {
+            self.point_masses(scale)
+                .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id))
+        });
         if is_point_mass {
             Ok(())
         } else {
@@ -329,7 +351,7 @@ impl PocUniverseState {
         }
     }
 
-    fn semantic_state(&self) -> Option<OrbitalSemanticStateInstance> {
-        crate::ecs_integration::orbital_semantic_state(self.runtime.world())
+    fn semantic_state_at(&self, scale: PocScale) -> Option<OrbitalSemanticStateInstance> {
+        crate::ecs_integration::orbital_semantic_state(self.runtime.world(), scale)
     }
 }

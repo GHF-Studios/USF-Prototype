@@ -11,9 +11,8 @@ use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
     orbit::{
-        mechanics,
+        OrbitalCoordinator, mechanics,
         model_selection::{self, ActiveModel},
-        OrbitalCoordinator,
     },
     usf_content::{
         kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,
@@ -35,14 +34,16 @@ pub(super) struct Frame {
 
 pub(super) fn snapshots(
     history: &VecDeque<Frame>,
+    scale: String,
     current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
     gravity_baseline_acceleration: crate::math::Vec3,
 ) -> Vec<TrajectorySnapshot> {
-    let mut output = history_snapshots(history);
+    let mut output = history_snapshots(history, &scale);
     output.extend(prediction_snapshots(
+        &scale,
         current,
         settings,
         semantic,
@@ -50,6 +51,7 @@ pub(super) fn snapshots(
         gravity_baseline_acceleration,
     ));
     output.extend(ideal_orbit_snapshots(
+        &scale,
         current,
         settings,
         semantic,
@@ -58,7 +60,7 @@ pub(super) fn snapshots(
     output
 }
 
-fn history_snapshots(history: &VecDeque<Frame>) -> Vec<TrajectorySnapshot> {
+fn history_snapshots(history: &VecDeque<Frame>, scale: &str) -> Vec<TrajectorySnapshot> {
     let mut paths: BTreeMap<(PhenomenonId, u64, &'static str), Vec<TrajectoryPoint>> =
         BTreeMap::new();
     for frame in history {
@@ -77,6 +79,7 @@ fn history_snapshots(history: &VecDeque<Frame>) -> Vec<TrajectorySnapshot> {
         .map(
             |((phenomenon_id, segment_id, model), points)| TrajectorySnapshot {
                 phenomenon_id,
+                scale: scale.into(),
                 segment_id,
                 model: model.into(),
                 kind: TrajectoryKind::History,
@@ -87,6 +90,7 @@ fn history_snapshots(history: &VecDeque<Frame>) -> Vec<TrajectorySnapshot> {
 }
 
 fn prediction_snapshots(
+    scale: &str,
     current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
@@ -153,6 +157,7 @@ fn prediction_snapshots(
         .into_iter()
         .map(|(phenomenon_id, points)| TrajectorySnapshot {
             phenomenon_id,
+            scale: scale.into(),
             segment_id: semantic.provenance.segment_id,
             model: format!("short prediction from {}", prediction_model.identifier()),
             kind: TrajectoryKind::Prediction,
@@ -162,6 +167,7 @@ fn prediction_snapshots(
 }
 
 fn ideal_orbit_snapshots(
+    scale: &str,
     current: &[PointMassBody],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
@@ -216,6 +222,7 @@ fn ideal_orbit_snapshots(
             } else {
                 paths.push(TrajectorySnapshot {
                     phenomenon_id: body.id(),
+                    scale: scale.into(),
                     segment_id: semantic.provenance.segment_id,
                     model: "one-period ideal Kepler geometry".into(),
                     kind: TrajectoryKind::Geometry,

@@ -3,9 +3,9 @@
 use crate::{
     orbit::mechanics::OrbitalElements,
     usf_content::semantic_states::orbit::{
-        OrbitalClassification, OrbitalSemanticStateInstance, BARYCENTER_PROPERTY_ID,
-        BARYCENTER_VELOCITY_PROPERTY_ID, CLASSIFICATION_PROPERTY_ID, ELEMENTS_PROPERTY_ID,
-        ORBITAL_CLASSIFICATION_TYPE_NAME, PAIR_PROPERTY_ID, SOURCE_FIELD_PROPERTY_ID,
+        BARYCENTER_PROPERTY_ID, BARYCENTER_VELOCITY_PROPERTY_ID, CLASSIFICATION_PROPERTY_ID,
+        ELEMENTS_PROPERTY_ID, ORBITAL_CLASSIFICATION_TYPE_NAME, OrbitalClassification,
+        OrbitalSemanticStateInstance, PAIR_PROPERTY_ID, SOURCE_FIELD_PROPERTY_ID,
     },
 };
 use usf_core::runtime::InspectableValue;

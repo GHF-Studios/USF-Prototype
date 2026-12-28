@@ -7,14 +7,14 @@ use usf_core::runtime::{
 };
 
 use super::PocUniverseState;
-use crate::usf_content::universes::poc::POC_SCALE;
 use crate::{
     math::Vec3,
     orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::ELEMENTS_PROPERTY_ID,
     },
@@ -30,12 +30,15 @@ pub(super) fn apply(
             property_id,
             value,
         } => {
+            let scale = state.scale_for_phenomenon(phenomenon_id).ok_or_else(|| {
+                RuntimeError(format!("unknown Phenomenon {}", phenomenon_id.get()))
+            })?;
             let mut candidate = state
-                .point_masses(POC_SCALE)
-                .expect("the POC installs PointMass Phenomena at Scale 0");
+                .point_masses(scale)
+                .expect("the Phenomenon scale is installed");
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
-                state.replace_masses(candidate, None)?;
+                state.replace_masses(scale, candidate, None)?;
                 state.record_current_state();
             } else {
                 return Err(RuntimeError(format!(
@@ -53,34 +56,39 @@ pub(super) fn apply(
         ))),
         RuntimeCommand::CreatePhenomenon {
             type_id,
+            scale: scale_label,
             properties,
         } => {
+            let scale = parse_scale(state, &scale_label)?;
             let id = usf_core::phenomenon::PhenomenonId::new(state.next_phenomenon_id);
             let next_id = state
                 .next_phenomenon_id
                 .checked_add(1)
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
             let mut candidate = state
-                .point_masses(POC_SCALE)
-                .expect("the POC installs PointMass Phenomena at Scale 0");
+                .point_masses(scale)
+                .ok_or_else(|| RuntimeError(format!("scale `{scale_label}` is not installed")))?;
             match type_id.as_str() {
                 POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
             }
-            state.replace_masses(candidate, None)?;
+            state.replace_masses(scale, candidate, None)?;
             state.record_current_state();
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
             state.require_mass_phenomenon(phenomenon_id)?;
+            let scale = state
+                .scale_for_phenomenon(phenomenon_id)
+                .expect("validated PointMass Phenomenon has a scale");
             let candidate = state
-                .point_masses(POC_SCALE)
-                .expect("the POC installs PointMass Phenomena at Scale 0")
+                .point_masses(scale)
+                .expect("the validated PointMass Phenomenon scale is installed")
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
-            state.replace_masses(candidate, None)?;
+            state.replace_masses(scale, candidate, None)?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -89,9 +97,17 @@ pub(super) fn apply(
             subject,
             value,
         } => {
+            let scale = state
+                .scale_for_semantic_state(&semantic_state_id)
+                .ok_or_else(|| {
+                    RuntimeError(format!(
+                        "semantic state instance `{}` is not installed",
+                        semantic_state_id.as_str()
+                    ))
+                })?;
             let semantic_state = state
-                .semantic_state()
-                .expect("the POC installs its orbital Semantic State");
+                .semantic_state_at(scale)
+                .expect("the validated semantic state is installed");
             if semantic_state_id != *semantic_state.id() {
                 return Err(RuntimeError(format!(
                     "semantic state instance `{}` is not editable",
@@ -103,8 +119,8 @@ pub(super) fn apply(
             let elements_value = orbital_elements_edit(&current_value, &value)?;
             let elements = parse_orbital_elements(elements_value)?;
             let masses = state
-                .point_masses(POC_SCALE)
-                .expect("the POC installs PointMass Phenomena at Scale 0");
+                .point_masses(scale)
+                .expect("the selected orbital Semantic State scale is installed");
             if subject != super::observation::semantic_subject_snapshot(semantic_state.subject())
                 || semantic_state.subject().pair().is_none()
             {
@@ -113,10 +129,10 @@ pub(super) fn apply(
                 ));
             }
             let prepared = state
-                .transition_state()
+                .transition_state_at(scale)
                 .prepare_element_edit(&masses, &semantic_state, elements)
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            crate::ecs_integration::publish_transition(&mut state.runtime, prepared)
+            crate::ecs_integration::publish_transition(&mut state.runtime, scale, prepared)
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
@@ -126,6 +142,7 @@ pub(super) fn apply(
         ))),
         RuntimeCommand::RemoveFieldContribution {
             field_id,
+            scale,
             procedure_id,
         } => {
             if field_id != crate::usf_content::fields::mass::MassField::DEFINITION_ID {
@@ -138,6 +155,15 @@ pub(super) fn apply(
                     "Mass Field procedure `{procedure_id}` is not removable"
                 ))
             })?;
+            let scale = parse_scale(state, &scale)?;
+            if state.scale_for_phenomenon(usf_core::phenomenon::PhenomenonId::new(id))
+                != Some(scale)
+            {
+                return Err(RuntimeError(format!(
+                    "Mass Field procedure `{procedure_id}` is not present at scale `{}`",
+                    scale.label()
+                )));
+            }
             apply(
                 state,
                 RuntimeCommand::RemovePhenomenon {
@@ -149,6 +175,21 @@ pub(super) fn apply(
             "PointMassBody duplication requires CreatePhenomenon with copied properties".into(),
         )),
     }
+}
+
+fn parse_scale(
+    state: &PocUniverseState,
+    label: &str,
+) -> Result<crate::usf_content::universes::poc::PocScale, RuntimeError> {
+    let value = label
+        .parse::<i32>()
+        .map_err(|_| RuntimeError(format!("invalid scale label `{label}`")))?;
+    let scale = crate::usf_content::universes::poc::PocScale::new(value);
+    state
+        .definition
+        .scale_content(scale)
+        .map(|_| scale)
+        .ok_or_else(|| RuntimeError(format!("scale `{label}` is not installed")))
 }
 
 /// Accept the inspection contract's complete semantic record while allowing

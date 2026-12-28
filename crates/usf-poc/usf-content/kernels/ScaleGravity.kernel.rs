@@ -1,0 +1,239 @@
+//! Gravity procedures imported from a parent-scale Mass representation.
+
+use crate::{
+    math::Vec3,
+    spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
+    usf_content::{
+        fields::mass::MassContribution,
+        kernels::gravity::{self, GravityError, GravitySettings},
+        phenomena::point_mass::PointMassBody,
+        semantic_states::spherical_mass::SphericalMass,
+        universes::poc::{PocScale, PocScaleRelation, ScaleSpacetime},
+    },
+};
+use usf_core::{definition::KernelDefinition, kernel::Kernel};
+
+/// Input to the child-scale external-gravity preparation Kernel.
+pub struct ScaleGravityInputs<'a> {
+    pub relation: &'a PocScaleRelation,
+    /// The accepted or prepared procedures of the parent Mass Field.
+    pub parent_contributions: &'a [MassContribution],
+    /// The accepted or prepared procedures of the child Mass Field. Their
+    /// mass-weighted distribution determines the uniform tidal correction
+    /// needed to keep the child chart's barycenter on its parent relation.
+    pub detail_contributions: &'a [MassContribution],
+    pub parent_mapping: ScaleSpacetime,
+    pub detail_mapping: ScaleSpacetime,
+    pub canonical_epoch: f64,
+    pub settings: GravitySettings,
+    pub authored_baseline: Vec3,
+}
+
+/// Parent Field procedures translated into one child Gravity Field frame.
+pub struct ScaleGravityEnvironment {
+    /// External sources remapped into the detail domain. They influence its
+    /// Gravity Field without becoming detail-scale Phenomena or Mass Field
+    /// procedures.
+    pub sources: Vec<PointMassBody>,
+    pub procedures: Vec<(PocScale, MassContribution)>,
+    /// Parent acceleration and the mass-weighted mean differential tide are
+    /// removed from this comoving chart. Local bodies retain differential tide
+    /// around a zero-net-force baseline, keeping the aggregate relation valid.
+    pub baseline_acceleration: Vec3,
+}
+
+/// Imports other parent-scale masses into a child Gravity Field and removes
+/// bulk acceleration plus mean differential tide from its comoving chart.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScaleGravityKernel;
+
+impl ScaleGravityKernel {
+    pub const DEFINITION_ID: &'static str = "related-scale-gravity";
+
+    pub fn definition() -> KernelDefinition {
+        KernelDefinition {
+            id: Self::DEFINITION_ID.into(),
+            name: "Related-scale gravity".into(),
+            rust_type: std::any::type_name::<Self>().into(),
+            description: "Maps external parent Mass procedures into a child frame and removes bulk acceleration plus mean differential tide, preserving the child barycenter while retaining differential gravity.".into(),
+            input_field_ids: vec![crate::usf_content::fields::mass::MassField::DEFINITION_ID.into()],
+            input_phenomenon_type_ids: vec![],
+            output_field_ids: vec![crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID.into()],
+        }
+    }
+}
+
+impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
+    type Output = ScaleGravityEnvironment;
+    type Error = GravityError;
+
+    fn evaluate(&mut self, inputs: &ScaleGravityInputs<'_>) -> Result<Self::Output, Self::Error> {
+        if inputs
+            .parent_contributions
+            .iter()
+            .any(|contribution| !contribution.is_valid())
+        {
+            return Err(GravityError::InvalidMassContribution);
+        }
+        let origin = inputs
+            .parent_contributions
+            .iter()
+            .find(|contribution| contribution.identity == inputs.relation.aggregate)
+            .copied()
+            .ok_or(GravityError::InvalidBody(inputs.relation.aggregate))?;
+        let parent_time = inputs
+            .parent_mapping
+            .map_time(CanonicalTime(inputs.canonical_epoch));
+        let zero = Vec3([0.0; 3]);
+        let canonical_origin = inputs
+            .parent_mapping
+            .map_kinematics(
+                LocalPosition(origin.position),
+                LocalVelocity(origin.velocity),
+                LocalAcceleration(zero),
+                parent_time,
+            )
+            .map_err(|_| GravityError::NumericalOverflow)?;
+
+        let mut sources = Vec::new();
+        let mut procedures = Vec::new();
+        for parent_procedure in inputs.parent_contributions {
+            if parent_procedure.identity == inputs.relation.aggregate {
+                continue;
+            }
+            let parent_kinematics = inputs
+                .parent_mapping
+                .map_kinematics(
+                    LocalPosition(parent_procedure.position),
+                    LocalVelocity(parent_procedure.velocity),
+                    LocalAcceleration(zero),
+                    parent_time,
+                )
+                .map_err(|_| GravityError::NumericalOverflow)?;
+            let position = parent_kinematics
+                .position
+                .0
+                .subtract(canonical_origin.position.0)
+                .scale(1.0 / inputs.detail_mapping.spatial_unit);
+            let velocity = parent_kinematics
+                .velocity
+                .0
+                .subtract(canonical_origin.velocity.0)
+                .scale(
+                    1.0 / (inputs.detail_mapping.spatial_unit
+                        * inputs.detail_mapping.local_time_rate()),
+                );
+            let radius = parent_procedure.radius * inputs.parent_mapping.spatial_unit
+                / inputs.detail_mapping.spatial_unit;
+            let mass = parent_procedure
+                .total_mass()
+                .ok_or(GravityError::InvalidBody(parent_procedure.identity))?;
+            let average_density = mass / ((4.0 / 3.0) * std::f64::consts::PI * radius.powi(3));
+            let contribution = MassContribution {
+                identity: parent_procedure.identity,
+                position,
+                velocity,
+                radius,
+                average_density,
+            };
+            if !contribution.is_valid() {
+                return Err(GravityError::InvalidMassContribution);
+            }
+            sources.push(PointMassBody::new(
+                parent_procedure.identity,
+                SphericalMass {
+                    radius,
+                    average_density,
+                    position,
+                    velocity,
+                    total_mass: mass,
+                },
+            ));
+            procedures.push((inputs.relation.aggregate_scale, contribution));
+        }
+
+        let baseline_acceleration = if procedures.is_empty() {
+            inputs.authored_baseline
+        } else {
+            let contributions = procedures
+                .iter()
+                .map(|(_, procedure)| *procedure)
+                .collect::<Vec<_>>();
+            let detail_group = inputs
+                .detail_contributions
+                .iter()
+                .filter(|contribution| inputs.relation.members.contains(&contribution.identity))
+                .copied()
+                .collect::<Vec<_>>();
+            if detail_group.len() != inputs.relation.members.len()
+                || detail_group
+                    .iter()
+                    .any(|contribution| !contribution.is_valid())
+            {
+                return Err(GravityError::InvalidMassContribution);
+            }
+            let origin_acceleration =
+                gravity::external_acceleration_samples(&contributions, &[zero], inputs.settings)?
+                    .into_iter()
+                    .next()
+                    .ok_or(GravityError::NumericalOverflow)?;
+            let positions = detail_group
+                .iter()
+                .map(|contribution| contribution.position)
+                .collect::<Vec<_>>();
+            let accelerations = gravity::external_acceleration_samples(
+                &contributions,
+                &positions,
+                inputs.settings,
+            )?;
+            let mut total_mass = 0.0;
+            let mut mean_tide = zero;
+            for (detail, acceleration) in detail_group.iter().zip(accelerations) {
+                let mass = detail
+                    .total_mass()
+                    .ok_or(GravityError::InvalidBody(detail.identity))?;
+                mean_tide = mean_tide.add(acceleration.subtract(origin_acceleration).scale(mass));
+                total_mass += mass;
+            }
+            if !total_mass.is_finite() || total_mass <= 0.0 {
+                return Err(GravityError::InvalidSettings);
+            }
+            mean_tide = mean_tide.scale(1.0 / total_mass);
+            inputs
+                .authored_baseline
+                .subtract(origin_acceleration)
+                .subtract(mean_tide)
+        };
+        if !baseline_acceleration.is_finite() {
+            return Err(GravityError::NumericalOverflow);
+        }
+        Ok(ScaleGravityEnvironment {
+            sources,
+            procedures,
+            baseline_acceleration,
+        })
+    }
+}
+
+/// Convenience entry point for the POC schedule and publication path.
+pub(crate) fn prepare_related_scale_gravity(
+    relation: &PocScaleRelation,
+    parent_contributions: &[MassContribution],
+    detail_contributions: &[MassContribution],
+    parent_mapping: ScaleSpacetime,
+    detail_mapping: ScaleSpacetime,
+    canonical_epoch: f64,
+    settings: GravitySettings,
+    authored_baseline: Vec3,
+) -> Result<ScaleGravityEnvironment, GravityError> {
+    ScaleGravityKernel.evaluate(&ScaleGravityInputs {
+        relation,
+        parent_contributions,
+        detail_contributions,
+        parent_mapping,
+        detail_mapping,
+        canonical_epoch,
+        settings,
+        authored_baseline,
+    })
+}

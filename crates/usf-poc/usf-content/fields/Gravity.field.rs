@@ -1,7 +1,7 @@
 use crate::{
     fields::spatial_index::{SphericalMassIndex, SphericalMassSource},
     math::Vec3,
-    usf_content::kernels::gravity::GravityError,
+    usf_content::{kernels::gravity::GravityError, universes::poc::PocScale},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::Field;
@@ -11,13 +11,21 @@ use usf_core::field::Field;
 pub enum GravityFieldProcedure {
     BaselineAcceleration(Vec3),
     SphericalMass(crate::usf_content::fields::mass::MassContribution),
+    /// A mass procedure imported from a related, coarser scale and expressed
+    /// in this Field's local coordinate frame.
+    RelatedScaleMass {
+        source_scale: PocScale,
+        contribution: crate::usf_content::fields::mass::MassContribution,
+    },
 }
 
 impl SphericalMassSource for GravityFieldProcedure {
     fn spherical_mass(&self) -> Option<crate::usf_content::fields::mass::MassContribution> {
         match self {
             Self::BaselineAcceleration(_) => None,
-            Self::SphericalMass(contribution) => Some(*contribution),
+            Self::SphericalMass(contribution) | Self::RelatedScaleMass { contribution, .. } => {
+                Some(*contribution)
+            }
         }
     }
 }
@@ -44,7 +52,8 @@ impl GravitationalField {
             .iter()
             .find_map(|procedure| match procedure {
                 GravityFieldProcedure::BaselineAcceleration(value) => Some(*value),
-                GravityFieldProcedure::SphericalMass(_) => None,
+                GravityFieldProcedure::SphericalMass(_)
+                | GravityFieldProcedure::RelatedScaleMass { .. } => None,
             })
             .expect("GravitationalField always contains its root baseline procedure")
     }

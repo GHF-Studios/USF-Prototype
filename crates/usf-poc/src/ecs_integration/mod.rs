@@ -8,8 +8,8 @@ mod schedule;
 
 pub(crate) use observe::{
     current_mass_procedures, field_instance, orbital_semantic_state, point_mass_names,
-    point_masses_from_semantics, sample_field, sample_field_batch, transition_state,
+    point_masses_from_semantics, sample_field, sample_field_batch, transition_state_at,
 };
-pub(crate) use publish::{publish_prepared_transition, publish_transition};
-pub(crate) use resources::PocTransitionResource;
+pub(crate) use publish::{publish_prepared_transitions, publish_transition};
+pub(crate) use resources::{PocScaleComposition, PocSimulationClock, PocTransitionResource};
 pub(crate) use schedule::register;

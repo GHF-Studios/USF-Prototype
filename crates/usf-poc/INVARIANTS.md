@@ -1,7 +1,7 @@
 # USF POC invariants
 
-These are content-specific rules for the POC's current Scale 0 scenarios. They
-are not universal policies imposed by USF Core or USF ECS.
+These are content-specific rules for the POC's current scenarios. They are not
+universal policies imposed by USF Core or USF ECS.
 
 ## Authoring and representation
 
@@ -35,9 +35,53 @@ are not universal policies imposed by USF Core or USF ECS.
   pinned same-epoch JPL state-vector import. Its units are AU, days, and
   solar-mass ratios; the source/query and physical-value provenance are
   recorded in `docs/usf-solar-system-scenario.md`.
-- The single currently authored POC scale is `POC_SCALE`; it applies to the
-  whole composed Universe, not specifically to mass. The scale label is
-  content-owned and is not an implicit Core range or a runtime loop index.
+- The ordinary two-mass and Solar System scenarios each use `POC_SCALE`; the
+  separate `NestedEarthMoon` scenario declares a parent and child scale. Scale
+  labels are content-owned and are not an implicit Core range or runtime loop
+  index.
+- The nested Earth–Moon scenario's parent scale contains the Sun and one
+  aggregate Phenomenon; the child scale contains Earth and Moon relative to
+  the aggregate barycentre. The aggregate's identity and the child member set
+  are one explicit `PocScaleRelation`. Definition construction rejects an
+  aggregate whose total mass, child mass-weighted centre, or centre velocity
+  disagrees with that relation. The runtime checks the same relation before
+  publishing every candidate transition. Mass comparisons are relative to the
+  compared group mass, not to an arbitrary unit-sized floor. This is a coarse
+  mass representation, not a second copy of either child body.
+- The nested scenario uses AU/day at the parent and km per semantic second at
+  the child. One host transition advances 0.01 canonical day. The child clock
+  advances at 2× and integrates two local substeps; its local gravity constant
+  remains calibrated to ordinary seconds, so the child orbit advances twice
+  as fast relative to the parent. This is an authored Newtonian time mapping,
+  not relativistic proper time or a claim about physical time dilation.
+- The standalone H³ experiment represents a 3D point on the upper hyperboloid
+  `-t² + x² + y² + z² = -L²`; four ambient coordinates do not mean four
+  physical spatial dimensions. Velocities and accelerations must remain
+  tangent to that surface. Its point-mass Field uses geodesic distance and the
+  `Gm / (L² sinh²(d/L))` law, and its Kernel uses tangent kicks, an exponential
+  map, and parallel transport. The exponential map reconstructs the upper
+  sheet's time-like coordinate from spatial coordinates to remove roundoff
+  drift from the hyperboloid constraint. The symmetric pair's circular
+  solution is linearly stable only for `r/L < atanh(1/√3)` under this law.
+  This experiment is not installed into the Bevy runtime, does not yet compose
+  with the nested Euclidean domains, and does not provide an H³ classifier or
+  workbench observation. Its Gravity Field rejects a non-finite or negative
+  gravitational constant even when the procedure set is empty.
+- The child's Gravity Field imports other parent mass procedures in child-local
+  coordinates and retains their source scale in each related influence. It
+  excludes the parent aggregate itself. The POC samples the imported parent
+  field at the aggregate origin and at the related child members. Its
+  comoving-frame baseline removes both the origin's bulk acceleration and the
+  members' mass-weighted mean differential tide. Child members retain the
+  differential tide around zero net group acceleration, so the detail
+  barycentre remains on its declared parent relation. This is a first-order
+  comoving approximation: it does not feed the finite-size group's tidal
+  backreaction into the parent aggregate. These procedures are not inserted
+  into the child's Mass Field or Phenomena.
+- The aggregate is represented by a spherical finite-radius procedure whose
+  far-field behavior matches a monopole outside its orbital envelope. Samples
+  inside that envelope are a coarse approximation, not the resolved Earth–Moon
+  density distribution.
 - A Mass procedure remains distinct from both its accepted SphericalMass
   Semantic State and its PointMass Phenomenon manifestation. For this POC, a
   logical Phenomenon identity is allocated when a procedure is authored, even
@@ -125,6 +169,21 @@ are not universal policies imposed by USF Core or USF ECS.
   monopoles for distant cells. Crowded local leaves still use direct
   evaluation, and degenerate distributions can degrade toward a full scan.
   The 64-source crossover is POC implementation tuning, not a Core contract.
+- The nested scenario prepares candidates for both scales before publishing
+  either. It checks aggregate/member total mass and that the mapped child
+  barycentre and barycentric velocity remain at the parent-relative origin at
+  the shared canonical epoch. A relation-breaking live edit is rejected before
+  accepted state changes. A parent-source edit rebuilds the dependent child
+  Gravity Field in the same command path; a later tick must not be relied on
+  to repair a stale cross-scale Field.
+- Parent trajectories are linearly interpolated between their accepted start
+  and candidate end for child substep forcing. The related-scale Kernel
+  subtracts the mass-weighted mean external differential acceleration of the
+  declared members, not only acceleration at the aggregate origin; otherwise
+  tidal forcing would move the child barycentre and cause its relation check
+  to reject an otherwise valid transition. This is the current bounded
+  coupling approximation; it is not a high-accuracy arbitrary-frame or
+  arbitrary-scale integrator.
 - Any accepted PointMass, including one initially authored by the scenario,
   can be removed. Removing it also removes its matching procedure and
   Semantic State in that same transition; scenario membership is not
@@ -159,9 +218,11 @@ are not universal policies imposed by USF Core or USF ECS.
   one transition. It does not claim general recognition of arbitrary scalar
   Fields, and the POC does not yet define a general procedure-composition or
   mechanism scheduling protocol.
-- The current POC supports one declared scale and its current gravity/orbit
-  scenarios. The Solar System is one-scale data and dynamics evidence, not
-  multiscale proof. It
+- The current POC has a bounded two-scale nested Newtonian/time-mapping proof
+  in addition to the one-scale two-mass and Solar System scenarios. The
+  implementation still uses a constant-rate affine spatial chart and Euclidean
+  Newtonian gravity. It does not provide non-Euclidean metric geometry,
+  nonlinear spatial maps or clocks, or fine-scale catch-up. It also
   does not establish a universal rule that every Semantic State must be
   classification-shaped or that Classifiers are the only way Semantic State
   may arise.
