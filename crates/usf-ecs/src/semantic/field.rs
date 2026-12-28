@@ -1,14 +1,14 @@
 use crate::ComponentType;
-use usf_core::{FieldInstance, FieldRead};
+use usf_core::{Field, FieldInstance, FieldRead};
 
 /// A storage payload for one logical Field and one chosen representation.
 ///
-/// The Field contract remains `usf_core::FieldRead`; this wrapper only makes
-/// the ID/representation pair storable as a component. It does not impose a
-/// grid or make the Field's representation the Field's identity.
-pub struct FieldRepresentation<R: FieldRead>(FieldInstance<R>);
+/// Stores a logical Field and its typed backing procedures in the ECS. Sample
+/// access is available only when the representation also implements
+/// `FieldRead`.
+pub struct FieldRepresentation<R: Field>(FieldInstance<R>);
 
-impl<R: FieldRead> FieldRepresentation<R> {
+impl<R: Field> FieldRepresentation<R> {
     pub const fn new(instance: FieldInstance<R>) -> Self {
         Self(instance)
     }
@@ -30,9 +30,17 @@ impl<R: FieldRead> FieldRepresentation<R> {
     }
 }
 
-impl<R> ComponentType for FieldRepresentation<R> where R: FieldRead + Send + Sync + 'static {}
+impl<R> ComponentType for FieldRepresentation<R> where R: Field + Send + Sync + 'static {}
 
-impl<R: FieldRead> FieldRead for FieldRepresentation<R> {
+impl<R: Field> Field for FieldRepresentation<R> {
+    type Procedure = R::Procedure;
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.0.procedures()
+    }
+}
+
+impl<R: Field + FieldRead> FieldRead for FieldRepresentation<R> {
     type Address = R::Address;
     type Value = R::Value;
     type Error = R::Error;

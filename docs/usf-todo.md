@@ -2,7 +2,7 @@
 
 **Status:** Working checklist. This records the current direction and acceptance work; unchecked items are not a claim that the design details are already settled.
 
-**Architectural target:** keep `usf-core` small and meaningful; keep USF-specific authored content and behavior in the POC; keep Bevy hosting and the workbench downstream. The workbench observes accepted simulation state and sends supported commands; it does not define the simulated Universe.
+**Architectural target:** keep `usf-core` small and meaningful; keep USF-specific authored content in `usf-poc/usf-content/`; keep the POC engine and hosting machinery in `usf-poc/src/`; keep Bevy substrate crates and the workbench downstream. The workbench observes accepted simulation state and sends supported commands; it does not define the simulated Universe.
 
 **Guardrails:** Use the [Living Research Map](USF-Living-Research-Map.md) and [USF Proposed Changeset review](USF-Changeset-Checklist-Review.md) as evidence and constraints. Keep the POC deliberately small until an actual content requirement pressures it. Do not grow the test pile casually; document a real invariant at its owner, and add tests only when they meaningfully protect it. Scale 0 is the POC's current domain, not a Core default or proof of multiscale simulation.
 
@@ -48,7 +48,8 @@
 
 ## 3. Fields and reusable simulation tools
 
-- [ ] Keep Field identity/sampling separate from implementation representation and from the procedures that procedurally compose its value.
+- [ ] Keep Field identity separate from representation; make typed backing-procedure access the primary Core Field contract and direct address sampling an optional capability.
+- [ ] Keep Core neutral about how authored procedures are evaluated, combined, indexed, stored, or accelerated; those meanings and implementations belong to content and its execution machinery.
 - [ ] Clarify which POC Field procedures are durable baseline, temporary input, derived influence, and accepted contribution; define when a contribution exists and what removes it.
 - [ ] Keep analytical/procedural evaluation authoritative. Any dense grid, octree, quadtree, or cache is a derived acceleration/representation choice, not a baked-in sampling grid or a second source of truth.
 - [ ] Keep reusable spatial acceleration, numerical, and procedural utilities in the Spacetime Engine/tooling layer when that repository is available; avoid expanding USF Core with one POC's Barnes–Hut implementation.
@@ -69,7 +70,7 @@
 
 ## 5. Core boundaries and integration
 
-- [ ] Keep `usf-core` independent of ECS/Bevy and focused on stable identity, sampling, mechanism/value contracts, lifecycle, and necessary backend-neutral exchange.
+- [ ] Keep `usf-core` independent of ECS/Bevy and focused on stable identity, typed Field procedure access with optional sampling, mechanism/value contracts, lifecycle, and necessary backend-neutral exchange.
 - [ ] Keep typed POC content, gravitational laws, orbital classification policy, scenario data, and cross-layer transition decisions out of Core.
 - [ ] Promote a new Core contract only when a concrete content scenario needs it and the contract clarifies a behavior/invariant used beyond one POC implementation.
 - [ ] Keep Bevy ECS/App scheduling and hosting in the USF ECS/App substrate; do not confuse the host runtime with the Universe's domain definition.

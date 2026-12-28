@@ -89,6 +89,18 @@ The POC now builds a derived octree from the accepted spherical procedures. The 
 
 This changes typical force queries from visiting every source per target to visiting a hierarchy plus nearby leaves, while tree construction itself still examines the contribution set. A two-body scene and crowded/degenerate local distributions still perform direct interactions; Barnes–Hut is an approximation whose accuracy depends on the opening angle (currently POC-private `0.5`). This is one credible spatial backend, not a decision that all future Fields must use octrees or that this metric/tolerance is final. No tests were added or run; workspace compilation is the current validation evidence.
 
+#### Field access contract — procedures primary, sampling optional (28 December 2026)
+
+Leslie clarified that the two Field access paths are not peers: typed access to a Field's backing procedures is the primary mechanism, while direct address sampling is an optional, more specialized capability. Core now expresses this as `Field::Procedure` plus `Field::procedures()`. `FieldRead` remains a separate optional contract. Neither contract dictates the procedure's internal form, how procedures combine, or which storage/spatial accelerator is used.
+
+`FieldInstance<R>` forwards procedure access and optional sampling while keeping `FieldId` independent of the chosen representation. The ECS `FieldRepresentation<R>` requires the primary `Field` contract and only forwards `FieldRead` when the concrete representation implements it. POC `MassField` and `GravitationalField` expose their backing procedures through Core; the POC-only `MassContributionField` trait is removed. `GravityKernel` now consumes typed procedures from a generic Core `Field` input and uses sampling only as a separate bound where the mass-domain behavior needs it.
+
+This establishes a contract surface, not a complete procedure model. Typed heterogeneous procedure sets, stateful procedure lifetimes, root/baseline procedures, and whether every useful Field backend has a faithful procedure representation remain content-driven design questions. The Core interface does not guarantee that all procedure sets are enumerable, finite, or directly executable. The POC's octree remains a derived implementation detail of its authored mass procedures.
+
+#### POC content versus POC engine ownership (28 December 2026)
+
+`usf-content/` is authored content: typed Field, Phenomenon, Semantic-State, Classifier, Kernel, scenario, and Universe-composition modules. The POC engine/host machinery that installs and executes that content lives in the crate's `src/` tree, including ECS integration and scheduling. Universe composition is the assembled content input; it is not the engine itself. This is the boundary to use when interpreting future paths and extracting responsibilities.
+
 ## Research reorientation — reconcile the USF vision with the two current prototypes
 
 This checkpoint starts a research and discussion pass, not an implementation plan. The USF-Core/POC repository and USF-ECS prototype now contain substantial working machinery, but their existence does not settle whether the mechanisms express the intended USF ontology. Keep three evidence levels separate: a facility exists in a prototype; a USF-facing meaning has been proposed; that meaning has been agreed and demonstrated by content. Do not promote one level into another.

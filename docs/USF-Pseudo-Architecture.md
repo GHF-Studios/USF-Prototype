@@ -49,9 +49,9 @@ That checkpoint package was renamed to `usf-runtime-workbench` during the bounda
 
 ## Current ownership after migration
 
-`usf-core` contains stable Field, Phenomenon, and Semantic-State identities; storage-independent `FieldRead`; representation-bearing `FieldInstance<R>`; typed Kernel and Classifier contracts; `UniverseDefinition` / `UniverseState` lifecycle; and the runtime exchange contract used by the workbench. It has no ECS/Bevy dependency.
+`usf-core` contains stable Field, Phenomenon, and Semantic-State identities; the primary typed-procedure `Field` contract with optional address sampling through `FieldRead`; representation-bearing `FieldInstance<R>`; typed Kernel and Classifier contracts; `UniverseDefinition` / `UniverseState` lifecycle; and the runtime exchange contract used by the workbench. It has no ECS/Bevy dependency.
 
-`usf-ecs` and `usf-app` provide the USF-facing Bevy ECS/App surface, with macro support in `usf-ecs-macros`. The POC authors its `PocUniverseDefinition`, `PocContent`, Field/Phenomenon/Kernel/Classifier/Semantic-State implementations, `PocTransitionState`, and the one transition publication path using those crates. The runtime workbench app selects the POC and launches `usf-runtime-workbench-ui`; the UI crate owns eframe, layouts, and display projections. The selected Scale 0 is POC content; it is not a Core Scale rule.
+`usf-ecs` and `usf-app` provide the USF-facing Bevy ECS/App surface, with macro support in `usf-ecs-macros`. The POC crate's `usf-content/` directory is content only: its `PocUniverseDefinition`, `PocContent`, Field/Phenomenon/Kernel/Classifier/Semantic-State implementations, and scenario values. The POC engine/host machinery that installs and executes that content lives in the crate's `src/` tree, including transition ownership, ECS integration, and scheduling. Universe composition is assembled content, not the engine. The runtime workbench app selects the POC and launches `usf-runtime-workbench-ui`; the UI crate owns eframe, layouts, and display projections. The selected Scale 0 is POC content; it is not a Core Scale rule.
 
 The POC runtime traverses Scale 0 only. `UniverseSeed` remains metadata and must not be described as generating seed-dependent differences. The POC's `mass` and `gravity-acceleration` are computed Fields, not stored `PointMasses` collections.
 

@@ -4,14 +4,14 @@ use crate::{
     math::Vec3,
     usf_content::fields::{
         gravity::GravitationalField,
-        mass::{MassContribution, MassContributionField, MassField, MassFieldError},
+        mass::{MassContribution, MassField, MassFieldError},
     },
     usf_content::phenomena::point_mass::PointMassBody,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use usf_core::definition::KernelDefinition;
 use usf_core::{
-    field::{FieldId, FieldInstance, FieldRead},
+    field::{Field, FieldId, FieldInstance, FieldRead},
     kernel::Kernel,
     phenomenon::PhenomenonId,
 };
@@ -91,7 +91,7 @@ pub(crate) struct DriftedTarget {
 }
 
 /// Inputs for softened or exact uniform-sphere evaluation.
-pub struct GravityFieldInputs<'a, F> {
+pub struct GravityFieldInputs<'a, F: Field> {
     pub mass: &'a FieldInstance<F>,
     /// Persistent root contribution in the POC's acceleration Field.
     pub baseline_acceleration: Vec3,
@@ -122,7 +122,8 @@ pub fn definition() -> KernelDefinition {
 
 impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
 where
-    F: MassContributionField,
+    F: Field<Procedure = MassContribution>
+        + FieldRead<Address = Vec3, Value = f64, Error = MassFieldError>,
 {
     type Output = FieldInstance<GravitationalField>;
     type Error = GravityError;
@@ -147,8 +148,9 @@ where
         if !inputs.baseline_acceleration.is_finite() {
             return Err(GravityError::InvalidFieldBaseline);
         }
+        let procedures = inputs.mass.procedures().copied().collect::<Vec<_>>();
         evaluate_sources(
-            inputs.mass.representation().contributions(),
+            &procedures,
             inputs.baseline_acceleration,
             inputs.gravitational_constant,
             inputs.softening,

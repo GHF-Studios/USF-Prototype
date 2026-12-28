@@ -12,14 +12,14 @@ impl FieldId {
     }
 }
 
-/// A logical Field identity paired with one content-owned sampling
+/// A logical Field identity paired with one content-owned procedural
 /// representation. Replacing the representation preserves the Field identity.
-pub struct FieldInstance<R> {
+pub struct FieldInstance<R: Field> {
     id: FieldId,
     representation: R,
 }
 
-impl<R> FieldInstance<R> {
+impl<R: Field> FieldInstance<R> {
     pub const fn new(id: FieldId, representation: R) -> Self {
         Self { id, representation }
     }
@@ -36,7 +36,7 @@ impl<R> FieldInstance<R> {
         &mut self.representation
     }
 
-    pub fn replace_representation<T>(self, representation: T) -> FieldInstance<T> {
+    pub fn replace_representation<T: Field>(self, representation: T) -> FieldInstance<T> {
         FieldInstance {
             id: self.id,
             representation,
@@ -44,7 +44,23 @@ impl<R> FieldInstance<R> {
     }
 }
 
-/// Read a stored or computed Field without prescribing its representation.
+/// The primary contract for a Field's authored backing procedures.
+///
+/// A procedure is a content-defined value that participates in the Field's
+/// meaning. It may be data describing an analytical function, a stateful
+/// influence, a stored region, or another domain-specific unit. Core does not
+/// prescribe how procedures are evaluated, combined, indexed, or stored.
+///
+/// Sampling is a separate optional capability: a Field can expose procedures
+/// without implementing [`FieldRead`].
+pub trait Field {
+    type Procedure;
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure>;
+}
+
+/// Optionally sample a Field at one address without prescribing its
+/// representation.
 ///
 /// `Ok(Some(value))` means the address has a value, including when that value
 /// is numeric zero. `Ok(None)` means no value exists at the address. `Err`
@@ -60,7 +76,15 @@ pub trait FieldRead {
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error>;
 }
 
-impl<R: FieldRead> FieldRead for FieldInstance<R> {
+impl<R: Field> Field for FieldInstance<R> {
+    type Procedure = R::Procedure;
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.representation.procedures()
+    }
+}
+
+impl<R: Field + FieldRead> FieldRead for FieldInstance<R> {
     type Address = R::Address;
     type Value = R::Value;
     type Error = R::Error;

@@ -1,6 +1,6 @@
 //! POC-specific projection of accepted Universe state into runtime observations.
 
-use usf_core::field::{FieldId, FieldInstance, FieldRead};
+use usf_core::field::{Field, FieldId, FieldInstance, FieldRead};
 use usf_core::runtime::{
     FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
     InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,
@@ -11,14 +11,10 @@ use usf_core::runtime::{
 use crate::{
     orbit::OrbitalCoordinator,
     usf_content::{
-        fields::{
-            gravity::GravitationalField,
-            mass::{MassContributionField, MassField},
-        },
+        fields::{gravity::GravitationalField, mass::MassField},
         phenomena::point_mass::{
-            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
-            PointMassBody,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -154,9 +150,7 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
         )
         .map(|field| {
             field
-                .representation()
-                .contributions()
-                .iter()
+                .procedures()
                 .map(|contribution| FieldProcedureSnapshot {
                     id: contribution.identity.get().to_string(),
                     value: InspectableValue::Record {
@@ -354,9 +348,7 @@ fn simulation_status(semantic: &OrbitalCoordinator) -> String {
 pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {
     let definition = MassField::definition();
     let entries = field
-        .representation()
-        .contributions()
-        .iter()
+        .procedures()
         .map(|contribution| contribution.position)
         .map(|position| {
             let value = field

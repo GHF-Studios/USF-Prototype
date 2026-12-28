@@ -4,25 +4,25 @@ use std::collections::BTreeMap;
 
 use usf_app::App;
 use usf_core::{
-    field::{FieldId, FieldInstance, FieldRead},
+    field::{Field, FieldId, FieldInstance},
     phenomenon::PhenomenonId,
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    Entity, EntityRef, TableStorage, WorldRef,
 };
 
 use crate::{
     runtime::transition::PocTransitionState,
     transition_error::OrbitalTransitionError,
     usf_content::{
-        fields::mass::{MassContribution, MassContributionField, MassField},
+        fields::mass::{MassContribution, MassField},
         phenomena::point_mass::{PhenomenonName, PointMass, PointMassBody},
         semantic_states::{
             orbit::{
-                ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification,
-                OrbitalClassificationSubject, OrbitalSemanticStateInstance,
+                OrbitalClassification, OrbitalClassificationSubject, OrbitalSemanticStateInstance,
+                ORBITAL_CLASSIFICATION_INSTANCE_ID,
             },
             spherical_mass::SphericalMass,
         },
@@ -120,7 +120,7 @@ pub(super) fn field_entity<R>(
     id: &str,
 ) -> Result<Entity, OrbitalTransitionError>
 where
-    R: FieldRead + Send + Sync + 'static,
+    R: Field + Send + Sync + 'static,
 {
     let id = FieldId::new(id);
     one_entity(world, |entity| {
@@ -133,7 +133,7 @@ where
 
 pub(crate) fn field_instance<R>(world: &WorldRef<'_>, id: &str) -> Option<FieldInstance<R>>
 where
-    R: FieldRead + Clone + Send + Sync + 'static,
+    R: Field + Clone + Send + Sync + 'static,
 {
     let id = FieldId::new(id);
     let entity = field_entity::<R>(world, id.as_str()).ok()?;
@@ -148,7 +148,7 @@ pub(crate) fn current_mass_procedures(
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
     let field = field_instance::<MassField>(world, MassField::DEFINITION_ID)
         .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
-    Ok(field.representation().contributions().to_vec())
+    Ok(field.procedures().copied().collect())
 }
 
 pub(crate) fn transition_state(app: &App) -> PocTransitionState {

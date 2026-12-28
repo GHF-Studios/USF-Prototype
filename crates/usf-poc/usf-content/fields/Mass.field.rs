@@ -1,15 +1,6 @@
 use crate::{fields::spatial_index::SphericalMassIndex, math::Vec3};
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
-use usf_core::field::FieldRead;
-
-/// A mass Field that exposes its procedural contributions to compatible
-/// Kernels. Sampling yields density; a Kernel can copy these procedures rather
-/// than reconstructing them from sampled values.
-pub trait MassContributionField:
-    FieldRead<Address = Vec3, Value = f64, Error = MassFieldError>
-{
-    fn contributions(&self) -> &[MassContribution];
-}
+use usf_core::field::{Field, FieldRead};
 
 /// Failures produced by sampling or constructing the analytical Mass Field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,9 +107,11 @@ impl MassField {
     }
 }
 
-impl MassContributionField for MassField {
-    fn contributions(&self) -> &[MassContribution] {
-        &self.contributions
+impl Field for MassField {
+    type Procedure = MassContribution;
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.contributions.iter()
     }
 }
 

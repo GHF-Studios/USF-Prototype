@@ -383,17 +383,18 @@ A later human decision should say what a “Phenomenon definition,” “Field d
 
 Current code has a clean but deliberately partial split:
 
-- Core `FieldRead` promises only address-to-optional-value sampling and implementation-defined errors. It says nothing about procedure enumeration, source relations, composition, or storage.
-- POC `MassField` stores identified `MassContribution` records and samples their summed spherical density. A POC-local `MassContributionField` trait exposes those records to compatible consumers.
-- `GravityKernel` depends on that Mass-specific capability and copies the contribution values into `GravitationalField`, whose sampler directly evaluates them. It does not sample the Mass Field’s density and reconstruct spheres, and it does not hold a live link to the Mass Field instance.
+- Core `FieldRead` is an optional address-sampling capability with implementation-defined errors. Core `Field` is the primary typed backing-procedure access contract; neither one defines source relations or storage.
+- POC `MassField` stores identified `MassContribution` records and exposes them through the Core `Field` procedure contract; it also optionally samples their summed spherical density.
+- `GravityKernel` consumes the typed procedure access from that Field and copies the procedure values into `GravitationalField`, whose optional sampler directly evaluates them. It does not sample the Mass Field’s density and reconstruct spheres, and it does not hold a live link to the Mass Field instance.
 - POC integration rebuilds both Field instances from accepted PointMass state and the `MassFieldSources` relation on each coordinated transition.
 
-This is a good concrete instance of “copy procedural changes, don’t rasterize and reread,” and it keeps storage/visualization grids out of Core. It is not yet a general procedure-composition contract: the only shared procedural type is a uniform sphere mass contribution, and `MassContributionField` lives in a content module.
+This is a concrete instance of “copy procedural changes, don’t rasterize and reread,” and it keeps storage/visualization grids out of Core. The Core contract now makes typed procedure access primary and direct sampling optional. General procedure composition remains open: the POC's shared procedure type is still a uniform sphere mass contribution.
 
-The unresolved contract is narrower than “must every Field be a procedural function?” Sampling and source/contribution access may be two capabilities on one Field, or sampling may be universal while procedure access is an optional typed capability, or an authored Field may expose a more general mathematical/procedural object that is separately composable. The user explicitly wants procedure sharing to be easy and reusable across Field domains, but also has not approved a universal storage or contribution ontology. Keep these questions open:
+The contract choice is set; its useful content-level shape remains open. The user wants procedure sharing to be easy across Field domains, but has not prescribed a universal storage or contribution ontology. Keep these questions open:
 
 - Is “contribution” a persistent identified item, a procedural value, a dependency relation, or a bundle that can have all three aspects?
-- Must every Field expose the procedures from which it is made, including stored/dense/accelerated representations, or may some Fields provide only sampling while supporting a separate procedural view when they have one?
+- What typed Procedure should a stored, dense, or accelerated Field expose so the procedure contract describes its actual authored/computed basis instead of forcing an artificial contribution model?
+- How should a Field express one aggregate procedure versus multiple or heterogeneous procedures without making everyday content cumbersome?
 - Is source selection a relation owned by the Universe composition, a Field’s own state, or an independent participant? How does it change atomically with the Field’s accepted representation?
 - When the Kernel copies procedures, what identity/provenance and update semantics make that copy a coherent derived Field rather than stale duplicate state?
 

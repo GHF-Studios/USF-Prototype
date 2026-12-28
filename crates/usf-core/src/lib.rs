@@ -9,7 +9,7 @@ pub mod universe;
 
 pub use classifier::Classifier;
 pub use definition::DefinitionInventory;
-pub use field::{FieldId, FieldInstance, FieldRead};
+pub use field::{Field, FieldId, FieldInstance, FieldRead};
 pub use kernel::Kernel;
 pub use phenomenon::{Phenomenon, PhenomenonId};
 pub use runtime::{RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, RuntimeError};

@@ -3,7 +3,7 @@ use crate::{
     usf_content::kernels::gravity::GravityError,
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
-use usf_core::field::FieldRead;
+use usf_core::field::{Field, FieldRead};
 
 /// Computed vector Field built from the Mass Field's identified spherical
 /// procedures. No sampled grid is required.
@@ -59,6 +59,14 @@ impl GravitationalField {
             .map_err(|_| GravityError::NumericalOverflow)
     }
 }
+impl Field for GravitationalField {
+    type Procedure = crate::usf_content::fields::mass::MassContribution;
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.contributions.iter()
+    }
+}
+
 impl FieldRead for GravitationalField {
     type Address = Vec3;
     type Value = Vec3;

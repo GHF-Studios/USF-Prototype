@@ -8,7 +8,16 @@ runtime tools. The POC owns content definitions, observations, and command
 semantics; `usf-ecs` and `usf-app` provide Bevy-backed execution; the workbench
 UI presents the Core exchange without depending on Bevy or POC types.
 
-## Storage-independent Field reads
+## Field procedures and optional sampling
+
+- `Field` exposes the typed procedures that back a Field. Procedure values
+  belong to authored content; Core does not prescribe their behavior,
+  combination, storage, or acceleration.
+- `FieldRead` is an optional address-sampling capability. A Field can expose
+  procedures without supporting direct sampling, and sampling does not replace
+  access to the procedures that define the Field.
+- `FieldInstance<R>` keeps the logical `FieldId` separate from its concrete
+  representation and forwards both capabilities when `R` implements them.
 
 - `FieldRead` describes sampling, not storage. A computed Field can implement
   it without using Core's map-backed `Field<K>`.
