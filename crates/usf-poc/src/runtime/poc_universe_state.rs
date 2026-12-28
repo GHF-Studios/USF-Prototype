@@ -9,7 +9,7 @@ use usf_core::{
         RuntimeError, UniverseSnapshot,
     },
 };
-use usf_core::{field::Field, UniverseDefinition, UniverseState};
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
@@ -112,29 +112,26 @@ impl PocUniverseState {
         let position = crate::math::Vec3([location[0], location[1], location[2]]);
         match field_id {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
-                let id = usf_core::field::FieldId::new(field_id);
-                crate::ecs_integration::field_instance::<crate::usf_content::fields::mass::MassField>(
+                crate::ecs_integration::sample_field::<crate::usf_content::fields::mass::MassField>(
                     &self.runtime.world(),
-                    id.as_str(),
+                    field_id,
+                    &position,
                 )
                 .ok_or_else(|| {
                     RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
                 })?
-                .sample(&position)
-                .map(|value| value.map(InspectableValue::Scalar))
                 .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
+                .map(|value| value.map(InspectableValue::Scalar))
             }
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
-                let id = usf_core::field::FieldId::new(field_id);
-                crate::ecs_integration::field_instance::<
+                crate::ecs_integration::sample_field::<
                     crate::usf_content::fields::gravity::GravitationalField,
-                >(&self.runtime.world(), id.as_str())
+                >(&self.runtime.world(), field_id, &position)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
                 })?
-                .sample(&position)
-                .map(|value| value.map(|vector| InspectableValue::Vector(vector.0.to_vec())))
                 .map_err(|error| RuntimeError(format!("Gravity Field sampling failed: {error:?}")))
+                .map(|value| value.map(|vector| InspectableValue::Vector(vector.0.to_vec())))
             }
             _ => Ok(None),
         }

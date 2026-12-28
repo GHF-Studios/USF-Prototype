@@ -143,6 +143,26 @@ where
         .map(|field| FieldInstance::new(id, field.representation().clone()))
 }
 
+/// Sample the accepted Field representation in place. UI observation may ask
+/// for hundreds of locations per frame; cloning the full Field (including its
+/// spatial index) for each address only to immediately sample it is wasted
+/// work.
+pub(crate) fn sample_field<R: Field>(
+    world: &WorldRef<'_>,
+    id: &str,
+    address: &R::Address,
+) -> Option<Result<Option<R::Value>, R::Error>>
+where
+    R: Send + Sync + 'static,
+{
+    let field_id = FieldId::new(id);
+    let entity = field_entity::<R>(world, field_id.as_str()).ok()?;
+    world
+        .entity(entity)
+        .get::<FieldRepresentation<R>, TableStorage>()
+        .map(|field| field.representation().sample(address))
+}
+
 pub(crate) fn current_mass_procedures(
     world: &WorldRef<'_>,
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {

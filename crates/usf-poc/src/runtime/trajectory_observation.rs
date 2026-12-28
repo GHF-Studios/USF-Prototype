@@ -94,7 +94,10 @@ fn prediction_snapshots(
     let prediction_model = simulation.active_model();
     let prediction_segment = simulation.provenance.segment_id;
     let mut prediction_state = current.to_vec();
-    let mut future: BTreeMap<PhenomenonId, Vec<TrajectoryPoint>> = BTreeMap::new();
+    let mut future = prediction_state
+        .iter()
+        .map(|body| (body.id(), Vec::with_capacity(PREDICTION_STEPS as usize)))
+        .collect::<Vec<_>>();
     let source_field =
         usf_core::field::FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
 
@@ -121,8 +124,8 @@ fn prediction_snapshots(
         simulation = prepared.coordinator;
         prediction_semantic_state = prepared.semantic_state;
         let time = semantic.provenance.simulation_time + step as f64 * settings.dt;
-        for mass in &prediction_state {
-            future.entry(mass.id()).or_default().push(TrajectoryPoint {
+        for ((_, points), mass) in future.iter_mut().zip(&prediction_state) {
+            points.push(TrajectoryPoint {
                 simulation_time: time,
                 position: mass.state().position.0.to_vec(),
             });

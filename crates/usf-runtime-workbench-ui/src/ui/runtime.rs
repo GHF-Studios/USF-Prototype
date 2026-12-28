@@ -160,6 +160,7 @@ impl WorkbenchApp {
         if self.page != Page::SemanticState {
             self.semantic_state_page.release_cursor(&context);
         }
+        let previous_observation = self.session.context().clone();
         if context_wants_clear(&context) {
             self.selections[self.page.selection_index()].clear();
         }
@@ -175,8 +176,10 @@ impl WorkbenchApp {
         }
         let selection = &mut self.selections[self.page.selection_index()];
         self.session.context_mut().selected_phenomenon = selection.focused();
-        let snapshot = self.session.observe();
-        let previous_observation = self.session.context().clone();
+        // Reuse this frame's projection. A selection-dependent content view
+        // gets a follow-up repaint below instead of triggering a second full
+        // observation and trajectory prediction in this same frame.
+        let snapshot = current;
         let mut step = false;
         let mut reset = false;
         let mut run_toggled = false;

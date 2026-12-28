@@ -10,6 +10,10 @@ use crate::{math::Vec3, usf_content::fields::mass::MassContribution};
 
 const LEAF_CAPACITY: usize = 8;
 const MAX_DEPTH: u8 = 32;
+// For small source sets, building and walking an octree costs more than an
+// exact scan. Keep those procedures directly addressable and reserve the tree
+// for workloads where its construction can pay for itself.
+pub(crate) const DIRECT_SOURCE_LIMIT: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SpatialIndexError {
@@ -32,6 +36,15 @@ impl SphericalMassSource for MassContribution {
 #[derive(Clone)]
 pub(crate) struct SphericalMassIndex {
     root: Option<Box<Node>>,
+    direct_spheres: Option<Vec<DirectSphere>>,
+}
+
+#[derive(Clone, Copy)]
+struct DirectSphere {
+    position: Vec3,
+    radius: f64,
+    average_density: f64,
+    total_mass: f64,
 }
 
 #[derive(Clone)]
@@ -61,6 +74,28 @@ impl SphericalMassIndex {
             }
         }
 
+        if indices.len() <= DIRECT_SOURCE_LIMIT {
+            let direct_spheres = indices
+                .iter()
+                .map(|&index| {
+                    let contribution = sphere_at(procedures, index);
+                    let total_mass = contribution
+                        .total_mass()
+                        .ok_or(SpatialIndexError::InvalidContribution)?;
+                    Ok(DirectSphere {
+                        position: contribution.position,
+                        radius: contribution.radius,
+                        average_density: contribution.average_density,
+                        total_mass,
+                    })
+                })
+                .collect::<Result<Vec<_>, SpatialIndexError>>()?;
+            return Ok(Self {
+                root: None,
+                direct_spheres: Some(direct_spheres),
+            });
+        }
+
         let root = if indices.is_empty() {
             None
         } else {
@@ -74,7 +109,10 @@ impl SphericalMassIndex {
             )?))
         };
 
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            direct_spheres: None,
+        })
     }
 
     pub(crate) fn density_at<S: SphericalMassSource>(
@@ -84,6 +122,21 @@ impl SphericalMassIndex {
         baseline_density: f64,
     ) -> Result<f64, SpatialIndexError> {
         let mut density = baseline_density;
+        if let Some(spheres) = &self.direct_spheres {
+            for sphere in spheres {
+                let distance_squared = sphere.position.subtract(position).squared_length();
+                if !distance_squared.is_finite() {
+                    return Err(SpatialIndexError::NumericalOverflow);
+                }
+                if distance_squared <= sphere.radius * sphere.radius {
+                    density += sphere.average_density;
+                    if !density.is_finite() {
+                        return Err(SpatialIndexError::NumericalOverflow);
+                    }
+                }
+            }
+            return Ok(density);
+        }
         if let Some(root) = &self.root {
             root.add_density(procedures, position, &mut density)?;
         }
@@ -103,6 +156,21 @@ impl SphericalMassIndex {
         baseline: Vec3,
     ) -> Result<Vec3, SpatialIndexError> {
         let mut acceleration = baseline;
+        if let Some(spheres) = &self.direct_spheres {
+            for sphere in spheres {
+                add_prepared_sphere_acceleration(
+                    &mut acceleration,
+                    *sphere,
+                    position,
+                    gravitational_constant,
+                    softening,
+                )?;
+            }
+            return acceleration
+                .is_finite()
+                .then_some(acceleration)
+                .ok_or(SpatialIndexError::NumericalOverflow);
+        }
         if let Some(root) = &self.root {
             root.add_acceleration(
                 procedures,
@@ -117,6 +185,118 @@ impl SphericalMassIndex {
             .is_finite()
             .then_some(acceleration)
             .ok_or(SpatialIndexError::NumericalOverflow)
+    }
+}
+
+/// Evaluate a batch of points from the same procedural source set. Small
+/// fields use this fused path so callers that need many samples pay for source
+/// preparation once, then do only the exact sphere law per pair.
+pub(crate) fn direct_acceleration_samples<S: SphericalMassSource>(
+    procedures: &[S],
+    positions: &[Vec3],
+    gravitational_constant: f64,
+    softening: Option<f64>,
+    baseline: Vec3,
+) -> Result<Vec<Vec3>, SpatialIndexError> {
+    let spheres = procedures
+        .iter()
+        .filter_map(SphericalMassSource::spherical_mass)
+        .map(|contribution| {
+            let total_mass = contribution
+                .total_mass()
+                .ok_or(SpatialIndexError::InvalidContribution)?;
+            Ok(DirectSphere {
+                position: contribution.position,
+                radius: contribution.radius,
+                average_density: contribution.average_density,
+                total_mass,
+            })
+        })
+        .collect::<Result<Vec<_>, SpatialIndexError>>()?;
+    positions
+        .iter()
+        .map(|position| {
+            let mut acceleration = baseline;
+            for sphere in &spheres {
+                add_prepared_sphere_acceleration(
+                    &mut acceleration,
+                    *sphere,
+                    *position,
+                    gravitational_constant,
+                    softening,
+                )?;
+            }
+            acceleration
+                .is_finite()
+                .then_some(acceleration)
+                .ok_or(SpatialIndexError::NumericalOverflow)
+        })
+        .collect()
+}
+
+/// Evaluate an isolated, non-overlapping source/target set by unordered pairs.
+/// Newton's third law lets each pair share one distance and denominator. An
+/// overlapping pair returns `None`, since its uniform-sphere interior law is
+/// not symmetric and must use the general directed sampler above.
+pub(crate) fn direct_pair_accelerations<S: SphericalMassSource>(
+    procedures: &[S],
+    positions: &[Vec3],
+    gravitational_constant: f64,
+    softening: f64,
+    baseline: Vec3,
+) -> Result<Option<Vec<Vec3>>, SpatialIndexError> {
+    let spheres = procedures
+        .iter()
+        .filter_map(SphericalMassSource::spherical_mass)
+        .map(|contribution| {
+            let total_mass = contribution
+                .total_mass()
+                .ok_or(SpatialIndexError::InvalidContribution)?;
+            Ok(DirectSphere {
+                position: contribution.position,
+                radius: contribution.radius,
+                average_density: contribution.average_density,
+                total_mass,
+            })
+        })
+        .collect::<Result<Vec<_>, SpatialIndexError>>()?;
+    if spheres.len() != positions.len() {
+        return Ok(None);
+    }
+    if spheres
+        .iter()
+        .zip(positions)
+        .any(|(sphere, position)| sphere.position != *position)
+    {
+        return Ok(None);
+    }
+    let mut accelerations = vec![baseline; positions.len()];
+    for first in 0..spheres.len() {
+        for second in (first + 1)..spheres.len() {
+            let displacement = positions[second].subtract(positions[first]);
+            let distance_squared = displacement.squared_length();
+            if !distance_squared.is_finite() {
+                return Err(SpatialIndexError::NumericalOverflow);
+            }
+            let first_radius = spheres[first].radius;
+            let second_radius = spheres[second].radius;
+            let maximum_radius = first_radius.max(second_radius);
+            if distance_squared < maximum_radius * maximum_radius {
+                return Ok(None);
+            }
+            let softened_distance_squared = distance_squared + softening * softening;
+            let scale = gravitational_constant
+                / (softened_distance_squared * softened_distance_squared.sqrt());
+            accelerations[first] =
+                accelerations[first].add(displacement.scale(scale * spheres[second].total_mass));
+            accelerations[second] = accelerations[second]
+                .subtract(displacement.scale(scale * spheres[first].total_mass));
+        }
+    }
+    if accelerations.iter().all(|value| value.is_finite()) {
+        Ok(Some(accelerations))
+    } else {
+        Err(SpatialIndexError::NumericalOverflow)
     }
 }
 
@@ -363,19 +543,40 @@ fn add_sphere_acceleration(
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<(), SpatialIndexError> {
-    let displacement = contribution.position.subtract(position);
+    let mass = contribution
+        .total_mass()
+        .ok_or(SpatialIndexError::InvalidContribution)?;
+    add_prepared_sphere_acceleration(
+        acceleration,
+        DirectSphere {
+            position: contribution.position,
+            radius: contribution.radius,
+            average_density: contribution.average_density,
+            total_mass: mass,
+        },
+        position,
+        gravitational_constant,
+        softening,
+    )
+}
+
+fn add_prepared_sphere_acceleration(
+    acceleration: &mut Vec3,
+    sphere: DirectSphere,
+    position: Vec3,
+    gravitational_constant: f64,
+    softening: Option<f64>,
+) -> Result<(), SpatialIndexError> {
+    let displacement = sphere.position.subtract(position);
     let distance_squared = displacement.squared_length();
     if !distance_squared.is_finite() {
         return Err(SpatialIndexError::NumericalOverflow);
     }
-    let distance = distance_squared.sqrt();
-    let mass = contribution
-        .total_mass()
-        .ok_or(SpatialIndexError::InvalidContribution)?;
-    let enclosed_mass = if distance < contribution.radius {
-        mass * (distance / contribution.radius).powi(3)
+    let enclosed_mass = if distance_squared < sphere.radius * sphere.radius {
+        let distance = distance_squared.sqrt();
+        sphere.total_mass * (distance / sphere.radius).powi(3)
     } else {
-        mass
+        sphere.total_mass
     };
     add_point_mass_acceleration(
         acceleration,
@@ -403,7 +604,8 @@ fn add_point_mass_acceleration(
     let scale = if distance_squared == 0.0 {
         0.0
     } else {
-        gravitational_constant * mass / softened_distance_squared.powf(1.5)
+        gravitational_constant / (softened_distance_squared * softened_distance_squared.sqrt())
+            * mass
     };
     let next = acceleration.add(displacement.scale(scale));
     if !scale.is_finite() || !next.is_finite() {

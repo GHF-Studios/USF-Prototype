@@ -94,30 +94,47 @@ pub fn draw(
             TrajectoryKind::Geometry => Color32::from_rgb(191, 122, 245),
         };
         let width = settings.width_pixels * if selected_body { 1.6 } else { 1.0 };
-        for pair in path.points.windows(2) {
-            let Some(a) = position3(&pair[0].position) else {
-                continue;
-            };
-            let Some(b) = position3(&pair[1].position) else {
-                continue;
-            };
-            if let (Some(a), Some(b)) = (project_world(a, view, rect), project_world(b, view, rect))
-            {
-                let stroke = Stroke::new(
-                    width,
-                    color.gamma_multiply(if path.kind == TrajectoryKind::Geometry {
-                        0.72
-                    } else {
-                        1.0
-                    }),
-                );
-                if path.kind == TrajectoryKind::Prediction {
+        let stroke = Stroke::new(
+            width,
+            color.gamma_multiply(if path.kind == TrajectoryKind::Geometry {
+                0.72
+            } else {
+                1.0
+            }),
+        );
+        if path.kind == TrajectoryKind::Prediction {
+            for pair in path.points.windows(2) {
+                let Some(a) = position3(&pair[0].position) else {
+                    continue;
+                };
+                let Some(b) = position3(&pair[1].position) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) =
+                    (project_world(a, view, rect), project_world(b, view, rect))
+                {
                     draw_dotted_segment(painter, a, b, stroke, 7.0);
-                } else {
-                    painter.line_segment([a, b], stroke);
                 }
             }
+        } else {
+            let mut polyline = Vec::with_capacity(path.points.len());
+            for point in &path.points {
+                let projected =
+                    position3(&point.position).and_then(|point| project_world(point, view, rect));
+                if let Some(projected) = projected {
+                    polyline.push(projected);
+                } else {
+                    draw_polyline(painter, std::mem::take(&mut polyline), stroke);
+                }
+            }
+            draw_polyline(painter, polyline, stroke);
         }
+    }
+}
+
+fn draw_polyline(painter: &egui::Painter, points: Vec<Pos2>, stroke: Stroke) {
+    if points.len() >= 2 {
+        painter.add(egui::Shape::line(points, stroke));
     }
 }
 

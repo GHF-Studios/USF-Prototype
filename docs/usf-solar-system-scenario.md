@@ -106,6 +106,30 @@ mean was about 5.9x under 1 ms on this host. These are batch averages, not
 per-tick tail latency or a cross-machine guarantee. Repeat on intended target
 hardware and profile major phases before claiming a general budget is met.
 
+## Paused Workbench observation cost
+
+A temporary headless diagnostic separately measured `RuntimeAccess::observe`
+and the 125-address Mass/Gravity sampling batches. It does not include egui
+layout, shape tessellation, or GPU presentation, so these numbers explain
+simulation-side UI input cost, not complete application FPS.
+
+| Workload | Release mean | Debug mean |
+|---|---:|---:|
+| Initial Solar System observation, no recorded history | 1.08 ms | 31.42 ms |
+| Observation after 520 steps, full history | 2.60 ms | 35.77 ms |
+| 125 gravity samples | 0.14 ms | 5.63 ms |
+| 125 mass samples | 0.10 ms | 4.79 ms |
+
+The initial observation includes 64 forecast transitions. A temporary diagnostic
+with forecast steps set to zero reduced that same Release observation to 0.10
+ms; the 64-step behavior was restored immediately. The forecast was therefore
+the dominant observation cost. Optimizations retain the full forecast and
+instead use exact direct evaluation for at most 64 spherical sources, evaluate
+non-overlapping source/target pairs once when the source set is the evolving
+set, avoid cloning each accepted Field for every sample address, and submit
+continuous trajectories as polylines. These numbers do not yet establish full
+workbench frame rate or the final 1.0 microsecond-level target.
+
 Do not trade away the target merely to obtain finer numerical agreement;
 evaluate integrator, spatial acceleration, and scenario-domain choices against
 both runtime and trajectory criteria.

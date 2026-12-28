@@ -114,12 +114,17 @@ are not universal policies imposed by USF Core or USF ECS.
   procedure; the Phenomenon bundle is derived from that accepted value. The
   transition applies those changes to the accepted Field procedure set, checks
   target entities and components before the first write, then publishes under
-  exclusive World access. The derived Field rebuilds a spatial octree from the
-  accepted procedures. Nearby interactions are evaluated against exact sphere
-  procedures; distant cells use a Barnes–Hut monopole approximation. Thus a
-  tick does not directly sum every source for every target in ordinary spatial
-  distributions. Two-body and crowded local leaves still use direct evaluation,
-  and degenerate distributions can degrade toward a full scan.
+  exclusive World access. Up to 64 spherical procedures use exact direct
+  evaluation: for this size, source preparation and batch sampling avoid the
+  setup and traversal cost of an octree. When the evolving Phenomena are also
+  the complete source set and their spheres do not overlap, the gravity Kernel
+  evaluates each unordered pair once and applies the resulting mass-scaled
+  accelerations to both bodies. Overlapping spheres or distinct source/target
+  sets use the directed exact sphere law. Larger sets use a spatial octree,
+  with exact sphere procedures for nearby interactions and Barnes–Hut
+  monopoles for distant cells. Crowded local leaves still use direct
+  evaluation, and degenerate distributions can degrade toward a full scan.
+  The 64-source crossover is POC implementation tuning, not a Core contract.
 - Any accepted PointMass, including one initially authored by the scenario,
   can be removed. Removing it also removes its matching procedure and
   Semantic State in that same transition; scenario membership is not

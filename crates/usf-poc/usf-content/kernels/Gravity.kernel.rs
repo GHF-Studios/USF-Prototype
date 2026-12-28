@@ -1,6 +1,9 @@
 use crate::{
     fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
-    fields::spatial_index::SphericalMassIndex,
+    fields::spatial_index::{
+        direct_acceleration_samples, direct_pair_accelerations, SphericalMassIndex,
+        DIRECT_SOURCE_LIMIT,
+    },
     math::Vec3,
     usf_content::fields::{
         gravity::GravitationalField,
@@ -181,6 +184,9 @@ pub(crate) fn evolve(
     validate_settings(settings)?;
     validate_point_masses(targets)?;
     validate_point_masses(sources)?;
+    if sources.len() <= DIRECT_SOURCE_LIMIT {
+        return evolve_direct(targets, sources, settings, baseline_acceleration);
+    }
     let initial_field = point_mass_field(sources, settings, baseline_acceleration)?;
     let drifted = drift_targets(targets, &initial_field, settings.dt)?;
     let moved_by_id = drifted
@@ -197,6 +203,152 @@ pub(crate) fn evolve(
         .collect::<Vec<_>>();
     let next_field = point_mass_field(&moved_sources, settings, baseline_acceleration)?;
     kick_targets(drifted, &next_field, settings.dt)
+}
+
+/// Fused exact evolution for small source sets. The same spherical procedure
+/// law used by `GravitationalField::sample` is evaluated in batches, avoiding
+/// repeated Field, procedure, and spatial-index construction during a step.
+fn evolve_direct(
+    targets: &[PointMassBody],
+    sources: &[PointMassBody],
+    settings: GravitySettings,
+    baseline_acceleration: Vec3,
+) -> Result<Vec<PointMassBody>, GravityError> {
+    if !baseline_acceleration.is_finite() {
+        return Err(GravityError::InvalidFieldBaseline);
+    }
+    let initial_procedures = mass_procedures_from_bodies(sources)
+        .into_iter()
+        .map(MassFieldProcedure::UniformSphere)
+        .collect::<Vec<_>>();
+    let target_positions = targets
+        .iter()
+        .map(|body| body.state().position)
+        .collect::<Vec<_>>();
+    let initial_acceleration = acceleration_samples(
+        &initial_procedures,
+        &target_positions,
+        settings,
+        baseline_acceleration,
+        same_id_sequence(sources, targets),
+    )?;
+
+    let half_dt_squared = 0.5 * settings.dt * settings.dt;
+    let drifted = targets
+        .iter()
+        .zip(initial_acceleration)
+        .map(|(body, initial_acceleration)| {
+            let mut body = body.clone();
+            body.state_mut().position = body
+                .state()
+                .position
+                .add(body.state().velocity.scale(settings.dt))
+                .add(initial_acceleration.scale(half_dt_squared));
+            DriftedTarget {
+                body,
+                initial_acceleration,
+            }
+        })
+        .collect::<Vec<_>>();
+    if drifted
+        .iter()
+        .any(|target| !target.body.state().position.is_finite())
+    {
+        return Err(GravityError::NumericalOverflow);
+    }
+
+    let same_source_and_target_set = same_id_sequence(sources, targets);
+    let moved_sources = if same_source_and_target_set {
+        drifted
+            .iter()
+            .map(|target| target.body.clone())
+            .collect::<Vec<_>>()
+    } else {
+        let moved_by_id = drifted
+            .iter()
+            .map(|target| (target.body.id(), &target.body))
+            .collect::<BTreeMap<_, _>>();
+        sources
+            .iter()
+            .map(|source| {
+                moved_by_id
+                    .get(&source.id())
+                    .map_or_else(|| source.clone(), |moved| (*moved).clone())
+            })
+            .collect::<Vec<_>>()
+    };
+    let next_procedures = mass_procedures_from_bodies(&moved_sources)
+        .into_iter()
+        .map(MassFieldProcedure::UniformSphere)
+        .collect::<Vec<_>>();
+    let drifted_positions = drifted
+        .iter()
+        .map(|target| target.body.state().position)
+        .collect::<Vec<_>>();
+    let next_acceleration = acceleration_samples(
+        &next_procedures,
+        &drifted_positions,
+        settings,
+        baseline_acceleration,
+        same_source_and_target_set,
+    )?;
+    drifted
+        .into_iter()
+        .zip(next_acceleration)
+        .map(|(target, after)| {
+            let mut updated = target.body;
+            updated.state_mut().velocity = updated.state().velocity.add(
+                target
+                    .initial_acceleration
+                    .add(after)
+                    .scale(0.5 * settings.dt),
+            );
+            updated
+                .state()
+                .velocity
+                .is_finite()
+                .then_some(updated)
+                .ok_or(GravityError::NumericalOverflow)
+        })
+        .collect()
+}
+
+fn acceleration_samples(
+    procedures: &[MassFieldProcedure],
+    positions: &[Vec3],
+    settings: GravitySettings,
+    baseline_acceleration: Vec3,
+    same_source_and_target_set: bool,
+) -> Result<Vec<Vec3>, GravityError> {
+    if same_source_and_target_set {
+        if let Some(accelerations) = direct_pair_accelerations(
+            procedures,
+            positions,
+            settings.gravitational_constant,
+            settings.softening,
+            baseline_acceleration,
+        )
+        .map_err(|_| GravityError::NumericalOverflow)?
+        {
+            return Ok(accelerations);
+        }
+    }
+    direct_acceleration_samples(
+        procedures,
+        positions,
+        settings.gravitational_constant,
+        Some(settings.softening),
+        baseline_acceleration,
+    )
+    .map_err(|_| GravityError::NumericalOverflow)
+}
+
+fn same_id_sequence(first: &[PointMassBody], second: &[PointMassBody]) -> bool {
+    first.len() == second.len()
+        && first
+            .iter()
+            .zip(second)
+            .all(|(first, second)| first.id() == second.id())
 }
 
 /// Apply the position half of velocity-Verlet using one computed gravity Field.

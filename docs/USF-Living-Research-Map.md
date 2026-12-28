@@ -36,7 +36,20 @@ met. This separates per-tick runtime from the longer offline numerical
 convergence probes, which execute many ticks only to compare accumulated error.
 Detailed boundary and evidence: [`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
 
-The same diagnostics include one pinned external endpoint check: at JDTDB
+The paused-workbench diagnosis is a separate budget. A headless diagnostic of
+the current 36-body state measured a 1.08 ms initial observation and 2.60 ms
+observation after 520 steps in Release; Debug measured 31.42 ms and 35.77 ms.
+The initial snapshot includes 64 forecast transitions: temporarily removing
+those transitions reduced Release observation to 0.10 ms, identifying them as
+the dominant cost. The forecast was restored. Exact direct evaluation for
+small source sets, paired evaluation for non-overlapping source/target identity
+sets, borrowed Field sampling, and batched path drawing reduce repeated work
+without suppressing the requested forecast. Field sampling and egui/GPU frame
+costs remain separate, and complete GUI FPS has not yet been measured. Details
+and per-field timings: [`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
+
+The original integration diagnostics also include one pinned external endpoint
+check: at JDTDB
 2461771.5, the POC Saturn position residual is `2.729315e-8 AU`; the
 Saturn-relative Mimas position and velocity residuals are `2.483002e-3 AU` and
 `1.651449e-2 AU/day` at `dt = 0.01` day, versus `7.909954e-4 AU` and
