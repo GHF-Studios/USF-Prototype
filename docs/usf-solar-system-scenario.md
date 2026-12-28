@@ -143,11 +143,11 @@ path. Over 36.5 simulated days, the `dt = 0.01` and `dt = 0.005` runs still
 disagreed most strongly for Saturn/Mimas: pairwise relative separation differed
 by `25.79%` (`3.15518e-4 AU`), and the maximum pairwise relative-velocity
 disagreement was `76.22%`. This confirms that the timestep alone has a
-material effect on close-moon trajectories over this shorter span; it does not
-quantify one-year exact-source error or the separate error introduced by
-Barnes–Hut aggregation. A matching `dt = 0.01` run with the default opening
-angle (`0.5`) produced a bit-identical final state to the zero-angle run over
-this same 36.5-day span. Thus the default tree introduced no observed endpoint
-difference in this short comparison, while timestep refinement did. This does
-not establish that the tree never aggregates or that its one-year error is
-zero; a longer matching-step comparison remains useful.
+material effect on close-moon trajectories over this shorter span. Matching
+`dt = 0.01` runs with the default opening
+angle (`0.5`) and zero-angle exact-source evaluation produced bit-identical
+final states both over 36.5 days and over the full 365-day scenario. In this
+scenario and with this opening angle, the tree therefore introduced no observed
+trajectory difference; exact evaluation is not the bottleneck. This does not
+establish that a tree can never aggregate in a different spatial distribution
+or under a different opening angle.
