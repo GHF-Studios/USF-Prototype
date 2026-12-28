@@ -1,5 +1,7 @@
 # USF POC Field-First Redesign
 
+> **Direction superseded in part (28 December 2026):** the current POC starts from explicit cross-layer `SphericalMassCreation` records, not solely from two unbacked Field procedures. Field-originating inference remains a separate supported input. Initial Phenomena may be removed. Use [USF Cross-Layer Transition and Authoring Design](2026-12-28-usf-cross-layer-transition-authoring.md) and [`docs/usf-todo.md`](../../usf-todo.md) for the active direction. The remainder below records the earlier field-first proposal and its useful transition invariants; do not treat its initial-source or permanence rules as current.
+
 **Status:** Approved direction; implementation is underway in the feature branch. This note records the selected design, not a claim that every planned cleanup is complete.
 
 ## Intent

@@ -73,11 +73,6 @@ pub(super) fn apply(
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
-            if crate::usf_content::phenomena::point_mass::is_permanent(phenomenon_id) {
-                return Err(RuntimeError(
-                    "Mass A and Mass B are permanent Phenomena".into(),
-                ));
-            }
             state.require_mass_phenomenon(phenomenon_id)?;
             let candidate = state
                 .point_masses(MASS_SCALE)

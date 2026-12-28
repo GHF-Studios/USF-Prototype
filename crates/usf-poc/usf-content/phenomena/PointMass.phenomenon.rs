@@ -21,14 +21,21 @@ pub struct PointMass;
 
 impl PhenomenonKind for PointMass {}
 
+/// Authored display identity for one Phenomenon. It is not inferred from its
+/// Mass Field procedure or from its Phenomenon ID.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct PhenomenonName(pub String);
+
 impl PointMass {
     /// Build this Phenomenon's ECS manifestation from its accepted semantic
     /// value. The caller owns when that bundle enters the accepted World.
     pub fn manifestation(
         id: PhenomenonId,
+        name: String,
         state: SphericalMass,
     ) -> (
         Phenomenon<Self>,
+        PhenomenonName,
         Position,
         Velocity,
         SphericalExtent,
@@ -36,6 +43,7 @@ impl PointMass {
     ) {
         (
             Phenomenon::<Self>::new(id),
+            PhenomenonName(name),
             Position(state.position),
             Velocity(state.velocity),
             SphericalExtent(state.radius),
@@ -122,8 +130,4 @@ impl PointMassBody {
     pub fn state_mut(&mut self) -> &mut SphericalMass {
         &mut self.state
     }
-}
-
-pub fn is_permanent(id: PhenomenonId) -> bool {
-    matches!(id, MASS_A_ID | MASS_B_ID)
 }

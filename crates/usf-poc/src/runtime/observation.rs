@@ -16,9 +16,8 @@ use crate::{
             mass::{MassContributionField, MassField},
         },
         phenomena::point_mass::{
-            PointMassBody, MASS_A_ID, MASS_B_ID, POINT_MASS_DENSITY_PROPERTY_ID,
-            POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID,
-            POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -38,13 +37,14 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     let masses = state
         .point_masses(MASS_SCALE)
         .expect("the POC installs PointMass Phenomena at Scale 0");
+    let names = crate::execution::point_mass_names(state.runtime.world());
     let scale_labels = state
         .definition
         .scale_domains()
         .iter()
         .map(|scale| scale.label().to_string())
         .collect();
-    let phenomena = phenomenon_snapshots(&masses);
+    let phenomena = phenomenon_snapshots(&masses, &names);
     let spatial_extent = aggregate_extent(&phenomena);
 
     UniverseSnapshot {
@@ -374,7 +374,10 @@ pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str)
     }
 }
 
-pub(super) fn phenomenon_snapshots(bodies: &[PointMassBody]) -> Vec<PhenomenonSnapshot> {
+pub(super) fn phenomenon_snapshots(
+    bodies: &[PointMassBody],
+    names: &std::collections::BTreeMap<usf_core::phenomenon::PhenomenonId, String>,
+) -> Vec<PhenomenonSnapshot> {
     let definition = crate::usf_content::phenomena::point_mass::PointMass::definition();
     let body_snapshots = bodies
         .iter()
@@ -382,7 +385,10 @@ pub(super) fn phenomenon_snapshots(bodies: &[PointMassBody]) -> Vec<PhenomenonSn
             id: body.id(),
             type_id: Some(POINT_MASS_TYPE_ID.into()),
             properties: point_mass_properties(body),
-            name: point_mass_name(body.id()),
+            name: names
+                .get(&body.id())
+                .cloned()
+                .unwrap_or_else(|| format!("Spherical mass {}", body.id().get())),
             kind: definition.name.clone(),
             parent_id: None,
             spatial_extent: Some(SpatialExtent {
@@ -418,14 +424,6 @@ fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<SpatialExtent> {
         })
         .fold(0.0, f64::max);
     Some(SpatialExtent { center, radius })
-}
-
-pub(super) fn point_mass_name(id: usf_core::phenomenon::PhenomenonId) -> String {
-    match id {
-        MASS_A_ID => "Mass A".into(),
-        MASS_B_ID => "Mass B".into(),
-        _ => format!("Mass {}", id.get()),
-    }
 }
 
 pub(super) fn point_mass_properties(body: &PointMassBody) -> Vec<PhenomenonPropertySnapshot> {

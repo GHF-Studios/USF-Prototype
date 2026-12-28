@@ -2,7 +2,7 @@
 
 This document covers the runtime workbench only. POC definitions and simulation logic live in `usf-poc`; this app observes and edits instantiated state through its runtime adapter. There is no separate definition-authoring app.
 
-This is an early workbench direction, not a complete description of the current UI. Use [the current architecture checkpoint](USF-Pseudo-Architecture.md) for package ownership and the [Living Research Map](USF-Living-Research-Map.md) for the dated implementation record.
+This is an early, historical workbench direction, not a description of current behavior. Its original 0–35 scale navigator, permanent Mass A/B rule, and reset-preserves-edits semantics have been superseded. Use [the current architecture checkpoint](USF-Pseudo-Architecture.md), [the living research map](USF-Living-Research-Map.md), and [the current USF checklist](usf-todo.md) for current ownership and behavior.
 
 ## Scope
 

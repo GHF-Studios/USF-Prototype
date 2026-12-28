@@ -1,5 +1,7 @@
 # USF POC Field-First Redesign Implementation Plan
 
+> **Direction superseded in part (28 December 2026):** this plan's initial-field-only starting assumption is no longer current. The POC now supports explicit cross-layer creation alongside Field-originating input, and initial Phenomena are removable. See [the cross-layer design](../specs/2026-12-28-usf-cross-layer-transition-authoring.md) and [`docs/usf-todo.md`](../../usf-todo.md). This file remains implementation history for the field/procedure and publication work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Replace the PointMass-first gravity demo with a field-first POC whose temporary Mass Field procedures are classified into accepted Semantic State, materialized as Phenomena in one transition, and then sustained and evolved through change-focused updates.

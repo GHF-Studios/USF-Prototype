@@ -42,17 +42,32 @@ pub const MASS_SCALE: PocScale = PocScale::new(0);
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocContent {
     pub fields: PocFields,
+    pub phenomena: PocPhenomena,
     pub kernels: PocKernels,
     pub classifiers: PocClassifiers,
     pub semantic_states: PocSemanticStates,
 }
 
-/// Initial quantitative procedures. No PointMass Phenomena exist yet.
+/// Initial Field-originating procedures without explicit rich creation data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocFields {
     pub mass_baseline_density: f64,
     pub gravity_baseline_acceleration: Vec3,
     pub mass: Vec<MassContribution>,
+}
+
+/// Explicit cross-layer creation inputs. Each entry supplies authored
+/// Phenomenon metadata and the procedure from which its initial Semantic State
+/// is classified. Their accepted runtime representations remain separate.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PocPhenomena {
+    pub spherical_mass_creations: Vec<SphericalMassCreation>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SphericalMassCreation {
+    pub name: String,
+    pub procedure: MassContribution,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,7 +83,8 @@ pub struct PocClassifiers {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocSemanticStates {
-    /// Initial orbital classification; spherical-mass states emerge from fields.
+    /// Initial orbital classification; spherical-mass states are classified
+    /// from their corresponding procedures.
     pub orbital: OrbitalClassification,
 }
 
@@ -85,6 +101,7 @@ pub enum PocUniverseError {
     InvalidInitialSemanticState,
     DuplicateMassProcedure(PhenomenonId),
     InvalidMassProcedure(PhenomenonId),
+    EmptyPhenomenonName(PhenomenonId),
     InvalidFieldConfiguration(GravityError),
 }
 
@@ -101,6 +118,9 @@ impl std::fmt::Display for PocUniverseError {
             Self::InvalidMassProcedure(id) => {
                 write!(formatter, "invalid initial mass procedure {}", id.get())
             }
+            Self::EmptyPhenomenonName(id) => {
+                write!(formatter, "empty authored Phenomenon name for {}", id.get())
+            }
             Self::InvalidFieldConfiguration(error) => {
                 write!(formatter, "invalid initial mass/gravity Field: {error:?}")
             }
@@ -111,29 +131,52 @@ impl std::fmt::Display for PocUniverseError {
 impl std::error::Error for PocUniverseError {}
 
 impl PocUniverseDefinition {
-    /// The POC starts from two temporary Field procedures, not Phenomena.
+    /// Two explicit rich creations initialize the same identity in all three
+    /// layers. Their Mass Field procedures are still classified at install.
     pub fn two_mass_demo() -> Self {
         let density = 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3));
-        Self::new(
-            GravitySettings::default(),
-            vec![
-                MassContribution {
-                    identity: MASS_A_ID,
-                    position: Vec3([-1.0, 0.0, 0.0]),
-                    velocity: Vec3([0.0, -0.5, 0.0]),
-                    radius: 0.1,
-                    average_density: density,
-                },
-                MassContribution {
-                    identity: MASS_B_ID,
-                    position: Vec3([1.0, 0.0, 0.0]),
-                    velocity: Vec3([0.0, 0.5, 0.0]),
-                    radius: 0.1,
-                    average_density: density,
-                },
-            ],
-        )
-        .expect("the authored two-procedure POC scene is valid")
+        Self::from_content(PocContent {
+            fields: PocFields {
+                mass_baseline_density: 0.0,
+                gravity_baseline_acceleration: Vec3([0.0; 3]),
+                mass: Vec::new(),
+            },
+            phenomena: PocPhenomena {
+                spherical_mass_creations: vec![
+                    SphericalMassCreation {
+                        name: "Mass A".into(),
+                        procedure: MassContribution {
+                            identity: MASS_A_ID,
+                            position: Vec3([-1.0, 0.0, 0.0]),
+                            velocity: Vec3([0.0, -0.5, 0.0]),
+                            radius: 0.1,
+                            average_density: density,
+                        },
+                    },
+                    SphericalMassCreation {
+                        name: "Mass B".into(),
+                        procedure: MassContribution {
+                            identity: MASS_B_ID,
+                            position: Vec3([1.0, 0.0, 0.0]),
+                            velocity: Vec3([0.0, 0.5, 0.0]),
+                            radius: 0.1,
+                            average_density: density,
+                        },
+                    },
+                ],
+            },
+            kernels: PocKernels {
+                gravity: GravitySettings::default(),
+            },
+            classifiers: PocClassifiers {
+                mass: Default::default(),
+                orbital: OrbitalClassifierDefinition::default(),
+            },
+            semantic_states: PocSemanticStates {
+                orbital: OrbitalClassification::GravitationalTrajectory,
+            },
+        })
+        .expect("the authored two-creation POC scene is valid")
     }
 
     pub fn new(
@@ -146,6 +189,7 @@ impl PocUniverseDefinition {
                 gravity_baseline_acceleration: Vec3([0.0; 3]),
                 mass: mass_procedures,
             },
+            phenomena: PocPhenomena::default(),
             kernels: PocKernels { gravity: settings },
             classifiers: PocClassifiers {
                 mass: Default::default(),
@@ -173,8 +217,29 @@ impl PocUniverseDefinition {
         &self.scale_domains
     }
 
-    pub fn initial_mass_procedures(&self) -> &[MassContribution] {
-        &self.content.fields.mass
+    pub fn initial_mass_procedures(&self) -> Vec<MassContribution> {
+        self.content
+            .fields
+            .mass
+            .iter()
+            .copied()
+            .chain(
+                self.content
+                    .phenomena
+                    .spherical_mass_creations
+                    .iter()
+                    .map(|creation| creation.procedure),
+            )
+            .collect()
+    }
+
+    pub fn initial_phenomenon_name(&self, id: PhenomenonId) -> Option<&str> {
+        self.content
+            .phenomena
+            .spherical_mass_creations
+            .iter()
+            .find(|creation| creation.procedure.identity == id)
+            .map(|creation| creation.name.as_str())
     }
 
     pub fn settings(&self) -> GravitySettings {
@@ -245,9 +310,22 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         return Err(PocUniverseError::InvalidGravitySettings);
     }
 
+    let mass_procedures = content
+        .fields
+        .mass
+        .iter()
+        .copied()
+        .chain(
+            content
+                .phenomena
+                .spherical_mass_creations
+                .iter()
+                .map(|creation| creation.procedure),
+        )
+        .collect::<Vec<_>>();
     let mut ids = BTreeSet::new();
     let mut classifier = content.classifiers.mass.clone();
-    for procedure in &content.fields.mass {
+    for procedure in &mass_procedures {
         if !ids.insert(procedure.identity) {
             return Err(PocUniverseError::DuplicateMassProcedure(procedure.identity));
         }
@@ -255,10 +333,17 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             return Err(PocUniverseError::InvalidMassProcedure(procedure.identity));
         }
     }
+    for creation in &content.phenomena.spherical_mass_creations {
+        if creation.name.trim().is_empty() {
+            return Err(PocUniverseError::EmptyPhenomenonName(
+                creation.procedure.identity,
+            ));
+        }
+    }
 
     let mass_field = MassField::with_baseline(
         content.fields.mass_baseline_density,
-        content.fields.mass.clone(),
+        mass_procedures.clone(),
     )
     .map_err(|error| PocUniverseError::InvalidFieldConfiguration(error.into()))?;
     let mass = usf_core::field::FieldInstance::new(
@@ -274,7 +359,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         })
         .map_err(PocUniverseError::InvalidFieldConfiguration)?;
 
-    for procedure in &content.fields.mass {
+    for procedure in &mass_procedures {
         gravity_field
             .sample(&procedure.position)
             .map_err(PocUniverseError::InvalidFieldConfiguration)?

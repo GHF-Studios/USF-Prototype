@@ -25,7 +25,8 @@ use crate::{
             mass::{MassContribution, MassContributionField, MassField},
         },
         phenomena::point_mass::{
-            AverageDensity, PointMass, PointMassBody, Position, SphericalExtent, Velocity,
+            AverageDensity, PhenomenonName, PointMass, PointMassBody, Position, SphericalExtent,
+            Velocity,
         },
         semantic_states::{
             orbit::{
@@ -49,11 +50,11 @@ pub(crate) fn install(
     let procedures = definition.initial_mass_procedures();
     let mut transition = PocTransitionState::new(definition);
     let mass_states = transition
-        .classify_initial_procedures(procedures)
+        .classify_initial_procedures(&procedures)
         .expect("validated bootstrap procedure must classify in the initial transition");
 
     let (mass_field, gravity_field) = prepare_field_instances(
-        procedures,
+        &procedures,
         definition.content().fields.mass_baseline_density,
         definition.content().fields.gravity_baseline_acceleration,
         definition.settings(),
@@ -71,6 +72,10 @@ pub(crate) fn install(
         world.spawn(AcceptedSemanticState::new(accepted.clone()));
         world.spawn(PointMass::manifestation(
             *accepted.subject(),
+            definition
+                .initial_phenomenon_name(*accepted.subject())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Spherical mass {}", accepted.subject().get())),
             *accepted.state(),
         ));
     }
@@ -257,7 +262,11 @@ fn publish_prepared_transition(
                         .expect("preflight")
                         .0 = state.average_density;
                 } else {
-                    world.spawn(PointMass::manifestation(id, *state));
+                    world.spawn(PointMass::manifestation(
+                        id,
+                        format!("Spherical mass {}", id.get()),
+                        *state,
+                    ));
                 }
             }
             MassParticipantChange::Remove { phenomenon_id } => {
@@ -330,6 +339,18 @@ pub(crate) fn point_masses_from_semantics(world: WorldRef<'_>) -> Vec<PointMassB
         .collect::<Vec<_>>();
     masses.sort_by_key(PointMassBody::id);
     masses
+}
+
+pub(crate) fn point_mass_names(world: WorldRef<'_>) -> BTreeMap<PhenomenonId, String> {
+    world
+        .entities()
+        .filter_map(|entity| {
+            let entity_ref = world.entity(entity);
+            let phenomenon = entity_ref.get::<Phenomenon<PointMass>, TableStorage>()?;
+            let name = entity_ref.get::<PhenomenonName, TableStorage>()?;
+            Some((phenomenon.id(), name.0.clone()))
+        })
+        .collect()
 }
 
 fn orbital_semantic_entity(world: &WorldRef<'_>) -> Option<Entity> {

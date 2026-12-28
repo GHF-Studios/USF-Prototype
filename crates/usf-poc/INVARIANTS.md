@@ -7,12 +7,20 @@ universal policies imposed by USF Core or USF ECS.
 
 - `usf-content/` owns the POC's Field procedures, Classifiers, Semantic-State
   values, Phenomenon kinds, Kernels, and Universe composition. The Universe
-  composes typed content groups; it does not author initial PointMass records.
-- The initial Mass Field is authoritative quantitative input. Its two
-  identified sphere procedures are validated and classified directly. The
-  Mass Classifier does not infer a sphere from raster samples. This is the
-  POC's chosen recognition input, not a prohibition on sampling-based
-  classifiers elsewhere.
+  composes typed content groups; it does not store a parallel initial
+  PointMass state collection.
+- The two startup bodies are explicit `SphericalMassCreation` inputs. Each
+  pairs authored Phenomenon metadata with a Mass Field procedure; the Mass
+  Classifier derives accepted SphericalMass Semantic State from that
+  procedure, and the POC materializes the Phenomenon from the accepted result.
+  The procedure remains a Field representation, not a Phenomenon container.
+- `PocFields::mass` can also contain Field-originating procedures without an
+  explicit rich creation. The Mass Classifier works from the procedure, never
+  from raster samples. This is the POC's chosen recognition input, not a
+  prohibition on sampling-based classifiers elsewhere.
+- Phenomenon names are authored metadata carried by `PhenomenonName`; they are
+  not inferred from Field data or synthesized from the stable identity for
+  named startup objects.
 - A Mass procedure remains distinct from both its accepted SphericalMass
   Semantic State and its PointMass Phenomenon manifestation. A shared logical
   identity connects them; the Field does not contain Phenomena.
@@ -46,10 +54,13 @@ universal policies imposed by USF Core or USF ECS.
   tick does not directly sum every source for every target in ordinary spatial
   distributions. Two-body and crowded local leaves still use direct evaluation,
   and degenerate distributions can degrade toward a full scan.
+- Any accepted PointMass, including one initially authored by the scenario,
+  can be removed. Removing it also removes its matching procedure and
+  Semantic State in that same transition; scenario membership is not
+  permanence.
 - When a runtime command edits a PointMass property, the POC resolves the edit
   through the associated accepted SphericalMass value and publishes all
-  resulting representations together. Removing a non-permanent Phenomenon
-  removes its matching procedure and Semantic State in that same transition.
+  resulting representations together.
 - Field procedure inspection is read-only. The Core runtime contract exposes
   procedure identities and values; it does not encode source-Phenomenon
   membership or let the workbench independently toggle Field membership.

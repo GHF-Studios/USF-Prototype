@@ -1,16 +1,16 @@
 # USF Cross-Layer Transition and Authoring Design
 
-**Status:** Proposed design for owner review. The underlying three-layer model is agreed; these are the first concrete POC-level decisions derived from it.
+**Status:** Owner-directed implementation in progress. The three-layer distinctions and the need to carry rich authored creation across affected layers are agreed; details below remain POC-specific unless promoted by later evidence.
 
 ## Problem
 
-The POC already has separate Phenomenon-, Semantic-State-, and Field-originating paths, but their preparation is hand-wired. Startup classifies Mass Field procedures into `SphericalMass` and then materializes PointMass Phenomena. Runtime Phenomenon creation prepares Semantic-State and Field changes. Orbital Semantic-State edits prepare physical state and Field changes. Only the last publication boundary is shared. Instance names are synthesized from IDs instead of authored and carried with Phenomena.
+The POC has separate Phenomenon-, Semantic-State-, and Field-originating paths, but their preparation is hand-wired. Startup now classifies Mass Field procedures into `SphericalMass` and then materializes PointMass Phenomena; the two default procedures are supplied by explicit `SphericalMassCreation` inputs that also carry the authored Phenomenon names. Runtime Phenomenon creation prepares Semantic-State and Field changes. Orbital Semantic-State edits prepare physical state and Field changes. Only the last publication boundary is shared.
 
 ## Proposed model
 
 The three layers remain distinct domains with distinct state. A simulation change may originate in any one of them. Content interprets that origin and prepares the changes it can justify in the other layers. An explicit rich creation (for example, a named spherical mass) supplies enough authored information to initialize its Phenomenon manifestation, Semantic State, and Field contribution together. An inferred Field-originating change only produces higher-layer state when a classifier has sufficient evidence; it does not invent canonical identity or a human name from physical values.
 
-Source-specific authoring APIs remain distinct because their meanings and available information differ. They converge on one POC-owned prepared candidate and one publication boundary. This is not a universal Core cross-layer transaction or a single shared object/state type. The POC composition owns the mappings, policy, and affected participants.
+Source-specific authoring APIs remain distinct because their meanings and available information differ. A POC-authored influence or creation may package a causal input with typed manifestations in multiple layers; the package does not collapse those layer states into one value. The POC composition owns the mappings, policy, and affected participants. They converge on one POC-owned prepared candidate and one publication boundary. This is not a universal Core cross-layer transaction or a single shared runtime object/state type.
 
 ## Transition outcomes
 
@@ -21,13 +21,25 @@ Source-specific authoring APIs remain distinct because their meanings and availa
 
 ## Identity and names
 
-Stable logical identity must survive the relation among a Phenomenon, its accepted Semantic State, and any linked Field contribution. Names belong to authored Phenomenon metadata, not to the scalar/vector sampling result or a disposable Field-population step. A Field-only inference may materialize an unnamed or content-generically named Phenomenon, but an author-supplied canonical name must travel explicitly with the originating change. The workbench only displays that content-provided label.
+Stable logical identity must survive the relation among a Phenomenon, its accepted Semantic State, and any linked Field contribution. Names belong to authored Phenomenon metadata, not to the scalar/vector sampling result or a disposable Field-population step. The POC now stores the two default names on Phenomenon components and projects those authored values. A Field-only inference may materialize an unnamed or content-generically named Phenomenon, but an author-supplied canonical name must travel explicitly with the originating change. The workbench only displays that content-provided label.
 
 ## Scenario consequence
 
-A development scenario is a POC-authored starting composition, not a Core ontology type and not a sequence of UI spawn commands. It must be able to express explicit rich object creation and, if useful, Field-only starting state as separate homogeneous authored categories. Loading a scenario constructs and validates a candidate Universe State before replacing the active run; reset restores the active scenario. Scenario format remains a separate decision: native Rust is immediately type-safe and matches current content modules, while an external data format helps author large body lists but needs a stable schema and explicit rules for referring to executable content. Arbitrary startup scripts are not part of this proposal.
+A development scenario is a POC-authored starting composition, not a Core ontology type and not a sequence of UI spawn commands. It must be able to express explicit rich object creation and Field-only starting state as separate typed categories. Loading a scenario constructs and validates a candidate Universe State before replacing the active run; reset restores the active scenario. Scenario format remains a separate decision: native Rust is immediately type-safe and matches current content modules, while an external data format helps author large body lists but needs a stable schema and explicit rules for referring to executable content. Arbitrary startup scripts are not part of this proposal.
 
-The first object-model slice should make the existing two-mass scene express the explicit rich-creation path and carry authored names through runtime observation. A separate field-only path remains available to demonstrate inference. Solar-System-scale data and orbit classification for many-body systems are later scenario work; the current orbital classifier only recognizes a two-body pair.
+The first object-model slice now makes the existing two-mass scene express the explicit rich-creation path and carry authored names through runtime observation. A separate Field-only path remains available to demonstrate inference. Initial membership is not permanence: the accepted transition can remove any Phenomenon and its linked Semantic State and Field procedure.
+
+## Solar System acceptance scenario
+
+The named Solar System is a required later POC acceptance scenario, not an optional stretch example. It should grow from the same content-authored creation and transition machinery rather than a workbench-only fixture. The intended scope is the Sun, eight planets, Earth's Moon, and a selected, explicitly named set of additional moons, dwarf planets, and large asteroids, staged if necessary so the first complete version remains reviewable.
+
+Its source data must use one coherent Cartesian state set from one declared epoch, reference frame, origin, time scale, and unit convention. Rounded mean distances and velocities are useful display/reference values, but are not an initial state for a precise interacting simulation. Pin data provenance and the source solution with the scenario. When separately modeling moons, do not double-count a planet-system gravitational parameter together with the moon's own mass.
+
+Initial research points to [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html) Vector Tables for same-epoch Cartesian positions and velocities, and JPL's [Planetary Physical Parameters](https://ssd.jpl.nasa.gov/planets/phys_par.html) and [Astrodynamic Parameters](https://ssd.jpl.nasa.gov/astro_par.html) for physical values and gravitational parameters. NASA's [Planet Compare](https://solarsystem.nasa.gov/planet-compare/) is a readable cross-check for the major bodies. Actual scenario values should be gathered and pinned when the Solar System implementation slice starts, because the epoch and chosen ephemeris solution are part of the authored data rather than timeless constants.
+
+Solar-system extents and distances are a serious scale pressure, but a single Scale label does not itself mean equal physical size or limited numeric range. A Scale 0 Newtonian scenario in AU and solar/planetary masses with `f64` can represent tiny radii and AU-separated orbits; that can prove one-scale N-body dynamics and numeric range. It does not prove that the USF's scale concept can support nested local detail, alternate Field representations, or multiple spatial resolutions. Therefore the POC should first make the single-scale dynamical scenario real, while treating the scale hierarchy as a separate architecture gate before claiming multiscale fidelity.
+
+Orbit classification must not replace the N-body evolution with fitted two-body geometry. Keep trajectory truth from the shared gravitational simulation. A pair may receive orbital Semantic State only while the content-authored classifier's evidence and perturbation policy support that interpretation; otherwise expose raw trajectories. Many-body classification is not solved by the present two-body classifier and must be designed against this scenario.
 
 ## Boundaries
 
