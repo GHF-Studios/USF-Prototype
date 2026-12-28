@@ -4,6 +4,29 @@ Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
+## Discussion checkpoint — cross-layer creation and inference (28 December 2026)
+
+A concrete POC-level design proposal derived from this discussion is recorded in [USF Cross-Layer Transition and Authoring Design](superpowers/specs/2026-12-28-usf-cross-layer-transition-authoring.md). It is awaiting owner review; it does not yet authorize implementation of the proposed surface.
+
+The current `Field → Semantic State → Phenomenon` path is one POC bootstrap, not the universal object model. A simulation change may begin at any of the three layers. When content explicitly creates a richer thing—such as a named spherical mass—the authored change may establish the corresponding Phenomenon state, Semantic State, and Field state together. The POC's authored composition is responsible for preparing and accepting those related changes coherently.
+
+Keep explicit creation distinct from inference:
+
+- A Phenomenon-originating change can request corresponding Semantic-State and Field changes.
+- A Semantic-State-originating change can request a Phenomenon manifestation and Field grounding. The authored mechanisms may accept and sustain it, revise it, or let it decay if the cross-layer feedback does not support it.
+- A Field-originating change may be classified and materialized when its evidence supports those interpretations. Field values alone cannot be expected to reconstruct additional higher-layer facts such as a canonical identity or a human name. Such facts require explicit authored information or a content-defined deterministic source.
+- An explicitly authored, richer creation can initialize all affected layers together; this does not imply that every inferred transition can reconstruct that same information in reverse.
+
+This is not yet a complete direction or lifecycle contract. “Higher” and “lower” describe the author's proposed layer order, not an execution schedule. Content-authored mechanisms remain responsible for inference, feedback, decay, and the correctness of their domain. The USF should provide mechanisms and guardrails for coordinating their accepted changes; it should not promise universal cross-domain coherence by itself. Classifier process/working memory, accepted Semantic State, and Phenomenon materialization remain distinct concerns even when one POC transition integrates them.
+
+Do not conflate an expected semantic result with a failed simulation operation. A content-authored classifier may conclude that a state is no longer supported; the composed transition can then accept its decay/removal and any corresponding Phenomenon/Field changes. By contrast, inability to compute or validate a transition that the running content requires is a technical failure and must not silently publish a partial state. Leslie's established POC requirement is to panic the application when required simulation work cannot be performed. The current POC does not yet expose a general distinction between a valid negative/retraction and an execution error.
+
+Current repository evidence exposes the gap. POC startup seeds identified spherical procedures in the Mass Field, classifies each procedure directly into `SphericalMass`, and materializes `PointMass` Phenomena with the same IDs. The `CreatePhenomenon` command starts at the Phenomenon side and prepares matching Semantic-State and Field changes; editing orbital Semantic State can also produce a candidate Phenomenon/Field transition. These are three content-specific paths, not one general authoring contract for cross-layer changes. The runtime snapshot guesses the names `Mass A` and `Mass B` from IDs, so the authored identity/name is not yet carried as Phenomenon data. The orbital classifier is an additional specific case: it currently recognizes only a two-body pair, so a multi-body scenario can use N-body gravity while reporting trajectory mode rather than recognized orbits for the whole collection.
+
+Scenario authoring should be evaluated against these entry points instead of being defined as a list of prebuilt Phenomena or as workbench-issued spawn commands by default. A future scenario format must preserve whichever identities and cross-layer initialization facts the author explicitly supplies. Its format and owner remain undecided.
+
+Spatial acceleration remains an Engine-tool concern, not USF ontology. The current POC octree is local prototype evidence only; the public Spacetime Engine repository has no source tree available in this checkout to receive or validate an extraction. Do not treat its present POC location as the intended long-term ownership boundary.
+
 ## Integration experiment — move the POC onto the USF ECS/App surface (28 December 2026)
 
 This feature-branch experiment brings the current USF ECS prototype into this repository and makes the POC use it for its actual execution path. It is evidence about feasibility and boundaries, not an approved final ontology or a claim that the POC now realizes the full USF vision.
