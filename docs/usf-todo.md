@@ -15,12 +15,12 @@
 - [x] Keep a distinct Field-originating procedure path available for classification without a pre-authored rich creation.
 - [x] Carry authored startup names on Phenomena instead of reconstructing them from identity in the workbench projection.
 - [x] Allow the scenario's initial Phenomena to be removed at runtime; initial membership does not mean permanence.
-- [ ] Trace create, edit, classify, revise, invalidate, remove, and reset as explicit changes across all affected layers. State exactly what information each direction can preserve or cannot infer.
+- [x] Trace create, edit, classify, revise, invalidate, remove, and reset as explicit changes across all affected layers. The current POC information-preservation table is in `crates/usf-poc/INVARIANTS.md`; it also states what Field sampling cannot recover.
 - [ ] Clarify the POC meaning of an **influence**: a content-authored causal input may carry typed manifestations across layers, but the manifestations and their accepted states remain separate. Do not promote a universal influence or transaction type into Core without evidence.
-- [ ] Make valid semantic loss/retraction distinct from inability to perform required simulation work. Required failure must not partially publish; for this POC, inability to complete required work remains fatal.
-- [ ] Determine how a Field-only procedure can be classified, named or left unnamed, materialized, and later removed without fabricating information the Field did not contain.
+- [x] Make valid semantic loss/retraction distinct from inability to perform required simulation work. The POC's explicit removal and orbital fallback are valid retractions; malformed mass state or failed required evolution remains an error and does not partially publish.
+- [x] Determine how a Field-only procedure can be classified, named or left unnamed, materialized, and later removed without fabricating information the Field did not contain. The current path classifies procedures, keeps identity explicit, uses only a generic fallback label when no name was authored, and removes all linked accepted representations together.
 - [x] Record the current identity choice: a Mass procedure carries a preallocated logical Phenomenon identity so classification and a later materialization can refer to the same intended object. This is POC policy, not a claim that a Field contains a Phenomenon. Revisit distinct contribution IDs and authored relations if a scenario needs a contribution to live independently or map to multiple Phenomena.
-- [ ] Preserve the rule that classification is completed in the current required transition; do not allow pending required classification to silently span ticks.
+- [x] Preserve the rule that classification is completed in the current required transition; do not allow pending required classification to silently span ticks.
 
 ## 1. POC scenarios and content authoring — progressive validation
 
