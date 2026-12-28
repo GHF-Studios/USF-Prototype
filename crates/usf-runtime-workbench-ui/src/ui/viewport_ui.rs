@@ -183,6 +183,7 @@ pub fn draw(
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
+    draw_scale_context_hud(&painter, rect, snapshot, observation);
     if !canvas.errors.is_empty() {
         let text = painter.layout(
             canvas.errors.join(" · "),
@@ -207,6 +208,40 @@ pub fn draw(
     }
     crate::ui::viewport_canvas::finish(&frame, view);
     pending_edit
+}
+
+fn draw_scale_context_hud(
+    painter: &egui::Painter,
+    rect: Rect,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+) {
+    let Some(scale) = snapshot
+        .scale_contexts
+        .iter()
+        .find(|scale| observation.scale.as_deref() == Some(scale.scale.as_str()))
+    else {
+        return;
+    };
+    let parent = scale
+        .parent_scale
+        .as_deref()
+        .map_or_else(|| "root".to_owned(), |parent| format!("child of {parent}"));
+    painter.text(
+        rect.left_top() + Vec2::new(12.0, 28.0),
+        egui::Align2::LEFT_TOP,
+        format!(
+            "Scale {} · {parent} · {}/{} · local t {:.3} {} · {:.3}× per fixed host interval",
+            scale.scale,
+            scale.spatial_unit,
+            scale.time_unit,
+            scale.local_epoch,
+            scale.time_unit,
+            scale.local_time_rate / scale.clock_unit_scale,
+        ),
+        egui::FontId::proportional(11.0),
+        Color32::from_rgb(154, 177, 198),
+    );
 }
 
 fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {

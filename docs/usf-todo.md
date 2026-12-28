@@ -97,7 +97,7 @@
 ## 6. Workbench and review quality
 
 - [x] Keep scenario browsing/loading/reset separate from scenario definition and simulation transition ownership.
-- [x] Make the nested Earth–Moon proof the runtime workbench's initial scenario and let that scenario request its child scale as the initial observation. Fit the viewport to the selected scale and show parent, local units, epochs, and mapped clock rates together; this does not change host update frequency.
+- [x] Make the nested Earth–Moon proof the runtime workbench's initial scenario and let that scenario request its child scale as the initial observation. Fit the viewport to the selected scale; show the active scale in the viewport HUD and compare parent, local units, epochs, and mapped clock rates on the Scales page. This does not change host update frequency.
 - [ ] Display the same accepted named Phenomena, Semantic State, Field observations, and trajectories that the POC publishes.
 - [ ] Keep representation controls reusable and data-driven, but do not let viewport sampling create the underlying Field data.
 - [ ] Audit workbench features after the POC observation/command contracts stabilize; remove redundant adapters and bespoke duplicate panels rather than expanding the layer stack.

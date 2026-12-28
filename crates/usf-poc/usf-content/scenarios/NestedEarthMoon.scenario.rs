@@ -94,7 +94,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             local_time_rate_acceleration: CHILD_CLOCK_RATE_ACCELERATION,
             spatial_unit: child_scale_spatial_unit,
             spatial_unit_name: "km",
-            time_unit_name: "s (2× initial semantic rate)",
+            time_unit_name: "s",
             solver_substeps: 2,
         },
         fields: PocFields {
