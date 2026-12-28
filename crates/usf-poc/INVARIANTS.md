@@ -35,10 +35,13 @@ universal policies imposed by USF Core or USF ECS.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.
-- One POC transition prepares new Semantic-State values, Field procedures,
-  Phenomenon component values, orbital Semantic State, and classifier/model
-  memory. It checks all target entities and components before the first write,
-  then publishes under exclusive World access.
+- One POC transition prepares per-identity mass Upsert/Remove changes. Each
+  Upsert carries its accepted Semantic-State value and matching Field
+  procedure; the Phenomenon bundle is derived from that accepted value. The
+  transition applies those changes to the accepted Field procedure set, checks
+  target entities and components before the first write, then publishes under
+  exclusive World access. Gravity still evaluates the full participating
+  source set where the physical interaction requires it.
 - When a runtime command edits a PointMass property, the POC resolves the edit
   through the associated accepted SphericalMass value and publishes all
   resulting representations together. Removing a non-permanent Phenomenon

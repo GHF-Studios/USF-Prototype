@@ -15,6 +15,7 @@ use crate::{
         universes::poc::PocUniverseDefinition,
     },
 };
+use std::collections::{BTreeMap, BTreeSet};
 use usf_core::{classifier::Classifier, field::FieldId};
 
 #[path = "transition_fields.rs"]
@@ -34,12 +35,69 @@ pub struct PocTransitionState {
 
 /// A prepared POC transition awaiting destination preflight and publication.
 pub struct PreparedPocTransition {
-    pub masses: Vec<PointMassBody>,
-    pub mass_semantic_states: Vec<SphericalMassSemanticState>,
-    pub mass_procedures: Vec<MassContribution>,
+    pub mass_changes: Vec<MassParticipantChange>,
     pub semantic_state: OrbitalSemanticStateInstance,
     pub coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
+}
+
+/// A POC-authored accepted change to one logical mass participant and the
+/// corresponding Mass Field procedure. The two values are prepared together.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MassParticipantChange {
+    Upsert {
+        semantic_state: SphericalMassSemanticState,
+        procedure: MassContribution,
+    },
+    Remove {
+        phenomenon_id: usf_core::phenomenon::PhenomenonId,
+    },
+}
+
+impl MassParticipantChange {
+    fn identity(&self) -> usf_core::phenomenon::PhenomenonId {
+        match self {
+            Self::Upsert { semantic_state, .. } => *semantic_state.subject(),
+            Self::Remove { phenomenon_id } => *phenomenon_id,
+        }
+    }
+}
+
+impl PreparedPocTransition {
+    /// Apply the prepared changes to the currently accepted Mass Field
+    /// procedures. Unchanged procedures retain their existing values.
+    pub(crate) fn procedures_after(
+        &self,
+        current: &[MassContribution],
+    ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
+        let mut procedures = BTreeMap::new();
+        for procedure in current {
+            if procedures.insert(procedure.identity, *procedure).is_some() {
+                return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+            }
+        }
+        let mut changed = BTreeSet::new();
+        for change in &self.mass_changes {
+            let id = change.identity();
+            if !changed.insert(id) {
+                return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+            }
+            match change {
+                MassParticipantChange::Upsert { procedure, .. } => {
+                    if procedure.identity != id {
+                        return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+                    }
+                    procedures.insert(id, *procedure);
+                }
+                MassParticipantChange::Remove { .. } => {
+                    if procedures.remove(&id).is_none() {
+                        return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+                    }
+                }
+            }
+        }
+        Ok(procedures.into_values().collect())
+    }
 }
 
 impl PocTransitionState {
@@ -100,6 +158,7 @@ impl PocTransitionState {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
         }
         prepared_transition(
+            masses,
             prepared.masses,
             prepared.semantic_state,
             prepared.coordinator,
@@ -128,6 +187,7 @@ impl PocTransitionState {
                 .reset_for_discontinuity(&mut semantic_state, "mass Field procedure set edited");
         }
         prepared_transition(
+            current_masses,
             candidate_masses,
             semantic_state,
             coordinator,
@@ -155,6 +215,7 @@ impl PocTransitionState {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
         }
         prepared_transition(
+            masses,
             prepared.masses,
             prepared.semantic_state,
             prepared.coordinator,
@@ -182,14 +243,26 @@ impl PocTransitionState {
 }
 
 fn prepared_transition(
+    current: &[PointMassBody],
     masses: Vec<PointMassBody>,
     semantic_state: OrbitalSemanticStateInstance,
     coordinator: OrbitalCoordinator,
     mut mass_classifier: MassClassifier,
 ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
-    let mut mass_semantic_states = Vec::with_capacity(masses.len());
-    let mut mass_procedures = Vec::with_capacity(masses.len());
+    let current_len = current.len();
+    let current = current
+        .iter()
+        .map(|body| (body.id(), body.state()))
+        .collect::<BTreeMap<_, _>>();
+    if current.len() != current_len {
+        return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+    }
+    let mut changes = Vec::new();
+    let mut candidate_ids = BTreeSet::new();
     for body in &masses {
+        if !candidate_ids.insert(body.id()) {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        }
         let state = *body.state();
         let procedure = MassContribution {
             identity: body.id(),
@@ -204,13 +277,23 @@ fn prepared_transition(
                 .ok_or(OrbitalTransitionError::Gravity(
                     crate::usf_content::kernels::gravity::GravityError::InvalidMassContribution,
                 ))?;
-        mass_procedures.push(procedure);
-        mass_semantic_states.push(spherical_mass::instance(body.id(), classified));
+        if current
+            .get(&body.id())
+            .is_none_or(|old| **old != classified)
+        {
+            changes.push(MassParticipantChange::Upsert {
+                semantic_state: spherical_mass::instance(body.id(), classified),
+                procedure,
+            });
+        }
+    }
+    for id in current.keys() {
+        if !candidate_ids.contains(id) {
+            changes.push(MassParticipantChange::Remove { phenomenon_id: *id });
+        }
     }
     Ok(PreparedPocTransition {
-        masses,
-        mass_semantic_states,
-        mass_procedures,
+        mass_changes: changes,
         semantic_state,
         coordinator,
         mass_classifier,

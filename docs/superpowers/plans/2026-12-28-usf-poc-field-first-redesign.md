@@ -114,7 +114,7 @@
 
 - [x] Make the Gravity Field's empty baseline return zero acceleration and derive arbitrary-address samples from current Mass procedures.
 - [x] Reuse the current gravity law while changing the defining source path to authored/accepted Mass procedures rather than a Phenomenon-membership relation.
-- [ ] Change the gravity transition to compute updates from accepted mass semantic values and emit only affected procedure/semantic changes.
+- [x] Change the gravity transition to compute from accepted mass semantic values and emit per-identity procedure/semantic Upsert or Remove changes. Gravity still evaluates all physically interacting sources.
 - [x] Keep orbit detection as classification with retained evidence and preserve live body state on classification entry.
 - [ ] Remove redundant orbit/field helpers that only exist to reconstruct canonical Mass Field input from all Phenomena.
 - [x] Compile after each coherent content slice; add no tests.
@@ -134,8 +134,8 @@
 - Failed transitions publish none of the prepared changes. Bootstrap inability to complete the first recognition/materialization is fatal; later invalid runtime commands return the existing runtime error contract.
 - Simulation updates operate over live accepted state and explicit changes. Full observations are read-only projections only.
 
-- [ ] Replace full-domain candidate reconstruction used only for transition diffing with a typed POC change set for procedure additions/removals/edits, semantic updates, materialization updates, and classifier memory.
-- [ ] Keep computation over the affected source set where the physical interaction requires it; do not claim constant-time incremental gravity.
+- [x] Replace parallel participant candidate lists and publication-time identity diffing with a typed POC change set for procedure additions/removals/edits, semantic updates, and materialization updates. The orbit solver still returns the complete candidate body set because the current gravity interaction computes over that set.
+- [x] Keep computation over the physically affected source set and do not claim constant-time incremental gravity.
 - [x] Make procedure removal and linked Semantic-State/Phenomenon effects part of the same accepted change.
 - [x] Route PointMass edits from runtime commands through the associated accepted `SphericalMass` Semantic State and have the POC derive the Field procedure and Phenomenon changes.
 - [x] Ensure workbench observation projects the accepted Field procedures and semantic/phenomenon state without authoritatively rebuilding any of them.

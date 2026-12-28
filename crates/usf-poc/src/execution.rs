@@ -15,11 +15,15 @@ use usf_ecs::{
 use crate::{
     orbit::model_selection::ActiveModel,
     runtime::transition::{
-        prepare_field_instances, PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
+        prepare_field_instances, MassParticipantChange, PocTransitionState, PreparedFieldInstances,
+        PreparedPocTransition,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
-        fields::{gravity::GravitationalField, mass::MassField},
+        fields::{
+            gravity::GravitationalField,
+            mass::{MassContribution, MassContributionField, MassField},
+        },
         phenomena::point_mass::{
             AverageDensity, PointMass, PointMassBody, Position, SphericalExtent, Velocity,
         },
@@ -96,9 +100,11 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
         .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
         .0
         .clone();
+    let current_procedures = current_mass_procedures(&world.as_ref())?;
     let prepared = transition.prepare_step(&masses, &semantic)?;
+    let next_procedures = prepared.procedures_after(&current_procedures)?;
     let fields = prepare_field_instances(
-        &prepared.mass_procedures,
+        &next_procedures,
         transition.mass_baseline_density(),
         transition.gravity_baseline_acceleration(),
         transition.settings(),
@@ -132,33 +138,78 @@ fn publish_prepared_transition(
     let phenomenon_rows = point_mass_entities(&view);
     let semantic_entities = semantic_rows.iter().copied().collect::<BTreeMap<_, _>>();
     let phenomenon_entities = phenomenon_rows.iter().copied().collect::<BTreeMap<_, _>>();
-    let next_semantic_ids = prepared
-        .mass_semantic_states
+    let current_procedures = current_mass_procedures(&view)?;
+    let semantic_ids = semantic_entities.keys().copied().collect::<BTreeSet<_>>();
+    let procedures_by_id = current_procedures
         .iter()
-        .map(|state| *state.subject())
-        .collect::<BTreeSet<_>>();
-    let next_phenomenon_ids = prepared
-        .masses
-        .iter()
-        .map(PointMassBody::id)
-        .collect::<BTreeSet<_>>();
+        .map(|procedure| (procedure.identity, procedure))
+        .collect::<BTreeMap<_, _>>();
+    let procedure_ids = procedures_by_id.keys().copied().collect::<BTreeSet<_>>();
+    let mut change_ids = BTreeSet::new();
+    for change in &prepared.mass_changes {
+        let id = match change {
+            MassParticipantChange::Upsert {
+                semantic_state,
+                procedure,
+            } => {
+                let id = *semantic_state.subject();
+                if procedure.identity != id {
+                    return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+                }
+                id
+            }
+            MassParticipantChange::Remove { phenomenon_id } => *phenomenon_id,
+        };
+        if !change_ids.insert(id) {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        }
+        if matches!(change, MassParticipantChange::Remove { .. })
+            && (!semantic_entities.contains_key(&id) || !phenomenon_entities.contains_key(&id))
+        {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        }
+    }
     if semantic_entities.len() != semantic_rows.len()
         || phenomenon_entities.len() != phenomenon_rows.len()
-        || next_semantic_ids.len() != prepared.mass_semantic_states.len()
-        || next_phenomenon_ids.len() != prepared.masses.len()
-        || next_semantic_ids != next_phenomenon_ids
         || semantic_entities.keys().ne(phenomenon_entities.keys())
-        || prepared.mass_semantic_states.len() != prepared.masses.len()
+        || semantic_ids != procedure_ids
+        || procedures_by_id.len() != current_procedures.len()
     {
         return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
     }
     for (id, entity) in &phenomenon_entities {
         let entity = view.entity(*entity);
-        if entity.get::<Position, TableStorage>().is_none()
-            || entity.get::<Velocity, TableStorage>().is_none()
-            || entity.get::<SphericalExtent, TableStorage>().is_none()
-            || entity.get::<AverageDensity, TableStorage>().is_none()
-            || !semantic_entities.contains_key(id)
+        let Some(semantic_entity) = semantic_entities.get(id) else {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        };
+        let semantic_entity_ref = view.entity(*semantic_entity);
+        let Some(semantic) = semantic_entity_ref
+            .get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()
+            .map(|accepted| accepted.state().state())
+        else {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        };
+        let Some(procedure) = procedures_by_id.get(id) else {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        };
+        let components = (
+            entity.get::<Position, TableStorage>(),
+            entity.get::<Velocity, TableStorage>(),
+            entity.get::<SphericalExtent, TableStorage>(),
+            entity.get::<AverageDensity, TableStorage>(),
+        );
+        let (Some(position), Some(velocity), Some(extent), Some(density)) = components else {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        };
+        if procedure.position != semantic.position
+            || procedure.velocity != semantic.velocity
+            || procedure.radius != semantic.radius
+            || procedure.average_density != semantic.average_density
+            || procedure.total_mass() != Some(semantic.total_mass)
+            || position.0 != semantic.position
+            || velocity.0 != semantic.velocity
+            || extent.0 != semantic.radius
+            || density.0 != semantic.average_density
         {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
         }
@@ -170,55 +221,49 @@ fn publish_prepared_transition(
 
     // Check every destination before the first accepted write. The exclusive
     // World borrow prevents another system from invalidating the preflight.
-    for next in &prepared.mass_semantic_states {
-        let id = *next.subject();
-        if let Some(entity) = semantic_entities.get(&id) {
-            *world
-                .entity_mut(*entity)
-                .get_mut::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()
-                .expect("preflight checked mass Semantic State")
-                .state_mut() = next.clone();
-        } else {
-            world.spawn(AcceptedSemanticState::new(next.clone()));
-        }
-    }
+    for change in &prepared.mass_changes {
+        match change {
+            MassParticipantChange::Upsert { semantic_state, .. } => {
+                let id = *semantic_state.subject();
+                if let Some(entity) = semantic_entities.get(&id) {
+                    *world
+                        .entity_mut(*entity)
+                        .get_mut::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()
+                        .expect("preflight checked mass Semantic State")
+                        .state_mut() = semantic_state.clone();
+                } else {
+                    world.spawn(AcceptedSemanticState::new(semantic_state.clone()));
+                }
 
-    for next in &prepared.masses {
-        let id = next.id();
-        let Some(&entity) = phenomenon_entities.get(&id) else {
-            world.spawn(PointMass::manifestation(id, *next.state()));
-            continue;
-        };
-        let state = next.state();
-        let mut entity = world
-            .get_entity_mut(entity)
-            .expect("preflight checked the Phenomenon entity");
-        entity
-            .get_mut::<Position, TableStorage>()
-            .expect("preflight")
-            .0 = state.position;
-        entity
-            .get_mut::<Velocity, TableStorage>()
-            .expect("preflight")
-            .0 = state.velocity;
-        entity
-            .get_mut::<SphericalExtent, TableStorage>()
-            .expect("preflight")
-            .0 = state.radius;
-        entity
-            .get_mut::<AverageDensity, TableStorage>()
-            .expect("preflight")
-            .0 = state.average_density;
-    }
-
-    for (id, entity) in &semantic_entities {
-        if !next_semantic_ids.contains(id) {
-            world.despawn(*entity);
-        }
-    }
-    for (id, entity) in &phenomenon_entities {
-        if !next_phenomenon_ids.contains(id) {
-            world.despawn(*entity);
+                let state = semantic_state.state();
+                if let Some(&entity) = phenomenon_entities.get(&id) {
+                    let mut entity = world
+                        .get_entity_mut(entity)
+                        .expect("preflight checked the Phenomenon entity");
+                    entity
+                        .get_mut::<Position, TableStorage>()
+                        .expect("preflight")
+                        .0 = state.position;
+                    entity
+                        .get_mut::<Velocity, TableStorage>()
+                        .expect("preflight")
+                        .0 = state.velocity;
+                    entity
+                        .get_mut::<SphericalExtent, TableStorage>()
+                        .expect("preflight")
+                        .0 = state.radius;
+                    entity
+                        .get_mut::<AverageDensity, TableStorage>()
+                        .expect("preflight")
+                        .0 = state.average_density;
+                } else {
+                    world.spawn(PointMass::manifestation(id, *state));
+                }
+            }
+            MassParticipantChange::Remove { phenomenon_id } => {
+                world.despawn(semantic_entities[phenomenon_id]);
+                world.despawn(phenomenon_entities[phenomenon_id]);
+            }
         }
     }
 
@@ -347,6 +392,14 @@ where
         .map(|field| FieldInstance::new(id, field.representation().clone()))
 }
 
+fn current_mass_procedures(
+    world: &WorldRef<'_>,
+) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
+    let field = field_instance::<MassField>(world, MassField::DEFINITION_ID)
+        .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
+    Ok(field.representation().contributions().to_vec())
+}
+
 pub(crate) fn publish_transition(
     app: &mut App,
     prepared: PreparedPocTransition,
@@ -356,8 +409,10 @@ pub(crate) fn publish_transition(
         let transition = world
             .get_resource::<PocTransitionResource>()
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        let current_procedures = current_mass_procedures(&world)?;
+        let next_procedures = prepared.procedures_after(&current_procedures)?;
         prepare_field_instances(
-            &prepared.mass_procedures,
+            &next_procedures,
             transition.0.mass_baseline_density(),
             transition.0.gravity_baseline_acceleration(),
             transition.0.settings(),
