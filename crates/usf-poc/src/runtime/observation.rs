@@ -339,9 +339,13 @@ fn orbital_spatial_extent(
 }
 
 fn simulation_status(semantic: &OrbitalCoordinator) -> String {
+    let perturbation = semantic.diagnostics.perturbation_ratio.map_or_else(
+        || "perturbation ratio not evaluated".to_owned(),
+        |ratio| format!("perturbation ratio {ratio:.3e}"),
+    );
     format!(
-        "Ready · {} · perturbation ratio {:.3e}",
-        semantic.diagnostics.reason, semantic.diagnostics.perturbation_ratio
+        "Ready · {} · {}",
+        semantic.diagnostics.reason, perturbation
     )
 }
 

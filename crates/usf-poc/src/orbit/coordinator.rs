@@ -54,7 +54,7 @@ impl OrbitalCoordinator {
         Self {
             classifier: OrbitalClassifier::new(classifier_definition),
             diagnostics: OrbitalDiagnostics {
-                perturbation_ratio: 0.0,
+                perturbation_ratio: None,
                 reason: "Waiting for stable two-body elliptic motion".into(),
             },
             provenance: OrbitalProvenance {
@@ -164,12 +164,12 @@ impl OrbitalCoordinator {
                 // Build the replacement first: failure leaves the orbit active.
                 let next =
                     evolution::advance_n_body(masses, sources, settings, baseline_acceleration)?;
-                self.diagnostics.perturbation_ratio = differential_perturbation_ratio(
+                self.diagnostics.perturbation_ratio = Some(differential_perturbation_ratio(
                     pair,
                     sources,
                     settings.gravitational_constant,
                     baseline_acceleration,
-                );
+                ));
                 self.leave_orbit(
                     semantic_state,
                     "external Phenomena require full N-body trajectories; differential influence recorded",
@@ -223,7 +223,8 @@ impl OrbitalCoordinator {
         settings: GravitySettings,
         next: &[PointMassBody],
     ) {
-        let observation = if model_selection::has_isolated_two_body_sources(next, sources) {
+        let isolated_pair = model_selection::has_isolated_two_body_sources(next, sources);
+        let observation = if isolated_pair {
             let classified = sources
                 .iter()
                 .filter(|source| source.state().mass().is_some_and(|mass| mass > 0.0))
@@ -242,7 +243,7 @@ impl OrbitalCoordinator {
             }
         };
 
-        self.diagnostics.perturbation_ratio = 0.0;
+        self.diagnostics.perturbation_ratio = isolated_pair.then_some(0.0);
         self.diagnostics.reason = observation.reason().to_owned();
         match model_selection::after_n_body(&observation) {
             NBodySelection::Continue => {}
@@ -360,7 +361,7 @@ impl OrbitalCoordinator {
         *semantic_state.state_mut() = OrbitalClassification::GravitationalTrajectory;
         self.active_model = ActiveModel::SoftenedNBody;
         self.classifier.reset();
-        self.diagnostics.perturbation_ratio = 0.0;
+        self.diagnostics.perturbation_ratio = None;
         self.diagnostics.reason = reason.into();
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
     }

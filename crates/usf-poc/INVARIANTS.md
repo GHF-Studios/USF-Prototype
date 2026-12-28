@@ -117,6 +117,9 @@ are not universal policies imposed by USF Core or USF ECS.
 - Orbital classification remains separate from physical evolution. Entering or
   leaving an orbital model must preserve the current accepted position and
   velocity rather than snapping bodies to fitted geometry.
+  A perturbation ratio is present only after the POC evaluates it for a pair;
+  a multi-body trajectory with no selected pair reports the metric as not
+  evaluated rather than claiming a measured zero.
   A temporary probe of the default two-mass scenario observed an accepted pair
   classification on tick 3; over the first 100 transitions, the largest
   per-step position-coordinate change was `0.005` and velocity-coordinate

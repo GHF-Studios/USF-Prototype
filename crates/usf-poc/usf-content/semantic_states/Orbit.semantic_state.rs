@@ -101,7 +101,10 @@ pub type OrbitalSemanticStateInstance =
 /// Recognition diagnostics, kept outside the semantic classification value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrbitalDiagnostics {
-    pub perturbation_ratio: f64,
+    /// Differential external acceleration divided by the pair's mutual
+    /// acceleration when a pair was evaluated; `None` means no pair metric
+    /// was computed for this observation.
+    pub perturbation_ratio: Option<f64>,
     pub reason: String,
 }
 

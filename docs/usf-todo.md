@@ -33,6 +33,7 @@
 - [x] Store source/provenance alongside each imported scenario dataset. Check body mass versus system GM carefully so explicitly simulated moons are not double-counted.
 - [x] Run the Solar System through the POC's actual N-body gravity Field/Kernel path, with named Phenomena and scenario reset. Keep visualization labels and physical radii as distinct observables.
 - [ ] Expand orbital Semantic State beyond the present two-body-only classifier. Preserve N-body trajectories as physical truth; classify a pair only while authored evidence/perturbation rules support orbital interpretation, and fall back to raw trajectories otherwise.
+- [x] Distinguish an actually measured zero pair-perturbation ratio from an unevaluated metric in runtime observation; the current multi-body path reports “not evaluated” instead of a false zero.
 - [ ] Choose explicit conservation tolerances and a reference-trajectory comparison for the Solar System; the first 365-day energy/angular-momentum measurements are recorded in `docs/usf-solar-system-scenario.md` but are not yet acceptance thresholds.
 
 ## 2. Scale and physical modeling — research gate
