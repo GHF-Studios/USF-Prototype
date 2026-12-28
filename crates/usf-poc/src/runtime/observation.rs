@@ -1,11 +1,11 @@
-//! POC-specific projection of gravity state into runtime observation snapshots.
+//! POC-specific projection of accepted Universe state into runtime observations.
 
 use usf_core::field::{FieldId, FieldInstance, FieldRead};
 use usf_core::runtime::{
-    FieldContributionSnapshot, FieldEntrySnapshot, FieldSnapshot, InspectableValue,
-    MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot, PhenomenonSnapshot,
-    SemanticStateSnapshot, SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent,
-    UniverseSnapshot,
+    FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
+    InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,
+    PhenomenonSnapshot, SemanticStateSnapshot, SemanticSubjectParticipant, SemanticSubjectSnapshot,
+    SpatialExtent, UniverseSnapshot,
 };
 
 use crate::{
@@ -20,26 +20,24 @@ use crate::{
             POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID,
             POINT_MASS_VELOCITY_PROPERTY_ID,
         },
-        relations::mass_field_sources::MassFieldSources,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
 
 use super::PocUniverseState;
 use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITION_ID;
-use crate::usf_content::universes::poc::POINT_MASS_SCALE;
+use crate::usf_content::universes::poc::MASS_SCALE;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     let scale = PocUniverseState::selected_scale(context);
     let transition = state.transition_state();
     let semantic = transition.coordinator();
-    let sources = transition.mass_sources();
     let semantic_state = state
         .semantic_state()
-        .expect("the Gravity POC installs its orbital Semantic State");
+        .expect("the POC installs its orbital Semantic State");
     let masses = state
-        .point_masses(POINT_MASS_SCALE)
-        .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
+        .point_masses(MASS_SCALE)
+        .expect("the POC installs PointMass Phenomena at Scale 0");
     let scale_labels = state
         .definition
         .scale_domains()
@@ -52,11 +50,11 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     UniverseSnapshot {
         seed: state.seed,
         update_count: state.update_count,
-        status: simulation_status(semantic, transition.step_error()),
+        status: simulation_status(semantic),
         scales: scale_labels,
         spatial_extent,
         fields: field_snapshots(state, scale),
-        field_contributions: field_contribution_snapshots(state, sources),
+        field_contributions: field_contribution_snapshots(state),
         semantic_states: semantic_state_snapshots(&semantic_state, &masses),
         mechanism_states: mechanism_state_snapshots(&transition),
         phenomena,
@@ -66,7 +64,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
             state.definition.settings(),
             semantic,
             &semantic_state,
-            sources,
+            transition.gravity_baseline_acceleration(),
         ),
     }
 }
@@ -118,7 +116,7 @@ fn field_snapshots(
     state: &PocUniverseState,
     scale: Option<crate::usf_content::universes::poc::PocScale>,
 ) -> Vec<FieldSnapshot> {
-    let Some(scale) = scale.filter(|scale| *scale == POINT_MASS_SCALE) else {
+    let Some(scale) = scale.filter(|scale| *scale == MASS_SCALE) else {
         return Vec::new();
     };
     let label = scale.label().to_string();
@@ -146,61 +144,138 @@ fn field_snapshots(
     [mass, gravity].into_iter().flatten().collect()
 }
 
-fn field_contribution_snapshots(
-    state: &PocUniverseState,
-    sources: &MassFieldSources,
-) -> Vec<FieldContributionSnapshot> {
+fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
-    let procedures =
+    let procedures: Vec<FieldProcedureSnapshot> =
         crate::execution::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
             .map(|field| {
                 field
                     .representation()
                     .contributions()
                     .iter()
-                    .map(|contribution| InspectableValue::Record {
-                        type_name: "UniformSphereMassProcedure".into(),
-                        fields: vec![
-                            (
-                                "source_phenomenon".into(),
-                                InspectableValue::PhenomenonRef(contribution.source_phenomenon_id),
-                            ),
-                            (
-                                "center".into(),
-                                InspectableValue::Vector(contribution.position.0.to_vec()),
-                            ),
-                            (
-                                "radius".into(),
-                                InspectableValue::Scalar(contribution.radius),
-                            ),
-                            (
-                                "average_density".into(),
-                                InspectableValue::Scalar(contribution.average_density),
-                            ),
-                            (
-                                "total_mass".into(),
-                                contribution
-                                    .total_mass()
-                                    .map_or(InspectableValue::None, InspectableValue::Scalar),
-                            ),
-                        ],
+                    .map(|contribution| FieldProcedureSnapshot {
+                        id: contribution.identity.get().to_string(),
+                        value: InspectableValue::Record {
+                            type_name: "UniformSphereMassProcedure".into(),
+                            fields: vec![
+                                (
+                                    "center".into(),
+                                    InspectableValue::Vector(contribution.position.0.to_vec()),
+                                ),
+                                (
+                                    "velocity".into(),
+                                    InspectableValue::Vector(contribution.velocity.0.to_vec()),
+                                ),
+                                (
+                                    "radius".into(),
+                                    InspectableValue::Scalar(contribution.radius),
+                                ),
+                                (
+                                    "average_density".into(),
+                                    InspectableValue::Scalar(contribution.average_density),
+                                ),
+                                (
+                                    "total_mass".into(),
+                                    contribution
+                                        .total_mass()
+                                        .map_or(InspectableValue::None, InspectableValue::Scalar),
+                                ),
+                            ],
+                        },
                     })
                     .collect()
             })
             .unwrap_or_default();
-    vec![FieldContributionSnapshot {
+    let mut procedures = procedures;
+    if let Some(field) =
+        crate::execution::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
+    {
+        procedures.insert(
+            0,
+            FieldProcedureSnapshot {
+                id: "root-baseline".into(),
+                value: InspectableValue::Record {
+                    type_name: "MassFieldBaseline".into(),
+                    fields: vec![(
+                        "density".into(),
+                        InspectableValue::Scalar(field.representation().baseline_density()),
+                    )],
+                },
+            },
+        );
+    }
+    let mut snapshots = vec![FieldContributionSnapshot {
         field_id: MassField::DEFINITION_ID.into(),
-        source_phenomenon_ids: sources.ids().iter().copied().collect(),
-        editable_source_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
         procedures,
-    }]
+    }];
+    let gravity_id = FieldId::new(GravitationalField::DEFINITION_ID);
+    if let Some(field) = crate::execution::field_instance::<GravitationalField>(
+        &state.runtime.world(),
+        gravity_id.as_str(),
+    ) {
+        let baseline = field.representation().baseline_acceleration();
+        snapshots.push(FieldContributionSnapshot {
+            field_id: GravitationalField::DEFINITION_ID.into(),
+            procedures: vec![FieldProcedureSnapshot {
+                id: "root-baseline".into(),
+                value: InspectableValue::Vector(baseline.0.to_vec()),
+            }],
+        });
+    }
+    snapshots
 }
 
 fn semantic_state_snapshots(
     state: &OrbitalSemanticStateInstance,
     masses: &[PointMassBody],
 ) -> Vec<SemanticStateSnapshot> {
-    vec![SemanticStateSnapshot {
+    let mut snapshots = masses
+        .iter()
+        .map(|body| {
+            let semantic = crate::usf_content::semantic_states::spherical_mass::instance(
+                body.id(),
+                *body.state(),
+            );
+            let mass = body.state();
+            SemanticStateSnapshot {
+                id: semantic.id().clone(),
+                definition_id: crate::usf_content::semantic_states::spherical_mass::DEFINITION_ID
+                    .into(),
+                subject: SemanticSubjectSnapshot::Phenomenon(body.id()),
+                spatial_extent: Some(SpatialExtent {
+                    center: mass.position.0,
+                    radius: mass.radius,
+                }),
+                value: InspectableValue::Record {
+                    type_name: std::any::type_name::<
+                        crate::usf_content::semantic_states::spherical_mass::SphericalMass,
+                    >()
+                    .into(),
+                    fields: vec![
+                        (
+                            "position".into(),
+                            InspectableValue::Vector(mass.position.0.to_vec()),
+                        ),
+                        (
+                            "velocity".into(),
+                            InspectableValue::Vector(mass.velocity.0.to_vec()),
+                        ),
+                        ("radius".into(), InspectableValue::Scalar(mass.radius)),
+                        (
+                            "average_density".into(),
+                            InspectableValue::Scalar(mass.average_density),
+                        ),
+                        (
+                            "total_mass".into(),
+                            InspectableValue::Scalar(mass.total_mass),
+                        ),
+                    ],
+                },
+                editable_property_ids: Vec::new(),
+            }
+        })
+        .collect::<Vec<_>>();
+    snapshots.push(SemanticStateSnapshot {
         id: state.id().clone(),
         definition_id: ORBITAL_CLASSIFICATION_DEFINITION_ID.into(),
         subject: semantic_subject_snapshot(state.subject()),
@@ -209,7 +284,8 @@ fn semantic_state_snapshots(
         editable_property_ids: vec![
             crate::usf_content::semantic_states::orbit::ELEMENTS_PROPERTY_ID.into(),
         ],
-    }]
+    });
+    snapshots
 }
 
 pub(super) fn semantic_subject_snapshot(
@@ -262,18 +338,10 @@ fn orbital_spatial_extent(
     })
 }
 
-fn simulation_status(
-    semantic: &OrbitalCoordinator,
-    error: Option<&crate::transition_error::OrbitalTransitionError>,
-) -> String {
-    error.map_or_else(
-        || {
-            format!(
-                "Ready · {} · perturbation ratio {:.3e}",
-                semantic.diagnostics.reason, semantic.diagnostics.perturbation_ratio
-            )
-        },
-        |error| format!("Simulation step failed: {error}"),
+fn simulation_status(semantic: &OrbitalCoordinator) -> String {
+    format!(
+        "Ready · {} · perturbation ratio {:.3e}",
+        semantic.diagnostics.reason, semantic.diagnostics.perturbation_ratio
     )
 }
 
@@ -361,9 +429,7 @@ pub(super) fn point_mass_name(id: usf_core::phenomenon::PhenomenonId) -> String 
 }
 
 pub(super) fn point_mass_properties(body: &PointMassBody) -> Vec<PhenomenonPropertySnapshot> {
-    let total_mass = crate::usf_content::classifiers::mass::classify(body.state())
-        .expect("a live spherical mass has a valid mass classification")
-        .total_mass;
+    let total_mass = body.state().total_mass;
     vec![
         PhenomenonPropertySnapshot {
             id: "mass".into(),

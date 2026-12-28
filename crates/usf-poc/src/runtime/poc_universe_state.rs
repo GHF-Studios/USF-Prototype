@@ -21,13 +21,11 @@ mod semantic_state_projection;
 #[path = "trajectory_observation.rs"]
 mod trajectory_observation;
 
-use crate::usf_content::relations::mass_field_sources::MassFieldSources;
 use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
-use crate::usf_content::universes::poc::POINT_MASS_SCALE;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{PocScale, PocUniverseDefinition},
+    usf_content::universes::poc::{PocScale, PocUniverseDefinition, MASS_SCALE},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
@@ -85,7 +83,7 @@ impl PocUniverseState {
     fn selected_scale(context: &ObservationContext) -> Option<PocScale> {
         let label = match context.scale.as_deref() {
             Some(value) => value.parse::<i32>().ok()?,
-            None => POINT_MASS_SCALE.label(),
+            None => MASS_SCALE.label(),
         };
         Some(PocScale::new(label))
     }
@@ -105,7 +103,7 @@ impl PocUniverseState {
             .parse::<i32>()
             .map(PocScale::new)
             .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
-        if scale != POINT_MASS_SCALE {
+        if scale != MASS_SCALE {
             return Err(RuntimeError(format!(
                 "No fields are installed at POC scale `{}`.",
                 scale.label()
@@ -143,7 +141,8 @@ impl PocUniverseState {
     }
 
     fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
-        (scale == POINT_MASS_SCALE).then(|| crate::execution::point_masses(self.runtime.world()))
+        (scale == MASS_SCALE)
+            .then(|| crate::execution::point_masses_from_semantics(self.runtime.world()))
     }
 
     fn transition_state(&self) -> PocTransitionState {
@@ -154,26 +153,20 @@ impl PocUniverseState {
         self.transition_state().coordinator().clone()
     }
 
-    fn mass_sources(&self) -> MassFieldSources {
-        self.transition_state().mass_sources().clone()
-    }
-
     fn replace_masses(
         &mut self,
         masses: Vec<PointMassBody>,
-        sources: MassFieldSources,
         discontinuity_reason: Option<&str>,
     ) -> Result<(), RuntimeError> {
         let semantic = self
             .semantic_state()
-            .expect("the Gravity POC installs its orbital Semantic State");
+            .expect("the POC installs its orbital Semantic State");
         let transition = self.transition_state();
         let prepared = transition
             .prepare_mass_edit(
-                &self.point_masses(POINT_MASS_SCALE).unwrap_or_default(),
+                &self.point_masses(MASS_SCALE).unwrap_or_default(),
                 &semantic,
                 masses,
-                sources,
                 discontinuity_reason,
             )
             .map_err(|error| RuntimeError(error.to_string()))?;
@@ -184,9 +177,9 @@ impl PocUniverseState {
 
 fn next_phenomenon_id(definition: &PocUniverseDefinition) -> u64 {
     definition
-        .initial_masses()
+        .initial_mass_procedures()
         .iter()
-        .map(|phenomenon| phenomenon.id().get())
+        .map(|procedure| procedure.identity.get())
         .max()
         .unwrap_or(0)
         .saturating_add(1)
@@ -220,9 +213,6 @@ impl UniverseState for PocUniverseState {
 
     fn step(&mut self) -> Result<(), Self::Error> {
         self.runtime.run_schedule(Update);
-        if let Some(error) = crate::execution::step_error(&self.runtime) {
-            return Err(RuntimeError(error.to_string()));
-        }
         self.update_count += 1;
         self.record_current_state();
         Ok(())
@@ -235,7 +225,7 @@ impl UniverseState for PocUniverseState {
 
 impl PocUniverseState {
     fn record_current_state(&mut self) {
-        let Some(masses) = self.point_masses(POINT_MASS_SCALE) else {
+        let Some(masses) = self.point_masses(MASS_SCALE) else {
             return;
         };
         let semantic = self.coordinator();
@@ -255,13 +245,13 @@ impl PocUniverseState {
         id: usf_core::phenomenon::PhenomenonId,
     ) -> Result<(), RuntimeError> {
         let is_point_mass = self
-            .point_masses(POINT_MASS_SCALE)
+            .point_masses(MASS_SCALE)
             .is_some_and(|bodies| bodies.iter().any(|body| body.id() == id));
         if is_point_mass {
             Ok(())
         } else {
             Err(RuntimeError(format!(
-                "unknown Mass Field source Phenomenon {}",
+                "unknown PointMass Phenomenon {}",
                 id.get()
             )))
         }

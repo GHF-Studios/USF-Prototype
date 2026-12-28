@@ -286,20 +286,22 @@ pub fn pair_state_at(
     let second_mass_fraction = second_mass / total;
     let a = PointMassBody::new(
         pair.first,
-        crate::usf_content::phenomena::point_mass::PointMassState {
+        crate::usf_content::semantic_states::spherical_mass::SphericalMass {
             radius: first.state().radius,
             average_density: first.state().average_density,
             position: current_barycenter.subtract(r.scale(second_mass_fraction)),
             velocity: barycenter_velocity.subtract(v.scale(second_mass_fraction)),
+            total_mass: first_mass,
         },
     );
     let b = PointMassBody::new(
         pair.second,
-        crate::usf_content::phenomena::point_mass::PointMassState {
+        crate::usf_content::semantic_states::spherical_mass::SphericalMass {
             radius: second.state().radius,
             average_density: second.state().average_density,
             position: current_barycenter.add(r.scale(first_mass_fraction)),
             velocity: barycenter_velocity.add(v.scale(first_mass_fraction)),
+            total_mass: second_mass,
         },
     );
     if !a.state().position.is_finite()

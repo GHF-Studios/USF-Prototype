@@ -1,30 +1,31 @@
 use usf_core::{field::FieldInstance, kernel::Kernel};
 
 use crate::{
-    fields::integration::{mass_field_contributions, mass_field_from_contributions},
+    fields::integration::mass_field_from_procedures,
+    math::Vec3,
     orbit::model_selection::ActiveModel,
     usf_content::{
+        fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
         kernels::gravity::{self, GravityError, GravityFieldInputs, GravitySettings},
-        phenomena::point_mass::PointMassBody,
-        relations::mass_field_sources::MassFieldSources,
     },
 };
 
 pub(crate) fn prepare_field_instances(
-    masses: &[PointMassBody],
-    sources: &MassFieldSources,
+    procedures: &[MassContribution],
+    mass_baseline_density: f64,
+    gravity_baseline_acceleration: Vec3,
     settings: GravitySettings,
     active_model: ActiveModel,
 ) -> Result<PreparedFieldInstances, GravityError> {
-    let contributions = mass_field_contributions(masses, sources);
-    let mass = mass_field_from_contributions(contributions.iter().copied())?;
+    let mass = mass_field_from_procedures(procedures.iter().copied(), mass_baseline_density)?;
     let softening = match active_model {
         ActiveModel::KeplerTwoBody => None,
         ActiveModel::SoftenedNBody => Some(settings.softening),
     };
     let gravity = gravity::GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass,
+        baseline_acceleration: gravity_baseline_acceleration,
         gravitational_constant: settings.gravitational_constant,
         softening,
     })?;

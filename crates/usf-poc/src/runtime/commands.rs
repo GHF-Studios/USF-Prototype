@@ -7,15 +7,14 @@ use usf_core::runtime::{
 };
 
 use super::PocUniverseState;
-use crate::usf_content::universes::poc::POINT_MASS_SCALE;
+use crate::usf_content::universes::poc::MASS_SCALE;
 use crate::{
     math::Vec3,
     orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
-            PointMassBody, PointMassState, POINT_MASS_DENSITY_PROPERTY_ID,
-            POINT_MASS_POSITION_PROPERTY_ID, POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID,
-            POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
         },
         semantic_states::orbit::ELEMENTS_PROPERTY_ID,
     },
@@ -32,12 +31,11 @@ pub(super) fn apply(
             value,
         } => {
             let mut candidate = state
-                .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
+                .point_masses(MASS_SCALE)
+                .expect("the POC installs PointMass Phenomena at Scale 0");
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
-                let sources = state.mass_sources();
-                state.replace_masses(candidate, sources, None)?;
+                state.replace_masses(candidate, None)?;
                 state.record_current_state();
             } else {
                 return Err(RuntimeError(format!(
@@ -63,15 +61,13 @@ pub(super) fn apply(
                 .checked_add(1)
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
             let mut candidate = state
-                .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
+                .point_masses(MASS_SCALE)
+                .expect("the POC installs PointMass Phenomena at Scale 0");
             match type_id.as_str() {
                 POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
             }
-            let mut sources = state.mass_sources();
-            sources.set(id, true);
-            state.replace_masses(candidate, sources, None)?;
+            state.replace_masses(candidate, None)?;
             state.record_current_state();
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
@@ -84,14 +80,12 @@ pub(super) fn apply(
             }
             state.require_mass_phenomenon(phenomenon_id)?;
             let candidate = state
-                .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0")
+                .point_masses(MASS_SCALE)
+                .expect("the POC installs PointMass Phenomena at Scale 0")
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
-            let mut sources = state.mass_sources();
-            sources.set(phenomenon_id, false);
-            state.replace_masses(candidate, sources, None)?;
+            state.replace_masses(candidate, None)?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
@@ -102,7 +96,7 @@ pub(super) fn apply(
         } => {
             let semantic_state = state
                 .semantic_state()
-                .expect("the Gravity POC installs its orbital Semantic State");
+                .expect("the POC installs its orbital Semantic State");
             if semantic_state_id != *semantic_state.id() {
                 return Err(RuntimeError(format!(
                     "semantic state instance `{}` is not editable",
@@ -114,8 +108,8 @@ pub(super) fn apply(
             let elements_value = orbital_elements_edit(&current_value, &value)?;
             let elements = parse_orbital_elements(elements_value)?;
             let masses = state
-                .point_masses(POINT_MASS_SCALE)
-                .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
+                .point_masses(MASS_SCALE)
+                .expect("the POC installs PointMass Phenomena at Scale 0");
             if subject != super::observation::semantic_subject_snapshot(semantic_state.subject())
                 || semantic_state.subject().pair().is_none()
             {
@@ -135,31 +129,26 @@ pub(super) fn apply(
         RuntimeCommand::SetFieldValue { field_id, .. } => Err(RuntimeError(format!(
             "field `{field_id}` is not editable in this POC"
         ))),
-        RuntimeCommand::SetFieldContribution {
+        RuntimeCommand::RemoveFieldContribution {
             field_id,
-            source_phenomenon_id,
-            included,
+            procedure_id,
         } => {
-            state.require_mass_phenomenon(source_phenomenon_id)?;
             if field_id != crate::usf_content::fields::mass::MassField::DEFINITION_ID {
                 return Err(RuntimeError(format!(
-                    "Field `{field_id}` does not accept Mass Field contributions in this POC"
+                    "Field `{field_id}` has no removable procedures in this POC"
                 )));
             }
-            let mut next_sources = state.mass_sources();
-            let changed = next_sources.set(source_phenomenon_id, included);
-            if changed {
-                let masses = state
-                    .point_masses(POINT_MASS_SCALE)
-                    .expect("the Gravity POC installs PointMassBody Phenomena at Scale 0");
-                state.replace_masses(
-                    masses,
-                    next_sources,
-                    Some("Mass Field contributions changed"),
-                )?;
-                state.record_current_state();
-            }
-            Ok(RuntimeCommandOutcome::Applied)
+            let id = procedure_id.parse::<u64>().map_err(|_| {
+                RuntimeError(format!(
+                    "Mass Field procedure `{procedure_id}` is not removable"
+                ))
+            })?;
+            apply(
+                state,
+                RuntimeCommand::RemovePhenomenon {
+                    phenomenon_id: usf_core::phenomenon::PhenomenonId::new(id),
+                },
+            )
         }
         RuntimeCommand::DuplicateSequenceItem { .. } => Err(RuntimeError(
             "PointMassBody duplication requires CreatePhenomenon with copied properties".into(),
@@ -284,7 +273,7 @@ pub(super) fn parse_point_mass_properties(
     )?;
     Ok(PointMassBody::new(
         phenomenon,
-        PointMassState {
+        crate::usf_content::semantic_states::spherical_mass::SphericalMass {
             radius,
             average_density,
             position: parse_vector(
@@ -297,6 +286,7 @@ pub(super) fn parse_point_mass_properties(
                 velocity
                     .ok_or_else(|| RuntimeError("missing PointMassBody field `velocity`".into()))?,
             )?,
+            total_mass: (4.0 / 3.0) * std::f64::consts::PI * radius.powi(3) * average_density,
         },
     ))
 }

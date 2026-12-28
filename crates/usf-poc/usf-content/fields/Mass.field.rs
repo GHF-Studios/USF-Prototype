@@ -1,4 +1,4 @@
-use crate::{math::Vec3, usf_content::classifiers::mass as mass_classifier};
+use crate::math::Vec3;
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::FieldRead;
 
@@ -24,20 +24,30 @@ pub enum MassFieldError {
 /// copied into this Field contribution.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MassContribution {
-    pub source_phenomenon_id: usf_core::phenomenon::PhenomenonId,
+    /// Stable logical identity shared with the classification and eventual
+    /// Phenomenon manifestation. The Field does not contain a Phenomenon.
+    pub identity: usf_core::phenomenon::PhenomenonId,
     pub position: Vec3,
+    pub velocity: Vec3,
     pub radius: f64,
     pub average_density: f64,
 }
 
 impl MassContribution {
     pub fn total_mass(self) -> Option<f64> {
-        mass_classifier::classify_sphere(self.radius, self.average_density)
-            .map(|classification| classification.total_mass)
+        let total_mass =
+            (4.0 / 3.0) * std::f64::consts::PI * self.radius.powi(3) * self.average_density;
+        (self.radius.is_finite()
+            && self.radius > 0.0
+            && self.average_density.is_finite()
+            && self.average_density >= 0.0
+            && total_mass.is_finite())
+        .then_some(total_mass)
     }
 
     pub fn is_valid(self) -> bool {
         self.position.is_finite()
+            && self.velocity.is_finite()
             && self.radius.is_finite()
             && self.radius > 0.0
             && self.radius.powi(2).is_finite()
@@ -51,6 +61,8 @@ impl MassContribution {
 /// Overlapping spheres add density; there is no stored grid.
 #[derive(Clone)]
 pub struct MassField {
+    /// Durable root contribution for the POC's otherwise empty mass Field.
+    baseline_density: f64,
     contributions: Vec<MassContribution>,
 }
 impl MassField {
@@ -58,13 +70,30 @@ impl MassField {
     pub const DEFINITION_ID: &'static str = "mass";
 
     pub fn new(contributions: Vec<MassContribution>) -> Result<Self, MassFieldError> {
+        Self::with_baseline(0.0, contributions)
+    }
+
+    pub fn with_baseline(
+        baseline_density: f64,
+        contributions: Vec<MassContribution>,
+    ) -> Result<Self, MassFieldError> {
+        if !baseline_density.is_finite() || baseline_density < 0.0 {
+            return Err(MassFieldError::InvalidContribution);
+        }
         if contributions
             .iter()
             .any(|contribution| !contribution.is_valid())
         {
             return Err(MassFieldError::InvalidContribution);
         }
-        Ok(Self { contributions })
+        Ok(Self {
+            baseline_density,
+            contributions,
+        })
+    }
+
+    pub fn baseline_density(&self) -> f64 {
+        self.baseline_density
     }
 
     /// Rust-authored description of the mass Field, kept beside its sampling
@@ -97,7 +126,7 @@ impl FieldRead for MassField {
         if !position.is_finite() {
             return Err(MassFieldError::InvalidSamplePosition);
         }
-        let mut density = 0.0;
+        let mut density = self.baseline_density;
         for contribution in &self.contributions {
             let distance_squared = contribution.position.subtract(*position).squared_length();
             if !distance_squared.is_finite() {

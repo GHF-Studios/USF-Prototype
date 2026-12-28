@@ -62,12 +62,12 @@ pub enum RuntimeCommand {
         address: String,
         value: InspectableValue,
     },
-    /// Request a content-validated change to one Field contribution from a
-    /// source Phenomenon in the instantiated Universe State.
-    SetFieldContribution {
+    /// Request removal of one Field procedure by its own identity. Content
+    /// decides whether the procedure can be removed and what linked accepted
+    /// state must change with it.
+    RemoveFieldContribution {
         field_id: String,
-        source_phenomenon_id: PhenomenonId,
-        included: bool,
+        procedure_id: String,
     },
     /// Request a content-validated change to one observed semantic-state
     /// instance. This ID targets an instance, not its definition. Subject
@@ -235,19 +235,20 @@ pub struct FieldSnapshot {
     pub entries: Vec<FieldEntrySnapshot>,
 }
 
-/// One content-authored Field contribution relation and its selected source
-/// Phenomena. This is relationship data; it is not the procedural contribution
-/// payload itself and does not imply a source manifestation at every Field
-/// representation scale.
+/// Field procedures exposed by a running content-defined Field. Their ids and
+/// values describe the procedures themselves; they do not imply Phenomenon
+/// membership or an ECS storage strategy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldContributionSnapshot {
     pub field_id: String,
-    pub source_phenomenon_ids: Vec<PhenomenonId>,
-    /// Phenomenon type IDs accepted by this relation's content-owned edit path.
-    pub editable_source_phenomenon_type_ids: Vec<String>,
-    /// Current procedure values exposed by this Field representation. These
-    /// are inspectable data, not a second authority or a sampled grid.
-    pub procedures: Vec<InspectableValue>,
+    /// Current procedures are inspectable data, not a sampled grid.
+    pub procedures: Vec<FieldProcedureSnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldProcedureSnapshot {
+    pub id: String,
+    pub value: InspectableValue,
 }
 
 #[derive(Clone, Debug, PartialEq)]

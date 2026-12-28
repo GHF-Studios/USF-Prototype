@@ -1,19 +1,23 @@
 use crate::{
-    fields::integration::{mass_field_contributions, mass_field_from_contributions},
     math::Vec3,
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
+        fields::mass::{MassContribution, MassField},
         kernels::gravity::{self, GravityError, GravitySettings},
-        phenomena::point_mass::{PointMass, PointMassBody, PointMassState, MASS_A_ID, MASS_B_ID},
-        relations::mass_field_sources::MassFieldSources,
-        semantic_states::orbit::{
-            initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
+        phenomena::point_mass::{PointMass, MASS_A_ID, MASS_B_ID},
+        semantic_states::{
+            orbit::{
+                initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
+            },
+            spherical_mass,
         },
     },
 };
 use std::collections::BTreeSet;
 use usf_core::definition::DefinitionInventory;
-use usf_core::{field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId};
+use usf_core::{
+    classifier::Classifier, field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId,
+};
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::WorldMut;
 
@@ -32,52 +36,43 @@ impl PocScale {
     }
 }
 
-pub const POINT_MASS_SCALE: PocScale = PocScale::new(0);
+pub const MASS_SCALE: PocScale = PocScale::new(0);
 
-/// Authored categories that make up this POC Universe.
-///
-/// The fields are typed by simulation domain. Executable Field and mechanism
-/// implementations remain the Rust modules named by those domains; this
-/// value contains the POC-specific initial state and configuration they use.
+/// Homogeneous authored categories for the POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocContent {
-    pub phenomena: PocPhenomena,
-    pub relations: PocRelations,
+    pub fields: PocFields,
     pub kernels: PocKernels,
     pub classifiers: PocClassifiers,
     pub semantic_states: PocSemanticStates,
 }
 
+/// Initial quantitative procedures. No PointMass Phenomena exist yet.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PocPhenomena {
-    pub point_masses: Vec<PointMassBody>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PocRelations {
-    /// POC-authored relation selecting the Mass Field's Phenomenon inputs.
-    pub mass_field_sources: MassFieldSources,
+pub struct PocFields {
+    pub mass_baseline_density: f64,
+    pub gravity_baseline_acceleration: Vec3,
+    pub mass: Vec<MassContribution>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PocKernels {
-    /// Settings consumed by the authored Gravity Kernel and its evolution.
     pub gravity: GravitySettings,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PocClassifiers {
-    /// The stateful Orbital Classifier's persistence configuration.
+    pub mass: crate::usf_content::classifiers::mass::MassClassifier,
     pub orbital: OrbitalClassifierDefinition,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocSemanticStates {
-    /// Initial accepted classification. The POC starts in its trajectory mode.
+    /// Initial orbital classification; spherical-mass states emerge from fields.
     pub orbital: OrbitalClassification,
 }
 
-/// Validated authored configuration for one POC Universe.
+/// Validated content definition for one POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocUniverseDefinition {
     scale_domains: [PocScale; 1],
@@ -88,9 +83,8 @@ pub struct PocUniverseDefinition {
 pub enum PocUniverseError {
     InvalidGravitySettings,
     InvalidInitialSemanticState,
-    DuplicatePhenomenon(PhenomenonId),
-    InvalidPhenomenonState(PhenomenonId),
-    UnknownSourcePhenomenon(PhenomenonId),
+    DuplicateMassProcedure(PhenomenonId),
+    InvalidMassProcedure(PhenomenonId),
     InvalidFieldConfiguration(GravityError),
 }
 
@@ -101,22 +95,11 @@ impl std::fmt::Display for PocUniverseError {
             Self::InvalidInitialSemanticState => {
                 formatter.write_str("invalid initial orbital Semantic State")
             }
-            Self::DuplicatePhenomenon(id) => {
-                write!(formatter, "duplicate Phenomenon ID {}", id.get())
+            Self::DuplicateMassProcedure(id) => {
+                write!(formatter, "duplicate mass procedure identity {}", id.get())
             }
-            Self::InvalidPhenomenonState(id) => {
-                write!(
-                    formatter,
-                    "invalid mass Phenomenon state for ID {}",
-                    id.get()
-                )
-            }
-            Self::UnknownSourcePhenomenon(id) => {
-                write!(
-                    formatter,
-                    "unknown Mass Field source Phenomenon ID {}",
-                    id.get()
-                )
+            Self::InvalidMassProcedure(id) => {
+                write!(formatter, "invalid initial mass procedure {}", id.get())
             }
             Self::InvalidFieldConfiguration(error) => {
                 write!(formatter, "invalid initial mass/gravity Field: {error:?}")
@@ -128,48 +111,44 @@ impl std::fmt::Display for PocUniverseError {
 impl std::error::Error for PocUniverseError {}
 
 impl PocUniverseDefinition {
-    /// The POC's deliberately small, two-body gravity and orbit scene.
+    /// The POC starts from two temporary Field procedures, not Phenomena.
     pub fn two_mass_demo() -> Self {
+        let density = 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3));
         Self::new(
             GravitySettings::default(),
             vec![
-                PointMassBody::new(
-                    MASS_A_ID,
-                    PointMassState {
-                        radius: 0.1,
-                        average_density: 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3)),
-                        position: Vec3([-1.0, 0.0, 0.0]),
-                        velocity: Vec3([0.0, -0.5, 0.0]),
-                    },
-                ),
-                PointMassBody::new(
-                    MASS_B_ID,
-                    PointMassState {
-                        radius: 0.1,
-                        average_density: 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3)),
-                        position: Vec3([1.0, 0.0, 0.0]),
-                        velocity: Vec3([0.0, 0.5, 0.0]),
-                    },
-                ),
+                MassContribution {
+                    identity: MASS_A_ID,
+                    position: Vec3([-1.0, 0.0, 0.0]),
+                    velocity: Vec3([0.0, -0.5, 0.0]),
+                    radius: 0.1,
+                    average_density: density,
+                },
+                MassContribution {
+                    identity: MASS_B_ID,
+                    position: Vec3([1.0, 0.0, 0.0]),
+                    velocity: Vec3([0.0, 0.5, 0.0]),
+                    radius: 0.1,
+                    average_density: density,
+                },
             ],
         )
-        .expect("the authored two-mass POC scene is valid")
+        .expect("the authored two-procedure POC scene is valid")
     }
 
     pub fn new(
         settings: GravitySettings,
-        initial_masses: Vec<PointMassBody>,
+        mass_procedures: Vec<MassContribution>,
     ) -> Result<Self, PocUniverseError> {
-        let mass_sources = MassFieldSources::new(initial_masses.iter().map(PointMassBody::id));
         Self::from_content(PocContent {
-            phenomena: PocPhenomena {
-                point_masses: initial_masses,
-            },
-            relations: PocRelations {
-                mass_field_sources: mass_sources,
+            fields: PocFields {
+                mass_baseline_density: 0.0,
+                gravity_baseline_acceleration: Vec3([0.0; 3]),
+                mass: mass_procedures,
             },
             kernels: PocKernels { gravity: settings },
             classifiers: PocClassifiers {
+                mass: Default::default(),
                 orbital: OrbitalClassifierDefinition::default(),
             },
             semantic_states: PocSemanticStates {
@@ -178,11 +157,10 @@ impl PocUniverseDefinition {
         })
     }
 
-    /// Build a POC Universe from its typed content categories.
     pub fn from_content(content: PocContent) -> Result<Self, PocUniverseError> {
         validate_initial_configuration(&content)?;
         Ok(Self {
-            scale_domains: [POINT_MASS_SCALE],
+            scale_domains: [MASS_SCALE],
             content,
         })
     }
@@ -195,91 +173,44 @@ impl PocUniverseDefinition {
         &self.scale_domains
     }
 
+    pub fn initial_mass_procedures(&self) -> &[MassContribution] {
+        &self.content.fields.mass
+    }
+
     pub fn settings(&self) -> GravitySettings {
         self.content.kernels.gravity
     }
 
-    /// Definition of the POC's orbital classification evidence threshold.
-    pub fn orbital_classifier(&self) -> OrbitalClassifierDefinition {
-        self.content.classifiers.orbital
+    pub fn mass_classifier(&self) -> crate::usf_content::classifiers::mass::MassClassifier {
+        self.content.classifiers.mass.clone()
     }
 
-    pub fn initial_masses(&self) -> &[PointMassBody] {
-        &self.content.phenomena.point_masses
+    pub fn orbital_classifier(&self) -> OrbitalClassifierDefinition {
+        self.content.classifiers.orbital
     }
 
     pub fn initial_semantic_state(&self) -> OrbitalSemanticStateInstance {
         initial_orbital_semantic_state(self.content.semantic_states.orbital.clone())
     }
 
-    /// Replace settings only if the existing authored scene and its initial
-    /// Field samples remain valid under them.
     pub fn with_settings(mut self, settings: GravitySettings) -> Result<Self, PocUniverseError> {
         self.content.kernels.gravity = settings;
         validate_initial_configuration(&self.content)?;
         Ok(self)
     }
 
-    /// Replace the classifier configuration authored by this gravity POC.
     pub fn with_orbital_classifier(mut self, classifier: OrbitalClassifierDefinition) -> Self {
         self.content.classifiers.orbital = classifier;
         self
     }
 
-    /// Replace the source Phenomena selected for the POC's Mass Field.
-    pub fn with_mass_sources(
-        mut self,
-        source_phenomena: impl IntoIterator<Item = PhenomenonId>,
-    ) -> Result<Self, PocUniverseError> {
-        let source_phenomena = source_phenomena.into_iter().collect::<BTreeSet<_>>();
-        let next_sources = MassFieldSources::new(source_phenomena);
-        self.content.relations.mass_field_sources = next_sources;
-        validate_initial_configuration(&self.content)?;
-        Ok(self)
-    }
-
-    /// Include or exclude one Phenomenon-derived procedure in the Mass Field.
-    ///
-    /// The candidate relation is validated against both initial Fields before
-    /// it replaces the currently authored relation.
-    pub fn set_mass_source(
-        &mut self,
-        phenomenon: PhenomenonId,
-        contributes: bool,
-    ) -> Result<bool, PocUniverseError> {
-        if !self
-            .content
-            .phenomena
-            .point_masses
-            .iter()
-            .any(|candidate| candidate.id() == phenomenon)
-        {
-            return Err(PocUniverseError::UnknownSourcePhenomenon(phenomenon));
-        }
-        let mut next_sources = self.content.relations.mass_field_sources.clone();
-        let changed = next_sources.set(phenomenon, contributes);
-        if changed {
-            let mut candidate = self.content.clone();
-            candidate.relations.mass_field_sources = next_sources;
-            validate_initial_configuration(&candidate)?;
-            self.content = candidate;
-        }
-        Ok(changed)
-    }
-
-    /// Return the Phenomena that contribute to the POC's mass Field.
-    pub fn mass_sources(&self) -> &MassFieldSources {
-        &self.content.relations.mass_field_sources
-    }
-
-    /// Descriptions selected by this Universe Definition for runtime
-    /// inspection. Bevy installation remains an explicit host integration;
-    /// these descriptions do not discover or install executable content.
+    /// Descriptions and install behavior both derive from these same named
+    /// POC content categories.
     pub fn inventory(&self) -> DefinitionInventory {
         DefinitionInventory {
             phenomenon_types: vec![PointMass::definition()],
             fields: vec![
-                crate::usf_content::fields::mass::MassField::definition(),
+                MassField::definition(),
                 crate::usf_content::fields::gravity::GravitationalField::definition(),
             ],
             kernels: vec![crate::usf_content::kernels::gravity::definition()],
@@ -288,6 +219,7 @@ impl PocUniverseDefinition {
                 crate::usf_content::classifiers::orbit::OrbitalClassifier::definition(),
             ],
             semantic_states: vec![
+                spherical_mass::definition(),
                 crate::usf_content::semantic_states::orbit::OrbitalClassification::definition(),
             ],
         }
@@ -309,50 +241,49 @@ impl UniverseComposition for PocUniverseDefinition {
 
 fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUniverseError> {
     let settings = content.kernels.gravity;
-    let initial_masses = &content.phenomena.point_masses;
-    let mass_sources = &content.relations.mass_field_sources;
     if !settings.is_valid() {
         return Err(PocUniverseError::InvalidGravitySettings);
     }
-    match gravity::validate_point_masses(initial_masses) {
-        Ok(()) => {}
-        Err(GravityError::DuplicatePhenomenonId(id)) => {
-            return Err(PocUniverseError::DuplicatePhenomenon(id));
+
+    let mut ids = BTreeSet::new();
+    let mut classifier = content.classifiers.mass.clone();
+    for procedure in &content.fields.mass {
+        if !ids.insert(procedure.identity) {
+            return Err(PocUniverseError::DuplicateMassProcedure(procedure.identity));
         }
-        Err(GravityError::InvalidBody(id)) => {
-            return Err(PocUniverseError::InvalidPhenomenonState(id));
+        if !procedure.is_valid() || classifier.classify(procedure).is_none() {
+            return Err(PocUniverseError::InvalidMassProcedure(procedure.identity));
         }
-        Err(_) => unreachable!("PointMassBody validation only returns identity/state errors"),
     }
-    if let Some(unknown) = mass_sources.ids().iter().find(|id| {
-        !initial_masses
-            .iter()
-            .any(|phenomenon| phenomenon.id() == **id)
-    }) {
-        return Err(PocUniverseError::UnknownSourcePhenomenon(*unknown));
-    }
-    let sources = mass_field_contributions(initial_masses, mass_sources);
-    let mass_field = mass_field_from_contributions(sources.iter().copied())
-        .map_err(|error| PocUniverseError::InvalidFieldConfiguration(error.into()))?;
+
+    let mass_field = MassField::with_baseline(
+        content.fields.mass_baseline_density,
+        content.fields.mass.clone(),
+    )
+    .map_err(|error| PocUniverseError::InvalidFieldConfiguration(error.into()))?;
+    let mass = usf_core::field::FieldInstance::new(
+        usf_core::field::FieldId::new(MassField::DEFINITION_ID),
+        mass_field,
+    );
     let gravity_field = gravity::GravityKernel
         .evaluate(&gravity::GravityFieldInputs {
-            mass: &mass_field,
+            mass: &mass,
+            baseline_acceleration: content.fields.gravity_baseline_acceleration,
             gravitational_constant: settings.gravitational_constant,
             softening: Some(settings.softening),
         })
         .map_err(PocUniverseError::InvalidFieldConfiguration)?;
-    for phenomenon in initial_masses {
+
+    for procedure in &content.fields.mass {
         gravity_field
-            .sample(&phenomenon.state().position)
+            .sample(&procedure.position)
             .map_err(PocUniverseError::InvalidFieldConfiguration)?
             .ok_or(PocUniverseError::InvalidFieldConfiguration(
                 GravityError::MissingMassSample,
             ))?;
     }
-    if !matches!(
-        &content.semantic_states.orbital,
-        OrbitalClassification::GravitationalTrajectory
-    ) {
+
+    if content.semantic_states.orbital != OrbitalClassification::GravitationalTrajectory {
         return Err(PocUniverseError::InvalidInitialSemanticState);
     }
     Ok(())

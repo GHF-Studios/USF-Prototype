@@ -1,4 +1,4 @@
-//! Gravity POC orbit mechanics and transition machinery.
+//! POC orbital classification and transition mechanics.
 
 mod coordinator;
 pub(crate) mod evolution;

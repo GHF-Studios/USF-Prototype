@@ -1,5 +1,5 @@
 use crate::{
-    fields::integration::mass_field_from_point_masses,
+    fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
     math::Vec3,
     usf_content::fields::{
         gravity::GravitationalField,
@@ -23,6 +23,7 @@ pub enum GravityError {
     DuplicatePhenomenonId(PhenomenonId),
     InvalidMassContribution,
     InvalidMassSample,
+    InvalidFieldBaseline,
     UnexpectedMassFieldId,
     InvalidSamplePosition,
     InvalidGravitationalConstant,
@@ -86,6 +87,8 @@ pub(crate) struct DriftedTarget {
 /// Inputs for softened or exact uniform-sphere evaluation.
 pub struct GravityFieldInputs<'a, F> {
     pub mass: &'a FieldInstance<F>,
+    /// Persistent root contribution in the POC's acceleration Field.
+    pub baseline_acceleration: Vec3,
     /// Newton's gravitational constant; finite and nonnegative.
     pub gravitational_constant: f64,
     /// `Some(value)` uses positive finite softening; `None` uses the exact
@@ -135,8 +138,12 @@ where
                 return Err(GravityError::InvalidSettings);
             }
         }
+        if !inputs.baseline_acceleration.is_finite() {
+            return Err(GravityError::InvalidFieldBaseline);
+        }
         evaluate_sources(
             inputs.mass.representation().contributions(),
+            inputs.baseline_acceleration,
             inputs.gravitational_constant,
             inputs.softening,
         )
@@ -149,11 +156,12 @@ pub(crate) fn evolve(
     targets: &[PointMassBody],
     sources: &[PointMassBody],
     settings: GravitySettings,
+    baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, GravityError> {
     validate_settings(settings)?;
     validate_point_masses(targets)?;
     validate_point_masses(sources)?;
-    let initial_field = point_mass_field(sources, settings)?;
+    let initial_field = point_mass_field(sources, settings, baseline_acceleration)?;
     let drifted = drift_targets(targets, &initial_field, settings.dt)?;
     let moved_by_id = drifted
         .iter()
@@ -167,7 +175,7 @@ pub(crate) fn evolve(
                 .map_or_else(|| source.clone(), |moved| (*moved).clone())
         })
         .collect::<Vec<_>>();
-    let next_field = point_mass_field(&moved_sources, settings)?;
+    let next_field = point_mass_field(&moved_sources, settings, baseline_acceleration)?;
     kick_targets(drifted, &next_field, settings.dt)
 }
 
@@ -288,10 +296,12 @@ fn validate_settings(settings: GravitySettings) -> Result<(), GravityError> {
 fn point_mass_field(
     sources: &[PointMassBody],
     settings: GravitySettings,
+    baseline_acceleration: Vec3,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    let mass = mass_field_from_point_masses(sources)?;
+    let mass = mass_field_from_procedures(mass_procedures_from_bodies(sources), 0.0)?;
     GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass,
+        baseline_acceleration,
         gravitational_constant: settings.gravitational_constant,
         softening: Some(settings.softening),
     })
@@ -300,10 +310,12 @@ fn point_mass_field(
 pub(crate) fn unsoftened_point_mass_field(
     sources: &[PointMassBody],
     gravitational_constant: f64,
+    baseline_acceleration: Vec3,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    let mass = mass_field_from_point_masses(sources)?;
+    let mass = mass_field_from_procedures(mass_procedures_from_bodies(sources), 0.0)?;
     GravityKernel.evaluate(&GravityFieldInputs {
         mass: &mass,
+        baseline_acceleration,
         gravitational_constant,
         softening: None,
     })
@@ -312,15 +324,17 @@ pub(crate) fn unsoftened_point_mass_field(
 pub(crate) fn sample_unsoftened_field(
     sources: &[PointMassBody],
     gravitational_constant: f64,
+    baseline_acceleration: Vec3,
     position: Vec3,
 ) -> Result<Vec3, GravityError> {
-    unsoftened_point_mass_field(sources, gravitational_constant)?
+    unsoftened_point_mass_field(sources, gravitational_constant, baseline_acceleration)?
         .sample(&position)
         .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
 }
 
 fn evaluate_sources(
     contributions: &[MassContribution],
+    baseline_acceleration: Vec3,
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
@@ -333,6 +347,7 @@ fn evaluate_sources(
     Ok(FieldInstance::new(
         FieldId::new(GravitationalField::DEFINITION_ID),
         GravitationalField {
+            baseline_acceleration,
             contributions: contributions.to_vec(),
             gravitational_constant,
             softening,

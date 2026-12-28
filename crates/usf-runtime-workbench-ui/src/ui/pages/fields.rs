@@ -11,11 +11,11 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, FieldSamplingLayout, SourceIdentity,
         providers::{self, ProviderId, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
         },
+        Dataset, FieldSamplingLayout, SourceIdentity,
     },
     ui::{browser, workspace_layout},
 };
@@ -150,7 +150,7 @@ impl FieldsPage {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
-                self.draw_navigator(ui, inventory, snapshot, observation, &mut pending);
+                self.draw_navigator(ui, inventory, snapshot, &mut pending);
             });
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
@@ -307,7 +307,6 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
-        observation: &ObservationContext,
         pending: &mut Vec<RuntimeCommand>,
     ) {
         let browser = browser::Browser::new("fields_browser");
@@ -359,7 +358,7 @@ impl FieldsPage {
             FieldBrowserSection::Contributions => {
                 ui.strong("Field contributions");
                 if snapshot.field_contributions.is_empty() {
-                    ui.weak("This runtime has not exposed Field–Phenomenon contribution.");
+                    ui.weak("This runtime exposes no Field procedures.");
                 }
                 for contribution in &snapshot.field_contributions {
                     let field_name = snapshot
@@ -368,74 +367,21 @@ impl FieldsPage {
                         .find(|field| field.id == contribution.field_id)
                         .map_or_else(|| contribution.field_id.clone(), |field| field.name.clone());
                     ui.collapsing(field_name, |ui| {
-                        if contribution.source_phenomenon_ids.is_empty() {
-                            ui.weak("No Phenomena currently contribute.");
+                        if contribution.procedures.is_empty() {
+                            ui.weak("This Field exposes no procedures.");
                         }
-                        for id in &contribution.source_phenomenon_ids {
-                            let name = snapshot
-                                .phenomena
-                                .iter()
-                                .find(|phenomenon| phenomenon.id == *id)
-                                .map_or_else(
-                                    || format!("Phenomenon #{}", id.get()),
-                                    |item| format!("{} · #{}", item.name, id.get()),
-                                );
-                            ui.horizontal(|ui| {
-                                ui.label(name);
-                                if contribution.editable_source_phenomenon_type_ids.is_empty() {
-                                    ui.weak("Fixed");
-                                } else if ui.small_button("Remove contribution").clicked() {
-                                    pending.push(RuntimeCommand::SetFieldContribution {
+                        for procedure in &contribution.procedures {
+                            ui.collapsing(format!("Procedure {}", procedure.id), |ui| {
+                                value_view::draw_read_only(ui, &procedure.value, 4);
+                                if procedure.id != "root-baseline"
+                                    && ui.small_button("Remove contribution").clicked()
+                                {
+                                    pending.push(RuntimeCommand::RemoveFieldContribution {
                                         field_id: contribution.field_id.clone(),
-                                        source_phenomenon_id: *id,
-                                        included: false,
+                                        procedure_id: procedure.id.clone(),
                                     });
                                 }
                             });
-                        }
-                        ui.collapsing("Current procedure data", |ui| {
-                            if contribution.procedures.is_empty() {
-                                ui.weak("This Field representation exposes no procedures.");
-                            }
-                            for (index, procedure) in contribution.procedures.iter().enumerate() {
-                                ui.collapsing(format!("Procedure {}", index + 1), |ui| {
-                                    value_view::draw_read_only(ui, procedure, 4);
-                                });
-                            }
-                        });
-                        if contribution.editable_source_phenomenon_type_ids.is_empty() {
-                            return;
-                        }
-                        if let Some(id) = observation.selected_phenomenon {
-                            let selected = snapshot
-                                .phenomena
-                                .iter()
-                                .find(|phenomenon| phenomenon.id == id);
-                            let compatible = selected
-                                .and_then(|phenomenon| phenomenon.type_id.as_ref())
-                                .is_some_and(|type_id| {
-                                    contribution
-                                        .editable_source_phenomenon_type_ids
-                                        .contains(type_id)
-                                });
-                            if compatible && !contribution.source_phenomenon_ids.contains(&id) {
-                                if ui
-                                    .button("Add contribution from selected Phenomenon")
-                                    .clicked()
-                                {
-                                    pending.push(RuntimeCommand::SetFieldContribution {
-                                        field_id: contribution.field_id.clone(),
-                                        source_phenomenon_id: id,
-                                        included: true,
-                                    });
-                                }
-                            } else if compatible {
-                                ui.weak("Selected Phenomenon is already a member.");
-                            } else {
-                                ui.weak("Select a compatible Phenomenon to edit contribution.");
-                            }
-                        } else {
-                            ui.weak("Select a Phenomenon to change contributions.");
                         }
                     });
                 }

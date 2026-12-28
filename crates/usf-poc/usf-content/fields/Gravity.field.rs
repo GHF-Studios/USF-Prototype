@@ -9,6 +9,8 @@ use usf_core::field::FieldRead;
 /// procedures. No sampled grid is required.
 #[derive(Clone)]
 pub struct GravitationalField {
+    /// Durable root contribution for a universe with no mass procedures.
+    pub(crate) baseline_acceleration: Vec3,
     pub(crate) contributions: Vec<MassContribution>,
     pub(crate) gravitational_constant: f64,
     pub(crate) softening: Option<f64>,
@@ -20,6 +22,10 @@ impl GravitationalField {
     pub const SOURCE_FIELD_IDS: &'static [&'static str] =
         &[crate::usf_content::fields::mass::MassField::DEFINITION_ID];
 
+    pub fn baseline_acceleration(&self) -> Vec3 {
+        self.baseline_acceleration
+    }
+
     /// Rust-authored description of this computed Field, beside its sampling
     /// behavior and source representation.
     pub fn definition() -> FieldDefinition {
@@ -29,7 +35,7 @@ impl GravitationalField {
             rust_type: std::any::type_name::<Self>().into(),
             address_type: std::any::type_name::<Vec3>().into(),
             value_type: std::any::type_name::<Vec3>().into(),
-            description: "Continuous acceleration Field derived from uniform spherical mass distributions; optional numerical softening is applied in N-body mode.".into(),
+            description: "Continuous acceleration Field with a zero-acceleration root baseline, derived from uniform spherical mass procedures; optional numerical softening is applied in N-body mode.".into(),
             kind: FieldDefinitionKind::Computed,
             source_field_ids: Self::SOURCE_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
         }
@@ -41,7 +47,7 @@ impl GravitationalField {
         }
         self.contributions
             .iter()
-            .try_fold(Vec3([0.0; 3]), |total, contribution| {
+            .try_fold(self.baseline_acceleration, |total, contribution| {
                 let displacement = contribution.position.subtract(position);
                 let distance_squared = displacement.squared_length();
                 if !distance_squared.is_finite() {

@@ -21,7 +21,6 @@ pub struct PhenomenonTypeDefinition {
     pub rust_type: String,
     pub description: String,
     pub properties: Vec<DefinitionProperty>,
-    pub manifested_by_fields: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -22,14 +22,16 @@ pub(crate) fn advance_n_body(
     masses: &[PointMassBody],
     sources: &[PointMassBody],
     settings: GravitySettings,
+    baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
-    gravity_kernel::evolve(masses, sources, settings).map_err(Into::into)
+    gravity_kernel::evolve(masses, sources, settings, baseline_acceleration).map_err(Into::into)
 }
 
 pub(crate) fn advance_kepler(
     state: KeplerState,
     masses: &[PointMassBody],
     settings: GravitySettings,
+    baseline_acceleration: Vec3,
 ) -> Result<(Vec<PointMassBody>, KeplerState), OrbitalTransitionError> {
     let pair_masses = pair_members(state.pair, masses)?;
     let propagated = orbit::pair_state_at(
@@ -57,7 +59,11 @@ pub(crate) fn advance_kepler(
         elements,
         barycenter: state
             .barycenter
-            .add(state.barycenter_velocity.scale(settings.dt)),
+            .add(state.barycenter_velocity.scale(settings.dt))
+            .add(baseline_acceleration.scale(0.5 * settings.dt * settings.dt)),
+        barycenter_velocity: state
+            .barycenter_velocity
+            .add(baseline_acceleration.scale(settings.dt)),
         ..state
     };
     let spectators = masses
@@ -65,13 +71,29 @@ pub(crate) fn advance_kepler(
         .cloned()
         .filter(|body| body.id() != state.pair.first && body.id() != state.pair.second)
         .collect::<Vec<_>>();
+    let barycenter_displacement = baseline_acceleration.scale(0.5 * settings.dt * settings.dt);
+    let translate_pair = |mut body: PointMassBody| {
+        body.state_mut().position = body.state().position.add(barycenter_displacement);
+        body.state_mut().velocity = body
+            .state()
+            .velocity
+            .add(baseline_acceleration.scale(settings.dt));
+        body
+    };
+    let propagated = propagated.map(translate_pair);
     if spectators.is_empty() {
         return Ok((propagated.to_vec(), next));
     }
-    let initial_field =
-        gravity_kernel::unsoftened_point_mass_field(&pair_masses, settings.gravitational_constant)?;
-    let next_field =
-        gravity_kernel::unsoftened_point_mass_field(&propagated, settings.gravitational_constant)?;
+    let initial_field = gravity_kernel::unsoftened_point_mass_field(
+        &pair_masses,
+        settings.gravitational_constant,
+        baseline_acceleration,
+    )?;
+    let next_field = gravity_kernel::unsoftened_point_mass_field(
+        &propagated,
+        settings.gravitational_constant,
+        baseline_acceleration,
+    )?;
     let drifted = gravity_kernel::drift_targets(&spectators, &initial_field, settings.dt)?;
     let advanced_spectators = gravity_kernel::kick_targets(drifted, &next_field, settings.dt)?;
     let mut updates = propagated

@@ -1,6 +1,10 @@
 use crate::math::Vec3;
+use crate::usf_content::semantic_states::spherical_mass::SphericalMass;
 use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
-use usf_ecs::{semantic::PhenomenonKind, Component};
+use usf_ecs::{
+    semantic::{Phenomenon, PhenomenonKind},
+    Component,
+};
 
 pub use usf_core::phenomenon::PhenomenonId;
 
@@ -12,12 +16,33 @@ pub const POINT_MASS_DENSITY_PROPERTY_ID: &str = "average_density";
 pub const POINT_MASS_POSITION_PROPERTY_ID: &str = "position";
 pub const POINT_MASS_VELOCITY_PROPERTY_ID: &str = "velocity";
 
-/// A point-mass Phenomenon kind. Its properties are separate ECS components.
+/// A point-mass Phenomenon kind materialized from spherical-mass semantics.
 pub struct PointMass;
 
 impl PhenomenonKind for PointMass {}
 
 impl PointMass {
+    /// Build this Phenomenon's ECS manifestation from its accepted semantic
+    /// value. The caller owns when that bundle enters the accepted World.
+    pub fn manifestation(
+        id: PhenomenonId,
+        state: SphericalMass,
+    ) -> (
+        Phenomenon<Self>,
+        Position,
+        Velocity,
+        SphericalExtent,
+        AverageDensity,
+    ) {
+        (
+            Phenomenon::<Self>::new(id),
+            Position(state.position),
+            Velocity(state.velocity),
+            SphericalExtent(state.radius),
+            AverageDensity(state.average_density),
+        )
+    }
+
     /// Rust-authored description of this Phenomenon kind, kept with its
     /// marker and property components so the inventory does not duplicate it.
     pub fn definition() -> PhenomenonTypeDefinition {
@@ -53,7 +78,6 @@ impl PointMass {
                     description: "Velocity in world coordinates.".into(),
                 },
             ],
-            manifested_by_fields: vec![crate::usf_content::fields::mass::MassField::DEFINITION_ID.into()],
         }
     }
 }
@@ -74,36 +98,16 @@ pub struct SphericalExtent(pub f64);
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AverageDensity(pub f64);
 
-/// Content-owned point-mass state used by pure POC algorithms and observations.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PointMassState {
-    /// Radius of the uniform spherical mass distribution, in world units.
-    pub radius: f64,
-    /// Uniform density, representing the sphere's average density.
-    pub average_density: f64,
-    pub position: Vec3,
-    pub velocity: Vec3,
-}
-
-impl PointMassState {
-    /// Total mass implied by the spherical extent and average density.
-    /// Invalid or overflowing physical properties have no mass classification.
-    pub fn mass(&self) -> Option<f64> {
-        crate::usf_content::classifiers::mass::classify(self)
-            .map(|classification| classification.total_mass)
-    }
-}
-
-/// POC data record used to initialize or observe a point-mass Phenomenon.
-/// The live ECS Phenomenon is `Phenomenon<PointMass>` with property components.
+/// Convenience projection used by pair mechanics and workbench observation.
+/// The accepted source remains `SphericalMassSemanticState` in the USF ECS.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointMassBody {
     id: PhenomenonId,
-    state: PointMassState,
+    state: SphericalMass,
 }
 
 impl PointMassBody {
-    pub const fn new(id: PhenomenonId, state: PointMassState) -> Self {
+    pub const fn new(id: PhenomenonId, state: SphericalMass) -> Self {
         Self { id, state }
     }
 
@@ -111,11 +115,11 @@ impl PointMassBody {
         self.id
     }
 
-    pub const fn state(&self) -> &PointMassState {
+    pub const fn state(&self) -> &SphericalMass {
         &self.state
     }
 
-    pub fn state_mut(&mut self) -> &mut PointMassState {
+    pub fn state_mut(&mut self) -> &mut SphericalMass {
         &mut self.state
     }
 }

@@ -10,11 +10,9 @@ use usf_core::phenomenon::PhenomenonId;
 use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
-    fields::integration::mass_field_sources,
     orbit::{mechanics, OrbitalCoordinator},
     usf_content::{
         kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,
-        relations::mass_field_sources::MassFieldSources,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
@@ -37,7 +35,7 @@ pub(super) fn snapshots(
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
-    mass_sources: &MassFieldSources,
+    gravity_baseline_acceleration: crate::math::Vec3,
 ) -> Vec<TrajectorySnapshot> {
     let mut output = history_snapshots(history);
     output.extend(prediction_snapshots(
@@ -45,7 +43,7 @@ pub(super) fn snapshots(
         settings,
         semantic,
         semantic_state,
-        mass_sources,
+        gravity_baseline_acceleration,
     ));
     output.extend(ideal_orbit_snapshots(
         current,
@@ -89,7 +87,7 @@ fn prediction_snapshots(
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
-    mass_sources: &MassFieldSources,
+    gravity_baseline_acceleration: crate::math::Vec3,
 ) -> Vec<TrajectorySnapshot> {
     let mut simulation = semantic.clone();
     let mut prediction_semantic_state = semantic_state.clone();
@@ -101,13 +99,13 @@ fn prediction_snapshots(
         usf_core::field::FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
-        let sources = mass_field_sources(&prediction_state, mass_sources);
         let Ok(prepared) = simulation.prepare_step(
             &prediction_semantic_state,
             &prediction_state,
             &source_field,
-            &sources,
+            &prediction_state,
             settings,
+            gravity_baseline_acceleration,
         ) else {
             break;
         };

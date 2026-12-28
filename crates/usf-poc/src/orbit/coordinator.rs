@@ -92,12 +92,19 @@ impl OrbitalCoordinator {
         source_field: &FieldId,
         sources: &[PointMassBody],
         settings: GravitySettings,
+        baseline_acceleration: crate::math::Vec3,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
         ensure_transition_coherence(self, semantic_state)?;
         let mut coordinator = self.clone();
         let mut semantic_state = semantic_state.clone();
-        let masses =
-            coordinator.advance(&mut semantic_state, masses, source_field, sources, settings)?;
+        let masses = coordinator.advance(
+            &mut semantic_state,
+            masses,
+            source_field,
+            sources,
+            settings,
+            baseline_acceleration,
+        )?;
         ensure_transition_coherence(&coordinator, &semantic_state)?;
         Ok(PreparedOrbitalStep {
             masses,
@@ -115,12 +122,20 @@ impl OrbitalCoordinator {
         source_field: &FieldId,
         sources: &[PointMassBody],
         settings: GravitySettings,
+        baseline_acceleration: crate::math::Vec3,
     ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
         if self.active_model == ActiveModel::KeplerTwoBody {
-            return self.advance_kepler(semantic_state, masses, source_field, sources, settings);
+            return self.advance_kepler(
+                semantic_state,
+                masses,
+                source_field,
+                sources,
+                settings,
+                baseline_acceleration,
+            );
         }
 
-        let next = evolution::advance_n_body(masses, sources, settings)?;
+        let next = evolution::advance_n_body(masses, sources, settings, baseline_acceleration)?;
         self.provenance.simulation_time += settings.dt;
         self.classify_n_body_step(semantic_state, source_field, sources, settings, &next);
         Ok(next)
@@ -133,6 +148,7 @@ impl OrbitalCoordinator {
         source_field: &FieldId,
         sources: &[PointMassBody],
         settings: GravitySettings,
+        baseline_acceleration: crate::math::Vec3,
     ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
         let pair = semantic_state.subject().pair().ok_or(
             OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
@@ -146,9 +162,14 @@ impl OrbitalCoordinator {
         ) {
             KeplerSelection::ReturnToNBody(pair) => {
                 // Build the replacement first: failure leaves the orbit active.
-                let next = evolution::advance_n_body(masses, sources, settings)?;
-                self.diagnostics.perturbation_ratio =
-                    differential_perturbation_ratio(pair, sources, settings.gravitational_constant);
+                let next =
+                    evolution::advance_n_body(masses, sources, settings, baseline_acceleration)?;
+                self.diagnostics.perturbation_ratio = differential_perturbation_ratio(
+                    pair,
+                    sources,
+                    settings.gravitational_constant,
+                    baseline_acceleration,
+                );
                 self.leave_orbit(
                     semantic_state,
                     "external Phenomena require full N-body trajectories; differential influence recorded",
@@ -176,6 +197,7 @@ impl OrbitalCoordinator {
                     },
                     masses,
                     settings,
+                    baseline_acceleration,
                 )?;
                 if let OrbitalClassification::EllipticPair {
                     elements,
@@ -342,22 +364,6 @@ impl OrbitalCoordinator {
         self.diagnostics.reason = reason.into();
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
     }
-
-    pub fn note_external_bodies_added(
-        &mut self,
-        semantic_state: &mut OrbitalSemanticStateInstance,
-        masses: &[PointMassBody],
-        gravitational_constant: f64,
-    ) {
-        if let Some(pair) = semantic_state.subject().pair() {
-            self.diagnostics.perturbation_ratio =
-                differential_perturbation_ratio(pair, masses, gravitational_constant);
-        }
-        self.leave_orbit(
-            semantic_state,
-            "external Phenomena require full N-body trajectories; differential influence recorded",
-        );
-    }
 }
 
 fn ensure_transition_coherence(
@@ -377,6 +383,7 @@ fn differential_perturbation_ratio(
     pair: OrbitPair,
     masses: &[PointMassBody],
     gravitational_constant: f64,
+    baseline_acceleration: crate::math::Vec3,
 ) -> f64 {
     let Some(first) = masses.iter().find(|body| body.id() == pair.first) else {
         return f64::INFINITY;
@@ -405,11 +412,13 @@ fn differential_perturbation_ratio(
     let first_acceleration = gravity_kernel::sample_unsoftened_field(
         &external_sources,
         gravitational_constant,
+        baseline_acceleration,
         first.state().position,
     );
     let second_acceleration = gravity_kernel::sample_unsoftened_field(
         &external_sources,
         gravitational_constant,
+        baseline_acceleration,
         second.state().position,
     );
     let (Ok(first_acceleration), Ok(second_acceleration)) =

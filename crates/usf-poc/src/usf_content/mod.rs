@@ -8,6 +8,5 @@ pub mod classifiers;
 pub mod fields;
 pub mod kernels;
 pub mod phenomena;
-pub mod relations;
 pub mod semantic_states;
 pub mod universes;

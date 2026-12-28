@@ -1,94 +1,69 @@
 # USF POC invariants
 
-These are content-specific rules for the current two-body POC. They are not
-universal policies imposed by USF Core or USF ECS. This document states the
-current implementation; unresolved ontology is called out explicitly.
+These are content-specific rules for the current Scale 0 scene. They are not
+universal policies imposed by USF Core or USF ECS.
 
-## Ownership and authoring
+## Authoring and representation
 
-- `usf-content/phenomena/`, `fields/`, `semantic_states/`, `classifiers/`,
-  `kernels/`, `relations/`, and `universes/` contain POC-authored simulation
-  concepts and values. The POC Universe composition names the selected content
-  and owns its initial settings and state.
-- `PocUniverseDefinition` implements both Core's lifecycle definition and the
-  USF ECS `UniverseComposition` installation contract. Its inventory describes
-  content; its `install` implementation and the POC's explicit system
-  registration make the selected content executable. There is no separate
-  graph authoring format or editor-generated definition.
-- Core remains ECS-independent. POC code uses `usf_ecs` and `usf_app` and has
-  no direct Bevy dependency. Bevy entities are storage identities, not USF
-  `PhenomenonId`s. The workbench UI consumes Core's `RuntimeAccess`, command,
-  snapshot, and definition-description values; it does not install or advance
-  POC simulation state itself.
-- The Core contracts describe lifecycle, identity, sampling, mechanism
-  evaluation, and tool exchange. They do not decide the meaning or correctness
-  of POC relationships, classification, or physics.
+- `usf-content/` owns the POC's Field procedures, Classifiers, Semantic-State
+  values, Phenomenon kinds, Kernels, and Universe composition. The Universe
+  composes typed content groups; it does not author initial PointMass records.
+- The initial Mass Field is authoritative quantitative input. Its two
+  identified sphere procedures are validated and classified directly. The
+  Mass Classifier does not infer a sphere from raster samples. This is the
+  POC's chosen recognition input, not a prohibition on sampling-based
+  classifiers elsewhere.
+- A Mass procedure remains distinct from both its accepted SphericalMass
+  Semantic State and its PointMass Phenomenon manifestation. A shared logical
+  identity connects them; the Field does not contain Phenomena.
+- The Mass Field has a durable zero-density root baseline. The Gravity Field
+  has a durable zero-acceleration root baseline. Empty procedure sets therefore
+  remain valid Fields with defined samples.
+- Gravity consumes Mass Field procedures and derives a continuous acceleration
+  Field. No visualization grid is simulation state or an input to its physics.
+- Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
+  workbench consumes Core observations and commands without authoring or
+  advancing simulation state.
 
-## Current ECS representation
+## Accepted state and authority
 
-- A live PointMass Phenomenon is one entity with
-  `Phenomenon<PointMass>`, `Position`, `Velocity`, `SphericalExtent`, and
-  `AverageDensity` components. `PointMassBody` and `PointMassState` are
-  content-side value records used by pure POC algorithms and the observation
-  boundary; they are reconstructed from the accepted ECS components and are
-  not the live storage model.
-- Mass and Gravity are entities carrying typed
-  `FieldRepresentation<MassField>` and
-  `FieldRepresentation<GravitationalField>` components. Their representations
-  are analytical procedures, not sampled grids. The same spherical procedure
-  values feed Mass Field sampling and the derived Gravity Field. A
-  `FieldRepresentation<R>` contains one `FieldInstance<R>`; field preparation
-  already returns that complete instance, so installation and publication must
-  not wrap it in another `FieldInstance`.
-- The accepted orbital classification is an
-  `AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>`
-  component. Orbital classifier evidence, active evolution model, source
-  relation, and diagnostic are POC working state in a separate ECS resource.
-- `PocScale(0)` is the only scale currently declared by this content. Core
-  assigns no spatial meaning, hierarchy, or iteration order to a scale value.
+- Initial recognition, accepted SphericalMass Semantic-State installation, and
+  PointMass materialization complete during Universe installation. No required
+  bootstrap recognition is deferred across ticks. An invalid required scene
+  fails installation, and an invalid scheduled transition panics rather than
+  leaving a silently stalled simulation.
+- The accepted SphericalMass Semantic State is the POC's source for the live
+  spherical values. `PointMassBody` is a temporary algorithm/observation
+  projection, not a second authoritative collection.
+- One POC transition prepares new Semantic-State values, Field procedures,
+  Phenomenon component values, orbital Semantic State, and classifier/model
+  memory. It checks all target entities and components before the first write,
+  then publishes under exclusive World access.
+- When a runtime command edits a PointMass property, the POC resolves the edit
+  through the associated accepted SphericalMass value and publishes all
+  resulting representations together. Removing a non-permanent Phenomenon
+  removes its matching procedure and Semantic State in that same transition.
+- Field procedure inspection is read-only. The Core runtime contract exposes
+  procedure identities and values; it does not encode source-Phenomenon
+  membership or let the workbench independently toggle Field membership.
+- Orbital classification remains separate from physical evolution. Entering or
+  leaving an orbital model must preserve the current accepted position and
+  velocity rather than snapping bodies to fitted geometry.
 
-## Transition authority and publication
+## Deliberate limits
 
-- `PocUniverseState` owns `usf_app::App`. Its `step` runs the POC's exclusive
-  transition system in the USF `Update` schedule; reset reinstalls the authored
-  composition and re-registers the same system.
-- A transition reads the live PointMass components and accepted orbital
-  Semantic State, prepares candidate Phenomena and mechanism state, prepares
-  both dependent Field representations, then checks the target entity set and
-  component types before the first simulation-state write.
-- After successful preflight, one POC publication path writes the property
-  components, Mass and Gravity representations, accepted Semantic State, and
-  POC transition resource. Because this runs with exclusive world access,
-  another system cannot invalidate the checked destinations between preflight
-  and these writes. This is a POC-local rule, not a generic transaction
-  guarantee supplied by Core or ECS.
-- Tick and runtime edits use the same prepared-transition/publication path. A
-  rejected command or failed candidate leaves accepted simulation participants
-  unchanged; the POC may update its diagnostic resource to report the failure.
-  Update count advances only after a successful scheduled transition.
-- Field source membership is a POC-authored relation keyed by stable
-  Phenomenon IDs. Every live PointMass is an evolution target, whether or not
-  it is selected as a Mass Field source.
+- This Mass Classifier recognizes the POC's typed uniform-sphere procedure in
+  one transition. It does not claim general recognition of arbitrary scalar
+  Fields, and the POC does not yet define a general procedure-composition or
+  mechanism scheduling protocol.
+- The current POC supports one declared scale and the gravity/orbit scene. It
+  does not establish a universal rule that every Semantic State must be
+  classification-shaped or that Classifiers are the only way Semantic State
+  may arise.
+- Content owns domain correctness and the choice of which procedures are
+  recognized or materialized. Core provides identity, lifecycle, Field
+  sampling, and backend-free runtime exchange contracts; it does not guarantee
+  that content-authored relationships describe a coherent universe.
 
-## Deliberate limits and unresolved model
-
-- The current initial Mass Field procedures are built from initial PointMass
-  records, and accepted transitions rebuild Fields from candidate PointMass
-  records. The mass classifier derives total mass from radius and density but
-  does not yet create persistent per-source Semantic State.
-- Orbital Semantic State participates in model selection and survives as an
-  accepted ECS component, but it does not mediate every physical interaction.
-  The current POC therefore does not implement the proposed general
-  Field-state → classification → Semantic State → Phenomenon materialization
-  flow. It also does not establish whether every Semantic State must be
-  classification-shaped or whether a classifier is the only way such state
-  can be created.
-- Current Kernel and Classifier integration is explicit POC Rust wiring inside
-  the transition system. The POC does not yet provide a general mechanism
-  composition protocol, generic relationship lifecycle, or universal
-  coherence checker. Content remains responsible for domain correctness.
-- The POC remains a Scale 0 gravity/orbit validation scene. That scenario does
-  not define the identity or scope of the POC crate.
-
-These statements document invariants worth preserving if implementation
-changes. They are not an instruction to add a test for every bullet.
+These statements record the invariants this implementation intends to keep.
+They are not a request to add a test for every bullet.
