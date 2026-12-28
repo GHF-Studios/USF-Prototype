@@ -1,5 +1,16 @@
 # Multi-scale gravity implementation sequence
 
+**Implementation checkpoint, 28 December 2026:** stages 1 and 3 have a
+bounded implementation; stage 2 is partial. The nested Earth–Moon POC now
+uses a quadratic monotone local clock, exact mapped local substep durations,
+and a fixed authored Euclidean orientation basis, with candidates still
+published at one canonical endpoint. It does **not** implement the plan's
+nonlinear spatial chart or full cross-scale acceleration chain rule. The H³
+Field/Kernel remains a separate standalone experiment. The evidence and
+remaining requirements are tracked in the [Living Research Map](../../USF-Living-Research-Map.md)
+and [`usf-todo.md`](../../usf-todo.md); this checkpoint is not completion of
+the non-Euclidean multi-scale goal.
+
 ## Stage 1 — establish vocabulary and authored domains
 
 - Add POC-owned types for scale-domain identity, hierarchy relation, local
