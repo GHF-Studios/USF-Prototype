@@ -50,7 +50,9 @@
 
 - [x] Keep Field identity separate from representation; define address sampling and typed procedure access as peer operations on one Core `Field` contract, required of every Field implementation.
 - [x] Keep Core neutral about how authored procedures are evaluated, combined, indexed, stored, or accelerated; those meanings and implementations belong to content and its execution machinery.
-- [ ] Clarify which POC Field procedures are durable baseline, temporary input, derived influence, and accepted contribution; define when a contribution exists and what removes it.
+- [x] Make the current POC's root baselines and spherical Mass/Gravity procedures visible through each Field's unified procedure access; state which typed procedures the Classifier and Gravity Kernel accept.
+- [x] Record that current spherical Mass procedures are accepted state synchronized with Semantic State and Phenomenon state, and that Gravity procedures are derived from them; explicit removal retracts the linked accepted representations.
+- [ ] Define temporary, unbacked runtime Field inputs and their lifetime only when a POC scenario needs them; the current POC has no such runtime input.
 - [ ] Keep analytical/procedural evaluation authoritative. Any dense grid, octree, quadtree, or cache is a derived acceleration/representation choice, not a baked-in sampling grid or a second source of truth.
 - [ ] Keep reusable spatial acceleration, numerical, and procedural utilities in the Spacetime Engine/tooling layer when that repository is available; avoid expanding USF Core with one POC's Barnes–Hut implementation.
 - [ ] Preserve the difference among absent, zero, invalid, and unavailable samples in concrete Field contracts.

@@ -46,9 +46,21 @@ are not universal policies imposed by USF Core or USF ECS.
   that the Field contains a Phenomenon. A more general contribution identity
   and relation are deferred until content needs one procedure to have an
   independent or many-to-many lifecycle.
-- The Mass Field has a durable zero-density root baseline. The Gravity Field
-  has a durable zero-acceleration root baseline. Empty procedure sets therefore
-  remain valid Fields with defined samples.
+- The Mass Field and Gravity Field each expose their complete procedure set
+  through the Core `Field` contract. Their root baselines are typed procedures,
+  not hidden sampler configuration: zero-density for Mass and zero acceleration
+  for Gravity. The POC Mass Classifier recognizes only `UniformSphere`
+  procedures. The Gravity Kernel copies those spherical procedures and rejects
+  a nonzero uniform-density baseline because this gravity model has no finite
+  domain or rule for turning that background into gravitational influence.
+- The current POC has no temporary, unbacked runtime Field input. A
+  `UniformSphere` procedure is accepted state synchronized with its
+  `SphericalMass` Semantic State and PointMass manifestation; its removal is
+  accepted through the same POC transition. The Gravity Field's spherical
+  procedures are derived from that accepted Mass procedure set and rebuilt
+  with each prepared Field representation. Temporary influence lifetimes
+  remain an open requirement for future content, not an implicit property of
+  the current procedures.
 - Gravity consumes Mass Field procedures and derives a continuous acceleration
   Field. No visualization grid is simulation state or an input to its physics.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime

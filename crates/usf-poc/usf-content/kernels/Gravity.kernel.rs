@@ -4,7 +4,8 @@ use crate::{
     math::Vec3,
     usf_content::fields::{
         gravity::GravitationalField,
-        mass::{MassContribution, MassField, MassFieldError},
+        gravity::GravityFieldProcedure,
+        mass::{MassContribution, MassField, MassFieldError, MassFieldProcedure},
     },
     usf_content::phenomena::point_mass::PointMassBody,
 };
@@ -25,6 +26,7 @@ pub enum GravityError {
     InvalidMassContribution,
     InvalidMassSample,
     InvalidFieldBaseline,
+    UnsupportedMassBaseline,
     UnexpectedMassFieldId,
     InvalidSamplePosition,
     InvalidGravitationalConstant,
@@ -122,7 +124,7 @@ pub fn definition() -> KernelDefinition {
 
 impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
 where
-    F: Field<Procedure = MassContribution>,
+    F: Field<Procedure = MassFieldProcedure>,
 {
     type Output = FieldInstance<GravitationalField>;
     type Error = GravityError;
@@ -147,9 +149,20 @@ where
         if !inputs.baseline_acceleration.is_finite() {
             return Err(GravityError::InvalidFieldBaseline);
         }
-        let procedures = inputs.mass.procedures().copied().collect::<Vec<_>>();
+        let mut mass_procedures = Vec::new();
+        for procedure in inputs.mass.procedures() {
+            match procedure {
+                MassFieldProcedure::BaselineDensity(density) if *density != 0.0 => {
+                    return Err(GravityError::UnsupportedMassBaseline);
+                }
+                MassFieldProcedure::BaselineDensity(_) => {}
+                MassFieldProcedure::UniformSphere(contribution) => {
+                    mass_procedures.push(*contribution)
+                }
+            }
+        }
         evaluate_sources(
-            &procedures,
+            &mass_procedures,
             inputs.baseline_acceleration,
             inputs.gravitational_constant,
             inputs.softening,
@@ -351,13 +364,23 @@ fn evaluate_sources(
     {
         return Err(GravityError::InvalidMassContribution);
     }
+    let mut procedures = Vec::with_capacity(mass_procedures.len() + 1);
+    procedures.push(GravityFieldProcedure::BaselineAcceleration(
+        baseline_acceleration,
+    ));
+    procedures.extend(
+        mass_procedures
+            .iter()
+            .copied()
+            .map(GravityFieldProcedure::SphericalMass),
+    );
+    let spatial_index =
+        SphericalMassIndex::new(&procedures).map_err(|_| GravityError::NumericalOverflow)?;
     Ok(FieldInstance::new(
         FieldId::new(GravitationalField::DEFINITION_ID),
         GravitationalField {
-            baseline_acceleration,
-            mass_procedures: mass_procedures.to_vec(),
-            spatial_index: SphericalMassIndex::new(mass_procedures)
-                .map_err(|_| GravityError::NumericalOverflow)?,
+            procedures,
+            spatial_index,
             gravitational_constant,
             softening,
             opening_angle: TREE_OPENING_ANGLE,

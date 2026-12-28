@@ -148,7 +148,7 @@ pub(crate) fn current_mass_procedures(
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
     let field = field_instance::<MassField>(world, MassField::DEFINITION_ID)
         .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
-    Ok(field.procedures().copied().collect())
+    Ok(field.representation().contributions().copied().collect())
 }
 
 pub(crate) fn transition_state(app: &App) -> PocTransitionState {

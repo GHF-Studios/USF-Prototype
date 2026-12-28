@@ -17,6 +17,18 @@ pub(crate) enum SpatialIndexError {
     NumericalOverflow,
 }
 
+/// A typed Field procedure that contains a spherical mass source, if any.
+/// Root/background procedures deliberately do not enter the spatial tree.
+pub(crate) trait SphericalMassSource {
+    fn spherical_mass(&self) -> Option<MassContribution>;
+}
+
+impl SphericalMassSource for MassContribution {
+    fn spherical_mass(&self) -> Option<MassContribution> {
+        Some(*self)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct SphericalMassIndex {
     root: Option<Box<Node>>,
@@ -34,21 +46,27 @@ struct Node {
 }
 
 impl SphericalMassIndex {
-    pub(crate) fn new(contributions: &[MassContribution]) -> Result<Self, SpatialIndexError> {
-        if contributions
+    pub(crate) fn new<S: SphericalMassSource>(procedures: &[S]) -> Result<Self, SpatialIndexError> {
+        let indices = procedures
             .iter()
-            .any(|contribution| !contribution.is_valid())
-        {
-            return Err(SpatialIndexError::InvalidContribution);
+            .enumerate()
+            .filter_map(|(index, procedure)| procedure.spherical_mass().map(|_| index))
+            .collect::<Vec<_>>();
+        for index in &indices {
+            if !procedures[*index]
+                .spherical_mass()
+                .is_some_and(MassContribution::is_valid)
+            {
+                return Err(SpatialIndexError::InvalidContribution);
+            }
         }
 
-        let root = if contributions.is_empty() {
+        let root = if indices.is_empty() {
             None
         } else {
-            let (center, half_extent) = root_cube(&contributions)?;
-            let indices = (0..contributions.len()).collect();
+            let (center, half_extent) = root_cube(procedures, &indices)?;
             Some(Box::new(Node::build(
-                &contributions,
+                procedures,
                 center,
                 half_extent,
                 indices,
@@ -59,15 +77,15 @@ impl SphericalMassIndex {
         Ok(Self { root })
     }
 
-    pub(crate) fn density_at(
+    pub(crate) fn density_at<S: SphericalMassSource>(
         &self,
-        contributions: &[MassContribution],
+        procedures: &[S],
         position: Vec3,
         baseline_density: f64,
     ) -> Result<f64, SpatialIndexError> {
         let mut density = baseline_density;
         if let Some(root) = &self.root {
-            root.add_density(contributions, position, &mut density)?;
+            root.add_density(procedures, position, &mut density)?;
         }
         density
             .is_finite()
@@ -75,9 +93,9 @@ impl SphericalMassIndex {
             .ok_or(SpatialIndexError::NumericalOverflow)
     }
 
-    pub(crate) fn acceleration_at(
+    pub(crate) fn acceleration_at<S: SphericalMassSource>(
         &self,
-        contributions: &[MassContribution],
+        procedures: &[S],
         position: Vec3,
         gravitational_constant: f64,
         softening: Option<f64>,
@@ -87,7 +105,7 @@ impl SphericalMassIndex {
         let mut acceleration = baseline;
         if let Some(root) = &self.root {
             root.add_acceleration(
-                contributions,
+                procedures,
                 position,
                 gravitational_constant,
                 softening,
@@ -103,8 +121,8 @@ impl SphericalMassIndex {
 }
 
 impl Node {
-    fn build(
-        contributions: &[MassContribution],
+    fn build<S: SphericalMassSource>(
+        procedures: &[S],
         center: Vec3,
         half_extent: f64,
         indices: Vec<usize>,
@@ -114,7 +132,7 @@ impl Node {
         let mut weighted_position = Vec3([0.0; 3]);
         let mut max_radius: f64 = 0.0;
         for &index in &indices {
-            let contribution = contributions[index];
+            let contribution = sphere_at(procedures, index);
             let mass = contribution
                 .total_mass()
                 .ok_or(SpatialIndexError::InvalidContribution)?;
@@ -145,7 +163,7 @@ impl Node {
             let child_half = half_extent * 0.5;
             let mut buckets: [Vec<usize>; 8] = std::array::from_fn(|_| Vec::new());
             for index in &leaf_indices {
-                let position = contributions[*index].position;
+                let position = sphere_at(procedures, *index).position;
                 let octant = usize::from(position.0[0] >= center.0[0])
                     | (usize::from(position.0[1] >= center.0[1]) << 1)
                     | (usize::from(position.0[2] >= center.0[2]) << 2);
@@ -168,7 +186,7 @@ impl Node {
                             }
                     }));
                     children[octant] = Some(Box::new(Self::build(
-                        contributions,
+                        procedures,
                         child_center,
                         child_half,
                         bucket,
@@ -189,9 +207,9 @@ impl Node {
         })
     }
 
-    fn add_density(
+    fn add_density<S: SphericalMassSource>(
         &self,
-        contributions: &[MassContribution],
+        procedures: &[S],
         position: Vec3,
         density: &mut f64,
     ) -> Result<(), SpatialIndexError> {
@@ -206,7 +224,7 @@ impl Node {
 
         if self.is_leaf() {
             for &index in &self.indices {
-                let contribution = contributions[index];
+                let contribution = sphere_at(procedures, index);
                 let distance_squared = contribution.position.subtract(position).squared_length();
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
@@ -222,14 +240,14 @@ impl Node {
         }
 
         for child in self.children.iter().flatten() {
-            child.add_density(contributions, position, density)?;
+            child.add_density(procedures, position, density)?;
         }
         Ok(())
     }
 
-    fn add_acceleration(
+    fn add_acceleration<S: SphericalMassSource>(
         &self,
-        contributions: &[MassContribution],
+        procedures: &[S],
         position: Vec3,
         gravitational_constant: f64,
         softening: Option<f64>,
@@ -268,7 +286,7 @@ impl Node {
             for &index in &self.indices {
                 add_sphere_acceleration(
                     acceleration,
-                    contributions[index],
+                    sphere_at(procedures, index),
                     position,
                     gravitational_constant,
                     softening,
@@ -277,7 +295,7 @@ impl Node {
         } else {
             for child in self.children.iter().flatten() {
                 child.add_acceleration(
-                    contributions,
+                    procedures,
                     position,
                     gravitational_constant,
                     softening,
@@ -294,11 +312,22 @@ impl Node {
     }
 }
 
-fn root_cube(contributions: &[MassContribution]) -> Result<(Vec3, f64), SpatialIndexError> {
-    let mut minimum = contributions[0].position.0;
+fn sphere_at<S: SphericalMassSource>(procedures: &[S], index: usize) -> MassContribution {
+    procedures[index]
+        .spherical_mass()
+        .expect("spatial tree indices refer only to spherical procedures")
+}
+
+fn root_cube<S: SphericalMassSource>(
+    procedures: &[S],
+    indices: &[usize],
+) -> Result<(Vec3, f64), SpatialIndexError> {
+    let first = sphere_at(procedures, indices[0]);
+    let mut minimum = first.position.0;
     let mut maximum = minimum;
-    let mut largest_radius: f64 = 0.0;
-    for contribution in contributions {
+    let mut largest_radius: f64 = first.radius;
+    for index in &indices[1..] {
+        let contribution = sphere_at(procedures, *index);
         for axis in 0..3 {
             minimum[axis] = minimum[axis].min(contribution.position.0[axis]);
             maximum[axis] = maximum[axis].max(contribution.position.0[axis]);

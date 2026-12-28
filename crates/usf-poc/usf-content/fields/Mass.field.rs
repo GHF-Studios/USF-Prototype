@@ -1,4 +1,7 @@
-use crate::{fields::spatial_index::SphericalMassIndex, math::Vec3};
+use crate::{
+    fields::spatial_index::{SphericalMassIndex, SphericalMassSource},
+    math::Vec3,
+};
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::Field;
 
@@ -22,6 +25,25 @@ pub struct MassContribution {
     pub velocity: Vec3,
     pub radius: f64,
     pub average_density: f64,
+}
+
+/// A complete authored procedure in the POC Mass Field.
+///
+/// The baseline is part of the Field's procedure set just like each spherical
+/// source. Only spherical procedures describe classifiable finite masses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MassFieldProcedure {
+    BaselineDensity(f64),
+    UniformSphere(MassContribution),
+}
+
+impl SphericalMassSource for MassFieldProcedure {
+    fn spherical_mass(&self) -> Option<MassContribution> {
+        match self {
+            Self::BaselineDensity(_) => None,
+            Self::UniformSphere(contribution) => Some(*contribution),
+        }
+    }
 }
 
 impl MassContribution {
@@ -52,9 +74,7 @@ impl MassContribution {
 /// Overlapping spheres add density; there is no stored grid.
 #[derive(Clone)]
 pub struct MassField {
-    /// Durable root contribution for the POC's otherwise empty mass Field.
-    baseline_density: f64,
-    contributions: Vec<MassContribution>,
+    procedures: Vec<MassFieldProcedure>,
     spatial_index: SphericalMassIndex,
 }
 impl MassField {
@@ -78,17 +98,39 @@ impl MassField {
         {
             return Err(MassFieldError::InvalidContribution);
         }
-        let spatial_index = SphericalMassIndex::new(&contributions)
-            .map_err(|_| MassFieldError::NumericalOverflow)?;
+        let mut procedures = Vec::with_capacity(contributions.len() + 1);
+        procedures.push(MassFieldProcedure::BaselineDensity(baseline_density));
+        procedures.extend(
+            contributions
+                .iter()
+                .copied()
+                .map(MassFieldProcedure::UniformSphere),
+        );
+        let spatial_index =
+            SphericalMassIndex::new(&procedures).map_err(|_| MassFieldError::NumericalOverflow)?;
         Ok(Self {
-            baseline_density,
-            contributions,
+            procedures,
             spatial_index,
         })
     }
 
     pub fn baseline_density(&self) -> f64 {
-        self.baseline_density
+        self.procedures
+            .iter()
+            .find_map(|procedure| match procedure {
+                MassFieldProcedure::BaselineDensity(value) => Some(*value),
+                MassFieldProcedure::UniformSphere(_) => None,
+            })
+            .expect("MassField always contains its root baseline procedure")
+    }
+
+    pub fn contributions(&self) -> impl Iterator<Item = &MassContribution> {
+        self.procedures
+            .iter()
+            .filter_map(|procedure| match procedure {
+                MassFieldProcedure::BaselineDensity(_) => None,
+                MassFieldProcedure::UniformSphere(contribution) => Some(contribution),
+            })
     }
 
     /// Rust-authored description of the mass Field, kept beside its sampling
@@ -111,7 +153,7 @@ impl Field for MassField {
     type Address = Vec3;
     type Value = f64;
     type Error = MassFieldError;
-    type Procedure = MassContribution;
+    type Procedure = MassFieldProcedure;
 
     fn sample(&self, position: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         if !position.is_finite() {
@@ -119,12 +161,12 @@ impl Field for MassField {
         }
         let density = self
             .spatial_index
-            .density_at(&self.contributions, *position, self.baseline_density)
+            .density_at(&self.procedures, *position, self.baseline_density())
             .map_err(|_| MassFieldError::NumericalOverflow)?;
         Ok(Some(if density == 0.0 { 0.0 } else { density }))
     }
 
     fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.contributions.iter()
+        self.procedures.iter()
     }
 }

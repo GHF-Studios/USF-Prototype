@@ -11,7 +11,10 @@ use usf_core::runtime::{
 use crate::{
     orbit::OrbitalCoordinator,
     usf_content::{
-        fields::{gravity::GravitationalField, mass::MassField},
+        fields::{
+            gravity::{GravitationalField, GravityFieldProcedure},
+            mass::{MassField, MassFieldProcedure},
+        },
         phenomena::point_mass::{
             PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
@@ -143,15 +146,22 @@ fn field_snapshots(
 
 fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
-    let procedures: Vec<FieldProcedureSnapshot> =
-        crate::ecs_integration::field_instance::<MassField>(
-            &state.runtime.world(),
-            field_id.as_str(),
-        )
-        .map(|field| {
-            field
-                .procedures()
-                .map(|contribution| FieldProcedureSnapshot {
+    let procedures = crate::ecs_integration::field_instance::<MassField>(
+        &state.runtime.world(),
+        field_id.as_str(),
+    )
+    .map(|field| {
+        field
+            .procedures()
+            .map(|procedure| match procedure {
+                MassFieldProcedure::BaselineDensity(density) => FieldProcedureSnapshot {
+                    id: "root-baseline".into(),
+                    value: InspectableValue::Record {
+                        type_name: "MassFieldBaseline".into(),
+                        fields: vec![("density".into(), InspectableValue::Scalar(*density))],
+                    },
+                },
+                MassFieldProcedure::UniformSphere(contribution) => FieldProcedureSnapshot {
                     id: contribution.identity.get().to_string(),
                     value: InspectableValue::Record {
                         type_name: "UniformSphereMassProcedure".into(),
@@ -180,29 +190,11 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
                             ),
                         ],
                     },
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut procedures = procedures;
-    if let Some(field) = crate::ecs_integration::field_instance::<MassField>(
-        &state.runtime.world(),
-        field_id.as_str(),
-    ) {
-        procedures.insert(
-            0,
-            FieldProcedureSnapshot {
-                id: "root-baseline".into(),
-                value: InspectableValue::Record {
-                    type_name: "MassFieldBaseline".into(),
-                    fields: vec![(
-                        "density".into(),
-                        InspectableValue::Scalar(field.representation().baseline_density()),
-                    )],
                 },
-            },
-        );
-    }
+            })
+            .collect::<Vec<_>>()
+    })
+    .unwrap_or_default();
     let mut snapshots = vec![FieldContributionSnapshot {
         field_id: MassField::DEFINITION_ID.into(),
         procedures,
@@ -212,13 +204,46 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
         &state.runtime.world(),
         gravity_id.as_str(),
     ) {
-        let baseline = field.representation().baseline_acceleration();
+        let procedures = field
+            .procedures()
+            .map(|procedure| match procedure {
+                GravityFieldProcedure::BaselineAcceleration(acceleration) => {
+                    FieldProcedureSnapshot {
+                        id: "root-baseline".into(),
+                        value: InspectableValue::Vector(acceleration.0.to_vec()),
+                    }
+                }
+                GravityFieldProcedure::SphericalMass(contribution) => FieldProcedureSnapshot {
+                    id: contribution.identity.get().to_string(),
+                    value: InspectableValue::Record {
+                        type_name: "SphericalMassGravityInfluence".into(),
+                        fields: vec![
+                            (
+                                "center".into(),
+                                InspectableValue::Vector(contribution.position.0.to_vec()),
+                            ),
+                            (
+                                "radius".into(),
+                                InspectableValue::Scalar(contribution.radius),
+                            ),
+                            (
+                                "average_density".into(),
+                                InspectableValue::Scalar(contribution.average_density),
+                            ),
+                            (
+                                "total_mass".into(),
+                                contribution
+                                    .total_mass()
+                                    .map_or(InspectableValue::None, InspectableValue::Scalar),
+                            ),
+                        ],
+                    },
+                },
+            })
+            .collect();
         snapshots.push(FieldContributionSnapshot {
             field_id: GravitationalField::DEFINITION_ID.into(),
-            procedures: vec![FieldProcedureSnapshot {
-                id: "root-baseline".into(),
-                value: InspectableValue::Vector(baseline.0.to_vec()),
-            }],
+            procedures,
         });
     }
     snapshots
@@ -348,7 +373,8 @@ fn simulation_status(semantic: &OrbitalCoordinator) -> String {
 pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {
     let definition = MassField::definition();
     let entries = field
-        .procedures()
+        .representation()
+        .contributions()
         .map(|contribution| contribution.position)
         .map(|position| {
             let value = field
