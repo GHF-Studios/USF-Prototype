@@ -101,3 +101,38 @@ are observations of this one run and current Barnes–Hut/velocity-Verlet setup,
 not an error tolerance, formal acceptance threshold, or comparison against a
 reference ephemeris. The probe was temporary and is not part of the repository's
 test suite.
+
+## Fixed-step refinement probe
+
+A second temporary headless probe ran the same 365-day scenario at four fixed
+step sizes through the actual POC transition. The final accepted state was
+compared against the initial state for softened Newtonian energy and angular
+momentum, then adjacent step sizes were compared by all pairwise relative
+separations and relative velocities. This is numerical evidence about the
+current model, not an external ephemeris comparison.
+
+| `dt` (day) | Transitions | Relative energy change | Relative angular-momentum change |
+| ---: | ---: | ---: | ---: |
+| 0.01 | 36,500 | `4.055233e-10` | `1.893966e-15` |
+| 0.005 | 73,000 | `9.514811e-11` | `6.907405e-15` |
+| 0.0025 | 146,000 | `2.255863e-11` | `1.682287e-14` |
+| 0.00125 | 292,000 | `5.622284e-12` | `1.760274e-14` |
+
+Conservation alone gives a falsely reassuring picture of close-moon resolution.
+The worst pairwise relative-separation disagreement between adjacent
+refinements was Saturn/Mimas in each comparison: `191.5%` for 0.01 versus 0.005
+day, `62.0%` for 0.005 versus 0.0025 day, and `15.85%` for 0.0025 versus 0.00125
+day. The maximum relative-velocity disagreements were about `235.5%`, `61.8%`,
+and `16.2%`, respectively. Refinement is reducing the error, but even the two
+finest runs do not establish close-moon trajectory accuracy.
+
+This shows that the current default simulation settings are not demonstrated
+to resolve the full scenario's close-moon dynamics. The probe changed `dt`
+while keeping the Barnes–Hut opening angle fixed, so it does not isolate time
+integration error from spatial-approximation error; that separation is the
+next numerical investigation. It does not select a replacement policy: a
+smaller global step raises the cost for every body, while adaptive/subcycled
+evolution would need to preserve the same accepted cross-layer state and Field
+authority. The POC still needs explicit accuracy criteria and an external or
+independently generated reference before any setting can be called accurate.
+The diagnostic was temporary and is not part of the repository's test suite.
