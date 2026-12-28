@@ -1,11 +1,10 @@
 use crate::ComponentType;
-use usf_core::{Field, FieldInstance, FieldRead};
+use usf_core::{Field, FieldInstance};
 
 /// A storage payload for one logical Field and one chosen representation.
 ///
-/// Stores a logical Field and its typed backing procedures in the ECS. Sample
-/// access is available only when the representation also implements
-/// `FieldRead`.
+/// Stores the Field's typed backing procedures and forwards address sampling
+/// through the same Core Field contract.
 pub struct FieldRepresentation<R: Field>(FieldInstance<R>);
 
 impl<R: Field> FieldRepresentation<R> {
@@ -33,19 +32,16 @@ impl<R: Field> FieldRepresentation<R> {
 impl<R> ComponentType for FieldRepresentation<R> where R: Field + Send + Sync + 'static {}
 
 impl<R: Field> Field for FieldRepresentation<R> {
-    type Procedure = R::Procedure;
-
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.0.procedures()
-    }
-}
-
-impl<R: Field + FieldRead> FieldRead for FieldRepresentation<R> {
     type Address = R::Address;
     type Value = R::Value;
     type Error = R::Error;
+    type Procedure = R::Procedure;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         self.0.sample(address)
+    }
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.0.procedures()
     }
 }

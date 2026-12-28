@@ -1,6 +1,6 @@
 //! POC-specific projection of accepted Universe state into runtime observations.
 
-use usf_core::field::{Field, FieldId, FieldInstance, FieldRead};
+use usf_core::field::{Field, FieldId, FieldInstance};
 use usf_core::runtime::{
     FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
     InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,

@@ -14,15 +14,15 @@ pub use semantic_state::AcceptedSemanticState;
 pub use universe::UniverseComposition;
 
 pub use usf_core::{
-    Classifier, Field, FieldId, FieldInstance, FieldRead, Kernel, PhenomenonId, SemanticState,
+    Classifier, Field, FieldId, FieldInstance, Kernel, PhenomenonId, SemanticState,
     SemanticStateId, UniverseDefinition, UniverseState,
 };
 
 /// Core contracts and ECS-facing semantic manifestations used by USF content.
 pub mod prelude {
     pub use super::{
-        AcceptedSemanticState, Classifier, Field, FieldId, FieldInstance, FieldRead,
-        FieldRepresentation, Kernel, Phenomenon, PhenomenonId, PhenomenonKind, SemanticState,
-        SemanticStateId, UniverseComposition, UniverseDefinition, UniverseState,
+        AcceptedSemanticState, Classifier, Field, FieldId, FieldInstance, FieldRepresentation,
+        Kernel, Phenomenon, PhenomenonId, PhenomenonKind, SemanticState, SemanticStateId,
+        UniverseComposition, UniverseDefinition, UniverseState,
     };
 }

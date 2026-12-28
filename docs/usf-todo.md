@@ -48,7 +48,7 @@
 
 ## 3. Fields and reusable simulation tools
 
-- [x] Keep Field identity separate from representation; make typed backing-procedure access the primary Core Field contract and direct address sampling an optional capability.
+- [x] Keep Field identity separate from representation; define address sampling and typed procedure access as peer operations on one Core `Field` contract, required of every Field implementation.
 - [x] Keep Core neutral about how authored procedures are evaluated, combined, indexed, stored, or accelerated; those meanings and implementations belong to content and its execution machinery.
 - [ ] Clarify which POC Field procedures are durable baseline, temporary input, derived influence, and accepted contribution; define when a contribution exists and what removes it.
 - [ ] Keep analytical/procedural evaluation authoritative. Any dense grid, octree, quadtree, or cache is a derived acceleration/representation choice, not a baked-in sampling grid or a second source of truth.
@@ -70,7 +70,7 @@
 
 ## 5. Core boundaries and integration
 
-- [ ] Keep `usf-core` independent of ECS/Bevy and focused on stable identity, typed Field procedure access with optional sampling, mechanism/value contracts, lifecycle, and necessary backend-neutral exchange.
+- [ ] Keep `usf-core` independent of ECS/Bevy and focused on stable identity, the unified Field sampling/procedure contract, mechanism/value contracts, lifecycle, and necessary backend-neutral exchange.
 - [ ] Keep typed POC content, gravitational laws, orbital classification policy, scenario data, and cross-layer transition decisions out of Core.
 - [ ] Promote a new Core contract only when a concrete content scenario needs it and the contract clarifies a behavior/invariant used beyond one POC implementation.
 - [ ] Keep Bevy ECS/App scheduling and hosting in the USF ECS/App substrate; do not confuse the host runtime with the Universe's domain definition.

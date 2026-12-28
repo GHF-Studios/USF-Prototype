@@ -1,6 +1,6 @@
 use crate::{fields::spatial_index::SphericalMassIndex, math::Vec3};
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
-use usf_core::field::{Field, FieldRead};
+use usf_core::field::Field;
 
 /// Failures produced by sampling or constructing the analytical Mass Field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,18 +108,12 @@ impl MassField {
 }
 
 impl Field for MassField {
-    type Procedure = MassContribution;
-
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.contributions.iter()
-    }
-}
-
-impl FieldRead for MassField {
     type Address = Vec3;
     type Value = f64;
     type Error = MassFieldError;
-    fn sample(&self, position: &Vec3) -> Result<Option<f64>, MassFieldError> {
+    type Procedure = MassContribution;
+
+    fn sample(&self, position: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         if !position.is_finite() {
             return Err(MassFieldError::InvalidSamplePosition);
         }
@@ -128,5 +122,9 @@ impl FieldRead for MassField {
             .density_at(&self.contributions, *position, self.baseline_density)
             .map_err(|_| MassFieldError::NumericalOverflow)?;
         Ok(Some(if density == 0.0 { 0.0 } else { density }))
+    }
+
+    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+        self.contributions.iter()
     }
 }

@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
-use usf_core::{UniverseDefinition, UniverseState, field::FieldRead};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
@@ -10,6 +9,7 @@ use usf_core::{
         RuntimeError, UniverseSnapshot,
     },
 };
+use usf_core::{field::Field, UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
@@ -25,7 +25,7 @@ use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{POC_SCALE, PocScale, PocUniverseDefinition},
+    usf_content::universes::poc::{PocScale, PocUniverseDefinition, POC_SCALE},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {

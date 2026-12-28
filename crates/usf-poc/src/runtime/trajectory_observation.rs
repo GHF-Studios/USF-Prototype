@@ -10,7 +10,7 @@ use usf_core::phenomenon::PhenomenonId;
 use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
-    orbit::{OrbitalCoordinator, mechanics},
+    orbit::{mechanics, OrbitalCoordinator},
     usf_content::{
         kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,
         semantic_states::orbit::OrbitalSemanticStateInstance,

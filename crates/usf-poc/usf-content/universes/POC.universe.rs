@@ -7,7 +7,7 @@ use crate::{
         phenomena::point_mass::PointMass,
         semantic_states::{
             orbit::{
-                OrbitalClassification, OrbitalSemanticStateInstance, initial_orbital_semantic_state,
+                initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
             },
             spherical_mass,
         },
@@ -15,9 +15,7 @@ use crate::{
 };
 use std::collections::BTreeSet;
 use usf_core::definition::DefinitionInventory;
-use usf_core::{
-    classifier::Classifier, field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId,
-};
+use usf_core::{classifier::Classifier, field::Field, kernel::Kernel, phenomenon::PhenomenonId};
 
 /// The POC's single declared scale. Core gives this identity no spatial or
 /// scheduling interpretation; the current content chooses the integer label.

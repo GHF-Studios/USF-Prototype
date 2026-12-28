@@ -8,26 +8,23 @@ runtime tools. The POC owns content definitions, observations, and command
 semantics; `usf-ecs` and `usf-app` provide Bevy-backed execution; the workbench
 UI presents the Core exchange without depending on Bevy or POC types.
 
-## Field procedures and optional sampling
+## Field access
 
-- `Field` exposes the typed procedures that back a Field. Procedure values
-  belong to authored content; Core does not prescribe their behavior,
-  combination, storage, or acceleration.
-- `FieldRead` is an optional address-sampling capability. A Field can expose
-  procedures without supporting direct sampling, and sampling does not replace
-  access to the procedures that define the Field.
+- `Field` defines both address sampling and typed procedure access as peer
+  operations. Every concrete Field implements both through the same contract.
+- Core does not prescribe procedure behavior, combination, storage, indexing, or
+  acceleration. A Field implementation decides how its procedures produce its
+  address samples.
 - `FieldInstance<R>` keeps the logical `FieldId` separate from its concrete
-  representation and forwards both capabilities when `R` implements them.
-
-- `FieldRead` describes sampling, not storage. A computed Field can implement
-  it without using Core's map-backed `Field<K>`.
+  representation and forwards both operations.
 - `Ok(Some(value))` means a value is present, including numeric zero;
   `Ok(None)` means the address has no value. `Err` means sampling could not
   provide a value, for example because the request is invalid or the Field is
   unavailable. The concrete error type decides whether those failure reasons
   are distinct. Consumers must not collapse presence, absence, and failure.
-- Map-backed `Field<K>` needs to clone a value to return an owned sample. That
-  adapter constraint must not leak into the general read contract.
+- Address and value requirements remain implementation-defined. Storage-backed
+  or accelerated representations may expose their own typed procedures without
+  adopting a Core collection, map, or grid model.
 
 ## Semantic State identity, subject, and typed value
 
