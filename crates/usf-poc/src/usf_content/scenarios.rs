@@ -18,7 +18,7 @@ pub enum PocScenario {
 }
 
 impl PocScenario {
-    pub const ALL: &'static [Self] = &[Self::TwoMassDemo, Self::SolarSystem, Self::NestedEarthMoon];
+    pub const ALL: &'static [Self] = &[Self::NestedEarthMoon, Self::TwoMassDemo, Self::SolarSystem];
 
     pub const fn name(self) -> &'static str {
         match self {
