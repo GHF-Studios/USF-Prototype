@@ -1,22 +1,22 @@
-//! POC-authored ECS installation and single-owner transition publication.
+//! The POC's concrete USF ECS installation, observation, and transition boundary.
 
 use std::collections::{BTreeMap, BTreeSet};
-use usf_app::{exclusive_system, App, Update};
+use usf_app::{App, Update, exclusive_system};
 use usf_core::{
     field::{FieldId, FieldInstance, FieldRead},
     phenomenon::PhenomenonId,
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     Entity, EntityRef, TableStorage, WorldMut, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
     runtime::transition::{
-        prepare_field_instances, MassParticipantChange, PocTransitionState, PreparedFieldInstances,
-        PreparedPocTransition,
+        MassParticipantChange, PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
+        prepare_field_instances,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -30,8 +30,8 @@ use crate::{
         },
         semantic_states::{
             orbit::{
-                OrbitalClassification, OrbitalClassificationSubject,
-                ORBITAL_CLASSIFICATION_INSTANCE_ID,
+                ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification,
+                OrbitalClassificationSubject,
             },
             spherical_mass::SphericalMass,
         },

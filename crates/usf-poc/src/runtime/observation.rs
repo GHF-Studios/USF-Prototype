@@ -37,7 +37,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     let masses = state
         .point_masses(MASS_SCALE)
         .expect("the POC installs PointMass Phenomena at Scale 0");
-    let names = crate::execution::point_mass_names(state.runtime.world());
+    let names = crate::ecs_integration::point_mass_names(state.runtime.world());
     let scale_labels = state
         .definition
         .scale_domains()
@@ -120,12 +120,12 @@ fn field_snapshots(
         return Vec::new();
     };
     let label = scale.label().to_string();
-    let mass = crate::execution::field_instance::<MassField>(
+    let mass = crate::ecs_integration::field_instance::<MassField>(
         &state.runtime.world(),
         FieldId::new(MassField::DEFINITION_ID).as_str(),
     )
     .map(|field| mass_field_snapshot(&field, &label));
-    let gravity = crate::execution::field_instance::<GravitationalField>(
+    let gravity = crate::ecs_integration::field_instance::<GravitationalField>(
         &state.runtime.world(),
         FieldId::new(GravitationalField::DEFINITION_ID).as_str(),
     )
@@ -147,7 +147,7 @@ fn field_snapshots(
 fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
     let procedures: Vec<FieldProcedureSnapshot> =
-        crate::execution::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
+        crate::ecs_integration::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
             .map(|field| {
                 field
                     .representation()
@@ -188,7 +188,7 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
             .unwrap_or_default();
     let mut procedures = procedures;
     if let Some(field) =
-        crate::execution::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
+        crate::ecs_integration::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
     {
         procedures.insert(
             0,
@@ -209,7 +209,7 @@ fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributi
         procedures,
     }];
     let gravity_id = FieldId::new(GravitationalField::DEFINITION_ID);
-    if let Some(field) = crate::execution::field_instance::<GravitationalField>(
+    if let Some(field) = crate::ecs_integration::field_instance::<GravitationalField>(
         &state.runtime.world(),
         gravity_id.as_str(),
     ) {

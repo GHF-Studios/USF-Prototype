@@ -33,7 +33,7 @@ fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
     definition
         .install(seed, &mut app.world_mut())
         .expect("validated POC composition installs into a fresh USF App");
-    crate::execution::register(&mut app);
+    crate::ecs_integration::register(&mut app);
     app
 }
 
@@ -113,7 +113,7 @@ impl PocUniverseState {
         match field_id {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
                 let id = usf_core::field::FieldId::new(field_id);
-                crate::execution::field_instance::<crate::usf_content::fields::mass::MassField>(
+                crate::ecs_integration::field_instance::<crate::usf_content::fields::mass::MassField>(
                     &self.runtime.world(),
                     id.as_str(),
                 )
@@ -126,7 +126,7 @@ impl PocUniverseState {
             }
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
                 let id = usf_core::field::FieldId::new(field_id);
-                crate::execution::field_instance::<
+                crate::ecs_integration::field_instance::<
                     crate::usf_content::fields::gravity::GravitationalField,
                 >(&self.runtime.world(), id.as_str())
                 .ok_or_else(|| {
@@ -142,11 +142,11 @@ impl PocUniverseState {
 
     fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
         (scale == MASS_SCALE)
-            .then(|| crate::execution::point_masses_from_semantics(self.runtime.world()))
+            .then(|| crate::ecs_integration::point_masses_from_semantics(self.runtime.world()))
     }
 
     fn transition_state(&self) -> PocTransitionState {
-        crate::execution::transition_state(&self.runtime)
+        crate::ecs_integration::transition_state(&self.runtime)
     }
 
     fn coordinator(&self) -> crate::orbit::OrbitalCoordinator {
@@ -170,7 +170,7 @@ impl PocUniverseState {
                 discontinuity_reason,
             )
             .map_err(|error| RuntimeError(error.to_string()))?;
-        crate::execution::publish_transition(&mut self.runtime, prepared)
+        crate::ecs_integration::publish_transition(&mut self.runtime, prepared)
             .map_err(|error| RuntimeError(error.to_string()))
     }
 }
@@ -258,6 +258,6 @@ impl PocUniverseState {
     }
 
     fn semantic_state(&self) -> Option<OrbitalSemanticStateInstance> {
-        crate::execution::orbital_semantic_state(self.runtime.world())
+        crate::ecs_integration::orbital_semantic_state(self.runtime.world())
     }
 }

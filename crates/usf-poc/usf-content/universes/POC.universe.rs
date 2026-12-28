@@ -4,10 +4,10 @@ use crate::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::{MassContribution, MassField},
         kernels::gravity::{self, GravityError, GravitySettings},
-        phenomena::point_mass::{PointMass, MASS_A_ID, MASS_B_ID},
+        phenomena::point_mass::{MASS_A_ID, MASS_B_ID, PointMass},
         semantic_states::{
             orbit::{
-                initial_orbital_semantic_state, OrbitalClassification, OrbitalSemanticStateInstance,
+                OrbitalClassification, OrbitalSemanticStateInstance, initial_orbital_semantic_state,
             },
             spherical_mass,
         },
@@ -18,8 +18,8 @@ use usf_core::definition::DefinitionInventory;
 use usf_core::{
     classifier::Classifier, field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId,
 };
-use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::WorldMut;
+use usf_ecs::semantic::UniverseComposition;
 
 /// The POC's single declared scale. Core gives this identity no spatial or
 /// scheduling interpretation; the current content chooses the integer label.
@@ -300,7 +300,7 @@ impl UniverseComposition for PocUniverseDefinition {
     }
 
     fn install(&self, seed: u64, world: &mut WorldMut<'_>) -> Result<(), Self::InstallError> {
-        crate::execution::install(world, self, seed)
+        crate::ecs_integration::install(world, self, seed)
     }
 }
 

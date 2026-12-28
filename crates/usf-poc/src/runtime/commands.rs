@@ -116,7 +116,7 @@ pub(super) fn apply(
                 .transition_state()
                 .prepare_element_edit(&masses, &semantic_state, elements)
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            crate::execution::publish_transition(&mut state.runtime, prepared)
+            crate::ecs_integration::publish_transition(&mut state.runtime, prepared)
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)

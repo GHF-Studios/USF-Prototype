@@ -45,7 +45,7 @@
 - `crates/usf-poc/usf-content/kernels/Gravity.kernel.rs`: gravity sampling/evolution against current Mass procedures.
 - `crates/usf-poc/usf-content/classifiers/Orbit.classifier.rs` and `semantic_states/Orbit.semantic_state.rs`: retain orbital classification as a distinct semantic result; do not let it rewrite physical state on entry.
 - `crates/usf-poc/usf-content/universes/POC.universe.rs`: typed authored groups, explicit Scale 0, root Fields, two bootstrap procedures, and mechanism configuration. Remove Phenomenon-owned initial mass records and the MassFieldSources relation as the Mass Field source of truth.
-- `crates/usf-poc/src/execution.rs` and `src/runtime/transition*.rs`: POC installation, system registration, change preparation, destination preflight, and one accepted publication boundary.
+- `crates/usf-poc/src/ecs_integration/mod.rs` and `src/runtime/transition*.rs`: POC installation, system registration, change preparation, destination preflight, and one accepted publication boundary.
 - `crates/usf-poc/src/runtime/commands.rs`: route runtime edits through accepted Semantic State, then derive Field procedure and Phenomenon changes.
 - `crates/usf-poc/src/runtime/observation.rs` and related projection modules: observe the accepted authored state for the workbench; never construct or rebuild authoritative Fields.
 - `crates/usf-poc/src/orbit/` and `src/fields/`: retain only algorithms that still have a clear owner after the field-first transition; remove forwarding/reconstruction paths made redundant by authored content.
@@ -84,7 +84,7 @@
 - Create `usf-content/semantic_states/SphericalMass.semantic_state.rs`
 - Modify `usf-content/phenomena/PointMass.phenomenon.rs`
 - Modify `usf-content/universes/POC.universe.rs`
-- Modify `src/execution.rs`
+- Modify `src/ecs_integration/mod.rs`
 
 **Interfaces:**
 - Mass classification consumes an identified Mass procedure, not `PointMassState`.
@@ -124,7 +124,7 @@
 ## Task 4: Make the POC transition apply explicit changes coherently
 
 **Files:**
-- Modify `src/execution.rs`
+- Modify `src/ecs_integration/mod.rs`
 - Modify `src/runtime/transition.rs` and `src/runtime/transition_fields.rs`
 - Modify `src/runtime/commands.rs`
 - Modify `src/runtime/observation.rs`, `src/runtime/semantic_state_projection.rs`, and `src/runtime/trajectory_observation.rs` only as required by the new accepted state.
