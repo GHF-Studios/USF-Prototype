@@ -122,8 +122,7 @@ pub fn definition() -> KernelDefinition {
 
 impl<'a, F> Kernel<GravityFieldInputs<'a, F>> for GravityKernel
 where
-    F: Field<Procedure = MassContribution>
-        + FieldRead<Address = Vec3, Value = f64, Error = MassFieldError>,
+    F: Field<Procedure = MassContribution>,
 {
     type Output = FieldInstance<GravitationalField>;
     type Error = GravityError;
@@ -341,12 +340,12 @@ pub(crate) fn sample_unsoftened_field(
 }
 
 fn evaluate_sources(
-    contributions: &[MassContribution],
+    mass_procedures: &[MassContribution],
     baseline_acceleration: Vec3,
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-    if contributions
+    if mass_procedures
         .iter()
         .any(|contribution| !contribution.is_valid())
     {
@@ -356,8 +355,8 @@ fn evaluate_sources(
         FieldId::new(GravitationalField::DEFINITION_ID),
         GravitationalField {
             baseline_acceleration,
-            contributions: contributions.to_vec(),
-            spatial_index: SphericalMassIndex::new(contributions)
+            mass_procedures: mass_procedures.to_vec(),
+            spatial_index: SphericalMassIndex::new(mass_procedures)
                 .map_err(|_| GravityError::NumericalOverflow)?,
             gravitational_constant,
             softening,

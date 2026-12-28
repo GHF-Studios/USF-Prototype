@@ -48,8 +48,8 @@
 
 ## 3. Fields and reusable simulation tools
 
-- [ ] Keep Field identity separate from representation; make typed backing-procedure access the primary Core Field contract and direct address sampling an optional capability.
-- [ ] Keep Core neutral about how authored procedures are evaluated, combined, indexed, stored, or accelerated; those meanings and implementations belong to content and its execution machinery.
+- [x] Keep Field identity separate from representation; make typed backing-procedure access the primary Core Field contract and direct address sampling an optional capability.
+- [x] Keep Core neutral about how authored procedures are evaluated, combined, indexed, stored, or accelerated; those meanings and implementations belong to content and its execution machinery.
 - [ ] Clarify which POC Field procedures are durable baseline, temporary input, derived influence, and accepted contribution; define when a contribution exists and what removes it.
 - [ ] Keep analytical/procedural evaluation authoritative. Any dense grid, octree, quadtree, or cache is a derived acceleration/representation choice, not a baked-in sampling grid or a second source of truth.
 - [ ] Keep reusable spatial acceleration, numerical, and procedural utilities in the Spacetime Engine/tooling layer when that repository is available; avoid expanding USF Core with one POC's Barnes–Hut implementation.

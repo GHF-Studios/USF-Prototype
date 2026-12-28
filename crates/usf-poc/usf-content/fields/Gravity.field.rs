@@ -11,7 +11,9 @@ use usf_core::field::{Field, FieldRead};
 pub struct GravitationalField {
     /// Durable root contribution for a universe with no mass procedures.
     pub(crate) baseline_acceleration: Vec3,
-    pub(crate) contributions: Vec<crate::usf_content::fields::mass::MassContribution>,
+    /// Mass Field procedures retained as the basis from which this
+    /// gravitational Field is derived.
+    pub(crate) mass_procedures: Vec<crate::usf_content::fields::mass::MassContribution>,
     pub(crate) spatial_index: SphericalMassIndex,
     pub(crate) gravitational_constant: f64,
     pub(crate) softening: Option<f64>,
@@ -49,7 +51,7 @@ impl GravitationalField {
         }
         self.spatial_index
             .acceleration_at(
-                &self.contributions,
+                &self.mass_procedures,
                 position,
                 self.gravitational_constant,
                 self.softening,
@@ -63,7 +65,7 @@ impl Field for GravitationalField {
     type Procedure = crate::usf_content::fields::mass::MassContribution;
 
     fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.contributions.iter()
+        self.mass_procedures.iter()
     }
 }
 
