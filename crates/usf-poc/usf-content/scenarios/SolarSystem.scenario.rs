@@ -5,9 +5,9 @@ use crate::{
         kernels::gravity::GravitySettings,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            POC_SCALE, PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena,
-            PocScaleContent, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
-            PocUniverseError, ScaleSpacetime, SphericalMassCreation,
+            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocScaleContent,
+            PocScaleRelation, PocSemanticStates, PocUniverseDefinition, PocUniverseError,
+            ScaleSpacetime, SphericalMassCreation, POC_SCALE,
         },
     },
 };
