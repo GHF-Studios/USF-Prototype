@@ -35,7 +35,7 @@ impl PocScenario {
                 "A same-epoch JPL state-vector import for planets, major moons, and dwarf planets."
             }
             Self::NestedEarthMoon => {
-                "Sun plus an Earth–Moon aggregate at parent scale; Earth and Moon evolve in a km/second barycentric child domain."
+                "Sun and Earth–Moon aggregate at the parent scale; Earth and Moon evolve in a kilometre/second child domain whose local clock advances faster within each fixed host step."
             }
         }
     }
