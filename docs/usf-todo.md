@@ -40,6 +40,7 @@
 ## 2. Scale and physical modeling — active multi-scale proof
 
 - [ ] Define what a Scale label means independently of loop order or schedule order.
+- [ ] Use the owner-approved magnitude convention: Scale `s` interprets one local coordinate unit as `10^s` metres, with `S+35` coarsest and `S-35` finest. This describes unit interpretation, not the physical extent of every object at that Scale. Keep ordinary calculations in bounded local-unit coordinates; do not convert the simulated world into enormous SI-valued coordinates to connect Scales. Convert only at explicit boundaries that require a physical unit.
 - [ ] Preserve the owner-clarified distinction between scale ancestry and generation effort: every scale has an ancestor chain, but an ancestor may use a pass-through generator that contributes no additional detail. A desired middle-scale result does not mean ancestry is absent; the chain can be present without every ancestor doing substantial generation work.
 - [ ] Treat finer scales as smaller scopes that can refine already-known extent and add further detail. A child view of a large cube should still describe the corresponding part of that same cube while permitting more detail; attached smaller cubes are a separate visual/geometric proof whose mass/identity semantics must be authored explicitly.
 - [ ] Separate spatial coordinate magnitude and numerical dynamic range from nested scale membership, local resolution, and representation detail.
