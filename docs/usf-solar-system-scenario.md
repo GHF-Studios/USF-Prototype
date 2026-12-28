@@ -136,3 +136,18 @@ evolution would need to preserve the same accepted cross-layer state and Field
 authority. The POC still needs explicit accuracy criteria and an external or
 independently generated reference before any setting can be called accurate.
 The diagnostic was temporary and is not part of the repository's test suite.
+
+A shorter diagnostic disabled Barnes–Hut aggregation by setting its opening
+angle to zero, leaving exact sphere-source evaluation in the same POC gravity
+path. Over 36.5 simulated days, the `dt = 0.01` and `dt = 0.005` runs still
+disagreed most strongly for Saturn/Mimas: pairwise relative separation differed
+by `25.79%` (`3.15518e-4 AU`), and the maximum pairwise relative-velocity
+disagreement was `76.22%`. This confirms that the timestep alone has a
+material effect on close-moon trajectories over this shorter span; it does not
+quantify one-year exact-source error or the separate error introduced by
+Barnes–Hut aggregation. A matching `dt = 0.01` run with the default opening
+angle (`0.5`) produced a bit-identical final state to the zero-angle run over
+this same 36.5-day span. Thus the default tree introduced no observed endpoint
+difference in this short comparison, while timestep refinement did. This does
+not establish that the tree never aggregates or that its one-year error is
+zero; a longer matching-step comparison remains useful.
