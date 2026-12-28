@@ -54,6 +54,11 @@ are not universal policies imposed by USF Core or USF ECS.
   components and the analytical Mass/Gravity Field representations are
   materialized from accepted semantic values in the same prepared transition;
   they are not independent writers of mass state.
+  A temporary probe after 1,000 Solar System transitions found exact agreement
+  for all 36 identities' position, velocity, radius, and density across the
+  accepted semantic values, Mass procedures, and exposed PointMass values.
+  This is evidence for the current one-writer POC path, not a Core-wide
+  guarantee.
 - The current source-to-result paths preserve different information:
 
   | Origin | Accepted path | Preserved | Not inferred |
