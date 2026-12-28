@@ -1,5 +1,7 @@
 #[path = "../../usf-content/scenarios/SolarSystem.scenario.rs"]
 mod solar_system;
+#[path = "../../usf-content/scenarios/TwoMassDemo.scenario.rs"]
+mod two_mass_demo;
 
 use super::universes::poc::{PocUniverseDefinition, PocUniverseError};
 
@@ -31,7 +33,7 @@ impl PocScenario {
 
     pub fn definition(self) -> Result<PocUniverseDefinition, PocUniverseError> {
         match self {
-            Self::TwoMassDemo => Ok(PocUniverseDefinition::two_mass_demo()),
+            Self::TwoMassDemo => two_mass_demo::definition(),
             Self::SolarSystem => solar_system::definition(),
         }
     }

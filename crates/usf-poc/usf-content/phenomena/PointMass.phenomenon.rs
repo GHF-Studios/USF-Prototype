@@ -2,14 +2,12 @@ use crate::math::Vec3;
 use crate::usf_content::semantic_states::spherical_mass::SphericalMass;
 use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
 use usf_ecs::{
-    semantic::{Phenomenon, PhenomenonKind},
     Component,
+    semantic::{Phenomenon, PhenomenonKind},
 };
 
 pub use usf_core::phenomenon::PhenomenonId;
 
-pub const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
-pub const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
 pub const POINT_MASS_TYPE_ID: &str = "spherical-mass";
 pub const POINT_MASS_RADIUS_PROPERTY_ID: &str = "radius";
 pub const POINT_MASS_DENSITY_PROPERTY_ID: &str = "average_density";

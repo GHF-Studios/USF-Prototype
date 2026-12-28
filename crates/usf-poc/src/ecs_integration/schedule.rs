@@ -1,6 +1,6 @@
 //! Bevy schedule registration and one-tick POC transition orchestration.
 
-use usf_app::{exclusive_system, App, Update};
+use usf_app::{App, Update, exclusive_system};
 use usf_ecs::WorldMut;
 
 use crate::{
@@ -8,8 +8,8 @@ use crate::{
 };
 
 use super::{
-    current_mass_procedures, orbital_semantic_state, point_masses_from_semantics,
-    publish_prepared_transition, PocTransitionResource,
+    PocTransitionResource, current_mass_procedures, orbital_semantic_state,
+    point_masses_from_semantics, publish_prepared_transition,
 };
 
 pub(crate) fn register(app: &mut App) {

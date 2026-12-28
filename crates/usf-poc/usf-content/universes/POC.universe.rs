@@ -4,7 +4,7 @@ use crate::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::{MassContribution, MassField},
         kernels::gravity::{self, GravityError, GravitySettings},
-        phenomena::point_mass::{MASS_A_ID, MASS_B_ID, PointMass},
+        phenomena::point_mass::PointMass,
         semantic_states::{
             orbit::{
                 OrbitalClassification, OrbitalSemanticStateInstance, initial_orbital_semantic_state,
@@ -18,8 +18,6 @@ use usf_core::definition::DefinitionInventory;
 use usf_core::{
     classifier::Classifier, field::FieldRead, kernel::Kernel, phenomenon::PhenomenonId,
 };
-use usf_ecs::WorldMut;
-use usf_ecs::semantic::UniverseComposition;
 
 /// The POC's single declared scale. Core gives this identity no spatial or
 /// scheduling interpretation; the current content chooses the integer label.
@@ -36,7 +34,7 @@ impl PocScale {
     }
 }
 
-pub const MASS_SCALE: PocScale = PocScale::new(0);
+pub const POC_SCALE: PocScale = PocScale::new(0);
 
 /// Homogeneous authored categories for the POC Universe.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,80 +129,10 @@ impl std::fmt::Display for PocUniverseError {
 impl std::error::Error for PocUniverseError {}
 
 impl PocUniverseDefinition {
-    /// Two explicit rich creations initialize the same identity in all three
-    /// layers. Their Mass Field procedures are still classified at install.
-    pub fn two_mass_demo() -> Self {
-        let density = 3.0 / (4.0 * std::f64::consts::PI * 0.1_f64.powi(3));
-        Self::from_content(PocContent {
-            fields: PocFields {
-                mass_baseline_density: 0.0,
-                gravity_baseline_acceleration: Vec3([0.0; 3]),
-                mass: Vec::new(),
-            },
-            phenomena: PocPhenomena {
-                spherical_mass_creations: vec![
-                    SphericalMassCreation {
-                        name: "Mass A".into(),
-                        procedure: MassContribution {
-                            identity: MASS_A_ID,
-                            position: Vec3([-1.0, 0.0, 0.0]),
-                            velocity: Vec3([0.0, -0.5, 0.0]),
-                            radius: 0.1,
-                            average_density: density,
-                        },
-                    },
-                    SphericalMassCreation {
-                        name: "Mass B".into(),
-                        procedure: MassContribution {
-                            identity: MASS_B_ID,
-                            position: Vec3([1.0, 0.0, 0.0]),
-                            velocity: Vec3([0.0, 0.5, 0.0]),
-                            radius: 0.1,
-                            average_density: density,
-                        },
-                    },
-                ],
-            },
-            kernels: PocKernels {
-                gravity: GravitySettings::default(),
-            },
-            classifiers: PocClassifiers {
-                mass: Default::default(),
-                orbital: OrbitalClassifierDefinition::default(),
-            },
-            semantic_states: PocSemanticStates {
-                orbital: OrbitalClassification::GravitationalTrajectory,
-            },
-        })
-        .expect("the authored two-creation POC scene is valid")
-    }
-
-    pub fn new(
-        settings: GravitySettings,
-        mass_procedures: Vec<MassContribution>,
-    ) -> Result<Self, PocUniverseError> {
-        Self::from_content(PocContent {
-            fields: PocFields {
-                mass_baseline_density: 0.0,
-                gravity_baseline_acceleration: Vec3([0.0; 3]),
-                mass: mass_procedures,
-            },
-            phenomena: PocPhenomena::default(),
-            kernels: PocKernels { gravity: settings },
-            classifiers: PocClassifiers {
-                mass: Default::default(),
-                orbital: OrbitalClassifierDefinition::default(),
-            },
-            semantic_states: PocSemanticStates {
-                orbital: OrbitalClassification::GravitationalTrajectory,
-            },
-        })
-    }
-
     pub fn from_content(content: PocContent) -> Result<Self, PocUniverseError> {
         validate_initial_configuration(&content)?;
         Ok(Self {
-            scale_domains: [MASS_SCALE],
+            scale_domains: [POC_SCALE],
             content,
         })
     }
@@ -258,17 +186,6 @@ impl PocUniverseDefinition {
         initial_orbital_semantic_state(self.content.semantic_states.orbital.clone())
     }
 
-    pub fn with_settings(mut self, settings: GravitySettings) -> Result<Self, PocUniverseError> {
-        self.content.kernels.gravity = settings;
-        validate_initial_configuration(&self.content)?;
-        Ok(self)
-    }
-
-    pub fn with_orbital_classifier(mut self, classifier: OrbitalClassifierDefinition) -> Self {
-        self.content.classifiers.orbital = classifier;
-        self
-    }
-
     /// Descriptions and install behavior both derive from these same named
     /// POC content categories.
     pub fn inventory(&self) -> DefinitionInventory {
@@ -288,19 +205,6 @@ impl PocUniverseDefinition {
                 crate::usf_content::semantic_states::orbit::OrbitalClassification::definition(),
             ],
         }
-    }
-}
-
-impl UniverseComposition for PocUniverseDefinition {
-    type Scale = PocScale;
-    type InstallError = PocUniverseError;
-
-    fn scale_domains(&self) -> &[Self::Scale] {
-        self.scale_domains()
-    }
-
-    fn install(&self, seed: u64, world: &mut WorldMut<'_>) -> Result<(), Self::InstallError> {
-        crate::ecs_integration::install(world, self, seed)
     }
 }
 
@@ -372,10 +276,4 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         return Err(PocUniverseError::InvalidInitialSemanticState);
     }
     Ok(())
-}
-
-impl Default for PocUniverseDefinition {
-    fn default() -> Self {
-        Self::two_mass_demo()
-    }
 }

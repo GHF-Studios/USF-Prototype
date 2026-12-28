@@ -7,14 +7,15 @@ use usf_core::runtime::{
 };
 
 use super::PocUniverseState;
-use crate::usf_content::universes::poc::MASS_SCALE;
+use crate::usf_content::universes::poc::POC_SCALE;
 use crate::{
     math::Vec3,
     orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::ELEMENTS_PROPERTY_ID,
     },
@@ -31,7 +32,7 @@ pub(super) fn apply(
             value,
         } => {
             let mut candidate = state
-                .point_masses(MASS_SCALE)
+                .point_masses(POC_SCALE)
                 .expect("the POC installs PointMass Phenomena at Scale 0");
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
@@ -61,7 +62,7 @@ pub(super) fn apply(
                 .checked_add(1)
                 .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
             let mut candidate = state
-                .point_masses(MASS_SCALE)
+                .point_masses(POC_SCALE)
                 .expect("the POC installs PointMass Phenomena at Scale 0");
             match type_id.as_str() {
                 POINT_MASS_TYPE_ID => candidate.push(parse_point_mass_properties(id, properties)?),
@@ -75,7 +76,7 @@ pub(super) fn apply(
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
             state.require_mass_phenomenon(phenomenon_id)?;
             let candidate = state
-                .point_masses(MASS_SCALE)
+                .point_masses(POC_SCALE)
                 .expect("the POC installs PointMass Phenomena at Scale 0")
                 .into_iter()
                 .filter(|body| body.id() != phenomenon_id)
@@ -103,7 +104,7 @@ pub(super) fn apply(
             let elements_value = orbital_elements_edit(&current_value, &value)?;
             let elements = parse_orbital_elements(elements_value)?;
             let masses = state
-                .point_masses(MASS_SCALE)
+                .point_masses(POC_SCALE)
                 .expect("the POC installs PointMass Phenomena at Scale 0");
             if subject != super::observation::semantic_subject_snapshot(semantic_state.subject())
                 || semantic_state.subject().pair().is_none()

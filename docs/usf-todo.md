@@ -24,8 +24,8 @@
 
 ## 1. POC scenarios and content authoring — progressive validation
 
-- [ ] Make scenario composition easy to read as typed Rust content groups for Phenomena, Fields, Semantic States, Classifiers, Kernels, and Universe composition; do not introduce a graph authoring tool or a heterogeneous content-unit registry.
-- [ ] Keep the two-spherical-mass scene as the smallest runnable scenario and keep its gravity transition representative of the real POC path.
+- [x] Make scenario composition easy to read as typed Rust content groups for Phenomena, Fields, Semantic States, Classifiers, Kernels, and Universe composition; do not introduce a graph authoring tool or a heterogeneous content-unit registry. Each scenario now lives in its own POC `*.scenario.rs` content module and constructs a complete validated `PocContent` value.
+- [x] Keep the two-spherical-mass scene as the smallest runnable scenario and keep its gravity transition representative of the real POC path. It is an explicit scenario factory, not an implicit `Default` Universe or a scene hidden in `POC.universe.rs`.
 - [x] Add a POC-owned typed scenario catalog and scenario selection/reset to the runtime workbench. A scenario constructs and validates candidate state before replacing the current run; reset restores the selected scenario. Keep scenario execution and data in the POC, selection UI downstream.
 - [ ] Leave an external scenario file format open until a typed Rust catalog proves insufficient for the actual authored body lists. If external data becomes necessary, define how it references executable Field, Phenomenon, Classifier, and Kernel content.
 - [x] Add the **named Solar System** as a required later POC acceptance scenario: the Sun, eight planets, Earth's Moon, and a selected, explicitly named set of additional moons, dwarf planets, and large asteroids. Stage the collection if that keeps the first complete version reviewable.
@@ -73,7 +73,7 @@
 - [ ] Keep typed POC content, gravitational laws, orbital classification policy, scenario data, and cross-layer transition decisions out of Core.
 - [ ] Promote a new Core contract only when a concrete content scenario needs it and the contract clarifies a behavior/invariant used beyond one POC implementation.
 - [ ] Keep Bevy ECS/App scheduling and hosting in the USF ECS/App substrate; do not confuse the host runtime with the Universe's domain definition.
-- [x] Give the POC ECS integration separate named modules for initial installation, schedule/tick orchestration, read-only ECS projection, and accepted publication. Keep the publication preflight and write sequence under one POC authority.
+- [x] Give the POC ECS integration separate named modules for composition installation, schedule/tick orchestration, read-only ECS projection, POC transition resources, and accepted publication. Keep preflight and all accepted writes under one publication authority.
 - [ ] Keep workbench runtime observations and commands downstream of Core and the POC; it may request supported state changes but cannot rebuild authoritative Fields or invent simulation semantics.
 
 ## 6. Workbench and review quality

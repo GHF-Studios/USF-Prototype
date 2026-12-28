@@ -2,6 +2,23 @@
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
+## Implementation update — explicit scenario ownership (28 December 2026)
+
+The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`
+module beside `SolarSystem.scenario.rs`. Scenario-local names and initial IDs
+live with that scenario. `PocUniverseDefinition` no longer supplies an implicit
+default scene or a two-mass-specific constructor, and its unused partial
+construction/mutation helpers were removed; each scenario builds the complete
+typed `PocContent` and passes it through the same validation path. The
+`UniverseComposition` implementation moved into `ecs_integration/install.rs`,
+so the authored Universe file does not itself implement its Bevy/USF ECS
+installation boundary. This makes ownership clearer without introducing a
+scenario registry beyond the typed `PocScenario` catalog.
+
+The current scale constant is named `POC_SCALE`, because the one declared
+scale covers the whole POC composition rather than the Mass Field alone. This
+is a naming correction; the POC still declares exactly its existing scale.
+
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
 ## Discussion checkpoint — cross-layer creation and inference (28 December 2026)
@@ -23,7 +40,7 @@ Do not conflate an expected semantic result with a failed simulation operation. 
 
 Current repository evidence exposes both progress and remaining gaps. The default two-mass scene uses POC-authored `SphericalMassCreation` records: each supplies Phenomenon name metadata and the associated mass procedure, from which the POC classifier establishes accepted `SphericalMass` Semantic State. Runtime layers remain separate, and the same logical ID connects the values. The `Mass Field` contains procedures, not Phenomena or names. The POC also permits Field-originating procedures without a rich creation record. Its current policy allocates their logical `PhenomenonId` before an entity exists, so classification and a later materialization can refer to the same intended object. That is a scoped POC choice; distinct contribution identity and general one-to-many relations remain open if a scenario needs independent lifetimes or multiple manifestations. The complete current information-preservation table is recorded in [`usf-poc/INVARIANTS.md`](../crates/usf-poc/INVARIANTS.md): sampling cannot recover a procedure's identity or name, and a field-originating procedure receives only a generic display fallback if the author supplied no name. Runtime snapshots read authored names from materialized Phenomenon state instead of guessing names from IDs. Runtime removal no longer protects the initial pair: the definition restores those objects only when the scenario is reset. The POC's orbital classifier remains a separate specific case and currently recognizes only a two-body pair; a multi-body scenario can use N-body gravity while reporting trajectory mode rather than recognized orbits for the whole collection.
 
-The POC's Bevy/USF ECS integration is explicitly named at `crates/usf-poc/src/ecs_integration/`. `install.rs` materializes the authored composition, `schedule.rs` registers and orchestrates a tick, `observe.rs` projects accepted ECS state read-only, and `mod.rs` owns preflighted accepted publication. This does not move gravity's domain meaning into the integration: Mass/Gravity Fields, the classifier, kernel, and orbital Semantic State remain POC content and supporting algorithms. A separate 1,000-transition headless probe found exact position, velocity, radius, and density agreement among all 36 accepted mass Semantic States, Field procedures, and exposed PointMass values. This supports the current POC contract only.
+The POC's Bevy/USF ECS integration is explicitly named at `crates/usf-poc/src/ecs_integration/`. `install.rs` materializes the authored composition and implements its ECS composition contract, `schedule.rs` registers and orchestrates a tick, `observe.rs` projects accepted ECS state read-only, `publish.rs` owns preflight plus the accepted write sequence, and `resources.rs` owns the POC transition resource wrapper. `mod.rs` is a small internal facade. This does not move gravity's domain meaning into the integration: Mass/Gravity Fields, the classifier, kernel, and orbital Semantic State remain POC content and supporting algorithms. A separate 1,000-transition headless probe found exact position, velocity, radius, and density agreement among all 36 accepted mass Semantic States, Field procedures, and exposed PointMass values. This supports the current POC contract only.
 
 Orbital diagnostics now distinguish a measured zero perturbation ratio from a ratio that was never evaluated. The exact isolated two-body scene reports `0.000e0`; the 36-body Solar System reports “perturbation ratio not evaluated” because the current classifier does not select a pair from a many-body source set. This fixes an observation error without changing the model-selection rule. The broader gap remains: the POC currently has one Universe-wide orbital classification and cannot represent multiple osculating pair descriptions. JPL's terminology supports keeping these questions separate: osculating elements describe an epoch-specific two-body conic, while the actual perturbed state is propagated as an N-body trajectory ([JPL orbit guide](https://ssd.jpl.nasa.gov/orbits_doc.html), [JPL FAQ](https://ssd.jpl.nasa.gov/faq.html)). Any future multi-body orbital-semantic design must say whether its accepted state means instantaneous osculating geometry, a persistence-qualified approximate relation, or eligibility for exclusive two-body evolution; these are not interchangeable. The POC currently implements the last of those for one isolated pair.
 

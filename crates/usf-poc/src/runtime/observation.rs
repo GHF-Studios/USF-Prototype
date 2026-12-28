@@ -16,8 +16,9 @@ use crate::{
             mass::{MassContributionField, MassField},
         },
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -25,7 +26,7 @@ use crate::{
 
 use super::PocUniverseState;
 use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITION_ID;
-use crate::usf_content::universes::poc::MASS_SCALE;
+use crate::usf_content::universes::poc::POC_SCALE;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     let scale = PocUniverseState::selected_scale(context);
@@ -35,7 +36,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .semantic_state()
         .expect("the POC installs its orbital Semantic State");
     let masses = state
-        .point_masses(MASS_SCALE)
+        .point_masses(POC_SCALE)
         .expect("the POC installs PointMass Phenomena at Scale 0");
     let names = crate::ecs_integration::point_mass_names(state.runtime.world());
     let scale_labels = state
@@ -116,7 +117,7 @@ fn field_snapshots(
     state: &PocUniverseState,
     scale: Option<crate::usf_content::universes::poc::PocScale>,
 ) -> Vec<FieldSnapshot> {
-    let Some(scale) = scale.filter(|scale| *scale == MASS_SCALE) else {
+    let Some(scale) = scale.filter(|scale| *scale == POC_SCALE) else {
         return Vec::new();
     };
     let label = scale.label().to_string();
@@ -147,49 +148,53 @@ fn field_snapshots(
 fn field_contribution_snapshots(state: &PocUniverseState) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
     let procedures: Vec<FieldProcedureSnapshot> =
-        crate::ecs_integration::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
-            .map(|field| {
-                field
-                    .representation()
-                    .contributions()
-                    .iter()
-                    .map(|contribution| FieldProcedureSnapshot {
-                        id: contribution.identity.get().to_string(),
-                        value: InspectableValue::Record {
-                            type_name: "UniformSphereMassProcedure".into(),
-                            fields: vec![
-                                (
-                                    "center".into(),
-                                    InspectableValue::Vector(contribution.position.0.to_vec()),
-                                ),
-                                (
-                                    "velocity".into(),
-                                    InspectableValue::Vector(contribution.velocity.0.to_vec()),
-                                ),
-                                (
-                                    "radius".into(),
-                                    InspectableValue::Scalar(contribution.radius),
-                                ),
-                                (
-                                    "average_density".into(),
-                                    InspectableValue::Scalar(contribution.average_density),
-                                ),
-                                (
-                                    "total_mass".into(),
-                                    contribution
-                                        .total_mass()
-                                        .map_or(InspectableValue::None, InspectableValue::Scalar),
-                                ),
-                            ],
-                        },
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        crate::ecs_integration::field_instance::<MassField>(
+            &state.runtime.world(),
+            field_id.as_str(),
+        )
+        .map(|field| {
+            field
+                .representation()
+                .contributions()
+                .iter()
+                .map(|contribution| FieldProcedureSnapshot {
+                    id: contribution.identity.get().to_string(),
+                    value: InspectableValue::Record {
+                        type_name: "UniformSphereMassProcedure".into(),
+                        fields: vec![
+                            (
+                                "center".into(),
+                                InspectableValue::Vector(contribution.position.0.to_vec()),
+                            ),
+                            (
+                                "velocity".into(),
+                                InspectableValue::Vector(contribution.velocity.0.to_vec()),
+                            ),
+                            (
+                                "radius".into(),
+                                InspectableValue::Scalar(contribution.radius),
+                            ),
+                            (
+                                "average_density".into(),
+                                InspectableValue::Scalar(contribution.average_density),
+                            ),
+                            (
+                                "total_mass".into(),
+                                contribution
+                                    .total_mass()
+                                    .map_or(InspectableValue::None, InspectableValue::Scalar),
+                            ),
+                        ],
+                    },
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let mut procedures = procedures;
-    if let Some(field) =
-        crate::ecs_integration::field_instance::<MassField>(&state.runtime.world(), field_id.as_str())
-    {
+    if let Some(field) = crate::ecs_integration::field_instance::<MassField>(
+        &state.runtime.world(),
+        field_id.as_str(),
+    ) {
         procedures.insert(
             0,
             FieldProcedureSnapshot {
@@ -343,10 +348,7 @@ fn simulation_status(semantic: &OrbitalCoordinator) -> String {
         || "perturbation ratio not evaluated".to_owned(),
         |ratio| format!("perturbation ratio {ratio:.3e}"),
     );
-    format!(
-        "Ready · {} · {}",
-        semantic.diagnostics.reason, perturbation
-    )
+    format!("Ready · {} · {}", semantic.diagnostics.reason, perturbation)
 }
 
 pub(super) fn mass_field_snapshot(field: &FieldInstance<MassField>, scale: &str) -> FieldSnapshot {

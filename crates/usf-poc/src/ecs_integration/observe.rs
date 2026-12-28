@@ -9,8 +9,8 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     Entity, EntityRef, TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::{
@@ -21,8 +21,8 @@ use crate::{
         phenomena::point_mass::{PhenomenonName, PointMass, PointMassBody},
         semantic_states::{
             orbit::{
-                OrbitalClassification, OrbitalClassificationSubject, OrbitalSemanticStateInstance,
-                ORBITAL_CLASSIFICATION_INSTANCE_ID,
+                ORBITAL_CLASSIFICATION_INSTANCE_ID, OrbitalClassification,
+                OrbitalClassificationSubject, OrbitalSemanticStateInstance,
             },
             spherical_mass::SphericalMass,
         },

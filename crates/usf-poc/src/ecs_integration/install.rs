@@ -1,20 +1,34 @@
 //! Initial materialization of one authored POC Universe into USF ECS.
 
+use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation},
     WorldMut,
+    semantic::{AcceptedSemanticState, FieldRepresentation},
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
-    runtime::transition::{prepare_field_instances, PocTransitionState},
+    runtime::transition::{PocTransitionState, prepare_field_instances},
     usf_content::{
         phenomena::point_mass::PointMass,
-        universes::poc::{PocUniverseDefinition, PocUniverseError},
+        universes::poc::{PocScale, PocUniverseDefinition, PocUniverseError},
     },
 };
 
 use super::PocTransitionResource;
+
+impl UniverseComposition for PocUniverseDefinition {
+    type Scale = PocScale;
+    type InstallError = PocUniverseError;
+
+    fn scale_domains(&self) -> &[Self::Scale] {
+        PocUniverseDefinition::scale_domains(self)
+    }
+
+    fn install(&self, seed: u64, world: &mut WorldMut<'_>) -> Result<(), Self::InstallError> {
+        install(world, self, seed)
+    }
+}
 
 pub(crate) fn install(
     world: &mut WorldMut<'_>,

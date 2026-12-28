@@ -26,10 +26,18 @@ are not universal policies imposed by USF Core or USF ECS.
   remains the default; `SolarSystem` is a second POC-authored scenario, not a
   workbench fixture. The generic workbench receives factories, not POC body
   records.
+- Each starting composition is authored in its own `*.scenario.rs` content
+  module and explicitly calls `PocUniverseDefinition::from_content`. The
+  Universe definition has no implicit `Default` scene or scenario-specific
+  convenience constructor; scenario data and stable initial IDs belong to the
+  scenario that owns them.
 - The Solar System scenario stores 36 named spherical-mass creations from a
   pinned same-epoch JPL state-vector import. Its units are AU, days, and
   solar-mass ratios; the source/query and physical-value provenance are
   recorded in `docs/usf-solar-system-scenario.md`.
+- The single currently authored POC scale is `POC_SCALE`; it applies to the
+  whole composed Universe, not specifically to mass. The scale label is
+  content-owned and is not an implicit Core range or a runtime loop index.
 - A Mass procedure remains distinct from both its accepted SphericalMass
   Semantic State and its PointMass Phenomenon manifestation. For this POC, a
   logical Phenomenon identity is allocated when a procedure is authored, even
