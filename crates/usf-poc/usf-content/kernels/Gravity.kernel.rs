@@ -1,5 +1,6 @@
 use crate::{
     fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
+    fields::spatial_index::SphericalMassIndex,
     math::Vec3,
     usf_content::fields::{
         gravity::GravitationalField,
@@ -43,6 +44,11 @@ impl From<MassFieldError> for GravityError {
 pub const DEFINITION_ID: &str = "gravity-interaction";
 pub const INPUT_FIELD_IDS: &[&str] = &[MassField::DEFINITION_ID];
 pub const OUTPUT_FIELD_IDS: &[&str] = &[GravitationalField::DEFINITION_ID];
+
+/// Barnes–Hut opening criterion used by the POC's spatial Gravity Field.
+/// Smaller values visit more cells and improve accuracy; larger values accept
+/// more distant aggregate cells.
+const TREE_OPENING_ANGLE: f64 = 0.5;
 
 /// Numerical controls for this POC's gravity integration.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -349,8 +355,11 @@ fn evaluate_sources(
         GravitationalField {
             baseline_acceleration,
             contributions: contributions.to_vec(),
+            spatial_index: SphericalMassIndex::new(contributions)
+                .map_err(|_| GravityError::NumericalOverflow)?,
             gravitational_constant,
             softening,
+            opening_angle: TREE_OPENING_ANGLE,
         },
     ))
 }

@@ -1,4 +1,4 @@
-use crate::math::Vec3;
+use crate::{fields::spatial_index::SphericalMassIndex, math::Vec3};
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::FieldRead;
 
@@ -64,6 +64,7 @@ pub struct MassField {
     /// Durable root contribution for the POC's otherwise empty mass Field.
     baseline_density: f64,
     contributions: Vec<MassContribution>,
+    spatial_index: SphericalMassIndex,
 }
 impl MassField {
     /// Stable content identity shared with the authored definition inventory.
@@ -86,9 +87,12 @@ impl MassField {
         {
             return Err(MassFieldError::InvalidContribution);
         }
+        let spatial_index = SphericalMassIndex::new(&contributions)
+            .map_err(|_| MassFieldError::NumericalOverflow)?;
         Ok(Self {
             baseline_density,
             contributions,
+            spatial_index,
         })
     }
 
@@ -126,19 +130,10 @@ impl FieldRead for MassField {
         if !position.is_finite() {
             return Err(MassFieldError::InvalidSamplePosition);
         }
-        let mut density = self.baseline_density;
-        for contribution in &self.contributions {
-            let distance_squared = contribution.position.subtract(*position).squared_length();
-            if !distance_squared.is_finite() {
-                return Err(MassFieldError::NumericalOverflow);
-            }
-            if distance_squared <= contribution.radius.powi(2) {
-                density += contribution.average_density;
-                if !density.is_finite() {
-                    return Err(MassFieldError::NumericalOverflow);
-                }
-            }
-        }
+        let density = self
+            .spatial_index
+            .density_at(&self.contributions, *position, self.baseline_density)
+            .map_err(|_| MassFieldError::NumericalOverflow)?;
         Ok(Some(if density == 0.0 { 0.0 } else { density }))
     }
 }

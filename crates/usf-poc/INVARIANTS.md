@@ -40,8 +40,12 @@ universal policies imposed by USF Core or USF ECS.
   procedure; the Phenomenon bundle is derived from that accepted value. The
   transition applies those changes to the accepted Field procedure set, checks
   target entities and components before the first write, then publishes under
-  exclusive World access. Gravity still evaluates the full participating
-  source set where the physical interaction requires it.
+  exclusive World access. The derived Field rebuilds a spatial octree from the
+  accepted procedures. Nearby interactions are evaluated against exact sphere
+  procedures; distant cells use a Barnes–Hut monopole approximation. Thus a
+  tick does not directly sum every source for every target in ordinary spatial
+  distributions. Two-body and crowded local leaves still use direct evaluation,
+  and degenerate distributions can degrade toward a full scan.
 - When a runtime command edits a PointMass property, the POC resolves the edit
   through the associated accepted SphericalMass value and publishes all
   resulting representations together. Removing a non-permanent Phenomenon

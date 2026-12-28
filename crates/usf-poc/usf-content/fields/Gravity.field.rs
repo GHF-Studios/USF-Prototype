@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3, usf_content::fields::mass::MassContribution,
+    fields::spatial_index::SphericalMassIndex, math::Vec3,
     usf_content::kernels::gravity::GravityError,
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
@@ -11,9 +11,11 @@ use usf_core::field::FieldRead;
 pub struct GravitationalField {
     /// Durable root contribution for a universe with no mass procedures.
     pub(crate) baseline_acceleration: Vec3,
-    pub(crate) contributions: Vec<MassContribution>,
+    pub(crate) contributions: Vec<crate::usf_content::fields::mass::MassContribution>,
+    pub(crate) spatial_index: SphericalMassIndex,
     pub(crate) gravitational_constant: f64,
     pub(crate) softening: Option<f64>,
+    pub(crate) opening_angle: f64,
 }
 impl GravitationalField {
     /// Stable content identity shared with the authored definition inventory.
@@ -35,7 +37,7 @@ impl GravitationalField {
             rust_type: std::any::type_name::<Self>().into(),
             address_type: std::any::type_name::<Vec3>().into(),
             value_type: std::any::type_name::<Vec3>().into(),
-            description: "Continuous acceleration Field with a zero-acceleration root baseline, derived from uniform spherical mass procedures; optional numerical softening is applied in N-body mode.".into(),
+            description: "Continuous acceleration Field with a zero-acceleration root baseline, derived from uniform spherical mass procedures through a spatial tree; nearby interactions are exact and distant cells use a Barnes–Hut monopole approximation.".into(),
             kind: FieldDefinitionKind::Computed,
             source_field_ids: Self::SOURCE_FIELD_IDS.iter().map(|id| (*id).into()).collect(),
         }
@@ -45,43 +47,16 @@ impl GravitationalField {
         if !position.is_finite() {
             return Err(GravityError::InvalidSamplePosition);
         }
-        self.contributions
-            .iter()
-            .try_fold(self.baseline_acceleration, |total, contribution| {
-                let displacement = contribution.position.subtract(position);
-                let distance_squared = displacement.squared_length();
-                if !distance_squared.is_finite() {
-                    return Err(GravityError::NumericalOverflow);
-                }
-                let distance = distance_squared.sqrt();
-                let mass = contribution
-                    .total_mass()
-                    .ok_or(GravityError::InvalidMassContribution)?;
-                let enclosed_mass = if distance < contribution.radius {
-                    mass * (distance / contribution.radius).powi(3)
-                } else {
-                    mass
-                };
-                let softened_distance_squared =
-                    self.softening.map_or(distance_squared, |softening| {
-                        distance_squared + softening * softening
-                    });
-                if !enclosed_mass.is_finite() || !softened_distance_squared.is_finite() {
-                    return Err(GravityError::NumericalOverflow);
-                }
-                let scale = if distance_squared == 0.0 {
-                    0.0
-                } else {
-                    self.gravitational_constant * enclosed_mass
-                        / softened_distance_squared.powf(1.5)
-                };
-                let next = total.add(displacement.scale(scale));
-                if scale.is_finite() && next.is_finite() {
-                    Ok(next)
-                } else {
-                    Err(GravityError::NumericalOverflow)
-                }
-            })
+        self.spatial_index
+            .acceleration_at(
+                &self.contributions,
+                position,
+                self.gravitational_constant,
+                self.softening,
+                self.opening_angle,
+                self.baseline_acceleration,
+            )
+            .map_err(|_| GravityError::NumericalOverflow)
     }
 }
 impl FieldRead for GravitationalField {

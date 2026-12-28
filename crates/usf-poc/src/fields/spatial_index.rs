@@ -1,0 +1,385 @@
+//! Derived spatial acceleration structure for spherical Mass Field procedures.
+//!
+//! The procedure slice remains authoritative. This octree is rebuilt from
+//! that slice when a Field representation is prepared and is only an index for
+//! spatial queries: density uses sphere-aware broad-phase pruning, while
+//! gravity uses exact leaf interactions and Barnes–Hut monopoles for distant
+//! cells.
+
+use crate::{math::Vec3, usf_content::fields::mass::MassContribution};
+
+const LEAF_CAPACITY: usize = 8;
+const MAX_DEPTH: u8 = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SpatialIndexError {
+    InvalidContribution,
+    NumericalOverflow,
+}
+
+#[derive(Clone)]
+pub(crate) struct SphericalMassIndex {
+    root: Option<Box<Node>>,
+}
+
+#[derive(Clone)]
+struct Node {
+    center: Vec3,
+    half_extent: f64,
+    max_radius: f64,
+    total_mass: f64,
+    center_of_mass: Vec3,
+    indices: Vec<usize>,
+    children: [Option<Box<Node>>; 8],
+}
+
+impl SphericalMassIndex {
+    pub(crate) fn new(contributions: &[MassContribution]) -> Result<Self, SpatialIndexError> {
+        if contributions
+            .iter()
+            .any(|contribution| !contribution.is_valid())
+        {
+            return Err(SpatialIndexError::InvalidContribution);
+        }
+
+        let root = if contributions.is_empty() {
+            None
+        } else {
+            let (center, half_extent) = root_cube(&contributions)?;
+            let indices = (0..contributions.len()).collect();
+            Some(Box::new(Node::build(
+                &contributions,
+                center,
+                half_extent,
+                indices,
+                0,
+            )?))
+        };
+
+        Ok(Self { root })
+    }
+
+    pub(crate) fn density_at(
+        &self,
+        contributions: &[MassContribution],
+        position: Vec3,
+        baseline_density: f64,
+    ) -> Result<f64, SpatialIndexError> {
+        let mut density = baseline_density;
+        if let Some(root) = &self.root {
+            root.add_density(contributions, position, &mut density)?;
+        }
+        density
+            .is_finite()
+            .then_some(density)
+            .ok_or(SpatialIndexError::NumericalOverflow)
+    }
+
+    pub(crate) fn acceleration_at(
+        &self,
+        contributions: &[MassContribution],
+        position: Vec3,
+        gravitational_constant: f64,
+        softening: Option<f64>,
+        opening_angle: f64,
+        baseline: Vec3,
+    ) -> Result<Vec3, SpatialIndexError> {
+        let mut acceleration = baseline;
+        if let Some(root) = &self.root {
+            root.add_acceleration(
+                contributions,
+                position,
+                gravitational_constant,
+                softening,
+                opening_angle,
+                &mut acceleration,
+            )?;
+        }
+        acceleration
+            .is_finite()
+            .then_some(acceleration)
+            .ok_or(SpatialIndexError::NumericalOverflow)
+    }
+}
+
+impl Node {
+    fn build(
+        contributions: &[MassContribution],
+        center: Vec3,
+        half_extent: f64,
+        indices: Vec<usize>,
+        depth: u8,
+    ) -> Result<Self, SpatialIndexError> {
+        let mut total_mass = 0.0;
+        let mut weighted_position = Vec3([0.0; 3]);
+        let mut max_radius: f64 = 0.0;
+        for &index in &indices {
+            let contribution = contributions[index];
+            let mass = contribution
+                .total_mass()
+                .ok_or(SpatialIndexError::InvalidContribution)?;
+            total_mass += mass;
+            weighted_position = weighted_position.add(contribution.position.scale(mass));
+            max_radius = max_radius.max(contribution.radius);
+        }
+        if !total_mass.is_finite() || !weighted_position.is_finite() {
+            return Err(SpatialIndexError::NumericalOverflow);
+        }
+        let center_of_mass = if total_mass > 0.0 {
+            weighted_position.scale(total_mass.recip())
+        } else {
+            center
+        };
+        if !center_of_mass.is_finite() {
+            return Err(SpatialIndexError::NumericalOverflow);
+        }
+
+        let can_split = indices.len() > LEAF_CAPACITY
+            && depth < MAX_DEPTH
+            && half_extent > 0.0
+            && half_extent.is_finite();
+        let mut children = std::array::from_fn(|_| None);
+        let mut leaf_indices = indices;
+
+        if can_split {
+            let child_half = half_extent * 0.5;
+            let mut buckets: [Vec<usize>; 8] = std::array::from_fn(|_| Vec::new());
+            for index in &leaf_indices {
+                let position = contributions[*index].position;
+                let octant = usize::from(position.0[0] >= center.0[0])
+                    | (usize::from(position.0[1] >= center.0[1]) << 1)
+                    | (usize::from(position.0[2] >= center.0[2]) << 2);
+                buckets[octant].push(*index);
+            }
+
+            let largest_bucket = buckets.iter().map(Vec::len).max().unwrap_or_default();
+            if largest_bucket < leaf_indices.len() {
+                leaf_indices.clear();
+                for (octant, bucket) in buckets.into_iter().enumerate() {
+                    if bucket.is_empty() {
+                        continue;
+                    }
+                    let child_center = Vec3(std::array::from_fn(|axis| {
+                        center.0[axis]
+                            + if octant & (1 << axis) == 0 {
+                                -child_half
+                            } else {
+                                child_half
+                            }
+                    }));
+                    children[octant] = Some(Box::new(Self::build(
+                        contributions,
+                        child_center,
+                        child_half,
+                        bucket,
+                        depth + 1,
+                    )?));
+                }
+            }
+        }
+
+        Ok(Self {
+            center,
+            half_extent,
+            max_radius,
+            total_mass,
+            center_of_mass,
+            indices: leaf_indices,
+            children,
+        })
+    }
+
+    fn add_density(
+        &self,
+        contributions: &[MassContribution],
+        position: Vec3,
+        density: &mut f64,
+    ) -> Result<(), SpatialIndexError> {
+        let outside_distance_squared =
+            squared_distance_to_cube(position, self.center, self.half_extent);
+        if !outside_distance_squared.is_finite() {
+            return Err(SpatialIndexError::NumericalOverflow);
+        }
+        if outside_distance_squared > self.max_radius * self.max_radius {
+            return Ok(());
+        }
+
+        if self.is_leaf() {
+            for &index in &self.indices {
+                let contribution = contributions[index];
+                let distance_squared = contribution.position.subtract(position).squared_length();
+                if !distance_squared.is_finite() {
+                    return Err(SpatialIndexError::NumericalOverflow);
+                }
+                if distance_squared <= contribution.radius * contribution.radius {
+                    *density += contribution.average_density;
+                    if !density.is_finite() {
+                        return Err(SpatialIndexError::NumericalOverflow);
+                    }
+                }
+            }
+            return Ok(());
+        }
+
+        for child in self.children.iter().flatten() {
+            child.add_density(contributions, position, density)?;
+        }
+        Ok(())
+    }
+
+    fn add_acceleration(
+        &self,
+        contributions: &[MassContribution],
+        position: Vec3,
+        gravitational_constant: f64,
+        softening: Option<f64>,
+        opening_angle: f64,
+        acceleration: &mut Vec3,
+    ) -> Result<(), SpatialIndexError> {
+        if self.total_mass == 0.0 {
+            return Ok(());
+        }
+
+        let to_center_of_mass = self.center_of_mass.subtract(position);
+        let distance_squared = to_center_of_mass.squared_length();
+        if !distance_squared.is_finite() {
+            return Err(SpatialIndexError::NumericalOverflow);
+        }
+        let distance = distance_squared.sqrt();
+        let node_radius = 3.0_f64.sqrt() * self.half_extent;
+        let far_from_sources = distance > node_radius + self.max_radius;
+        let may_aggregate = !self.is_leaf()
+            && far_from_sources
+            && distance > 0.0
+            && (2.0 * self.half_extent) / distance < opening_angle;
+
+        if may_aggregate {
+            add_point_mass_acceleration(
+                acceleration,
+                to_center_of_mass,
+                self.total_mass,
+                gravitational_constant,
+                softening,
+            )?;
+            return Ok(());
+        }
+
+        if self.is_leaf() {
+            for &index in &self.indices {
+                add_sphere_acceleration(
+                    acceleration,
+                    contributions[index],
+                    position,
+                    gravitational_constant,
+                    softening,
+                )?;
+            }
+        } else {
+            for child in self.children.iter().flatten() {
+                child.add_acceleration(
+                    contributions,
+                    position,
+                    gravitational_constant,
+                    softening,
+                    opening_angle,
+                    acceleration,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn is_leaf(&self) -> bool {
+        self.children.iter().all(Option::is_none)
+    }
+}
+
+fn root_cube(contributions: &[MassContribution]) -> Result<(Vec3, f64), SpatialIndexError> {
+    let mut minimum = contributions[0].position.0;
+    let mut maximum = minimum;
+    let mut largest_radius: f64 = 0.0;
+    for contribution in contributions {
+        for axis in 0..3 {
+            minimum[axis] = minimum[axis].min(contribution.position.0[axis]);
+            maximum[axis] = maximum[axis].max(contribution.position.0[axis]);
+        }
+        largest_radius = largest_radius.max(contribution.radius);
+    }
+    let center = Vec3(std::array::from_fn(|axis| {
+        minimum[axis] * 0.5 + maximum[axis] * 0.5
+    }));
+    let span = std::array::from_fn::<_, 3, _>(|axis| maximum[axis] * 0.5 - minimum[axis] * 0.5);
+    let half_extent = span.into_iter().fold(0.0_f64, f64::max).max(largest_radius);
+    if !center.is_finite() || !half_extent.is_finite() {
+        return Err(SpatialIndexError::NumericalOverflow);
+    }
+    Ok((center, half_extent))
+}
+
+fn squared_distance_to_cube(position: Vec3, center: Vec3, half_extent: f64) -> f64 {
+    let mut distance_squared = 0.0;
+    for axis in 0..3 {
+        let offset = (position.0[axis] - center.0[axis]).abs() - half_extent;
+        if offset > 0.0 {
+            distance_squared += offset * offset;
+        }
+    }
+    distance_squared
+}
+
+fn add_sphere_acceleration(
+    acceleration: &mut Vec3,
+    contribution: MassContribution,
+    position: Vec3,
+    gravitational_constant: f64,
+    softening: Option<f64>,
+) -> Result<(), SpatialIndexError> {
+    let displacement = contribution.position.subtract(position);
+    let distance_squared = displacement.squared_length();
+    if !distance_squared.is_finite() {
+        return Err(SpatialIndexError::NumericalOverflow);
+    }
+    let distance = distance_squared.sqrt();
+    let mass = contribution
+        .total_mass()
+        .ok_or(SpatialIndexError::InvalidContribution)?;
+    let enclosed_mass = if distance < contribution.radius {
+        mass * (distance / contribution.radius).powi(3)
+    } else {
+        mass
+    };
+    add_point_mass_acceleration(
+        acceleration,
+        displacement,
+        enclosed_mass,
+        gravitational_constant,
+        softening,
+    )
+}
+
+fn add_point_mass_acceleration(
+    acceleration: &mut Vec3,
+    displacement: Vec3,
+    mass: f64,
+    gravitational_constant: f64,
+    softening: Option<f64>,
+) -> Result<(), SpatialIndexError> {
+    let distance_squared = displacement.squared_length();
+    let softened_distance_squared = softening.map_or(distance_squared, |softening| {
+        distance_squared + softening * softening
+    });
+    if !distance_squared.is_finite() || !softened_distance_squared.is_finite() {
+        return Err(SpatialIndexError::NumericalOverflow);
+    }
+    let scale = if distance_squared == 0.0 {
+        0.0
+    } else {
+        gravitational_constant * mass / softened_distance_squared.powf(1.5)
+    };
+    let next = acceleration.add(displacement.scale(scale));
+    if !scale.is_finite() || !next.is_finite() {
+        return Err(SpatialIndexError::NumericalOverflow);
+    }
+    *acceleration = next;
+    Ok(())
+}

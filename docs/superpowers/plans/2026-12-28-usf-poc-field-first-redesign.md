@@ -114,7 +114,7 @@
 
 - [x] Make the Gravity Field's empty baseline return zero acceleration and derive arbitrary-address samples from current Mass procedures.
 - [x] Reuse the current gravity law while changing the defining source path to authored/accepted Mass procedures rather than a Phenomenon-membership relation.
-- [x] Change the gravity transition to compute from accepted mass semantic values and emit per-identity procedure/semantic Upsert or Remove changes. Gravity still evaluates all physically interacting sources.
+- [x] Change the gravity transition to compute from accepted mass semantic values and emit per-identity procedure/semantic Upsert or Remove changes. The derived Gravity Field builds a spatial hierarchy from those procedures; nearby cells are exact and distant cells may be aggregated under its Barnes–Hut opening criterion.
 - [x] Keep orbit detection as classification with retained evidence and preserve live body state on classification entry.
 - [ ] Remove redundant orbit/field helpers that only exist to reconstruct canonical Mass Field input from all Phenomena.
 - [x] Compile after each coherent content slice; add no tests.
