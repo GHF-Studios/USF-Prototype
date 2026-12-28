@@ -10,7 +10,11 @@ use usf_core::phenomenon::PhenomenonId;
 use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
-    orbit::{mechanics, OrbitalCoordinator},
+    orbit::{
+        mechanics,
+        model_selection::{self, ActiveModel},
+        OrbitalCoordinator,
+    },
     usf_content::{
         kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,
         semantic_states::orbit::OrbitalSemanticStateInstance,
@@ -93,6 +97,7 @@ fn prediction_snapshots(
     let mut prediction_semantic_state = semantic_state.clone();
     let prediction_model = simulation.active_model();
     let prediction_segment = simulation.provenance.segment_id;
+    let can_enter_kepler = model_selection::has_isolated_two_body_sources(current, current);
     let mut prediction_state = current.to_vec();
     let mut future = prediction_state
         .iter()
@@ -102,27 +107,39 @@ fn prediction_snapshots(
         usf_core::field::FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
 
     for step in 1..=PREDICTION_STEPS {
-        let Ok(prepared) = simulation.prepare_step(
-            &prediction_semantic_state,
-            &prediction_state,
-            &source_field,
-            &prediction_state,
-            settings,
-            gravity_baseline_acceleration,
-        ) else {
+        let next = if simulation.active_model() == ActiveModel::SoftenedNBody && !can_enter_kepler {
+            // With a source set that cannot form an isolated pair, orbital
+            // classification cannot change the active model. Keep the same
+            // POC gravity Kernel path and skip coordinator work per preview
+            // step.
+            crate::orbit::evolution::advance_n_body(
+                &prediction_state,
+                &prediction_state,
+                settings,
+                gravity_baseline_acceleration,
+            )
+        } else {
+            simulation.advance_prediction(
+                &mut prediction_semantic_state,
+                &prediction_state,
+                &source_field,
+                &prediction_state,
+                settings,
+                gravity_baseline_acceleration,
+            )
+        };
+        let Ok(next) = next else {
             break;
         };
         // A predicted path is valid only under the model that produced it.
         // Stop at a handoff instead of labeling N-body points as Kepler (or
         // vice versa).
-        if prepared.coordinator.active_model() != prediction_model
-            || prepared.coordinator.provenance.segment_id != prediction_segment
+        if simulation.active_model() != prediction_model
+            || simulation.provenance.segment_id != prediction_segment
         {
             break;
         }
-        prediction_state = prepared.masses;
-        simulation = prepared.coordinator;
-        prediction_semantic_state = prepared.semantic_state;
+        prediction_state = next;
         let time = semantic.provenance.simulation_time + step as f64 * settings.dt;
         for ((_, points), mass) in future.iter_mut().zip(&prediction_state) {
             points.push(TrajectoryPoint {

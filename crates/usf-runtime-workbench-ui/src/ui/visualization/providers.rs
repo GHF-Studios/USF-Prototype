@@ -346,22 +346,27 @@ fn provide_with_camera(
                 .unwrap_or("0");
             let center = vector(&context.location).unwrap_or([0.0; 3]);
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
+            let locations = sampling.locations(center);
+            let addresses = locations
+                .iter()
+                .map(|location| &location[..])
+                .collect::<Vec<_>>();
+            let sampled = state
+                .sample_field_batch(field_id, address, &addresses)
+                .map_err(|error| error.to_string())?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            for location in sampling.locations(center) {
-                let result = state
-                    .sample_field(field_id, address, &location)
-                    .map_err(|error| error.to_string())?
-                    .ok_or_else(|| {
-                        format!("Field `{field_id}` has no representation at `{address}`.")
-                    });
-                let source = SourceIdentity::ComputedField {
-                    field_id: field_id.into(),
-                    address: address.into(),
-                };
+            let source = SourceIdentity::ComputedField {
+                field_id: field_id.into(),
+                address: address.into(),
+            };
+            for (location, sample) in locations.into_iter().zip(sampled) {
+                let result = sample.ok_or_else(|| {
+                    format!("Field `{field_id}` has no representation at `{address}`.")
+                });
                 if matches!(request, ProviderRequest::ComputedVectors { .. }) {
                     vectors.push(WorldSample {
-                        source,
+                        source: source.clone(),
                         phenomenon_id: None,
                         position: location,
                         value: result.as_ref().map_err(Clone::clone).and_then(vec3),
@@ -369,7 +374,7 @@ fn provide_with_camera(
                 } else {
                     let value = result.as_ref().map_err(Clone::clone).and_then(number);
                     scalars.push(WorldSample {
-                        source,
+                        source: source.clone(),
                         phenomenon_id: None,
                         position: location,
                         value,

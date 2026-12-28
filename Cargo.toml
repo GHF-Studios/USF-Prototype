@@ -17,3 +17,9 @@ bevy_app = { version = "=0.20.1", default-features = false }
 variadics_please = "2.0.0"
 usf-core = { path = "crates/usf-core" }
 usf-ecs = { path = "crates/usf-ecs", default-features = false }
+
+# The runtime workbench runs this content crate in development builds. Its
+# numerical simulation and 64-step trajectory preview are interactive hot
+# paths, so keep them optimized even when the surrounding UI stays debuggable.
+[profile.dev.package.usf-poc]
+opt-level = 3

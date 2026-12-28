@@ -44,16 +44,21 @@ checks remain open. The detailed scenario note records both the tick and
 paused-observation evidence.
 
 The paused-workbench diagnosis is a separate budget. A headless diagnostic of
-the current 36-body state measured a 1.08 ms initial observation and 2.60 ms
-observation after 520 steps in Release; Debug measured 31.42 ms and 35.77 ms.
-The initial snapshot includes 64 forecast transitions: temporarily removing
-those transitions reduced Release observation to 0.10 ms, identifying them as
-the dominant cost. The forecast was restored. Exact direct evaluation for
-small source sets, paired evaluation for non-overlapping source/target identity
-sets, borrowed Field sampling, and batched path drawing reduce repeated work
-without suppressing the requested forecast. Field sampling and egui/GPU frame
-costs remain separate, and complete GUI FPS has not yet been measured. Details
-and per-field timings: [`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
+the current 36-body state measured 1.10 ms initial observation and 2.46 ms
+observation after 520 steps in Release; the earlier default Debug build
+measured 31.42 ms and 35.77 ms. With only `usf-poc` optimized in the
+development profile, the corresponding values are 1.21 ms and 2.65 ms. The
+initial snapshot includes 64 forecast transitions: temporarily removing those
+transitions reduced an earlier Release observation to 0.10 ms, identifying them
+as the dominant cost; the forecast was restored. The current forecast still
+performs all 64 transitions. POC transition staging avoids rebuilding identity
+maps when the Phenomenon sequence is unchanged, and the workbench uses a batch
+Field sampling contract so one ECS Field lookup serves all requested sample
+addresses. On this host, 125 Release samples fell from 0.134 ms to 0.055 ms for
+gravity and from 0.093 ms to 0.010 ms for mass. These measurements do not include
+egui layout/tessellation or GPU presentation; full GUI FPS remains unmeasured.
+Details and per-field timings:
+[`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
 
 The original integration diagnostics also include one pinned external endpoint
 check: at JDTDB

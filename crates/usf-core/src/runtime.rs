@@ -28,6 +28,21 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
         scale: &str,
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError>;
+    /// Sample one Field at a batch of addresses, returning one result per
+    /// input address in the same order. Hosts with direct access to the Field
+    /// representation can resolve it once for the whole batch; the default
+    /// preserves compatibility by forwarding individual samples.
+    fn sample_field_batch(
+        &self,
+        field_id: &str,
+        scale: &str,
+        locations: &[&[f64]],
+    ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
+        locations
+            .iter()
+            .map(|location| self.sample_field(field_id, scale, location))
+            .collect()
+    }
     /// Apply content-defined intent. Content validates types, properties, and
     /// lifecycle rules and allocates identities for newly created Phenomena.
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError>;

@@ -163,6 +163,27 @@ where
         .map(|field| field.representation().sample(address))
 }
 
+/// Sample a Field at many addresses after resolving its ECS entity once.
+pub(crate) fn sample_field_batch<R: Field>(
+    world: &WorldRef<'_>,
+    id: &str,
+    addresses: impl IntoIterator<Item = R::Address>,
+) -> Option<Result<Vec<Option<R::Value>>, R::Error>>
+where
+    R: Send + Sync + 'static,
+{
+    let field_id = FieldId::new(id);
+    let entity = field_entity::<R>(world, field_id.as_str()).ok()?;
+    let entity = world.entity(entity);
+    let field = entity.get::<FieldRepresentation<R>, TableStorage>()?;
+    Some(
+        addresses
+            .into_iter()
+            .map(|address| field.representation().sample(&address))
+            .collect(),
+    )
+}
+
 pub(crate) fn current_mass_procedures(
     world: &WorldRef<'_>,
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {

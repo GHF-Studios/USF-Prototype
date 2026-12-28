@@ -21,8 +21,8 @@ use super::model_selection::{
     self as model_selection, ActiveModel, KeplerSelection, NBodySelection,
 };
 use crate::usf_content::classifiers::orbit::{
-    ClassificationObservation, EllipticPairClassification, OrbitalClassificationInputs,
-    OrbitalClassifier, OrbitalClassifierDefinition,
+    EllipticPairClassification, OrbitalClassificationInputs, OrbitalClassifier,
+    OrbitalClassifierDefinition,
 };
 use crate::usf_content::semantic_states::orbit::{
     OrbitalClassification, OrbitalClassificationSubject, OrbitalSemanticStateInstance,
@@ -128,6 +128,33 @@ impl OrbitalCoordinator {
             coordinator,
             semantic_state,
         })
+    }
+
+    /// Advance a private prediction copy in place.
+    ///
+    /// Unlike `prepare_step`, this does not stage a second copy of the
+    /// coordinator and Semantic State. The caller owns these values as
+    /// prediction-only state, so a failed preview can simply be discarded.
+    pub(crate) fn advance_prediction(
+        &mut self,
+        semantic_state: &mut OrbitalSemanticStateInstance,
+        masses: &[PointMassBody],
+        source_field: &FieldId,
+        sources: &[PointMassBody],
+        settings: GravitySettings,
+        baseline_acceleration: crate::math::Vec3,
+    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
+        ensure_transition_coherence(self, semantic_state)?;
+        let next = self.advance(
+            semantic_state,
+            masses,
+            source_field,
+            sources,
+            settings,
+            baseline_acceleration,
+        )?;
+        ensure_transition_coherence(self, semantic_state)?;
+        Ok(next)
     }
 
     /// Candidate elements are derived from the latest state immediately before
@@ -241,26 +268,29 @@ impl OrbitalCoordinator {
         next: &[PointMassBody],
     ) {
         let isolated_pair = model_selection::has_isolated_two_body_sources(next, sources);
-        let observation = if isolated_pair {
-            let classified = sources
-                .iter()
-                .filter(|source| source.state().mass().is_some_and(|mass| mass > 0.0))
-                .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
-                .collect::<Vec<_>>();
-            self.classifier.classify(&OrbitalClassificationInputs {
-                source_field: source_field.clone(),
-                masses: &classified,
-                gravitational_constant: settings.gravitational_constant,
-            })
-        } else {
+        if !isolated_pair {
             self.classifier.reset();
-            ClassificationObservation::NoCandidate {
-                reason: "Trajectory mode: the mass Field is not an isolated two-body source set"
-                    .into(),
+            self.diagnostics.perturbation_ratio = None;
+            const TRAJECTORY_REASON: &str =
+                "Trajectory mode: the mass Field is not an isolated two-body source set";
+            if self.diagnostics.reason != TRAJECTORY_REASON {
+                self.diagnostics.reason.clear();
+                self.diagnostics.reason.push_str(TRAJECTORY_REASON);
             }
-        };
+            return;
+        }
+        let classified = sources
+            .iter()
+            .filter(|source| source.state().mass().is_some_and(|mass| mass > 0.0))
+            .filter_map(|source| next.iter().find(|body| body.id() == source.id()).cloned())
+            .collect::<Vec<_>>();
+        let observation = self.classifier.classify(&OrbitalClassificationInputs {
+            source_field: source_field.clone(),
+            masses: &classified,
+            gravitational_constant: settings.gravitational_constant,
+        });
 
-        self.diagnostics.perturbation_ratio = isolated_pair.then_some(0.0);
+        self.diagnostics.perturbation_ratio = Some(0.0);
         self.diagnostics.reason = observation.reason().to_owned();
         match model_selection::after_n_body(&observation) {
             NBodySelection::Continue => {}

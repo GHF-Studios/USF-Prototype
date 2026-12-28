@@ -2,7 +2,7 @@ use crate::{
     fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
     fields::spatial_index::{
         direct_acceleration_samples, direct_pair_accelerations, SphericalMassIndex,
-        DIRECT_SOURCE_LIMIT,
+        SphericalMassSource, DIRECT_SOURCE_LIMIT,
     },
     math::Vec3,
     usf_content::fields::{
@@ -183,7 +183,9 @@ pub(crate) fn evolve(
 ) -> Result<Vec<PointMassBody>, GravityError> {
     validate_settings(settings)?;
     validate_point_masses(targets)?;
-    validate_point_masses(sources)?;
+    if !std::ptr::eq(targets, sources) {
+        validate_point_masses(sources)?;
+    }
     if sources.len() <= DIRECT_SOURCE_LIMIT {
         return evolve_direct(targets, sources, settings, baseline_acceleration);
     }
@@ -217,20 +219,18 @@ fn evolve_direct(
     if !baseline_acceleration.is_finite() {
         return Err(GravityError::InvalidFieldBaseline);
     }
-    let initial_procedures = mass_procedures_from_bodies(sources)
-        .into_iter()
-        .map(MassFieldProcedure::UniformSphere)
-        .collect::<Vec<_>>();
+    let initial_procedures = mass_procedures_from_bodies(sources);
     let target_positions = targets
         .iter()
         .map(|body| body.state().position)
         .collect::<Vec<_>>();
+    let same_source_and_target_set = same_id_sequence(sources, targets);
     let initial_acceleration = acceleration_samples(
         &initial_procedures,
         &target_positions,
         settings,
         baseline_acceleration,
-        same_id_sequence(sources, targets),
+        same_source_and_target_set,
     )?;
 
     let half_dt_squared = 0.5 * settings.dt * settings.dt;
@@ -257,7 +257,6 @@ fn evolve_direct(
         return Err(GravityError::NumericalOverflow);
     }
 
-    let same_source_and_target_set = same_id_sequence(sources, targets);
     let moved_sources = if same_source_and_target_set {
         drifted
             .iter()
@@ -277,10 +276,7 @@ fn evolve_direct(
             })
             .collect::<Vec<_>>()
     };
-    let next_procedures = mass_procedures_from_bodies(&moved_sources)
-        .into_iter()
-        .map(MassFieldProcedure::UniformSphere)
-        .collect::<Vec<_>>();
+    let next_procedures = mass_procedures_from_bodies(&moved_sources);
     let drifted_positions = drifted
         .iter()
         .map(|target| target.body.state().position)
@@ -313,8 +309,8 @@ fn evolve_direct(
         .collect()
 }
 
-fn acceleration_samples(
-    procedures: &[MassFieldProcedure],
+fn acceleration_samples<S: SphericalMassSource>(
+    procedures: &[S],
     positions: &[Vec3],
     settings: GravitySettings,
     baseline_acceleration: Vec3,

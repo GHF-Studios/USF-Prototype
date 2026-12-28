@@ -10,7 +10,7 @@ use crate::{
         phenomena::point_mass::PointMassBody,
         semantic_states::{
             orbit::OrbitalSemanticStateInstance,
-            spherical_mass::{self, SphericalMassSemanticState},
+            spherical_mass::{self, SphericalMass, SphericalMassSemanticState},
         },
         universes::poc::PocUniverseDefinition,
     },
@@ -70,6 +70,28 @@ impl PreparedPocTransition {
         &self,
         current: &[MassContribution],
     ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
+        if self.mass_changes.len() == current.len()
+            && self
+                .mass_changes
+                .iter()
+                .zip(current)
+                .all(|(change, existing)| {
+                    matches!(change, MassParticipantChange::Upsert { procedure, .. }
+                        if procedure.identity == existing.identity)
+                })
+        {
+            return Ok(self
+                .mass_changes
+                .iter()
+                .map(|change| match change {
+                    MassParticipantChange::Upsert { procedure, .. } => *procedure,
+                    MassParticipantChange::Remove { .. } => {
+                        unreachable!("the full replacement fast path contains only upserts")
+                    }
+                })
+                .collect());
+        }
+
         let mut procedures = BTreeMap::new();
         for procedure in current {
             if procedures.insert(procedure.identity, *procedure).is_some() {
@@ -249,6 +271,25 @@ fn prepared_transition(
     coordinator: OrbitalCoordinator,
     mut mass_classifier: MassClassifier,
 ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
+    if same_phenomena(current, &masses) {
+        let mut changes = Vec::with_capacity(masses.len());
+        for (old, body) in current.iter().zip(&masses) {
+            let (procedure, classified) = classify_body(body, &mut mass_classifier)?;
+            if old.state() != &classified {
+                changes.push(MassParticipantChange::Upsert {
+                    semantic_state: spherical_mass::instance(body.id(), classified),
+                    procedure,
+                });
+            }
+        }
+        return Ok(PreparedPocTransition {
+            mass_changes: changes,
+            semantic_state,
+            coordinator,
+            mass_classifier,
+        });
+    }
+
     let current_len = current.len();
     let current = current
         .iter()
@@ -263,20 +304,7 @@ fn prepared_transition(
         if !candidate_ids.insert(body.id()) {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
         }
-        let state = *body.state();
-        let procedure = MassContribution {
-            identity: body.id(),
-            position: state.position,
-            velocity: state.velocity,
-            radius: state.radius,
-            average_density: state.average_density,
-        };
-        let classified =
-            mass_classifier
-                .classify(&procedure)
-                .ok_or(OrbitalTransitionError::Gravity(
-                    crate::usf_content::kernels::gravity::GravityError::InvalidMassContribution,
-                ))?;
+        let (procedure, classified) = classify_body(body, &mut mass_classifier)?;
         if current
             .get(&body.id())
             .is_none_or(|old| **old != classified)
@@ -298,6 +326,26 @@ fn prepared_transition(
         coordinator,
         mass_classifier,
     })
+}
+
+fn classify_body(
+    body: &PointMassBody,
+    classifier: &mut MassClassifier,
+) -> Result<(MassContribution, SphericalMass), OrbitalTransitionError> {
+    let state = *body.state();
+    let procedure = MassContribution {
+        identity: body.id(),
+        position: state.position,
+        velocity: state.velocity,
+        radius: state.radius,
+        average_density: state.average_density,
+    };
+    let classified = classifier
+        .classify(&procedure)
+        .ok_or(OrbitalTransitionError::Gravity(
+            crate::usf_content::kernels::gravity::GravityError::InvalidMassContribution,
+        ))?;
+    Ok((procedure, classified))
 }
 
 fn same_phenomena(current: &[PointMassBody], candidate: &[PointMassBody]) -> bool {

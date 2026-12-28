@@ -137,6 +137,72 @@ impl PocUniverseState {
         }
     }
 
+    fn sample_field_batch(
+        &self,
+        field_id: &str,
+        scale: &str,
+        locations: &[&[f64]],
+    ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
+        let scale = scale
+            .parse::<i32>()
+            .map(PocScale::new)
+            .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
+        if scale != POC_SCALE {
+            return Err(RuntimeError(format!(
+                "No fields are installed at POC scale `{}`.",
+                scale.label()
+            )));
+        }
+        let positions = locations
+            .iter()
+            .map(|location| {
+                if location.len() != 3 || !location.iter().all(|coordinate| coordinate.is_finite())
+                {
+                    return Err(RuntimeError(
+                        "Field address must be a finite 3D position.".into(),
+                    ));
+                }
+                Ok(crate::math::Vec3([location[0], location[1], location[2]]))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let world = self.runtime.world();
+        match field_id {
+            crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
+                crate::ecs_integration::sample_field_batch::<
+                    crate::usf_content::fields::mass::MassField,
+                >(&world, field_id, positions)
+                .ok_or_else(|| {
+                    RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
+                })?
+                .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .map(|value| value.map(InspectableValue::Scalar))
+                        .collect()
+                })
+            }
+            crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
+                crate::ecs_integration::sample_field_batch::<
+                    crate::usf_content::fields::gravity::GravitationalField,
+                >(&world, field_id, positions)
+                .ok_or_else(|| {
+                    RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
+                })?
+                .map_err(|error| RuntimeError(format!("Gravity Field sampling failed: {error:?}")))
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .map(|value| {
+                            value.map(|vector| InspectableValue::Vector(vector.0.to_vec()))
+                        })
+                        .collect()
+                })
+            }
+            _ => Ok(vec![None; locations.len()]),
+        }
+    }
+
     fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
         (scale == POC_SCALE)
             .then(|| crate::ecs_integration::point_masses_from_semantics(self.runtime.world()))
@@ -198,6 +264,15 @@ impl RuntimeAccess for PocUniverseState {
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError> {
         PocUniverseState::sample_field(self, field_id, scale, location)
+    }
+
+    fn sample_field_batch(
+        &self,
+        field_id: &str,
+        scale: &str,
+        locations: &[&[f64]],
+    ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
+        PocUniverseState::sample_field_batch(self, field_id, scale, locations)
     }
 
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
