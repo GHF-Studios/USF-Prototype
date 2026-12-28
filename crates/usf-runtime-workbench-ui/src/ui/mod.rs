@@ -28,6 +28,7 @@ pub struct WorkbenchScenario {
     pub name: &'static str,
     pub description: &'static str,
     create_state: Box<dyn Fn() -> Box<dyn RuntimeAccess>>,
+    initial_scale: Option<&'static str>,
 }
 
 impl WorkbenchScenario {
@@ -40,11 +41,23 @@ impl WorkbenchScenario {
             name,
             description,
             create_state: Box::new(create_state),
+            initial_scale: None,
         }
+    }
+
+    /// Suggests the scale to inspect when this scenario is first loaded.
+    /// This affects only the workbench's observation context.
+    pub fn with_initial_scale(mut self, scale: &'static str) -> Self {
+        self.initial_scale = Some(scale);
+        self
     }
 
     pub(crate) fn create_state(&self) -> Box<dyn RuntimeAccess> {
         (self.create_state)()
+    }
+
+    pub(crate) fn initial_scale(&self) -> Option<&'static str> {
+        self.initial_scale
     }
 }
 

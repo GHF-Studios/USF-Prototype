@@ -36,15 +36,59 @@ impl ScalesPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
+            egui::CollapsingHeader::new("Scale domains")
+                .default_open(true)
+                .show(ui, |ui| {
+                    ui.weak("One fixed host tick publishes every scale together. Each scale maps that same interval into its own local coordinates and solver durations.");
+                    egui::Grid::new("scale_domain_overview")
+                        .striped(true)
+                        .num_columns(5)
+                        .show(ui, |ui| {
+                            ui.strong("Scale");
+                            ui.strong("Parent");
+                            ui.strong("Space");
+                            ui.strong("Local time");
+                            ui.strong("Rate now");
+                            ui.end_row();
+                            for context in &snapshot.scale_contexts {
+                                let selected = context.scale == selected_scale(snapshot, observation);
+                                if ui.selectable_label(selected, &context.scale).clicked() {
+                                    select_scale(observation, &context.scale, snapshot);
+                                }
+                                ui.label(context.parent_scale.as_deref().unwrap_or("root"));
+                                ui.label(&context.spatial_unit);
+                                ui.label(format!("{:.6}", context.local_epoch));
+                                ui.label(format!(
+                                    "{:.4}× · {} / {}",
+                                    context.local_time_rate / context.clock_unit_scale,
+                                    context.time_unit,
+                                    context.canonical_time_unit,
+                                ));
+                                ui.end_row();
+                            }
+                        });
+                });
             let scale = selected_scale(snapshot, observation);
-            ui.label(format!("Field values · Scale {scale}"));
+            ui.separator();
+            ui.heading(format!("Scale {scale}"));
             if let Some(context) = scale_context(snapshot, scale) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("Frame: {}", context.coordinate_frame));
+                    ui.separator();
+                    ui.label(format!(
+                        "1 {} = {:.6e} {}",
+                        context.spatial_unit,
+                        context.canonical_length_per_local_unit,
+                        context.canonical_spatial_unit,
+                    ));
+                    ui.separator();
+                    ui.label(format!(
+                        "Base clock rate: {:.4}×",
+                        context.semantic_time_rate
+                    ));
+                });
                 ui.weak(format!(
-                    "Frame {} · 1 {} = {:.6e} {} · local time {:.6} {} · rate {:.6} {} / {} · rate slope {:.3e} {} / {}² (semantic {:.3}×)",
-                    context.coordinate_frame,
-                    context.spatial_unit,
-                    context.canonical_length_per_local_unit,
-                    context.canonical_spatial_unit,
+                    "Local epoch {:.6} {} · instantaneous rate {:.6} {} per {} · rate slope {:.3e} {} per {}²",
                     context.local_epoch,
                     context.time_unit,
                     context.local_time_rate,
@@ -53,9 +97,9 @@ impl ScalesPage {
                     context.local_time_rate_acceleration,
                     context.time_unit,
                     context.canonical_time_unit,
-                    context.semantic_time_rate,
                 ));
             }
+            ui.label(format!("Field values · update {}", snapshot.update_count));
             let fields = snapshot.fields.iter().collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");

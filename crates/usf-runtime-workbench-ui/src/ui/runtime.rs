@@ -84,17 +84,32 @@ pub struct WorkbenchApp {
 
 impl WorkbenchApp {
     pub fn new(
-        session: WorkbenchSession,
+        mut session: WorkbenchSession,
         inventory: DefinitionInventory,
         scenarios: Vec<WorkbenchScenario>,
     ) -> Self {
+        let initial_snapshot = session.observe();
+        if let Some(scale) = scenarios
+            .first()
+            .and_then(WorkbenchScenario::initial_scale)
+            .filter(|scale| {
+                initial_snapshot
+                    .scales
+                    .iter()
+                    .any(|available| available == scale)
+            })
+        {
+            session.context_mut().scale = Some(scale.to_owned());
+        }
         let initial_snapshot = session.observe();
         let mut viewport = ViewState::default();
         viewport.composition =
             crate::ui::visualization::representations::default_universe_composition(
                 &initial_snapshot,
             );
-        let mut session = session;
+        if let Some(extent) = initial_snapshot.spatial_extent {
+            viewport.focus_extent(extent.center, extent.radius, 16.0 / 9.0);
+        }
         session.context_mut().location = viewport.observation_origin().to_vec();
         Self {
             inventory,
@@ -506,9 +521,19 @@ impl WorkbenchApp {
             return;
         }
 
+        let initial_scale = self.scenarios[index].initial_scale();
         let state = self.scenarios[index].create_state();
         self.session.replace_state(state);
         self.inventory = self.session.definition_inventory();
+        let initial_snapshot = self.session.observe();
+        if let Some(scale) = initial_scale.filter(|scale| {
+            initial_snapshot
+                .scales
+                .iter()
+                .any(|available| available == scale)
+        }) {
+            self.session.context_mut().scale = Some(scale.to_owned());
+        }
         let snapshot = self.session.observe();
 
         self.page = Page::Universe;

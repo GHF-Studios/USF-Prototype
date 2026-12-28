@@ -97,6 +97,7 @@
 ## 6. Workbench and review quality
 
 - [x] Keep scenario browsing/loading/reset separate from scenario definition and simulation transition ownership.
+- [x] Make the nested Earth–Moon proof the runtime workbench's initial scenario and let that scenario request its child scale as the initial observation. Fit the viewport to the selected scale and show parent, local units, epochs, and mapped clock rates together; this does not change host update frequency.
 - [ ] Display the same accepted named Phenomena, Semantic State, Field observations, and trajectories that the POC publishes.
 - [ ] Keep representation controls reusable and data-driven, but do not let viewport sampling create the underlying Field data.
 - [ ] Audit workbench features after the POC observation/command contracts stabilize; remove redundant adapters and bespoke duplicate panels rather than expanding the layer stack.
@@ -105,7 +106,7 @@
 ## Current acceptance order
 
 1. Finish tracing the explicit cross-layer create/edit/classify/revise/invalidate/remove/reset contract in the POC, including the scoped preallocated identity used by Field-originating procedures.
-2. Use interactive workbench inspection of the named Solar System and verify the scenario picker, camera framing, and reset flow in the running app.
+2. Use interactive workbench inspection of `NestedEarthMoon`: verify the child-scale camera framing, parent/child clock display, scale switching, and that Run/Step still use the unchanged host cadence. Then inspect the named Solar System scenario and its reset flow.
 3. Confirm the measured sub-millisecond per-tick baseline on intended hardware, then set Solar System conservation/reference-error criteria and expand the pinned endpoint comparison beyond Saturn/Mimas. The fixed-step probe shows that current settings are not converged for close-moon geometry despite tiny conserved-quantity drift; exact-source refinement confirms material time-step sensitivity, while default-tree and exact-source states match bit-for-bit at `dt = 0.01` over 365 days. Evaluate any finer-step policy within the runtime budget before judging whether single-Scale AU/f64 semantics remain adequate.
 4. Revisit multi-body orbital classification against the concrete 36-body scenario while preserving raw N-body trajectories as physical truth.
 5. Continue the broader USF Changeset validation stages (including independent interaction and real multiscale representation) only after the preceding evidence exposes what they actually require.
