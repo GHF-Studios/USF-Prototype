@@ -1,3 +1,4 @@
+use super::WorkbenchScenario;
 use crate::runtime::{DefinitionInventory, ObservationContext, UniverseSnapshot};
 use crate::{
     ui::canvas_navigation,
@@ -65,6 +66,8 @@ impl Page {
 pub struct WorkbenchApp {
     inventory: DefinitionInventory,
     session: WorkbenchSession,
+    scenarios: Vec<WorkbenchScenario>,
+    selected_scenario: usize,
     page: Page,
     running: bool,
     next_update: Instant,
@@ -80,7 +83,11 @@ pub struct WorkbenchApp {
 }
 
 impl WorkbenchApp {
-    pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
+    pub fn new(
+        session: WorkbenchSession,
+        inventory: DefinitionInventory,
+        scenarios: Vec<WorkbenchScenario>,
+    ) -> Self {
         let initial_snapshot = session.observe();
         let mut viewport = ViewState::default();
         viewport.composition =
@@ -92,6 +99,8 @@ impl WorkbenchApp {
         Self {
             inventory,
             session,
+            scenarios,
+            selected_scenario: 0,
             page: Page::Universe,
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
@@ -108,7 +117,11 @@ impl WorkbenchApp {
     }
 }
 
-pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Result {
+pub fn run_native(
+    title: &'static str,
+    session: WorkbenchSession,
+    scenarios: Vec<WorkbenchScenario>,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
@@ -121,7 +134,7 @@ pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Res
         options,
         Box::new(move |_| {
             let inventory = session.definition_inventory();
-            Ok(Box::new(WorkbenchApp::new(session, inventory)))
+            Ok(Box::new(WorkbenchApp::new(session, inventory, scenarios)))
         }),
     )
 }
@@ -169,6 +182,7 @@ impl WorkbenchApp {
         let mut run_toggled = false;
         let mut pending_edit = None;
         let mut pending_commands = Vec::new();
+        let mut requested_scenario = None;
 
         egui::Panel::top("workbench_header")
             .frame(
@@ -184,6 +198,26 @@ impl WorkbenchApp {
                     },
                     |ui| {
                         self.workspace_layout.draw_browser_toggle(ui, compact);
+                        if let Some(scenario) = self.scenarios.get(self.selected_scenario) {
+                            let label = format!("Scenario: {}", scenario.name);
+                            crate::ui::menu::toolbar(
+                                ui,
+                                &label,
+                                crate::ui::menu::ToolbarIcon::Scenario,
+                                |ui| {
+                                    for (index, choice) in self.scenarios.iter().enumerate() {
+                                        let item = ui.selectable_label(
+                                            index == self.selected_scenario,
+                                            choice.name,
+                                        );
+                                        if item.on_hover_text(choice.description).clicked() {
+                                            requested_scenario = Some(index);
+                                            ui.close();
+                                        }
+                                    }
+                                },
+                            );
+                        }
                         let view = match self.page {
                             Page::Universe => Some(&mut self.viewport),
                             Page::Scales => None,
@@ -429,6 +463,12 @@ impl WorkbenchApp {
             }
         }
 
+        if let Some(index) = requested_scenario {
+            self.select_scenario(index);
+            context.request_repaint();
+            return;
+        }
+
         // Viewport picks and the Universe hierarchy remain single-focus gestures;
         // mirror them into the workbench selection without changing Core's contract.
         if self.session.context().selected_phenomenon != selection.focused() {
@@ -456,6 +496,32 @@ impl WorkbenchApp {
             self.page = page;
             context.request_repaint();
         }
+    }
+
+    fn select_scenario(&mut self, index: usize) {
+        if index == self.selected_scenario || index >= self.scenarios.len() {
+            return;
+        }
+
+        let state = self.scenarios[index].create_state();
+        self.session.replace_state(state);
+        self.inventory = self.session.definition_inventory();
+        let snapshot = self.session.observe();
+
+        self.page = Page::Universe;
+        self.running = false;
+        self.next_update = Instant::now() + UPDATE_INTERVAL;
+        self.selections = std::array::from_fn(|_| SelectionState::default());
+        self.viewport = ViewState::default();
+        self.viewport.composition =
+            crate::ui::visualization::representations::default_universe_composition(&snapshot);
+        if let Some(extent) = snapshot.spatial_extent {
+            self.viewport
+                .focus_extent(extent.center, extent.radius, 16.0 / 9.0);
+        }
+        self.session.context_mut().location = self.viewport.observation_origin().to_vec();
+        self.viewport_ui = ViewportUiState::default();
+        self.selected_scenario = index;
     }
 }
 

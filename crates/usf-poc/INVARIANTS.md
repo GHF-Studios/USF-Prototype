@@ -1,7 +1,7 @@
 # USF POC invariants
 
-These are content-specific rules for the current Scale 0 scene. They are not
-universal policies imposed by USF Core or USF ECS.
+These are content-specific rules for the POC's current Scale 0 scenarios. They
+are not universal policies imposed by USF Core or USF ECS.
 
 ## Authoring and representation
 
@@ -9,7 +9,8 @@ universal policies imposed by USF Core or USF ECS.
   values, Phenomenon kinds, Kernels, and Universe composition. The Universe
   composes typed content groups; it does not store a parallel initial
   PointMass state collection.
-- The two startup bodies are explicit `SphericalMassCreation` inputs. Each
+- The default two-mass scenario's startup bodies are explicit
+  `SphericalMassCreation` inputs. Each
   pairs authored Phenomenon metadata with a Mass Field procedure; the Mass
   Classifier derives accepted SphericalMass Semantic State from that
   procedure, and the POC materializes the Phenomenon from the accepted result.
@@ -21,9 +22,22 @@ universal policies imposed by USF Core or USF ECS.
 - Phenomenon names are authored metadata carried by `PhenomenonName`; they are
   not inferred from Field data or synthesized from the stable identity for
   named startup objects.
+- `PocScenario` owns the typed scenario catalog. The two-mass demonstration
+  remains the default; `SolarSystem` is a second POC-authored scenario, not a
+  workbench fixture. The generic workbench receives factories, not POC body
+  records.
+- The Solar System scenario stores 36 named spherical-mass creations from a
+  pinned same-epoch JPL state-vector import. Its units are AU, days, and
+  solar-mass ratios; the source/query and physical-value provenance are
+  recorded in `docs/usf-solar-system-scenario.md`.
 - A Mass procedure remains distinct from both its accepted SphericalMass
-  Semantic State and its PointMass Phenomenon manifestation. A shared logical
-  identity connects them; the Field does not contain Phenomena.
+  Semantic State and its PointMass Phenomenon manifestation. For this POC, a
+  logical Phenomenon identity is allocated when a procedure is authored, even
+  if its entity has not yet been materialized. The same identity lets the
+  classifier result and eventual manifestation stay linked; it does not mean
+  that the Field contains a Phenomenon. A more general contribution identity
+  and relation are deferred until content needs one procedure to have an
+  independent or many-to-many lifecycle.
 - The Mass Field has a durable zero-density root baseline. The Gravity Field
   has a durable zero-acceleration root baseline. Empty procedure sets therefore
   remain valid Fields with defined samples.
@@ -58,6 +72,10 @@ universal policies imposed by USF Core or USF ECS.
   can be removed. Removing it also removes its matching procedure and
   Semantic State in that same transition; scenario membership is not
   permanence.
+- Reset recreates the active scenario's definition. Selecting another
+  scenario replaces the host state with a newly constructed POC state and
+  clears scenario-local workbench selection; it does not mutate the loaded
+  scenario definition.
 - When a runtime command edits a PointMass property, the POC resolves the edit
   through the associated accepted SphericalMass value and publishes all
   resulting representations together.
@@ -74,7 +92,9 @@ universal policies imposed by USF Core or USF ECS.
   one transition. It does not claim general recognition of arbitrary scalar
   Fields, and the POC does not yet define a general procedure-composition or
   mechanism scheduling protocol.
-- The current POC supports one declared scale and the gravity/orbit scene. It
+- The current POC supports one declared scale and its current gravity/orbit
+  scenarios. The Solar System is one-scale data and dynamics evidence, not
+  multiscale proof. It
   does not establish a universal rule that every Semantic State must be
   classification-shaped or that Classifiers are the only way Semantic State
   may arise.

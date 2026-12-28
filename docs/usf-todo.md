@@ -19,26 +19,27 @@
 - [ ] Clarify the POC meaning of an **influence**: a content-authored causal input may carry typed manifestations across layers, but the manifestations and their accepted states remain separate. Do not promote a universal influence or transaction type into Core without evidence.
 - [ ] Make valid semantic loss/retraction distinct from inability to perform required simulation work. Required failure must not partially publish; for this POC, inability to complete required work remains fatal.
 - [ ] Determine how a Field-only procedure can be classified, named or left unnamed, materialized, and later removed without fabricating information the Field did not contain.
+- [x] Record the current identity choice: a Mass procedure carries a preallocated logical Phenomenon identity so classification and a later materialization can refer to the same intended object. This is POC policy, not a claim that a Field contains a Phenomenon. Revisit distinct contribution IDs and authored relations if a scenario needs a contribution to live independently or map to multiple Phenomena.
 - [ ] Preserve the rule that classification is completed in the current required transition; do not allow pending required classification to silently span ticks.
 
 ## 1. POC scenarios and content authoring — progressive validation
 
 - [ ] Make scenario composition easy to read as typed Rust content groups for Phenomena, Fields, Semantic States, Classifiers, Kernels, and Universe composition; do not introduce a graph authoring tool or a heterogeneous content-unit registry.
 - [ ] Keep the two-spherical-mass scene as the smallest runnable scenario and keep its gravity transition representative of the real POC path.
-- [ ] Add a POC-owned typed scenario catalog and scenario selection/reset to the runtime workbench. A scenario constructs and validates candidate state before replacing the current run; reset restores the selected scenario. Keep scenario execution and data in the POC, selection UI downstream.
+- [x] Add a POC-owned typed scenario catalog and scenario selection/reset to the runtime workbench. A scenario constructs and validates candidate state before replacing the current run; reset restores the selected scenario. Keep scenario execution and data in the POC, selection UI downstream.
 - [ ] Leave an external scenario file format open until a typed Rust catalog proves insufficient for the actual authored body lists. If external data becomes necessary, define how it references executable Field, Phenomenon, Classifier, and Kernel content.
-- [ ] Add the **named Solar System** as a required later POC acceptance scenario: the Sun, eight planets, Earth's Moon, and a selected, explicitly named set of additional moons, dwarf planets, and large asteroids. Stage the collection if that keeps the first complete version reviewable.
-- [ ] Build Solar System initial state from same-epoch Cartesian ephemeris vectors with pinned frame, center/origin, time scale, units, and source solution. Do not initialize accurate interacting dynamics from rounded mean orbital speeds or circularized elements.
-- [ ] Store source/provenance alongside each imported scenario dataset. Check body mass versus system GM carefully so explicitly simulated moons are not double-counted.
-- [ ] Run the Solar System through the POC's actual N-body gravity Field/Kernel path, with named Phenomena and scenario reset. Keep visualization labels and physical radii as distinct observables.
+- [x] Add the **named Solar System** as a required later POC acceptance scenario: the Sun, eight planets, Earth's Moon, and a selected, explicitly named set of additional moons, dwarf planets, and large asteroids. Stage the collection if that keeps the first complete version reviewable.
+- [x] Build Solar System initial state from same-epoch Cartesian ephemeris vectors with pinned frame, center/origin, time scale, units, and source solution. Do not initialize accurate interacting dynamics from rounded mean orbital speeds or circularized elements.
+- [x] Store source/provenance alongside each imported scenario dataset. Check body mass versus system GM carefully so explicitly simulated moons are not double-counted.
+- [x] Run the Solar System through the POC's actual N-body gravity Field/Kernel path, with named Phenomena and scenario reset. Keep visualization labels and physical radii as distinct observables.
 - [ ] Expand orbital Semantic State beyond the present two-body-only classifier. Preserve N-body trajectories as physical truth; classify a pair only while authored evidence/perturbation rules support orbital interpretation, and fall back to raw trajectories otherwise.
-- [ ] Use solar-system integration and conservation/error checks as documented architectural acceptance criteria, not as a reason to add speculative Core abstractions.
+- [ ] Choose explicit conservation tolerances and a reference-trajectory comparison for the Solar System; the first 365-day energy/angular-momentum measurements are recorded in `docs/usf-solar-system-scenario.md` but are not yet acceptance thresholds.
 
 ## 2. Scale and physical modeling — research gate
 
 - [ ] Define what a Scale label means independently of loop order or schedule order.
 - [ ] Separate spatial coordinate magnitude and numerical dynamic range from nested scale membership, local resolution, and representation detail.
-- [ ] Establish the POC's units, coordinate/reference frames, time convention, precision, and valid range before importing physical scenario data.
+- [x] Establish the POC's units, coordinate/reference frames, time convention, precision, and valid range before importing physical scenario data.
 - [ ] Verify whether the single-scale Solar System can meet its dynamics/field-sampling goals using one Scale domain with AU and `f64`; do not call this multiscale proof.
 - [ ] Decide which Solar System requirements actually need multiple scales: nested regions, local detail, alternative Field representations, resolution, precision, or interactions. Make that decision from scenario evidence.
 - [ ] Model hierarchy/relationships only when a scenario demonstrates the required semantics; do not turn an integer range or an octree level into USF scale by naming it so.
@@ -73,7 +74,7 @@
 
 ## 6. Workbench and review quality
 
-- [ ] Keep scenario browsing/loading/reset separate from scenario definition and simulation transition ownership.
+- [x] Keep scenario browsing/loading/reset separate from scenario definition and simulation transition ownership.
 - [ ] Display the same accepted named Phenomena, Semantic State, Field observations, and trajectories that the POC publishes.
 - [ ] Keep representation controls reusable and data-driven, but do not let viewport sampling create the underlying Field data.
 - [ ] Audit workbench features after the POC observation/command contracts stabilize; remove redundant adapters and bespoke duplicate panels rather than expanding the layer stack.
@@ -81,8 +82,8 @@
 
 ## Current acceptance order
 
-1. Finish the explicit cross-layer creation and removal slice in the current two-body POC.
-2. Make scenario startup/reset a content-owned, selectable POC concept and prove the same accepted-state observation path.
-3. Use a named, same-epoch Solar System as the next major single-scale dynamics and numeric-range acceptance scenario; source its data from JPL/NASA when implementing it.
-4. Revisit orbital classification and scale architecture against that concrete multi-body scenario.
+1. Finish tracing the explicit cross-layer create/edit/classify/revise/invalidate/remove/reset contract in the POC, including the scoped preallocated identity used by Field-originating procedures.
+2. Use interactive workbench inspection of the named Solar System and verify the scenario picker, camera framing, and reset flow in the running app.
+3. Set Solar System conservation/reference-error criteria and measure Field acceleration behavior over representative spans; then decide whether current single-Scale AU/f64 semantics remain adequate.
+4. Revisit multi-body orbital classification against the concrete 36-body scenario while preserving raw N-body trajectories as physical truth.
 5. Continue the broader USF Changeset validation stages (including independent interaction and real multiscale representation) only after the preceding evidence exposes what they actually require.

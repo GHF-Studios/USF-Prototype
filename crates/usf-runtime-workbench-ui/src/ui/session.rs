@@ -81,4 +81,18 @@ impl WorkbenchSession {
         self.state.reset();
         self.last_error = None;
     }
+
+    /// Replace the active run with a fully constructed candidate state.
+    /// Scenario construction remains with the caller; this session only
+    /// resets the generic observation context around the accepted new state.
+    pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>) {
+        self.state = state;
+        self.context = ObservationContext {
+            scale: Some("0".into()),
+            location: vec![0.0, 0.0, 0.0],
+            radius: 2.0,
+            selected_phenomenon: None,
+        };
+        self.last_error = None;
+    }
 }
