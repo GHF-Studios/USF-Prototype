@@ -69,15 +69,19 @@ pub struct PocScaleContent {
     pub semantic_states: PocSemanticStates,
 }
 
-/// Constant-rate local clock and local length coordinates for one authored scale.
+/// Authored local clock and local length coordinates for one scale.
 ///
-/// `local_time = local_epoch + clock_unit_scale * semantic_time_rate *
-/// (canonical_time - canonical_epoch)`.
+/// `local_time = local_epoch + r0 * dt + 0.5 * rate_acceleration * dt²`, where
+/// `r0 = clock_unit_scale * semantic_time_rate` and `dt` is canonical time
+/// since `canonical_epoch`. The map must remain strictly monotone over each
+/// accepted simulation step.
 /// `clock_unit_scale` converts canonical clock units to local clock units;
 /// `semantic_time_rate` then changes how quickly the local domain progresses.
-/// This semantic rate is not relativistic proper time. `spatial_unit` is the
-/// canonical length represented by one local coordinate unit. These are
-/// coordinate mappings; they do not assert physical curvature.
+/// This semantic rate is not relativistic proper time. In the current POC,
+/// the clock schedules local-domain evolution; cross-scale gravity does not
+/// yet transform accelerations as an exact coordinate change. `spatial_unit`
+/// is the canonical length represented by one local coordinate unit. These
+/// mappings do not assert physical curvature.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScaleSpacetime {
     pub canonical_epoch: f64,
@@ -86,6 +90,8 @@ pub struct ScaleSpacetime {
     pub clock_unit_scale: f64,
     /// Dimensionless authored semantic-time progression relative to unit conversion.
     pub semantic_time_rate: f64,
+    /// Change in local clock rate per canonical time unit. Zero is affine time.
+    pub local_time_rate_acceleration: f64,
     pub spatial_unit: f64,
     /// Name of the local coordinate unit (for example `km`).
     pub spatial_unit_name: &'static str,
@@ -101,6 +107,7 @@ impl ScaleSpacetime {
         local_epoch: 0.0,
         clock_unit_scale: 1.0,
         semantic_time_rate: 1.0,
+        local_time_rate_acceleration: 0.0,
         spatial_unit: 1.0,
         spatial_unit_name: "world unit",
         time_unit_name: "canonical time unit",
@@ -114,6 +121,7 @@ impl ScaleSpacetime {
             && self.clock_unit_scale > 0.0
             && self.semantic_time_rate.is_finite()
             && self.semantic_time_rate > 0.0
+            && self.local_time_rate_acceleration.is_finite()
             && self.local_time_rate().is_finite()
             && self.spatial_unit.is_finite()
             && self.spatial_unit > 0.0
@@ -121,37 +129,77 @@ impl ScaleSpacetime {
     }
 
     pub fn local_time(self, canonical_time: f64) -> Option<f64> {
-        self.is_valid()
-            .then_some(
-                self.local_epoch + self.local_time_rate() * (canonical_time - self.canonical_epoch),
-            )
-            .filter(|time| time.is_finite())
+        if !self.is_valid() || !canonical_time.is_finite() {
+            return None;
+        }
+        let elapsed = canonical_time - self.canonical_epoch;
+        let rate = self.local_time_rate_at(canonical_time);
+        let mapped = self.local_epoch
+            + self.local_time_rate() * elapsed
+            + 0.5 * self.local_time_rate_acceleration * elapsed * elapsed;
+        (rate.is_finite() && rate > 0.0 && mapped.is_finite()).then_some(mapped)
     }
 
     pub fn canonical_time(self, local_time: f64) -> Option<f64> {
-        self.is_valid()
-            .then_some(
-                self.canonical_epoch + (local_time - self.local_epoch) / self.local_time_rate(),
-            )
-            .filter(|time| time.is_finite())
+        if !self.is_valid() || !local_time.is_finite() {
+            return None;
+        }
+        let elapsed_local = local_time - self.local_epoch;
+        let elapsed_canonical = if self.local_time_rate_acceleration == 0.0 {
+            elapsed_local / self.local_time_rate()
+        } else {
+            let discriminant = self.local_time_rate().powi(2)
+                + 2.0 * self.local_time_rate_acceleration * elapsed_local;
+            if !discriminant.is_finite() || discriminant < 0.0 {
+                return None;
+            }
+            2.0 * elapsed_local / (self.local_time_rate() + discriminant.sqrt())
+        };
+        let canonical = self.canonical_epoch + elapsed_canonical;
+        self.local_time_rate_at(canonical)
+            .is_finite()
+            .then_some(canonical)
+            .filter(|_| self.local_time_rate_at(canonical) > 0.0)
     }
 
-    /// Local clock units advanced per canonical clock unit after semantic
-    /// progression is applied.
+    /// Local clock units advanced per canonical clock unit at the authored epoch.
     pub fn local_time_rate(self) -> f64 {
         self.clock_unit_scale * self.semantic_time_rate
     }
+
+    /// Instantaneous derivative `d(local_time)/d(canonical_time)`.
+    pub fn local_time_rate_at(self, canonical_time: f64) -> f64 {
+        self.local_time_rate()
+            + self.local_time_rate_acceleration * (canonical_time - self.canonical_epoch)
+    }
+
+    /// Local clock duration over a canonical interval. Rejects intervals that
+    /// cross a zero-rate turning point or reverse the authored time direction.
+    pub fn local_duration(self, canonical_start: f64, canonical_end: f64) -> Option<f64> {
+        if !self.is_valid() || canonical_end <= canonical_start {
+            return None;
+        }
+        let start_rate = self.local_time_rate_at(canonical_start);
+        let end_rate = self.local_time_rate_at(canonical_end);
+        if !start_rate.is_finite() || !end_rate.is_finite() || start_rate <= 0.0 || end_rate <= 0.0
+        {
+            return None;
+        }
+        let duration = self.local_time(canonical_end)? - self.local_time(canonical_start)?;
+        (duration.is_finite() && duration > 0.0).then_some(duration)
+    }
 }
 
-/// A scale's configured affine chart is also the first concrete USF-Poc use
-/// of the coordinate-map contract. It changes units and clocks, while leaving
-/// metric geometry Euclidean and the chart origin fixed.
+/// A scale's configured chart is also the first concrete USF-POC use of the
+/// coordinate-map contract. It changes units and clocks, while leaving
+/// metric geometry Euclidean and the chart origin fixed. Time can be nonlinear
+/// in canonical time while remaining monotone over every accepted step.
 impl SpacetimeMap for ScaleSpacetime {
     fn map_time(&self, canonical: CanonicalTime) -> TimeDifferential {
         TimeDifferential {
             local_time: LocalTime(self.local_time(canonical.0).unwrap_or(f64::NAN)),
-            rate: self.local_time_rate(),
-            rate_acceleration: 0.0,
+            rate: self.local_time_rate_at(canonical.0),
+            rate_acceleration: self.local_time_rate_acceleration,
         }
     }
 
@@ -181,13 +229,65 @@ impl SpacetimeMap for ScaleSpacetime {
 }
 
 /// A coarse Phenomenon represented by a set of finer-scale Phenomena.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PocScaleRelation {
     pub aggregate_scale: PocScale,
     pub aggregate: PhenomenonId,
     pub detail_scale: PocScale,
+    /// Orthonormal detail-chart axes expressed in canonical coordinates.
+    /// The aggregate Phenomenon supplies the moving origin; this basis supplies
+    /// the static orientation of the detail chart relative to that origin.
+    /// Geometry and translation are still authored by content; this first
+    /// mapping is a rigid Euclidean chart relation.
+    pub detail_basis_in_canonical: [Vec3; 3],
     pub members: Vec<PhenomenonId>,
 }
+
+impl PocScaleRelation {
+    /// Maps a vector from the aggregate frame into the detail chart's axes.
+    pub fn canonical_to_detail_vector(&self, vector: Vec3) -> Vec3 {
+        Vec3(self.detail_basis_in_canonical.map(|axis| dot(vector, axis)))
+    }
+
+    /// Maps a vector from the detail chart's axes into the aggregate frame.
+    pub fn detail_to_canonical_vector(&self, vector: Vec3) -> Vec3 {
+        self.detail_basis_in_canonical[0]
+            .scale(vector.0[0])
+            .add(self.detail_basis_in_canonical[1].scale(vector.0[1]))
+            .add(self.detail_basis_in_canonical[2].scale(vector.0[2]))
+    }
+
+    pub fn has_valid_detail_basis(&self) -> bool {
+        let [x, y, z] = self.detail_basis_in_canonical;
+        let tolerance = 1.0e-12;
+        x.is_finite()
+            && y.is_finite()
+            && z.is_finite()
+            && (x.magnitude() - 1.0).abs() <= tolerance
+            && (y.magnitude() - 1.0).abs() <= tolerance
+            && (z.magnitude() - 1.0).abs() <= tolerance
+            && dot(x, y).abs() <= tolerance
+            && dot(y, z).abs() <= tolerance
+            && dot(z, x).abs() <= tolerance
+            && dot(cross(x, y), z) > 1.0 - tolerance
+    }
+}
+
+fn dot(left: Vec3, right: Vec3) -> f64 {
+    left.0[0] * right.0[0] + left.0[1] * right.0[1] + left.0[2] * right.0[2]
+}
+
+fn cross(left: Vec3, right: Vec3) -> Vec3 {
+    Vec3([
+        left.0[1] * right.0[2] - left.0[2] * right.0[1],
+        left.0[2] * right.0[0] - left.0[0] * right.0[2],
+        left.0[0] * right.0[1] - left.0[1] * right.0[0],
+    ])
+}
+
+/// Relative tolerance for preserving one aggregate/detail mass centre across
+/// initial content and accepted runtime transitions.
+pub(crate) const SCALE_RELATION_RELATIVE_TOLERANCE: f64 = 1.0e-9;
 
 /// Initial Field-originating procedures without explicit rich creation data.
 #[derive(Clone, Debug, PartialEq)]
@@ -528,6 +628,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             || !relation_keys.insert(relation_key)
             || !detail_domains.insert(relation.detail_scale)
             || relation.aggregate_scale == relation.detail_scale
+            || !relation.has_valid_detail_basis()
             || !content
                 .scales
                 .iter()
@@ -621,7 +722,9 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         let relative_mass_error = (aggregate_mass - detail_mass).abs() / mass_scale;
         let position_balance = relative_balance_error(weighted_position, position_moment);
         let velocity_balance = relative_balance_error(weighted_velocity, velocity_moment);
-        if relative_mass_error > 1.0e-10 || position_balance > 1.0e-10 || velocity_balance > 1.0e-10
+        if relative_mass_error > SCALE_RELATION_RELATIVE_TOLERANCE
+            || position_balance > SCALE_RELATION_RELATIVE_TOLERANCE
+            || velocity_balance > SCALE_RELATION_RELATIVE_TOLERANCE
         {
             return Err(PocUniverseError::InvalidScaleRelation);
         }
@@ -629,9 +732,11 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
 
     for domain in &content.scales {
         let local_elapsed = domain.kernels.gravity.dt * f64::from(domain.spacetime.solver_substeps);
-        let expected_local_elapsed = domain.spacetime.local_time_rate() * content.canonical_step;
+        let expected_local_elapsed = domain
+            .spacetime
+            .local_duration(0.0, content.canonical_step)
+            .ok_or(PocUniverseError::InvalidScaleSpacetime(domain.scale))?;
         if !local_elapsed.is_finite()
-            || !expected_local_elapsed.is_finite()
             || (local_elapsed - expected_local_elapsed).abs()
                 > expected_local_elapsed.abs().max(1.0) * 1.0e-12
         {
@@ -646,10 +751,16 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
 /// by the sum of magnitudes makes this invariant independent of the scale's
 /// length/time units and rejects a common non-zero offset as well as a bad
 /// barycentre. A zero moment is valid only when the residual is also zero.
-fn relative_balance_error(weighted_sum: Vec3, moment: f64) -> f64 {
+pub(crate) fn relative_balance_error(weighted_sum: Vec3, moment: f64) -> f64 {
     let residual = weighted_sum.magnitude();
-    if moment == 0.0 {
-        if residual == 0.0 { 0.0 } else { f64::INFINITY }
+    if !residual.is_finite() || !moment.is_finite() || moment < 0.0 {
+        f64::INFINITY
+    } else if moment == 0.0 {
+        if residual == 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        }
     } else {
         residual / moment
     }

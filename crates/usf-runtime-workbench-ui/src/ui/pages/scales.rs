@@ -40,7 +40,7 @@ impl ScalesPage {
             ui.label(format!("Field values · Scale {scale}"));
             if let Some(context) = scale_context(snapshot, scale) {
                 ui.weak(format!(
-                    "Frame {} · 1 {} = {:.6e} {} · local time {:.6} {} · {:.6} {} per {} (semantic rate {:.3}×)",
+                    "Frame {} · 1 {} = {:.6e} {} · local time {:.6} {} · rate {:.6} {} / {} · rate slope {:.3e} {} / {}² (semantic {:.3}×)",
                     context.coordinate_frame,
                     context.spatial_unit,
                     context.canonical_length_per_local_unit,
@@ -48,6 +48,9 @@ impl ScalesPage {
                     context.local_epoch,
                     context.time_unit,
                     context.local_time_rate,
+                    context.time_unit,
+                    context.canonical_time_unit,
+                    context.local_time_rate_acceleration,
                     context.time_unit,
                     context.canonical_time_unit,
                     context.semantic_time_rate,

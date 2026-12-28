@@ -1,7 +1,7 @@
 //! Runtime interaction contract for hosted Universe content.
 
 use crate::definition::DefinitionInventory;
-use crate::{UniverseState, phenomenon::PhenomenonId, semantic_state::SemanticStateId};
+use crate::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseState};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -335,6 +335,9 @@ pub struct ScaleObservationContext {
     pub local_epoch: f64,
     /// Local time units elapsed per canonical time unit after semantic progression.
     pub local_time_rate: f64,
+    /// Change in that local-time rate per canonical time unit. This is a
+    /// coordinate-map derivative, not a physical acceleration or proper-time claim.
+    pub local_time_rate_acceleration: f64,
     /// Unit conversion from canonical clock units to local clock units.
     pub clock_unit_scale: f64,
     /// Dimensionless content-authored progression relative to that unit conversion.

@@ -48,12 +48,14 @@ universal policies imposed by USF Core or USF ECS.
   publishing every candidate transition. Mass comparisons are relative to the
   compared group mass, not to an arbitrary unit-sized floor. This is a coarse
   mass representation, not a second copy of either child body.
-- The nested scenario uses AU/day at the parent and km per semantic second at
-  the child. One host transition advances 0.01 canonical day. The child clock
-  advances at 2× and integrates two local substeps; its local gravity constant
-  remains calibrated to ordinary seconds, so the child orbit advances twice
-  as fast relative to the parent. This is an authored Newtonian time mapping,
-  not relativistic proper time or a claim about physical time dilation.
+- The nested scenario uses AU/day at the parent and km per local second at
+  the child. The child's local clock is quadratic in canonical time: its rate
+  starts at 2× after unit conversion and increases by 1% per 200 canonical
+  days. Every host tick integrates two local substeps whose durations are
+  evaluated from the clock map, rather than assuming a constant rate. The
+  local gravity constant remains calibrated to ordinary seconds. This is an
+  authored Newtonian coordinate-time mapping, not relativistic proper time or
+  a claim about physical time dilation.
 - The standalone H³ experiment represents a 3D point on the upper hyperboloid
   `-t² + x² + y² + z² = -L²`; four ambient coordinates do not mean four
   physical spatial dimensions. Velocities and accelerations must remain
@@ -78,6 +80,22 @@ universal policies imposed by USF Core or USF ECS.
   comoving approximation: it does not feed the finite-size group's tidal
   backreaction into the parent aggregate. These procedures are not inserted
   into the child's Mass Field or Phenomena.
+- The child's detail frame has a content-authored, fixed, right-handed
+  orthonormal basis relative to its aggregate. Parent sources are converted
+  through that basis. This relation is still a rigid Euclidean chart: it has
+  no spatial curvature, time-varying rotation, or nonlinear spatial map.
+- The nonlinear child clock changes the rate at which the child Newtonian
+  solver advances. Imported parent source positions and velocities are mapped
+  at canonical substep times, but the POC does not transform accelerations
+  through the full time-map chain rule or claim that both scales are
+  coordinate descriptions of one exact physical trajectory. That stronger
+  cross-scale dynamics contract remains open.
+- After each child substep, the related member set is projected back onto its
+  declared zero barycentre and barycentre velocity. The projection removes
+  common translation and corrects accumulated floating-point drift; it does
+  not alter relative member coordinates except for solving one anchor member
+  from the others to close the weighted sum. Candidate publication still
+  checks the mapped relation before any accepted state is written.
 - The aggregate is represented by a spherical finite-radius procedure whose
   far-field behavior matches a monopole outside its orbital envelope. Samples
   inside that envelope are a coarse approximation, not the resolved Earth–Moon
@@ -219,10 +237,11 @@ universal policies imposed by USF Core or USF ECS.
   Fields, and the POC does not yet define a general procedure-composition or
   mechanism scheduling protocol.
 - The current POC has a bounded two-scale nested Newtonian/time-mapping proof
-  in addition to the one-scale two-mass and Solar System scenarios. The
-  implementation still uses a constant-rate affine spatial chart and Euclidean
-  Newtonian gravity. It does not provide non-Euclidean metric geometry,
-  nonlinear spatial maps or clocks, or fine-scale catch-up. It also
+  in addition to the one-scale two-mass and Solar System scenarios. Its child
+  clock is nonlinear in canonical time, while its spatial relation remains a
+  fixed Euclidean chart and its gravity remains Newtonian. It does not provide
+  non-Euclidean metric geometry, nonlinear spatial maps, or fine-scale
+  catch-up. It also
   does not establish a universal rule that every Semantic State must be
   classification-shaped or that Classifiers are the only way Semantic State
   may arise.

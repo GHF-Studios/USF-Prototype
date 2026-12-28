@@ -21,7 +21,7 @@ use usf_core::{classifier::Classifier, field::FieldId};
 #[path = "transition_fields.rs"]
 mod fields;
 
-pub(crate) use fields::{PreparedFieldInstances, prepare_field_instances};
+pub(crate) use fields::{prepare_field_instances, PreparedFieldInstances};
 
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]
@@ -177,21 +177,6 @@ impl PocTransitionState {
         &self.coordinator
     }
 
-    /// Prepare one transition from accepted semantic state. Classify the
-    /// candidate procedures before publishing any participant.
-    pub(crate) fn prepare_step(
-        &self,
-        masses: &[PointMassBody],
-        semantic_state: &OrbitalSemanticStateInstance,
-    ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
-        self.prepare_step_with_environment(
-            masses,
-            semantic_state,
-            &[],
-            self.gravity_baseline_acceleration,
-        )
-    }
-
     /// Prepare one detail-scale transition using related-scale sources as
     /// additional Gravity Field procedures. Only the local `masses` are
     /// evolved or classified at this scale.
@@ -201,7 +186,11 @@ impl PocTransitionState {
         semantic_state: &OrbitalSemanticStateInstance,
         external_sources: &[PointMassBody],
         baseline_acceleration: crate::math::Vec3,
+        local_dt: f64,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
+        if !local_dt.is_finite() || local_dt <= 0.0 {
+            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+        }
         let field_id = FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
         let sources = masses
             .iter()
@@ -213,7 +202,10 @@ impl PocTransitionState {
             masses,
             &field_id,
             &sources,
-            self.settings,
+            GravitySettings {
+                dt: local_dt,
+                ..self.settings
+            },
             baseline_acceleration,
         )?;
         if !same_phenomena(masses, &prepared.masses) {

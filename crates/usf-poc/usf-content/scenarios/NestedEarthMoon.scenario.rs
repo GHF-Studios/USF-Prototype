@@ -25,13 +25,16 @@ const MOON_ID: PhenomenonId = PhenomenonId::new(4);
 const CANONICAL_STEP_DAYS: f64 = 0.01;
 const SECONDS_PER_DAY: f64 = 86_400.0;
 const CHILD_TIME_MULTIPLIER: f64 = 2.0;
+/// Slowly varies the child clock rate by one percent per 200 canonical days.
+const CHILD_CLOCK_RATE_ACCELERATION: f64 = 8.64;
 
 /// Nested Newtonian proof: the parent evolves the Sun and Earth–Moon
 /// barycentre in AU/day; the child evolves Earth and Moon in km/second about a
-/// translating barycentric origin. The child uses two semantic seconds per
-/// canonical second and two solver substeps per host tick, so its local orbit
-/// evolves twice as fast while the parent remains on canonical time. This is
-/// authored Newtonian time scaling, not relativistic proper time.
+/// translating barycentric origin. The child's clock starts at twice canonical
+/// progression and its rate rises by one percent per 200 canonical days. Two
+/// solver substeps cover each host tick's exact mapped local-time interval.
+/// This is an authored Newtonian coordinate-time map, not relativistic proper
+/// time.
 pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let sun = body("Sun");
     let earth = body("Earth");
@@ -88,9 +91,10 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             local_epoch: 0.0,
             clock_unit_scale: child_clock_unit_scale,
             semantic_time_rate: CHILD_TIME_MULTIPLIER,
+            local_time_rate_acceleration: CHILD_CLOCK_RATE_ACCELERATION,
             spatial_unit: child_scale_spatial_unit,
             spatial_unit_name: "km",
-            time_unit_name: "s (2× semantic rate)",
+            time_unit_name: "s (2× initial semantic rate)",
             solver_substeps: 2,
         },
         fields: PocFields {
@@ -120,7 +124,9 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
         },
         kernels: PocKernels {
             gravity: GravitySettings {
-                dt: CANONICAL_STEP_DAYS * SECONDS_PER_DAY,
+                dt: (SECONDS_PER_DAY * CHILD_TIME_MULTIPLIER * CANONICAL_STEP_DAYS
+                    + 0.5 * CHILD_CLOCK_RATE_ACCELERATION * CANONICAL_STEP_DAYS.powi(2))
+                    / 2.0,
                 gravitational_constant: child_gravitational_constant,
                 softening: 1.0,
             },
@@ -141,6 +147,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                     local_epoch: 0.0,
                     clock_unit_scale: 1.0,
                     semantic_time_rate: 1.0,
+                    local_time_rate_acceleration: 0.0,
                     spatial_unit: 1.0,
                     spatial_unit_name: "AU",
                     time_unit_name: "day",
@@ -180,6 +187,11 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             aggregate_scale: PARENT,
             aggregate: AGGREGATE_ID,
             detail_scale: EARTH_MOON,
+            detail_basis_in_canonical: [
+                Vec3([1.0, 0.0, 0.0]),
+                Vec3([0.0, 1.0, 0.0]),
+                Vec3([0.0, 0.0, 1.0]),
+            ],
             members: vec![EARTH_ID, MOON_ID],
         }],
     })

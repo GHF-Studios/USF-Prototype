@@ -110,18 +110,28 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                     parent_time,
                 )
                 .map_err(|_| GravityError::NumericalOverflow)?;
-            let position = parent_kinematics
-                .position
-                .0
-                .subtract(canonical_origin.position.0)
+            let position = inputs
+                .relation
+                .canonical_to_detail_vector(
+                    parent_kinematics
+                        .position
+                        .0
+                        .subtract(canonical_origin.position.0),
+                )
                 .scale(1.0 / inputs.detail_mapping.spatial_unit);
-            let velocity = parent_kinematics
-                .velocity
-                .0
-                .subtract(canonical_origin.velocity.0)
+            let velocity = inputs
+                .relation
+                .canonical_to_detail_vector(
+                    parent_kinematics
+                        .velocity
+                        .0
+                        .subtract(canonical_origin.velocity.0),
+                )
                 .scale(
                     1.0 / (inputs.detail_mapping.spatial_unit
-                        * inputs.detail_mapping.local_time_rate()),
+                        * inputs
+                            .detail_mapping
+                            .local_time_rate_at(inputs.canonical_epoch)),
                 );
             let radius = parent_procedure.radius * inputs.parent_mapping.spatial_unit
                 / inputs.detail_mapping.spatial_unit;
@@ -186,23 +196,34 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                 &positions,
                 inputs.settings,
             )?;
+            let internal_accelerations =
+                gravity::external_acceleration_samples(&detail_group, &positions, inputs.settings)?;
             let mut total_mass = 0.0;
             let mut mean_tide = zero;
-            for (detail, acceleration) in detail_group.iter().zip(accelerations) {
+            let mut mean_internal_acceleration = zero;
+            for ((detail, acceleration), internal_acceleration) in detail_group
+                .iter()
+                .zip(accelerations)
+                .zip(internal_accelerations)
+            {
                 let mass = detail
                     .total_mass()
                     .ok_or(GravityError::InvalidBody(detail.identity))?;
                 mean_tide = mean_tide.add(acceleration.subtract(origin_acceleration).scale(mass));
+                mean_internal_acceleration =
+                    mean_internal_acceleration.add(internal_acceleration.scale(mass));
                 total_mass += mass;
             }
             if !total_mass.is_finite() || total_mass <= 0.0 {
                 return Err(GravityError::InvalidSettings);
             }
             mean_tide = mean_tide.scale(1.0 / total_mass);
+            mean_internal_acceleration = mean_internal_acceleration.scale(1.0 / total_mass);
             inputs
                 .authored_baseline
                 .subtract(origin_acceleration)
                 .subtract(mean_tide)
+                .subtract(mean_internal_acceleration)
         };
         if !baseline_acceleration.is_finite() {
             return Err(GravityError::NumericalOverflow);
