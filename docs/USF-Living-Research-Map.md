@@ -19,6 +19,32 @@ The current scale constant is named `POC_SCALE`, because the one declared
 scale covers the whole POC composition rather than the Mass Field alone. This
 is a naming correction; the POC still declares exactly its existing scale.
 
+## Runtime budget evidence — 36-body single-scale POC (28 December 2026)
+
+The owner set a hard direction that the full single-scale gravity/Field path
+should stay comfortably below 1 ms per tick. The first optimized headless
+measurement of the public POC `step()` path covered 20,000 Solar System ticks
+after 100 warm-up ticks, grouped into 200 batches of 100. On an Intel Core
+i3-9100F at 3.60 GHz with Rust `1.103.0-nightly`, mean tick time was 153.9 µs;
+the median, p95, and slowest batch means were 153.0, 161.5, and 168.4 µs. This
+path includes schedule execution, Field/Kernel preparation, accepted
+publication, and bounded trajectory-history recording; it excludes workbench
+observation and rendering. The first local result clears 1 ms by about 5.9x,
+but batch means are not per-tick tail latency or a cross-machine guarantee.
+Reconfirm on intended hardware/workload before treating the target as generally
+met. This separates per-tick runtime from the longer offline numerical
+convergence probes, which execute many ticks only to compare accumulated error.
+Detailed boundary and evidence: [`usf-solar-system-scenario.md`](usf-solar-system-scenario.md).
+
+The same diagnostics include one pinned external endpoint check: at JDTDB
+2461771.5, the POC Saturn position residual is `2.729315e-8 AU`; the
+Saturn-relative Mimas position and velocity residuals are `2.483002e-3 AU` and
+`1.651449e-2 AU/day` at `dt = 0.01` day, versus `7.909954e-4 AU` and
+`5.343654e-3 AU/day` at `dt = 0.005`. The step reduction lowers both residuals
+about 3.1x, but the result mixes integration error with omitted model physics
+and covers one endpoint/pair only. It is not an accuracy threshold. Exact
+reference vectors, query settings, and limits are in the linked scenario note.
+
 A cumulative research inventory, not an approved architecture or exhaustive historical review. IDs are stable references; formulations and inferred dependencies remain provisional. Research discovers foundational premises rather than presupposing them. Recover historical work, explore alternatives and contradictions, derive nested requirements, and consolidate periodically. Discuss conceptual mechanisms only insofar as they clarify requirements or feasibility; avoid code-level implementation.
 
 ## Discussion checkpoint — cross-layer creation and inference (28 December 2026)

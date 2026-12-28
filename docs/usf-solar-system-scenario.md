@@ -89,6 +89,33 @@ scenario. It does not claim high-precision long-term ephemeris reproduction,
 full satellite completeness, relativistic/oblateness effects, or multiscale
 USF semantics.
 
+## Runtime budget is a separate acceptance gate
+
+The intended single-scale POC gravity path has a hard runtime target: the
+complete per-tick gravity and Field interaction work should remain comfortably
+below 1 ms for the current 36-body scenario, including the accepted transition
+work that belongs to that path. The first headless Release measurement timed
+the public POC `step()` path: 20,000 measured transitions after 100 warm-up
+transitions, grouped into 200 batches of 100. On an Intel Core i3-9100F at
+3.60 GHz with Rust `1.103.0-nightly`, the mean was `153.9 µs/tick`; the median
+batch mean was `153.0 µs`, the 95th-percentile batch mean `161.5 µs`, and the
+slowest batch mean `168.4 µs`. This includes the POC schedule, gravity/Field
+preparation and accepted publication, plus bounded trajectory-history
+recording. It excludes workbench observation and rendering. The highest batch
+mean was about 5.9x under 1 ms on this host. These are batch averages, not
+per-tick tail latency or a cross-machine guarantee. Repeat on intended target
+hardware and profile major phases before claiming a general budget is met.
+
+Do not trade away the target merely to obtain finer numerical agreement;
+evaluate integrator, spatial acceleration, and scenario-domain choices against
+both runtime and trajectory criteria.
+
+The 36,500–292,000-transition runs below are offline diagnostic probes used to
+compare numerical behavior across simulated time. They are not a proposed
+runtime workload, an expected wait for users, or evidence that a simulation
+tick is expensive. The first per-tick batch baseline is recorded above; the
+target remains to be confirmed on intended hardware and workload conditions.
+
 ## First-year diagnostic
 
 A temporary headless probe advanced the actual POC state for 36,500 fixed
@@ -133,9 +160,44 @@ integration error from spatial-approximation error; that separation is the
 next numerical investigation. It does not select a replacement policy: a
 smaller global step raises the cost for every body, while adaptive/subcycled
 evolution would need to preserve the same accepted cross-layer state and Field
-authority. The POC still needs explicit accuracy criteria and an external or
-independently generated reference before any setting can be called accurate.
-The diagnostic was temporary and is not part of the repository's test suite.
+authority. The POC still needs explicit accuracy criteria and broader external
+reference coverage before any setting can be called accurate; the one-pair
+endpoint check below is only a first anchor. The diagnostic was temporary and
+is not part of the repository's test suite.
+
+## First external endpoint check: Saturn and Mimas
+
+To anchor the refinement evidence, the 365-day endpoint was compared with a
+second JPL Horizons Vector Table query at JDTDB `2461771.5` (2028-01-01 00:00
+TDB), using the same Solar System barycenter, geometric correction, ICRF/J2000
+ecliptic frame, and AU/AU-day units as the initial state. Horizons reports
+DE441 for Saturn's planetary state and SAT441L for Mimas. The reported
+barycentric state vectors are:
+
+| Body | Position (AU) | Velocity (AU/day) |
+| --- | --- | --- |
+| Saturn | `(8.305433011265993, 4.163883746133680, -0.4031031921551462)` | `(-0.002804321192575009, 0.004975707338306327, 0.00002508593534304375)` |
+| Mimas | `(8.306655670699822, 4.163717118956048, -0.4031418875969235)` | `(-0.002114025426897745, 0.01217191051566092, -0.004065876735377246)` |
+
+The POC endpoint error is the Euclidean norm of its vector difference from
+Horizons. To remove most common barycentric error and focus on the moon's
+phase around Saturn, the Mimas result compares the Saturn-relative state
+(`Mimas - Saturn`) from each source:
+
+| POC fixed step | Saturn position error | Mimas-Saturn relative position error | Mimas-Saturn relative velocity error |
+| ---: | ---: | ---: | ---: |
+| 0.01 day | `2.729315e-8 AU` | `2.483002e-3 AU` | `1.651449e-2 AU/day` |
+| 0.005 day | `2.670190e-8 AU` | `7.909954e-4 AU` | `5.343654e-3 AU/day` |
+
+Halving the step reduced the Saturn-relative Mimas position and velocity
+residuals by about 3.1x. The very small Saturn error and larger Mimas phase
+error are consistent with the earlier close-moon convergence signal. This is
+not a pure integration-error measurement: the POC model is softened Newtonian
+spherical bodies, while the JPL satellite solution includes effects absent
+from this POC (including Saturn's non-spherical gravity). No acceptance
+tolerance has been selected, and only this endpoint/pair has been checked.
+The comparison therefore demonstrates a useful reference workflow, not
+Solar-System-wide accuracy.
 
 A shorter diagnostic disabled Barnes–Hut aggregation by setting its opening
 angle to zero, leaving exact sphere-source evaluation in the same POC gravity
