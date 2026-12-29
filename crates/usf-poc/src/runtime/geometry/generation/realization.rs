@@ -7,8 +7,11 @@ use super::schedule::GenerationTask;
 use super::state::CubeGenerationState;
 use crate::usf_content::{
     fields::boxes::BoxProcedure,
-    geometry::cube_relations::{
-        CubePhenomenonRelation, CubePhenomenonRelationKind, CubeSpatialChartMapping,
+    geometry::{
+        cube_recipe_path::CubeRecipePath,
+        cube_relations::{
+            CubePhenomenonRelation, CubePhenomenonRelationKind, CubeSpatialChartMapping,
+        },
     },
     kernels::cube_face_generation::CubeFaceGenerationInput,
     scales::PocScale,
@@ -25,7 +28,7 @@ pub(super) struct StreamCandidate {
 #[derive(Clone, Debug)]
 pub(super) struct PlannedChild {
     pub(super) key: u8,
-    pub(super) identity: GeneratedPath,
+    pub(super) identity: CubeRecipePath,
     pub(super) scale: PocScale,
     pub(super) phenomenon: PhenomenonId,
     pub(super) realization: RealizationId,
@@ -37,23 +40,22 @@ pub(super) struct PlannedChild {
     pub(super) relation: CubePhenomenonRelationKind,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct GeneratedPath {
-    pub(crate) parent: RealizationId,
-    pub(crate) parent_scale: i32,
-    pub(crate) face: u8,
-}
-
-fn generated_path_id(
-    seed: u64,
-    parent_path: u64,
-    parent_scale: i32,
-    face: u64,
-    domain: u64,
-) -> u64 {
-    let mut value = seed ^ domain.rotate_left(17) ^ parent_path.rotate_left(31);
-    value ^= (parent_scale as i64 as u64).rotate_left(11);
-    value = value.wrapping_add(face.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+fn generated_path_id(seed: u64, path: &CubeRecipePath, domain: u64) -> u64 {
+    let mut value = seed ^ domain.rotate_left(17);
+    let root_procedure_id = path.root_procedure_id().as_bytes();
+    let scale = path.scale().label().to_le_bytes();
+    let faces = path.face_keys();
+    for byte in (root_procedure_id.len() as u64)
+        .to_le_bytes()
+        .into_iter()
+        .chain(root_procedure_id.iter().copied())
+        .chain(scale)
+        .chain((faces.len() as u64).to_le_bytes())
+        .chain(faces.iter().copied())
+    {
+        value ^= u64::from(byte);
+        value = value.wrapping_mul(0x100_0000_01b3);
+    }
     value ^= value >> 30;
     value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
     value ^= value >> 27;
@@ -94,6 +96,16 @@ impl PocUniverseState {
             .get(&parent.id)
             .ok_or_else(|| RuntimeError("generation parent procedure disappeared".into()))?
             .clone();
+        let parent_path = self
+            .generation_state()
+            .generated_realization_paths
+            .get(&parent.id)
+            .cloned()
+            .or_else(|| {
+                (parent.id == content.generation.root_realization)
+                    .then(|| CubeRecipePath::root(parent_procedure.id.clone(), parent.scale))
+            })
+            .ok_or_else(|| RuntimeError("generation parent has no content recipe path".into()))?;
         let scale_ratio = 10_f64.powi(child_scale.label() - parent.scale.label());
         if !scale_ratio.is_finite() || scale_ratio <= 0.0 {
             return Err(RuntimeError("invalid cube face-generation output".into()));
@@ -109,37 +121,29 @@ impl PocUniverseState {
             })
             .map_err(|error| RuntimeError(error.into()))?;
         let children = kernel.children_for_demand(children, demand);
-        Ok(children
+        let planned = children
             .into_iter()
             .map(|child| {
-                let child_key = u64::from(child.key);
-                PlannedChild {
+                let identity = parent_path
+                    .child(child.key, child_scale)
+                    .ok_or_else(|| RuntimeError("invalid cube recipe path child".into()))?;
+                Ok(PlannedChild {
                     key: child.key,
-                    identity: GeneratedPath {
-                        parent: parent.id,
-                        parent_scale: parent.scale.label(),
-                        face: child.key,
-                    },
+                    identity: identity.clone(),
                     scale: child_scale,
                     phenomenon: PhenomenonId::new(generated_path_id(
                         self.seed,
-                        parent.id.get(),
-                        parent.scale.label(),
-                        child_key,
+                        &identity,
                         0x5048_454e_4f4d_454e,
                     )),
                     realization: RealizationId::new(generated_path_id(
                         self.seed,
-                        parent.id.get(),
-                        parent.scale.label(),
-                        child_key,
+                        &identity,
                         0x5245_414c_495a_4154,
                     )),
                     chart: SpatialChartId::new(generated_path_id(
                         self.seed,
-                        parent.id.get(),
-                        parent.scale.label(),
-                        child_key,
+                        &identity,
                         0x4348_4152_545f_4944,
                     )),
                     source_units_in_target: child.source_units_in_target,
@@ -147,9 +151,10 @@ impl PocUniverseState {
                     local_half_extent: child.local_half_extent,
                     region_in_parent: child.region_in_parent,
                     relation: child.relation,
-                }
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(planned)
     }
 
     pub(super) fn expand_generation_task(
@@ -290,9 +295,9 @@ impl PocUniverseState {
                 Arc::make_mut(&mut streaming.generated_parent)
                     .insert(child.realization, task.parent);
                 Arc::make_mut(&mut streaming.generated_realization_paths)
-                    .insert(child.realization, child.identity);
+                    .insert(child.realization, child.identity.clone());
                 Arc::make_mut(&mut streaming.generated_phenomenon_paths)
-                    .insert(child.phenomenon, child.identity);
+                    .insert(child.phenomenon, child.identity.clone());
                 if child_depth < generation_depth {
                     Arc::make_mut(&mut streaming.expandable).insert(child.realization, child_depth);
                 }

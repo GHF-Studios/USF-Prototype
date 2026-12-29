@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use super::realization::GeneratedPath;
+use crate::usf_content::geometry::cube_recipe_path::CubeRecipePath;
 use crate::usf_content::geometry::cubes::CubeContent;
 use usf_core::runtime::ViewDemand;
 use usf_core::{PhenomenonId, RealizationId, SpatialChartId};
@@ -19,8 +19,8 @@ pub(in crate::runtime::poc_universe_state::geometry_runtime) struct CubeGenerati
     pub generated_parent: Arc<BTreeMap<RealizationId, RealizationId>>,
     /// Generated identities retain their content paths for the run. This
     /// detects a hash collision against any previously issued identity.
-    pub generated_realization_paths: Arc<BTreeMap<RealizationId, GeneratedPath>>,
-    pub generated_phenomenon_paths: Arc<BTreeMap<PhenomenonId, GeneratedPath>>,
+    pub generated_realization_paths: Arc<BTreeMap<RealizationId, CubeRecipePath>>,
+    pub generated_phenomenon_paths: Arc<BTreeMap<PhenomenonId, CubeRecipePath>>,
     /// Generated identities explicitly removed by runtime commands. Their
     /// parent recipe does not silently recreate them during this run.
     pub suppressed: Arc<BTreeSet<RealizationId>>,

@@ -111,7 +111,7 @@ impl PocUniverseState {
                     streaming
                         .generated_realization_paths
                         .get(id)
-                        .map(|path| path.parent_scale - 1)
+                        .map(|path| path.scale().label())
                 });
             let exists = self
                 .geometry_content()
