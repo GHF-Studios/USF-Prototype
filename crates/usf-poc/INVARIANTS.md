@@ -414,9 +414,11 @@ universal policies imposed by USF Core or USF ECS.
   classification-shaped or that Classifiers are the only way Semantic State
   may arise.
 - Content owns domain correctness and the choice of which procedures are
-  recognized or materialized. Core provides identity, lifecycle, Field
-  sampling, and backend-free runtime exchange contracts; it does not guarantee
-  that content-authored relationships describe a coherent universe.
+  recognized or materialized. Core provides identity values, the outer
+  Universe instantiate/step/reset contract, Field sampling, and backend-free
+  runtime exchange. It does not define participant-level creation, revision,
+  invalidation, or removal lifecycle, and it does not guarantee that
+  content-authored relationships describe a coherent Universe.
 
 These statements record the invariants this implementation intends to keep.
 They are not a request to add a test for every bullet.
