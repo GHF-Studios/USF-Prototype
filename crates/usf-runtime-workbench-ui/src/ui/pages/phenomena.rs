@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
+    ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
     ui::visualization::{
+        Dataset,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{canvas, default_world_composition},
-        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -243,12 +243,11 @@ impl PhenomenaPage {
                 view,
                 crate::ui::viewport_canvas::Interaction::Camera,
                 snapshot,
+                observation,
+                providers,
             );
             let rect = frame.rect;
-            view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-            crate::ui::viewport::publish_view_demand(observation, view, snapshot, rect, providers);
             let response = &frame.response;
-            observation.location = view.observation_origin().to_vec();
             let render_view =
                 view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
             let output = canvas::draw_composition(

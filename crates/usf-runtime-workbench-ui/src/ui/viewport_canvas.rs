@@ -1,5 +1,6 @@
 //! Shared canvas allocation, camera input, background, and viewport overlay.
-use crate::runtime::UniverseSnapshot;
+use crate::runtime::{ObservationContext, UniverseSnapshot};
+use crate::ui::visualization::providers::ProviderRegistry;
 use crate::ui::{canvas_navigation, viewport::ViewState};
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 
@@ -25,6 +26,8 @@ pub fn begin(
     view: &mut ViewState,
     interaction: Interaction,
     snapshot: &UniverseSnapshot,
+    observation: &mut ObservationContext,
+    providers: &ProviderRegistry,
 ) -> Frame {
     let available = ui.available_size().max(Vec2::splat(1.0));
     let (response, painter) =
@@ -39,6 +42,9 @@ pub fn begin(
             canvas_navigation::handle_wheel_zoom(ui, &response, view, snapshot);
         }
     }
+    view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
+    crate::ui::viewport::publish_view_demand(observation, view, snapshot, rect, providers);
+    observation.location = view.observation_origin().to_vec();
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
     painter.rect_stroke(
         rect,

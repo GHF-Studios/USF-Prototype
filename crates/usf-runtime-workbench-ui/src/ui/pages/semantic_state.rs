@@ -87,18 +87,11 @@ impl SemanticStatePage {
                     view,
                     crate::ui::viewport_canvas::Interaction::Camera,
                     snapshot,
-                );
-                let rect = frame.rect;
-                view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-                crate::ui::viewport::publish_view_demand(
                     observation,
-                    view,
-                    snapshot,
-                    rect,
                     providers,
                 );
+                let rect = frame.rect;
                 let response = &frame.response;
-                observation.location = view.observation_origin().to_vec();
                 view_observation.location = observation.location.clone();
                 let output = canvas::draw_composition_with_selection(
                     &frame.painter,

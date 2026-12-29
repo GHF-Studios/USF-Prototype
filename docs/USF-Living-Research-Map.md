@@ -2588,6 +2588,8 @@ An independent branch review found that a composite chart anchor could survive a
 
 In the same audit, provider source registration/resolution and cross-scale chart projection were separated into `providers.rs` and `spatial_projection.rs`. Existing provider-facing projection functions remain available through the provider module; this is a responsibility boundary, not a new visualization abstraction or behavior change.
 
+The four runtime workbench pages also had their own copies of the viewport lifecycle order (allocate/input canvas, track camera, publish view demand, and sync observation location). That sequence now belongs to the shared `viewport_canvas::begin` path. Pages still choose their interaction mode and retain their own selection/editing behavior, but can no longer drift in when they publish demand or camera location.
+
 
 #### Multiscale POC responsibility and transaction audit — 29 December 2026
 

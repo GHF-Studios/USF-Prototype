@@ -11,11 +11,11 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
+        Dataset, FieldSamplingLayout, SourceIdentity,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{
-            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
+            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
         },
-        Dataset, FieldSamplingLayout, SourceIdentity,
     },
     ui::{browser, workspace_layout},
 };
@@ -496,18 +496,11 @@ impl FieldsPage {
             view,
             crate::ui::viewport_canvas::Interaction::Camera,
             snapshot,
-        );
-        view.update_tracking(snapshot, frame.rect.width() / frame.rect.height().max(1.0));
-        crate::ui::viewport::publish_view_demand(
             observation,
-            view,
-            snapshot,
-            frame.rect,
             providers,
         );
         let response = &frame.response;
         let painter = &frame.painter;
-        observation.location = view.observation_origin().to_vec();
         let all_scale_composition = if observation.scale.is_all() {
             let mut composition = view.clone();
             if let Some(layer_id) = self.browser_layer {

@@ -8,8 +8,8 @@ use usf_core::phenomenon::{PhenomenonId, RealizationId};
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        place_camera_on_boom, project_world, publish_view_demand, screen_delta_to_world,
-        translate_camera_rig, ViewMode, ViewState,
+        ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
+        translate_camera_rig,
     },
 };
 
@@ -24,7 +24,7 @@ fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
         .is_none_or(|selected| selected == scale)
 }
 
-use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
+use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -89,7 +89,6 @@ pub fn draw(
     running: &mut bool,
     providers: &crate::ui::visualization::providers::ProviderRegistry,
 ) -> Option<PendingEdit> {
-    observation.location = view.observation_origin().to_vec();
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
     ui.set_min_size(ui.available_size());
     ui.add_space(5.0);
@@ -99,13 +98,12 @@ pub fn draw(
         view,
         crate::ui::viewport_canvas::Interaction::Tools,
         snapshot,
+        observation,
+        providers,
     );
     let rect = frame.rect;
-    view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-    publish_view_demand(observation, view, snapshot, rect, providers);
     let response = &frame.response;
     let painter = &frame.painter;
-    observation.location = view.observation_origin().to_vec();
 
     let canvas =
         canvas::draw_composition(painter, rect, view, snapshot, observation, state, providers);
