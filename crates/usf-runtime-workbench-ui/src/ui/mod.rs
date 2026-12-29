@@ -16,7 +16,7 @@ mod viewport;
 mod viewport_canvas;
 mod viewport_toolbar;
 mod viewport_ui;
-mod visualization;
+pub mod visualization;
 mod workspace_layout;
 
 use crate::runtime::RuntimeAccess;

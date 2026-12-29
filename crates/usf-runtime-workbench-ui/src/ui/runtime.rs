@@ -391,6 +391,7 @@ impl WorkbenchApp {
                         state,
                         &mut self.viewport_ui,
                         &mut self.running,
+                        &self.provider_registry,
                     );
                 });
                 if let Some(rect) = panes.inspector {
@@ -435,6 +436,7 @@ impl WorkbenchApp {
                     state,
                     observation,
                     &mut self.workspace_layout,
+                    &self.provider_registry,
                 );
             }
             Page::Phenomena => {

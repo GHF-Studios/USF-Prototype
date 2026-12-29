@@ -3,8 +3,11 @@ use super::*;
 use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
 };
+use std::any::Any;
+use std::fmt;
+use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderId {
     CoordinateFrame,
     StoredField,
@@ -14,15 +17,28 @@ pub enum ProviderId {
     ComputedScalars,
     Trajectories,
     SpatialGeometry,
+    Custom(String),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct ProviderDescriptor {
     pub id: ProviderId,
     pub category: ProviderCategory,
-    pub choices: fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)>,
+    pub choices: Arc<dyn Fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)> + Send + Sync>,
     pub default_in: ProviderDefault,
     pub visible_by_default: bool,
+    pub resolve: Option<ProviderResolver>,
+    pub controls: Option<ProviderControls>,
 }
+
+pub type ProviderResolver = fn(
+    &UniverseSnapshot,
+    &ObservationContext,
+    &ProviderRequest,
+    Option<[f64; 3]>,
+    Option<&dyn RuntimeAccess>,
+) -> Result<VisualizationData, String>;
+pub type ProviderControls =
+    fn(&mut eframe::egui::Ui, &UniverseSnapshot, &ObservationContext, &mut ProviderRequest);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderDefault {
@@ -30,32 +46,26 @@ pub enum ProviderDefault {
     AllViews,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProviderCategory {
-    World,
-    Fields,
-    Phenomena,
-    Paths,
-    Geometry,
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ProviderCategory {
+    id: String,
+    label: String,
 }
 
 impl ProviderCategory {
-    pub const ORDER: [Self; 5] = [
-        Self::World,
-        Self::Fields,
-        Self::Phenomena,
-        Self::Paths,
-        Self::Geometry,
-    ];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::World => "World",
-            Self::Fields => "Fields",
-            Self::Phenomena => "Phenomena",
-            Self::Paths => "Paths",
-            Self::Geometry => "Geometry",
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
         }
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
     }
 }
 
@@ -72,52 +82,66 @@ impl ProviderRegistry {
         let mut registry = Self::default();
         registry.register(ProviderDescriptor {
             id: ProviderId::CoordinateFrame,
-            category: ProviderCategory::World,
-            choices: crate::ui::visualization::provider_config::coordinate_frame_choices,
+            category: ProviderCategory::new("world", "World"),
+            choices: Arc::new(crate::ui::visualization::provider_config::coordinate_frame_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::PhenomenonPoints,
-            category: ProviderCategory::Phenomena,
-            choices: crate::ui::visualization::provider_config::phenomenon_point_choices,
+            category: ProviderCategory::new("phenomena", "Phenomena"),
+            choices: Arc::new(crate::ui::visualization::provider_config::phenomenon_point_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::PhenomenonVectors,
-            category: ProviderCategory::Phenomena,
-            choices: crate::ui::visualization::provider_config::phenomenon_vector_choices,
+            category: ProviderCategory::new("phenomena", "Phenomena"),
+            choices: Arc::new(crate::ui::visualization::provider_config::phenomenon_vector_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: false,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::ComputedVectors,
-            category: ProviderCategory::Fields,
-            choices: crate::ui::visualization::provider_config::computed_vector_choices,
+            category: ProviderCategory::new("fields", "Fields"),
+            choices: Arc::new(crate::ui::visualization::provider_config::computed_vector_choices),
             default_in: ProviderDefault::Universe,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::ComputedScalars,
-            category: ProviderCategory::Fields,
-            choices: crate::ui::visualization::provider_config::computed_scalar_choices,
+            category: ProviderCategory::new("fields", "Fields"),
+            choices: Arc::new(crate::ui::visualization::provider_config::computed_scalar_choices),
             default_in: ProviderDefault::Universe,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::Trajectories,
-            category: ProviderCategory::Paths,
-            choices: crate::ui::visualization::provider_config::trajectory_choices,
+            category: ProviderCategory::new("paths", "Paths"),
+            choices: Arc::new(crate::ui::visualization::provider_config::trajectory_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::SpatialGeometry,
-            category: ProviderCategory::Geometry,
-            choices: crate::ui::visualization::provider_config::geometry_choices,
+            category: ProviderCategory::new("geometry", "Geometry"),
+            choices: Arc::new(crate::ui::visualization::provider_config::geometry_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            resolve: None,
+            controls: None,
         });
         registry
     }
@@ -133,40 +157,208 @@ impl ProviderRegistry {
         self.providers.push(provider);
     }
 
+    /// Registers a source with its own request type, controls, and resolver.
+    /// Custom sources can provide any existing dataset contract; representation
+    /// methods remain independently selected from the shared method registry.
+    pub fn register_custom<T: Any + Clone + PartialEq + fmt::Debug + Send + Sync>(
+        &mut self,
+        id: impl Into<String>,
+        category: ProviderCategory,
+        label: impl Into<String>,
+        kind: DatasetKind,
+        choices: fn(&UniverseSnapshot) -> Vec<(String, T)>,
+        resolve: ProviderResolver,
+        controls: ProviderControls,
+        default_in: ProviderDefault,
+        visible_by_default: bool,
+    ) {
+        let id = id.into();
+        let provider_id = ProviderId::Custom(id.clone());
+        let label = label.into();
+        let choices = move |snapshot: &UniverseSnapshot| {
+            choices(snapshot)
+                .into_iter()
+                .map(|(choice, config)| {
+                    let label = if choice.is_empty() {
+                        label.clone()
+                    } else {
+                        format!("{} · {choice}", label)
+                    };
+                    (
+                        choice,
+                        ProviderRequest::custom(id.clone(), label, kind, config),
+                    )
+                })
+                .collect()
+        };
+        self.register(ProviderDescriptor {
+            id: provider_id,
+            category,
+            choices: Arc::new(choices),
+            default_in,
+            visible_by_default,
+            resolve: Some(resolve),
+            controls: Some(controls),
+        });
+    }
+
+    pub fn categories(&self) -> Vec<ProviderCategory> {
+        let mut categories = Vec::new();
+        for provider in &self.providers {
+            if !categories
+                .iter()
+                .any(|seen: &ProviderCategory| seen.id == provider.category.id)
+            {
+                categories.push(provider.category.clone());
+            }
+        }
+        categories
+    }
+
+    pub fn get(&self, id: &ProviderId) -> Option<&ProviderDescriptor> {
+        self.providers.iter().find(|provider| &provider.id == id)
+    }
+
+    pub fn provide(
+        &self,
+        snapshot: &UniverseSnapshot,
+        context: &ObservationContext,
+        request: &ProviderRequest,
+    ) -> Result<VisualizationData, String> {
+        self.provide_with_camera(snapshot, context, request, None, None)
+    }
+
+    pub fn provide_with_camera(
+        &self,
+        snapshot: &UniverseSnapshot,
+        context: &ObservationContext,
+        request: &ProviderRequest,
+        camera_position: Option<[f64; 3]>,
+        state: Option<&dyn RuntimeAccess>,
+    ) -> Result<VisualizationData, String> {
+        if let ProviderRequest::Custom { provider_id, .. } = request {
+            let descriptor = self
+                .get(&ProviderId::Custom(provider_id.clone()))
+                .ok_or_else(|| {
+                    format!("Visualization provider `{provider_id}` is not registered.")
+                })?;
+            let resolve = descriptor
+                .resolve
+                .ok_or_else(|| format!("Provider `{provider_id}` has no resolver."))?;
+            return resolve(snapshot, context, request, camera_position, state);
+        }
+        provide_with_camera(snapshot, context, request, camera_position, state)
+    }
+
+    pub fn draw_source_controls(
+        &self,
+        ui: &mut eframe::egui::Ui,
+        request: &mut ProviderRequest,
+        snapshot: &UniverseSnapshot,
+        observation: &ObservationContext,
+    ) {
+        if let ProviderRequest::Custom { provider_id, .. } = request {
+            if let Some(controls) = self
+                .get(&ProviderId::Custom(provider_id.clone()))
+                .and_then(|provider| provider.controls)
+            {
+                controls(ui, snapshot, observation, request);
+            }
+        } else {
+            crate::ui::visualization::provider_config::draw_source_controls(
+                ui,
+                request,
+                snapshot,
+                observation,
+            );
+        }
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &ProviderDescriptor> {
         self.providers.iter()
     }
 }
-impl ProviderId {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::CoordinateFrame => "World",
-            Self::StoredField => "Stored values",
-            Self::PhenomenonPoints => "Phenomenon positions",
-            Self::PhenomenonVectors => "Phenomenon vectors",
-            Self::ComputedVectors => "Vector Field",
-            Self::ComputedScalars => "Scalar Field",
-            Self::Trajectories => "Trajectories",
-            Self::SpatialGeometry => "Spatial geometry",
-        }
-    }
 
-    pub fn kind(self) -> DatasetKind {
+impl ProviderId {
+    pub fn label(&self) -> String {
         match self {
-            Self::CoordinateFrame => DatasetKind::CoordinateFrame,
-            Self::StoredField => DatasetKind::StoredValues,
-            Self::PhenomenonPoints => DatasetKind::WorldPoints,
-            Self::PhenomenonVectors => DatasetKind::WorldVectors,
-            Self::ComputedVectors => DatasetKind::WorldVectors,
-            Self::ComputedScalars => DatasetKind::WorldScalars,
-            Self::Trajectories => DatasetKind::Trajectories,
-            Self::SpatialGeometry => DatasetKind::SpatialGeometry,
+            Self::CoordinateFrame => "World".into(),
+            Self::StoredField => "Stored values".into(),
+            Self::PhenomenonPoints => "Phenomenon positions".into(),
+            Self::PhenomenonVectors => "Phenomenon vectors".into(),
+            Self::ComputedVectors => "Vector Field".into(),
+            Self::ComputedScalars => "Scalar Field".into(),
+            Self::Trajectories => "Trajectories".into(),
+            Self::SpatialGeometry => "Spatial geometry".into(),
+            Self::Custom(id) => id.clone(),
         }
     }
 }
-/// A configured source for one visualization. Each source carries only the
-/// parameters that source can use; stored values, sampled Fields and
-/// Phenomenon projections cannot be assembled from unrelated optional fields.
+/// A custom source configuration stored with a viewport layer.
+///
+/// The UI crate clones this value when a view is copied and compares it when
+/// checking whether a layer still matches its data. Provider code accesses its
+/// own concrete configuration through [`ProviderRequest::custom_config`] and
+/// [`ProviderRequest::custom_config_mut`].
+trait CloneProviderConfig: Any + fmt::Debug + Send + Sync {
+    fn clone_box(&self) -> Box<dyn CloneProviderConfig>;
+    fn as_any(&self) -> &dyn Any;
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+    fn equals(&self, other: &dyn CloneProviderConfig) -> bool;
+}
+
+impl<T> CloneProviderConfig for T
+where
+    T: Any + Clone + PartialEq + fmt::Debug + Send + Sync,
+{
+    fn clone_box(&self) -> Box<dyn CloneProviderConfig> {
+        Box::new(self.clone())
+    }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+    fn equals(&self, other: &dyn CloneProviderConfig) -> bool {
+        other.as_any().downcast_ref::<T>() == Some(self)
+    }
+}
+
+pub struct ProviderConfig(Box<dyn CloneProviderConfig>);
+
+impl ProviderConfig {
+    fn new<T>(config: T) -> Self
+    where
+        T: Any + Clone + PartialEq + fmt::Debug + Send + Sync,
+    {
+        Self(Box::new(config))
+    }
+
+    pub fn get<T: Any>(&self) -> Option<&T> {
+        self.0.as_any().downcast_ref()
+    }
+    pub fn get_mut<T: Any>(&mut self) -> Option<&mut T> {
+        self.0.as_any_mut().downcast_mut()
+    }
+}
+
+impl Clone for ProviderConfig {
+    fn clone(&self) -> Self {
+        Self(self.0.clone_box())
+    }
+}
+impl fmt::Debug for ProviderConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+impl PartialEq for ProviderConfig {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.equals(other.0.as_ref())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProviderRequest {
     CoordinateFrame,
@@ -199,8 +391,39 @@ pub enum ProviderRequest {
         phenomenon_id: Option<PhenomenonId>,
     },
     SpatialGeometry,
+    Custom {
+        provider_id: String,
+        label: String,
+        kind: DatasetKind,
+        config: ProviderConfig,
+    },
 }
 impl ProviderRequest {
+    fn custom<T>(provider_id: String, label: String, kind: DatasetKind, config: T) -> Self
+    where
+        T: Any + Clone + PartialEq + fmt::Debug + Send + Sync,
+    {
+        Self::Custom {
+            provider_id,
+            label,
+            kind,
+            config: ProviderConfig::new(config),
+        }
+    }
+
+    pub fn custom_config<T: Any>(&self) -> Option<&T> {
+        match self {
+            Self::Custom { config, .. } => config.get(),
+            _ => None,
+        }
+    }
+    pub fn custom_config_mut<T: Any>(&mut self) -> Option<&mut T> {
+        match self {
+            Self::Custom { config, .. } => config.get_mut(),
+            _ => None,
+        }
+    }
+
     pub fn id(&self) -> ProviderId {
         match self {
             Self::CoordinateFrame => ProviderId::CoordinateFrame,
@@ -211,10 +434,29 @@ impl ProviderRequest {
             Self::ComputedScalars { .. } => ProviderId::ComputedScalars,
             Self::Trajectories { .. } => ProviderId::Trajectories,
             Self::SpatialGeometry => ProviderId::SpatialGeometry,
+            Self::Custom { provider_id, .. } => ProviderId::Custom(provider_id.clone()),
         }
     }
     pub fn kind(&self) -> DatasetKind {
-        self.id().kind()
+        match self {
+            Self::CoordinateFrame => DatasetKind::CoordinateFrame,
+            Self::StoredField { .. } => DatasetKind::StoredValues,
+            Self::PhenomenonPoints { .. } => DatasetKind::WorldPoints,
+            Self::PhenomenonVectors { .. } | Self::ComputedVectors { .. } => {
+                DatasetKind::WorldVectors
+            }
+            Self::ComputedScalars { .. } => DatasetKind::WorldScalars,
+            Self::Trajectories { .. } => DatasetKind::Trajectories,
+            Self::SpatialGeometry => DatasetKind::SpatialGeometry,
+            Self::Custom { kind, .. } => *kind,
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Self::Custom { label, .. } => label.clone(),
+            _ => self.id().label(),
+        }
     }
     pub fn set_phenomenon_filter(&mut self, selected: Option<PhenomenonId>) {
         match self {
@@ -442,13 +684,14 @@ pub fn provide(
 }
 
 pub fn provide_for_view(
+    registry: &ProviderRegistry,
     snapshot: &UniverseSnapshot,
     context: &ObservationContext,
     request: &ProviderRequest,
     camera_position: [f64; 3],
     state: &dyn RuntimeAccess,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(
+    registry.provide_with_camera(
         snapshot,
         context,
         request,
@@ -464,7 +707,7 @@ fn provide_with_camera(
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
 ) -> Result<VisualizationData, String> {
-    let mut label = request.id().label().to_owned();
+    let mut label = request.label();
     let mut description = String::new();
     let data = match request {
         ProviderRequest::CoordinateFrame => {
@@ -693,6 +936,11 @@ fn provide_with_camera(
                     })
                     .collect(),
             )
+        }
+        ProviderRequest::Custom { .. } => {
+            return Err(
+                "Custom visualization providers must be resolved through their registry.".into(),
+            );
         }
     };
     Ok(VisualizationData {

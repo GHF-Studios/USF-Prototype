@@ -11,7 +11,7 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        providers::{self, ProviderId, ProviderRequest},
+        providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{
             canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
         },
@@ -144,6 +144,7 @@ impl FieldsPage {
         state: &dyn RuntimeAccess,
         observation: &mut ObservationContext,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
+        providers: &ProviderRegistry,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
         self.ensure_selection(inventory, snapshot);
@@ -155,7 +156,7 @@ impl FieldsPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            self.draw_visualization(ui, snapshot, observation, state);
+            self.draw_visualization(ui, snapshot, observation, state, providers);
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -481,6 +482,7 @@ impl FieldsPage {
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
         state: &dyn RuntimeAccess,
+        providers: &ProviderRegistry,
     ) {
         let Some(view) = &mut self.view else {
             ui.label("No view configured.");
@@ -523,6 +525,7 @@ impl FieldsPage {
             snapshot,
             observation,
             state,
+            providers,
         );
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
@@ -629,8 +632,9 @@ fn draw_field_composition(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     state: &dyn RuntimeAccess,
+    providers: &ProviderRegistry,
 ) -> Vec<String> {
-    canvas::draw_composition(painter, rect, view, snapshot, observation, state).errors
+    canvas::draw_composition(painter, rect, view, snapshot, observation, state, providers).errors
 }
 
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {

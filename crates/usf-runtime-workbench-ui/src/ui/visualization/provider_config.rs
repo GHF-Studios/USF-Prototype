@@ -91,6 +91,7 @@ pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<Pr
             Some(ProviderRequest::SpatialGeometry)
         }
         ProviderId::SpatialGeometry => None,
+        ProviderId::Custom(_) => None,
     }
 }
 
@@ -122,7 +123,8 @@ pub fn draw_source_controls(
     match request {
         ProviderRequest::CoordinateFrame
         | ProviderRequest::Trajectories { .. }
-        | ProviderRequest::SpatialGeometry => {}
+        | ProviderRequest::SpatialGeometry
+        | ProviderRequest::Custom { .. } => {}
         ProviderRequest::StoredField { field_id, address } => {
             draw_stored_field(ui, snapshot, field_id, address);
         }
@@ -387,6 +389,7 @@ pub fn source_label(request: &ProviderRequest, snapshot: &UniverseSnapshot) -> S
         | ProviderRequest::PhenomenonVectors { property_id, .. } => property_label(property_id),
         ProviderRequest::Trajectories { .. } => "Trajectories".into(),
         ProviderRequest::SpatialGeometry => "Spatial geometry".into(),
+        ProviderRequest::Custom { label, .. } => label.clone(),
     }
 }
 

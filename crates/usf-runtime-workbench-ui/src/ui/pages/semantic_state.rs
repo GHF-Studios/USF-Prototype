@@ -100,6 +100,7 @@ impl SemanticStatePage {
                     observation,
                     state,
                     None,
+                    providers,
                 );
                 for error in output.errors {
                     ui.colored_label(egui::Color32::LIGHT_RED, error);

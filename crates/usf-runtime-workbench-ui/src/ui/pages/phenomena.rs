@@ -78,7 +78,7 @@ impl PhenomenaPage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            self.draw_spatial(ui, snapshot, state, observation, selection);
+            self.draw_spatial(ui, snapshot, state, observation, selection, providers);
         });
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -218,6 +218,7 @@ impl PhenomenaPage {
         state: &dyn RuntimeAccess,
         observation: &mut ObservationContext,
         selection: &SelectionState,
+        providers: &ProviderRegistry,
     ) {
         if let Some(view) = &mut self.view {
             view.composition
@@ -253,6 +254,7 @@ impl PhenomenaPage {
                 snapshot,
                 observation,
                 state,
+                providers,
             );
             for error in output.errors {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);

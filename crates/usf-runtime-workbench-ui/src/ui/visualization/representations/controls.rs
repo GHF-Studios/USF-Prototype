@@ -6,7 +6,7 @@ use super::{
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::{
     provider_config,
-    providers::{ProviderCategory, ProviderId, ProviderRegistry, ProviderRequest},
+    providers::{ProviderId, ProviderRegistry, ProviderRequest},
     DatasetKind,
 };
 use eframe::egui;
@@ -84,6 +84,7 @@ fn draw_visualizations(
                                 count,
                                 snapshot,
                                 observation,
+                                providers,
                                 &mut remove,
                                 &mut move_item,
                             );
@@ -107,6 +108,7 @@ fn draw_layer_options(
     count: usize,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    providers: &ProviderRegistry,
     remove: &mut Option<ViewportLayerId>,
     move_item: &mut Option<(ViewportLayerId, isize)>,
 ) {
@@ -126,7 +128,7 @@ fn draw_layer_options(
 
     ui.separator();
     ui.label("Data");
-    provider_config::draw_source_controls(ui, &mut layer.source, snapshot, observation);
+    providers.draw_source_controls(ui, &mut layer.source, snapshot, observation);
     ui.separator();
     ui.label("Appearance");
     let descriptor = method(layer.representation.method());
@@ -166,10 +168,10 @@ fn draw_add_menu(
             .auto_shrink([false, true])
             .max_height(popup_max_height(ui))
             .show(ui, |ui| {
-                for category in ProviderCategory::ORDER {
+                for category in providers.categories() {
                     let choices = providers
                         .iter()
-                        .filter(|provider| provider.category == category)
+                        .filter(|provider| provider.category.id() == category.id())
                         .flat_map(|provider| (provider.choices)(snapshot))
                         .collect::<Vec<_>>();
                     if choices.is_empty() {
@@ -234,6 +236,12 @@ fn view_label(layer: &ViewportLayer, snapshot: &UniverseSnapshot) -> String {
         ProviderId::CoordinateFrame => "World grid".into(),
         ProviderId::Trajectories => source,
         ProviderId::SpatialGeometry => source,
+        ProviderId::Custom(_) => match &layer.source {
+            ProviderRequest::Custom { label, .. } => {
+                format!("{label} · {}", method(layer.representation.method()).label)
+            }
+            _ => source,
+        },
         _ => format!("{source} · {}", method(layer.representation.method()).label),
     }
 }

@@ -1,7 +1,10 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
 use super::{draw_single, InteractivePoint};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
-use crate::{ui::viewport::ViewState, ui::visualization::providers::provide_for_view};
+use crate::{
+    ui::viewport::ViewState,
+    ui::visualization::providers::{provide_for_view, ProviderRegistry},
+};
 use eframe::egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
 
@@ -19,6 +22,7 @@ pub fn draw_composition(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
     state: &dyn RuntimeAccess,
+    providers: &ProviderRegistry,
 ) -> CanvasOutput {
     draw_composition_with_selection(
         painter,
@@ -28,6 +32,7 @@ pub fn draw_composition(
         observation,
         state,
         observation.selected_phenomenon,
+        providers,
     )
 }
 
@@ -41,25 +46,33 @@ pub fn draw_composition_with_selection(
     observation: &ObservationContext,
     state: &dyn RuntimeAccess,
     selected_phenomenon: Option<PhenomenonId>,
+    providers: &ProviderRegistry,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
     for layer in &view.composition.layers {
         if !layer.visible {
             continue;
         }
-        let result = provide_for_view(snapshot, observation, &layer.source, view.position, state)
-            .and_then(|data| {
-                layer.validate(&data)?;
-                draw_single(
-                    painter,
-                    rect,
-                    view,
-                    &data,
-                    layer.representation,
-                    selected_phenomenon,
-                    &mut output.points,
-                )
-            });
+        let result = provide_for_view(
+            providers,
+            snapshot,
+            observation,
+            &layer.source,
+            view.position,
+            state,
+        )
+        .and_then(|data| {
+            layer.validate(&data)?;
+            draw_single(
+                painter,
+                rect,
+                view,
+                &data,
+                layer.representation,
+                selected_phenomenon,
+                &mut output.points,
+            )
+        });
         if let Err(error) = result {
             output.errors.push(error);
         }

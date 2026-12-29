@@ -79,6 +79,7 @@ pub fn draw(
     state: &dyn RuntimeAccess,
     interaction: &mut ViewportUiState,
     running: &mut bool,
+    providers: &crate::ui::visualization::providers::ProviderRegistry,
 ) -> Option<PendingEdit> {
     observation.location = view.observation_origin().to_vec();
     // Reserve the workspace before laying out local controls; the canvas uses the remainder.
@@ -93,7 +94,8 @@ pub fn draw(
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
 
-    let canvas = canvas::draw_composition(painter, rect, view, snapshot, observation, state);
+    let canvas =
+        canvas::draw_composition(painter, rect, view, snapshot, observation, state, providers);
     let points: Vec<PointView> = canvas
         .points
         .into_iter()
