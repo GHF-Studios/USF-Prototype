@@ -42,7 +42,7 @@ universal policies imposed by USF Core or USF ECS.
 - The nested Earth–Moon scenario's parent scale contains the Sun and one
   aggregate Phenomenon; the child scale contains Earth and Moon relative to
   the aggregate barycentre. The aggregate's identity and the child member set
-  are one explicit `PocScaleRelation`. Definition construction rejects an
+  are one explicit `PocGravityScaleRelation` in `usf-content/relations/GravityScaleRelation.relation.rs`. Geometry relations are separate types. Definition construction rejects an
   aggregate whose total mass, child mass-weighted centre, or centre velocity
   disagrees with that relation. The runtime checks the same relation before
   publishing every candidate transition. Mass comparisons are relative to the
@@ -108,8 +108,11 @@ universal policies imposed by USF Core or USF ECS.
   that the Field contains a Phenomenon. A more general contribution identity
   and relation are deferred until content needs one procedure to have an
   independent or many-to-many lifecycle.
-- The Mass Field and Gravity Field each expose their complete procedure set
-  through the Core `Field` contract. Their root baselines are typed procedures,
+- The Core `Field` contract exposes sampling and a borrow of the Field's typed
+  procedure representation as peer operations. Core does not require that
+  representation to be a finite enumerable list. Current POC Fields use typed
+  `Vec` procedure sets. The Mass Field and Gravity Field each expose their
+  complete current procedure set. Their root baselines are typed procedures,
   not hidden sampler configuration: zero-density for Mass and zero acceleration
   for Gravity. The POC Mass Classifier recognizes only `UniformSphere`
   procedures. The Gravity Kernel copies those spherical procedures and rejects
@@ -135,37 +138,76 @@ universal policies imposed by USF Core or USF ECS.
   state. Their settings and assumptions are not one universal gravity model.
   Initial Field derivation reads the coordinator's initial active model, so
   startup and later candidate preparation use the same selected-regime source.
+  Shared `GravitySettings` and `GravityError` are owned by the POC's
+  `Gravity.model.rs` content unit, not by `GravityKernel`; `Gravity.field.rs`
+  and the other mechanisms can use that domain contract without depending on
+  one particular mechanism module. Related-scale frame sampling stays beside
+  `ScaleGravityKernel`, which is its only consumer.
+  Each `PocGravityScaleContent` also owns the typed `PocGravityKernels` used
+  by its transition and Field preparation. The coordinator may select among
+  those composed evolution mechanisms from classification and source-set
+  evidence, but descriptors in `DefinitionInventory` are not themselves a
+  runtime selection or an authority to publish. Runtime observations expose
+  the selected evolution Kernel definition ID separately from that inventory.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
   workbench consumes Core observations and commands without authoring or
   advancing simulation state.
 
-## Multi-scale cube residency
+## Geometry generation and presentation in the POC Universe
 
-- The cube scenarios author the scale ancestry and each child-placement rule.
-  The current cube recipe is stored in `CubeUniverseDefinition`; there is no
-  cube-generation Kernel. A view demand supplies a local chart anchor and
-  frustum planes. `CubeUniverseState` interprets those against its recipe,
-  assigns generated identities, decides residency, and publishes accepted
-  relations and mappings. This is POC behavior, not a Core contract, and is
-  still separate from the main `PocUniverseState` host.
-- A supplied chart anchor must still identify a resident realization. If a
-  stale composite anchor is removed, workbench reconciliation chooses a valid
-  replacement and reframes before publishing another demand. If no replacement
-  exists, it withholds the demand instead of treating the stale pose as
-  unanchored. Composite chart anchors are only published for the all-scales
-  view.
+- The POC has one `PocUniverseDefinition`, `PocUniverseState`, and Bevy `App`.
+  `PocContent.scale_domains` owns shared scale ancestry and spacetime mappings;
+  `PocContent.gravity_scale_relations` names gravity aggregate/detail mappings;
+  its optional `geometry: CubeContent` bucket owns cube realizations, geometry
+  relations, chart mappings, and recursive generation rules. Geometry-only
+  scales do not install gravity transition resources or gravity schedules.
+- A view demand supplies a local chart anchor and frustum planes. The POC host
+  maps those planes into each parent realization's chart; the authored
+  `CubeFaceGenerationKernel` first defines the complete six-face candidate set,
+  then its separate domain query decides which regions intersect that demand.
+  The host owns work budgeting, deterministic identity, and ECS materialization.
+  The frustum is input to a content mechanism, not a universal Core or
+  workbench generation rule. Materialization still changes accepted ECS state;
+  this does not establish view-independent recursive Field truth.
+- A non-composite observation resolves one POC scale for all authored content
+  buckets. The reported spatial extent encloses all participating content in
+  that scale's local chart; an All-scales observation does not merge extents
+  across distinct charts.
+- Computed Field sampling carries an optional spatial-chart identity. The
+  geometry Box Field requires an exact chart and only evaluates procedures in
+  that chart; equal local coordinates in other charts do not contribute.
+  Mass and Gravity Fields use scale-local coordinates that do not currently
+  require a separate chart identity.
+- A chart anchor identifies a declared spatial chart and need not identify a
+  physical realization. Chart definitions own optional local bounds, and chart
+  mappings own coordinate conversion independently of geometry. If a chart is
+  removed, workbench reconciliation must choose a surviving chart and reframe
+  before publishing another demand; it must not reinterpret stale planes in a
+  different chart. Composite chart anchors are only published for All scales.
 - Every generated realization is exactly one authored adjacent-scale step
   below its parent and carries a mapping into that parent's local chart.
   Pass-through root realizations keep the full declared ancestry present even
   when recursive generation starts at a middle scale.
-- View servicing does not advance the simulation tick. Invalid demand is
-  ignored without evicting residency. A generated realization that has been
-  edited through an accepted runtime command is pinned; unedited generated
-  entities and their procedures may be removed and deterministically rebuilt.
-  Persistence of evicted state is not part of this proof.
-- A repeated, identical view demand with unchanged POC residency state is a
-  no-op after its visible generation and eviction work settles. Accepted edits
-  and residency changes invalidate that no-op condition. This avoids rebuilding
+- Canonical generated-world identity/history and view-specific service/cache
+  state are separate ECS resources. The former owns accepted generated paths,
+  suppression, and edits; the latter owns the visible-set projection, pending
+  view sweep, and scheduling cursor. View servicing does not advance the
+  simulation tick. Invalid demand is ignored without changing the last
+  accepted visible set. Once materialized,
+  Phenomena, Semantic State, Field procedures, relationships, and mappings are
+  accepted run-local POC state and remain present when they leave the view;
+  moving the camera cannot delete them. However, the current Field and
+  Semantic-State projections contain only branches already materialized by
+  prior view demand. An unvisited region is therefore not yet represented in
+  those ECS facts, and the total generation ceiling makes visitation order
+  affect which branches can materialize. The recursive Kernel defines a
+  deterministic recipe, but this is not yet a camera-history-independent
+  query over the complete procedural Field. Reset returns to the authored
+  initial definition; generated state is not persisted across reset or process
+  restart.
+- A repeated, identical view demand with unchanged POC generation and
+  presentation state is a no-op after its visible generation work settles.
+  Accepted edits and visible-set changes invalidate that no-op condition. This avoids rebuilding
   the observation and rescanning a settled view on every repaint. The service
   cache check precedes construction of its temporary ECS lookup index. When a
   pass budget truncates visible work, round-robin scheduling gives later
@@ -175,7 +217,8 @@ universal policies imposed by USF Core or USF ECS.
   settle after the cursor wrapped.
 - Expandable parents are durable work inventory, not queue entries competing
   with their child tasks for a fixed number of frontier slots. The content's
-  resident-realization limit bounds generated resident realizations. Candidate
+  generated-realization limit bounds canonical generated realizations for the
+  run. Candidate
   parent tasks are selected from the expandable inventory by a round-robin
   cursor before view transformation and child planning; a new demand starts at
   its nearest expandable chart ancestor so unrelated earlier IDs do not delay
@@ -183,43 +226,39 @@ universal policies imposed by USF Core or USF ECS.
   Per-demand progress records the number of unvisited inventory entries, so a
   no-op view can settle after one complete sweep even when the inventory is
   larger than one budget. Building the temporary ECS
-  index and checking eviction still scale with resident entities. If residency
-  is full, demanded children remain eligible for a later pass. The unchanged
-  view may cache that no-op result because accepted state/residency mutations
-  invalidate the key; off-view eviction or a later edit therefore causes
-  reconsideration.
+  index still scales with generated content. If the run's generation limit is
+  full, demanded children remain ungenerated and the limit does not free when
+  they leave view. The unchanged view may cache that no-op result because
+  accepted generation or visible-set changes invalidate the key.
   A saturated unchanged view may be cached immediately because no remaining
-  generated resident slot can admit children. Otherwise, an unchanged view is
+  run-local generation slot can admit children. Otherwise, an unchanged view is
   cached only after its complete inventory sweep has been considered.
-- View eviction removes only residency, so deterministic content recipes may
-  recreate those realizations when demanded again. An explicit runtime removal
-  of generated content records a run-local suppression so the parent recipe
-  does not silently undo the user's command. Reset rebuilds streaming state and
-  clears these runtime suppressions along with other run-local mutations.
-- Seed-derived generated IDs remain associated with their parent/scale/face
-  path across eviction. If another path hashes to an identity already issued in
-  the current run, materialization fails instead of silently reusing identity.
-- Evicting a generated subtree stages all removals first, rebuilds each affected
-  scale's Box Field once, then removes its realization, semantic-state, and
-  logical Phenomenon entities together. A geometry edit also stages the final
-  edited Box Field, mesh, and classified Semantic State, and resolves all target
-  ECS components before invalidating generated descendants. It filters those
-  descendants' procedures from the staged Field. If preflight or subtree
-  removal fails, no part of the edit is published; after subtree removal starts,
-  only preflighted component writes remain.
+- An explicit runtime removal of generated content removes that canonical
+  subtree and records a run-local suppression so the parent recipe does not
+  silently undo the user's command. Reset rebuilds generation state and clears
+  these runtime suppressions along with other run-local mutations. Seed-derived
+  IDs remain associated with their parent/scale/face path for the run; if
+  another path hashes to an issued identity, materialization fails instead of
+  silently reusing identity.
+- A geometry edit stages the final edited Box Field, mesh, and classified
+  Semantic State before publishing. Editing a parent invalidates its generated
+  descendants so the authored recipe can rebuild them from the new geometry;
+  the edit is rejected if a descendant has its own accepted runtime edit. This
+  is an explicit content mutation, distinct from leaving the viewport.
 - One parent expansion stages all admitted child procedures and rebuilds its
   scale's Box Field once before publishing the matching Phenomena, realizations,
   and accepted geometry Semantic States. Child relationships and chart mappings
   are added in the same exclusive POC transition. Face-child placement is
   relative to the parent's current local center so an accepted parent-center
-  edit does not regenerate its children around the chart origin. The current
-  placement and frustum-intersection logic lives in POC runtime code, not in an
-  authored Kernel; moving it requires first consolidating the two Universe
-  runtime paths.
-- Mutable relations, spatial chart mappings, and runtime identity allocation
-  are owned by the POC ECS `CubeRuntimeTopology` resource. The authored
-  `CubeUniverseDefinition` is startup/reset input; runtime edits do not mutate
-  that definition. Initial installation and live realization creation share
+  edit does not regenerate its children around the chart origin. The authored
+  Kernel owns the placement and intersection rule; the runtime owns allocation,
+  preflight, and publication.
+- Mutable geometry relations and spatial chart mappings are owned by the POC
+  ECS `CubeRuntimeTopology` resource. Logical Phenomenon identity allocation
+  belongs to the single `PocUniverseState` and starts after all authored POC
+  Phenomena; realization identity allocation remains in geometry topology.
+  Authored `CubeContent` is startup/reset input; runtime edits do not mutate
+  that content. Initial installation and live realization creation share
   one preparation path for classification, accepted geometry Semantic State,
   realization component, debug name, and mesh.
 - View demand is published only when a visible visualization provider declares
@@ -233,11 +272,11 @@ universal policies imposed by USF Core or USF ECS.
   intersects a direct child mapping. If no region lies on that ray, a zoom
   request leaves the observer in the current chart rather than picking an
   unrelated nearest child.
-- This is a cube-specific, bounded residency demonstration. It is not yet a
-  general spatial index, generic chunk loader, reusable world-state persistence
-  contract, or fully Bevy-system-owned transition. The POC host still prepares
-  candidate children and applies accepted entity/relation/Field changes after
-  Bevy schedule selection.
+- This is a cube-specific, bounded generation demonstration. It is not yet a
+  general spatial index, generic chunk loader, persistent world-state contract,
+  or fully Bevy-system-owned transition. The POC host still prepares candidate
+  children and applies accepted entity/relation/Field changes after Bevy
+  schedule selection.
 
 ## Accepted state and authority
 
@@ -266,6 +305,10 @@ universal policies imposed by USF Core or USF ECS.
   reveal which procedures produced that value, the procedure identities, or
   names. This POC's mass classifier consumes typed procedures directly; the
   viewport's sampling or rendering does not construct them.
+- A batch Field observation resolves one installed Field representation and
+  samples every validated address from that accepted representation. Unknown
+  Fields and unavailable Field instances are errors; a known Field may still
+  return `None` for an address with no value.
 - Orbital classification may revise from `EllipticPair` to
   `GravitationalTrajectory` when the selected pair ceases to be isolated. The
   coordinator first computes the replacement N-body state, then publishes the

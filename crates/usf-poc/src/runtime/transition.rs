@@ -6,13 +6,13 @@ use crate::{
     usf_content::{
         classifiers::mass::MassClassifier,
         fields::mass::MassContribution,
-        kernels::gravity::GravitySettings,
+        gravity_model::GravitySettings,
         phenomena::point_mass::PointMassBody,
         semantic_states::{
             orbit::OrbitalSemanticStateInstance,
             spherical_mass::{self, SphericalMass, SphericalMassSemanticState},
         },
-        universes::poc::PocUniverseDefinition,
+        universes::poc::{PocGravityKernels, PocUniverseDefinition},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,8 +22,8 @@ use usf_core::{classifier::Classifier, field::FieldId, phenomenon::PhenomenonId}
 mod fields;
 
 pub(crate) use fields::{
-    prepare_related_scale_environment, prepare_scale_field_instances, PreparedFieldInstances,
-    RelatedScaleGravityInput,
+    PreparedFieldInstances, RelatedScaleGravityInput, prepare_related_scale_environment,
+    prepare_scale_field_instances,
 };
 
 /// Stateful POC mechanisms and update bookkeeping.
@@ -31,6 +31,7 @@ pub(crate) use fields::{
 pub struct PocTransitionState {
     coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
+    kernels: PocGravityKernels,
     settings: GravitySettings,
     mass_baseline_density: f64,
     gravity_baseline_acceleration: crate::math::Vec3,
@@ -131,7 +132,11 @@ impl PocTransitionState {
         definition: &PocUniverseDefinition,
         scale: crate::usf_content::universes::poc::PocScale,
     ) -> Self {
-        let mut coordinator = OrbitalCoordinator::new(definition.orbital_classifier_at(scale));
+        let content = definition
+            .scale_content(scale)
+            .expect("POC scale domain exists");
+        let kernels = content.kernels;
+        let mut coordinator = OrbitalCoordinator::new(content.classifiers.orbital, kernels);
         coordinator.provenance.simulation_time = definition
             .scale_domain(scale)
             .expect("gravity content has a shared scale domain")
@@ -140,7 +145,8 @@ impl PocTransitionState {
             .expect("validated POC clock maps canonical epoch zero");
         Self {
             coordinator,
-            mass_classifier: definition.mass_classifier_at(scale),
+            mass_classifier: content.classifiers.mass.clone(),
+            kernels,
             settings: definition.settings_at(scale),
             mass_baseline_density: definition
                 .scale_content(scale)
@@ -175,6 +181,10 @@ impl PocTransitionState {
 
     pub fn coordinator(&self) -> &OrbitalCoordinator {
         &self.coordinator
+    }
+
+    pub(crate) const fn kernels(&self) -> PocGravityKernels {
+        self.kernels
     }
 
     /// Prepare one detail-scale transition using related-scale sources as
@@ -395,7 +405,7 @@ fn classify_body(
     let classified = classifier
         .classify(&procedure)
         .ok_or(OrbitalTransitionError::Gravity(
-            crate::usf_content::kernels::gravity::GravityError::InvalidMassContribution,
+            crate::usf_content::gravity_model::GravityError::InvalidMassContribution,
         ))?;
     Ok((procedure, classified))
 }

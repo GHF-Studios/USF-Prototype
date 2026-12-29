@@ -1,39 +1,33 @@
-use super::*;
+use std::collections::BTreeSet;
+
+use super::super::{CubeSpatialChartMapping, PocUniverseState};
+use super::index::CubeViewIndex;
+use super::state::CubeGenerationState;
+use usf_core::{RealizationId, SpatialChartId, runtime::ViewDemand};
 
 fn transform_planes_to_parent(
     planes: [[f64; 4]; 6],
     mapping: &CubeSpatialChartMapping,
-    source: &BoxProcedure,
 ) -> Option<[[f64; 4]; 6]> {
-    let region = mapping.source_region_in_target;
-    let ratio = std::array::from_fn::<_, 3, _>(|axis| {
-        region.half_extent_in_target[axis] / source.half_extent[axis]
-    });
-    if ratio
-        .iter()
-        .any(|value| !value.is_finite() || *value <= 0.0)
-    {
+    let units = mapping.source_units_in_target;
+    if !units.is_finite() || units <= 0.0 {
         return None;
     }
+    let region = mapping.source_region_in_target;
     Some(std::array::from_fn(|index| {
         let normal = std::array::from_fn::<_, 3, _>(|target_axis| {
             (0..3)
                 .map(|source_axis| {
                     region.basis_in_target[target_axis][source_axis] * planes[index][source_axis]
-                        / ratio[source_axis]
                 })
                 .sum::<f64>()
+                / units
         });
         normalize_plane([
             normal[0],
             normal[1],
             normal[2],
-            planes[index][3]
-                + dot(
-                    [planes[index][0], planes[index][1], planes[index][2]],
-                    source.center,
-                )
-                - dot(normal, region.center_in_target),
+            planes[index][3] - dot(normal, region.center_in_target),
         ])
     }))
 }
@@ -41,21 +35,15 @@ fn transform_planes_to_parent(
 fn transform_planes_to_child(
     planes: [[f64; 4]; 6],
     mapping: &CubeSpatialChartMapping,
-    source: &BoxProcedure,
 ) -> Option<[[f64; 4]; 6]> {
-    let region = mapping.source_region_in_target;
-    let ratio = std::array::from_fn::<_, 3, _>(|axis| {
-        region.half_extent_in_target[axis] / source.half_extent[axis]
-    });
-    if ratio
-        .iter()
-        .any(|value| !value.is_finite() || *value <= 0.0)
-    {
+    let units = mapping.source_units_in_target;
+    if !units.is_finite() || units <= 0.0 {
         return None;
     }
+    let region = mapping.source_region_in_target;
     Some(std::array::from_fn(|index| {
         let normal = std::array::from_fn::<_, 3, _>(|source_axis| {
-            ratio[source_axis]
+            units
                 * (0..3)
                     .map(|target_axis| {
                         region.basis_in_target[target_axis][source_axis]
@@ -70,8 +58,7 @@ fn transform_planes_to_child(
             dot(
                 [planes[index][0], planes[index][1], planes[index][2]],
                 region.center_in_target,
-            ) + planes[index][3]
-                - dot(normal, source.center),
+            ) + planes[index][3],
         ])
     }))
 }
@@ -89,10 +76,10 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
     left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
-impl CubeUniverseState {
+impl PocUniverseState {
     pub(super) fn generated_child_exists(
         &self,
-        streaming: &CubeStreamingState,
+        streaming: &CubeGenerationState,
         parent: RealizationId,
         child: RealizationId,
     ) -> bool {
@@ -103,8 +90,8 @@ impl CubeUniverseState {
         &self,
         index: &CubeViewIndex,
         demand: &ViewDemand,
-        anchor: RealizationId,
-        target: RealizationId,
+        anchor: SpatialChartId,
+        target: SpatialChartId,
     ) -> Option<ViewDemand> {
         if anchor == target {
             return Some(ViewDemand {
@@ -132,12 +119,10 @@ impl CubeUniverseState {
                 })?;
         let mut planes = demand.planes;
         for mapping in anchor_path.iter().take(anchor_to_common) {
-            let procedure = index.procedures.get(&mapping.source)?;
-            planes = transform_planes_to_parent(planes, mapping, &procedure)?;
+            planes = transform_planes_to_parent(planes, mapping)?;
         }
         for mapping in target_path.iter().take(target_to_common).rev() {
-            let procedure = index.procedures.get(&mapping.source)?;
-            planes = transform_planes_to_child(planes, &mapping, &procedure)?;
+            planes = transform_planes_to_child(planes, mapping)?;
         }
         Some(ViewDemand {
             chart_anchor: Some(target),
@@ -148,7 +133,7 @@ impl CubeUniverseState {
 
     fn ancestor_mappings(
         index: &CubeViewIndex,
-        from: RealizationId,
+        from: SpatialChartId,
     ) -> Vec<CubeSpatialChartMapping> {
         let mut path = Vec::new();
         let mut current = from;

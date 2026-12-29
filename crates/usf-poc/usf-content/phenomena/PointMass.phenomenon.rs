@@ -2,8 +2,8 @@ use crate::math::Vec3;
 use crate::usf_content::semantic_states::spherical_mass::SphericalMass;
 use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
 use usf_ecs::{
-    semantic::{Phenomenon, PhenomenonKind},
     Component,
+    semantic::{Phenomenon, PhenomenonKind},
 };
 
 pub use usf_core::phenomenon::PhenomenonId;

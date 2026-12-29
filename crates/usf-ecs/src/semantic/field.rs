@@ -35,13 +35,13 @@ impl<R: Field> Field for FieldRepresentation<R> {
     type Address = R::Address;
     type Value = R::Value;
     type Error = R::Error;
-    type Procedure = R::Procedure;
+    type Procedures = R::Procedures;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         self.0.sample(address)
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+    fn procedures(&self) -> &Self::Procedures {
         self.0.procedures()
     }
 }

@@ -1,13 +1,13 @@
 //! Bevy schedule registration for the POC transition.
 
-use usf_app::{exclusive_system, App, Update};
+use usf_app::{App, Update, exclusive_system};
 use usf_ecs::WorldMut;
 
 use crate::{runtime::transition_tick, transition_error::OrbitalTransitionError};
 
 use super::{
-    publish_prepared_transitions, transition_snapshots, PocScaleComposition, PocSimulationClock,
-    PocTransitionResource,
+    PocScaleComposition, PocSimulationClock, PocTransitionResource, publish_prepared_transitions,
+    transition_snapshots,
 };
 
 pub(crate) fn register(app: &mut App) {
@@ -34,7 +34,7 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
     let (candidates, next_epoch) = transition_tick::prepare(
         &composition.scales,
         &composition.parents,
-        &composition.relations,
+        &composition.gravity_relations,
         &composition.spacetime,
         composition.canonical_step,
         &transitions.0,

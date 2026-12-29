@@ -2,8 +2,9 @@
 
 use crate::{
     math::Vec3,
+    usf_content::kernels::gravity::GravityKernel,
     usf_content::semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
-    usf_content::{kernels::gravity::GravityError, phenomena::point_mass::PointMassBody},
+    usf_content::{gravity_model::GravityError, phenomena::point_mass::PointMassBody},
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel};
 
@@ -23,6 +24,8 @@ pub struct KeplerPairEvolutionInput<'a> {
     pub masses: &'a [PointMassBody],
     pub settings: KeplerPairEvolutionSettings,
     pub baseline_acceleration: Vec3,
+    /// Composed Field law used to advance non-pair target spectators.
+    pub gravity_field_kernel: GravityKernel,
 }
 
 /// Numerical controls this exact-pair regime actually consumes.
@@ -60,7 +63,7 @@ impl From<GravityError> for KeplerPairEvolutionError {
 
 /// Propagates an isolated elliptic pair analytically, with any target
 /// spectators advanced under the pair's endpoint gravity Field.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeplerPairEvolutionKernel;
 
 pub fn definition() -> KernelDefinition {
@@ -81,6 +84,7 @@ impl KeplerPairEvolutionKernel {
     /// Re-materialize pair members from edited orbital elements without
     /// advancing time. Non-pair target state is preserved unchanged.
     pub fn apply_elements(
+        &self,
         state: KeplerPairState,
         masses: &[PointMassBody],
         gravitational_constant: f64,
@@ -90,7 +94,7 @@ impl KeplerPairEvolutionKernel {
             return Err(OrbitError::InvalidInput.into());
         }
         let pair_masses = pair_members(state.pair, masses)?;
-        let propagated = Self::pair_state_at(
+        let propagated = self.pair_state_at(
             state.pair,
             &pair_masses,
             elements,
@@ -112,6 +116,7 @@ impl KeplerPairEvolutionKernel {
     /// Propagate an elliptic pair by elapsed simulation time and return its
     /// barycentric body states. Pair order is canonical by Phenomenon ID.
     pub fn pair_state_at(
+        &self,
         pair: OrbitPair,
         masses: &[PointMassBody],
         elements: OrbitalElements,
@@ -215,7 +220,7 @@ impl Kernel<KeplerPairEvolutionInput<'_>> for KeplerPairEvolutionKernel {
             return Err(KeplerPairEvolutionError::InvalidBaselineAcceleration);
         }
         let pair_masses = pair_members(state.pair, input.masses)?;
-        let propagated = Self::pair_state_at(
+        let propagated = self.pair_state_at(
             state.pair,
             &pair_masses,
             state.elements,
@@ -270,12 +275,13 @@ impl Kernel<KeplerPairEvolutionInput<'_>> for KeplerPairEvolutionKernel {
             });
         }
 
-        let initial_field = crate::usf_content::kernels::gravity::unsoftened_point_mass_field(
+        let mut gravity_field_kernel = input.gravity_field_kernel;
+        let initial_field = gravity_field_kernel.unsoftened_point_mass_field(
             &pair_masses,
             settings.gravitational_constant,
             input.baseline_acceleration,
         )?;
-        let next_field = crate::usf_content::kernels::gravity::unsoftened_point_mass_field(
+        let next_field = gravity_field_kernel.unsoftened_point_mass_field(
             &propagated,
             settings.gravitational_constant,
             input.baseline_acceleration,

@@ -1,9 +1,9 @@
-use crate::usf_content::universes::poc::PocScale;
+use crate::usf_content::scales::PocScale;
 use usf_core::{
+    PhenomenonId, RealizationId, SpatialChartId,
     definition::{DefinitionProperty, PhenomenonTypeDefinition},
-    PhenomenonId, RealizationId,
 };
-use usf_ecs::{semantic::PhenomenonKind, Component};
+use usf_ecs::{Component, semantic::PhenomenonKind};
 
 pub const TYPE_ID: &str = "geometry.cube";
 
@@ -31,6 +31,7 @@ pub struct GeometryMesh {
 pub struct CubeRealization {
     pub id: RealizationId,
     pub phenomenon: PhenomenonId,
+    pub chart_id: SpatialChartId,
     pub scale: PocScale,
     pub procedure_id: String,
 }
@@ -41,12 +42,14 @@ pub struct RealizationSubject(pub RealizationId);
 
 pub fn manifestation(
     id: PhenomenonId,
+    chart_id: SpatialChartId,
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
 ) -> (CubeRealizationName, GeometryMesh) {
     let procedure = crate::usf_content::fields::boxes::BoxProcedure {
         id: geometry.procedure_id.clone(),
         phenomenon_id: id,
+        chart_id,
         center: geometry.center,
         half_extent: geometry.half_extent,
     };

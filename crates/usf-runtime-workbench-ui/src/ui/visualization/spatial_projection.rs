@@ -1,17 +1,15 @@
 use crate::runtime::{SpatialExtent, UniverseSnapshot};
-use crate::ui::chart_transform::{ChartTransform, apply_linear, geometry_bounds, multiply_linear};
+use crate::ui::chart_transform::{ChartTransform, apply_linear, multiply_linear};
 use crate::ui::visualization::{GeometryRenderMapping, GeometryViewProjection};
-use usf_core::{phenomenon::PhenomenonId, runtime::SpatialGeometrySnapshot};
+use usf_core::{phenomenon::SpatialChartId, runtime::SpatialGeometrySnapshot};
 
-/// Lay out the distinct local charts side by side for an all-scale overview.
-/// This is only an inspection layout; it does not claim a shared physical chart.
+/// Inspection offsets are used only for disconnected charts. Authored chart
+/// mappings are the only source of physical placement in a composite view.
 pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTreeMap<String, f64> {
     let mut offsets = std::collections::BTreeMap::new();
     let mut cursor = 0.0;
     for context in &snapshot.scale_contexts {
-        let Some((_, radius)) = scale_region(snapshot, &context.scale) else {
-            continue;
-        };
+        let radius = scale_region(snapshot, &context.scale).map_or(1.0, |(_, radius)| radius);
         let offset = if offsets.is_empty() {
             0.0
         } else {
@@ -23,32 +21,23 @@ pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTr
     offsets
 }
 
-/// Build a view-only projection for one scale-local geometry snapshot. In a
-/// composite observation, authored realization mappings are followed toward
-/// their coarser target charts. Unmapped chart groups retain an inspection
-/// offset rather than being presented as physically connected.
+/// Project geometry through chart mappings. The transform belongs to the
+/// chart pair and never depends on which Phenomenon happens to occupy either.
 pub fn geometry_projection(
     snapshot: &UniverseSnapshot,
     geometry: &SpatialGeometrySnapshot,
     composite: bool,
 ) -> GeometryViewProjection {
-    let root_realization = geometry
-        .realization_id
-        .and_then(|id| root_realization(snapshot, id, &geometry.scale));
-    scale_projection_from_root(snapshot, &geometry.scale, composite, root_realization)
+    let Some(chart) = geometry.chart_id else {
+        return disconnected_projection(snapshot, &geometry.scale, composite);
+    };
+    project_chart(snapshot, chart, composite)
 }
 
-/// Index the small set of stable relationships once per observation. Composite
-/// views otherwise search the full mapping and geometry arrays for every mesh
-/// at every step up its scale ancestry.
 pub(super) struct SpatialChartIndex<'a> {
     mappings_by_source: std::collections::BTreeMap<
-        usf_core::phenomenon::RealizationId,
+        SpatialChartId,
         &'a usf_core::runtime::SpatialChartMappingSnapshot,
-    >,
-    geometry_by_realization: std::collections::BTreeMap<
-        usf_core::phenomenon::RealizationId,
-        &'a SpatialGeometrySnapshot,
     >,
 }
 
@@ -60,34 +49,21 @@ impl<'a> SpatialChartIndex<'a> {
                 .iter()
                 .map(|mapping| (mapping.source, mapping))
                 .collect(),
-            geometry_by_realization: snapshot
-                .spatial_geometry
-                .iter()
-                .filter_map(|geometry| geometry.realization_id.map(|id| (id, geometry)))
-                .collect(),
         }
     }
 
-    /// Preserve every authored adjacent-scale mapping as a render-time path.
-    /// Vertices remain in their realization chart; the surface renderer applies
-    /// these steps one at a time for projection and stencil nesting.
-    pub(super) fn realization_path(
+    /// Return the authored path even when intermediate charts have no mesh.
+    pub(super) fn chart_path(
         &self,
         geometry: &SpatialGeometrySnapshot,
     ) -> Vec<GeometryRenderMapping> {
-        let Some(mut current) = geometry.realization_id else {
+        let Some(mut current) = geometry.chart_id else {
             return Vec::new();
         };
         let mut path = Vec::new();
         let mut visited = std::collections::BTreeSet::new();
         while visited.insert(current) {
             let Some(relation) = self.mappings_by_source.get(&current) else {
-                break;
-            };
-            let Some(source_geometry) = self.geometry_by_realization.get(&current) else {
-                break;
-            };
-            let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
                 break;
             };
             let (Some(target_center), Some(target_half_extent), Some(source_basis_in_target)) = (
@@ -97,9 +73,12 @@ impl<'a> SpatialChartIndex<'a> {
             ) else {
                 break;
             };
-            if target_half_extent
-                .iter()
-                .any(|value| !value.is_finite() || *value <= 0.0)
+            let units = relation.source_units_in_target;
+            if !units.is_finite()
+                || units <= 0.0
+                || target_half_extent
+                    .iter()
+                    .any(|value| !value.is_finite() || *value <= 0.0)
                 || source_basis_in_target
                     .iter()
                     .flatten()
@@ -110,8 +89,9 @@ impl<'a> SpatialChartIndex<'a> {
             path.push(GeometryRenderMapping {
                 source: relation.source,
                 target: relation.target,
-                source_center,
-                source_half_extent,
+                source_units_in_target: units,
+                source_center: [0.0; 3],
+                source_half_extent: target_half_extent.map(|extent| extent / units),
                 target_center,
                 target_half_extent,
                 source_basis_in_target,
@@ -124,20 +104,30 @@ impl<'a> SpatialChartIndex<'a> {
 
 pub(super) fn phenomenon_projection(
     snapshot: &UniverseSnapshot,
-    phenomenon_id: PhenomenonId,
+    phenomenon_id: usf_core::phenomenon::PhenomenonId,
     realization_id: Option<usf_core::phenomenon::RealizationId>,
     scale: &str,
     composite: bool,
 ) -> GeometryViewProjection {
-    let realization_id = realization_id.or_else(|| {
-        snapshot
-            .phenomena
-            .iter()
-            .find(|item| item.id == phenomenon_id && item.scale == scale)
-            .and_then(|item| item.realization_id)
-    });
-    let root = realization_id.and_then(|id| root_realization(snapshot, id, scale));
-    scale_projection_from_root(snapshot, scale, composite, root)
+    let chart = realization_id
+        .and_then(|realization| {
+            snapshot.spatial_geometry.iter().find(|geometry| {
+                geometry.realization_id == Some(realization)
+                    && geometry.phenomenon_id == phenomenon_id
+            })
+        })
+        .and_then(|geometry| geometry.chart_id)
+        .or_else(|| {
+            snapshot
+                .spatial_geometry
+                .iter()
+                .find(|geometry| geometry.phenomenon_id == phenomenon_id && geometry.scale == scale)
+                .and_then(|geometry| geometry.chart_id)
+        });
+    chart.map_or_else(
+        || disconnected_projection(snapshot, scale, composite),
+        |chart| project_chart(snapshot, chart, composite),
+    )
 }
 
 pub fn scale_projection(
@@ -145,158 +135,83 @@ pub fn scale_projection(
     scale: &str,
     composite: bool,
 ) -> GeometryViewProjection {
-    let root = snapshot
-        .phenomena
+    let chart = snapshot
+        .spatial_charts
         .iter()
-        .find(|item| item.scale == scale && item.parent_id.is_none())
-        .and_then(|item| item.realization_id);
-    scale_projection_from_root(snapshot, scale, composite, root)
+        .find(|chart| chart.scale == scale)
+        .map(|chart| chart.id);
+    chart.map_or_else(
+        || disconnected_projection(snapshot, scale, composite),
+        |chart| project_chart(snapshot, chart, composite),
+    )
 }
 
-fn root_realization(
+fn project_chart(
     snapshot: &UniverseSnapshot,
-    realization_id: usf_core::phenomenon::RealizationId,
-    scale: &str,
-) -> Option<usf_core::phenomenon::RealizationId> {
-    let mut current = snapshot
-        .phenomena
-        .iter()
-        .find(|item| item.scale == scale && item.realization_id == Some(realization_id))?;
-    let mut visited = std::collections::BTreeSet::new();
-    loop {
-        if !visited.insert(current.realization_id?) {
-            return None;
-        }
-        let Some(parent_id) = current.parent_id else {
-            return current.realization_id;
-        };
-        current = snapshot
-            .phenomena
-            .iter()
-            .find(|item| item.scale == scale && item.id == parent_id)?;
+    chart: SpatialChartId,
+    composite: bool,
+) -> GeometryViewProjection {
+    let mut projection = identity_projection();
+    if !composite {
+        return projection;
     }
+    let mappings = snapshot
+        .spatial_chart_mappings
+        .iter()
+        .map(|mapping| (mapping.source, mapping))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut current = chart;
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some(mapping) = mappings.get(&current) {
+        if !visited.insert(current) {
+            projection.visible = false;
+            projection.omission_reason = Some("Spatial chart mapping contains a cycle.".into());
+            return projection;
+        }
+        let Some(step) = ChartTransform::from_chart_mapping(mapping) else {
+            projection.visible = false;
+            projection.omission_reason = Some("Spatial chart mapping is invalid.".into());
+            return projection;
+        };
+        projection.translation = add(
+            apply_linear(step.linear, projection.translation),
+            step.translation,
+        );
+        projection.linear = multiply_linear(step.linear, projection.linear);
+        projection.draw_order += 1;
+        current = mapping.target;
+    }
+    projection
 }
 
-fn scale_projection_from_root(
+fn disconnected_projection(
     snapshot: &UniverseSnapshot,
     scale: &str,
     composite: bool,
-    root: Option<usf_core::phenomenon::RealizationId>,
 ) -> GeometryViewProjection {
-    let mut projection = GeometryViewProjection {
+    let mut projection = identity_projection();
+    if composite {
+        if let Some(offset) = scale_chart_offsets(snapshot).get(scale).copied() {
+            projection.translation[0] = offset;
+            projection.omission_reason =
+                Some("Disconnected chart shown in inspection layout.".into());
+        } else {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("No spatial chart is available for this scale.".into());
+        }
+    }
+    projection
+}
+
+fn identity_projection() -> GeometryViewProjection {
+    GeometryViewProjection {
         linear: identity_basis(),
         translation: [0.0; 3],
         draw_order: 0,
         visible: true,
         omission_reason: None,
-    };
-    if !composite {
-        return projection;
     }
-    let Some(root) = root else {
-        if let Some(offset) = scale_chart_offsets(snapshot).get(scale).copied() {
-            projection.translation[0] = offset;
-            projection.omission_reason = Some(
-                "No realization mapping is exposed; shown in local-chart inspection layout.".into(),
-            );
-        } else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("This scale has no observed spatial realization.".into());
-        }
-        return projection;
-    };
-
-    let connected = snapshot
-        .spatial_chart_mappings
-        .iter()
-        .any(|mapping| mapping.source == root || mapping.target == root);
-    if !connected && snapshot.scale_contexts.len() > 1 {
-        projection.translation[0] = scale_chart_offsets(snapshot)
-            .get(scale)
-            .copied()
-            .unwrap_or(0.0);
-        projection.omission_reason =
-            Some("This chart has no authored realization mapping; shown separately.".into());
-        return projection;
-    }
-
-    let mut current = root;
-    let mut visited = std::collections::BTreeSet::new();
-    while let Some(mapping) = snapshot
-        .spatial_chart_mappings
-        .iter()
-        .find(|mapping| mapping.source == current)
-    {
-        if !visited.insert(current) {
-            projection.visible = false;
-            projection.omission_reason = Some("Realization mapping contains a cycle.".into());
-            return projection;
-        }
-        let Some(source_root) = snapshot
-            .phenomena
-            .iter()
-            .find(|item| item.realization_id == Some(mapping.source))
-        else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Mapped source realization is absent from the observation.".into());
-            return projection;
-        };
-        let Some(source_geometry) = snapshot.spatial_geometry.iter().find(|item| {
-            item.realization_id == Some(mapping.source) && item.phenomenon_id == source_root.id
-        }) else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Mapped source geometry is absent from the observation.".into());
-            return projection;
-        };
-        let Some(step) = ChartTransform::from_mapping(source_geometry, mapping) else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Realization mapping cannot be represented finitely.".into());
-            return projection;
-        };
-        let transformed_translation = apply_linear(step.linear, projection.translation);
-        projection.translation =
-            std::array::from_fn(|axis| transformed_translation[axis] + step.translation[axis]);
-        projection.linear = multiply_linear(step.linear, projection.linear);
-        if projection
-            .linear
-            .iter()
-            .flatten()
-            .any(|value| !value.is_finite())
-            || projection
-                .translation
-                .iter()
-                .any(|value| !value.is_finite())
-        {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Projected geometry is outside finite view coordinates.".into());
-            return projection;
-        }
-        projection.draw_order += 1;
-        current = mapping.target;
-    }
-
-    // A realization can be attached to a non-root identity. The root chart
-    // mapping applies equally to every participant in that scale-local chart.
-    if projection
-        .linear
-        .iter()
-        .flatten()
-        .any(|value| !value.is_finite())
-        || projection
-            .translation
-            .iter()
-            .any(|value| !value.is_finite())
-    {
-        projection.visible = false;
-        projection.omission_reason =
-            Some("Projected geometry is outside finite view coordinates.".into());
-    }
-    projection
 }
 
 pub(super) fn identity_basis() -> [[f64; 3]; 3] {
@@ -304,35 +219,112 @@ pub(super) fn identity_basis() -> [[f64; 3]; 3] {
 }
 
 pub(super) fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    let mut found = false;
-    for phenomenon in snapshot.phenomena.iter().filter(|item| item.scale == scale) {
-        if let Some(extent) = phenomenon.spatial_extent {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(extent.center[axis] - extent.radius);
-                max[axis] = max[axis].max(extent.center[axis] + extent.radius);
+    region(snapshot, scale)
+}
+
+pub(super) fn chart_for_scale(
+    snapshot: &UniverseSnapshot,
+    anchor: Option<SpatialChartId>,
+    scale: &str,
+) -> Option<SpatialChartId> {
+    let candidates = snapshot
+        .spatial_charts
+        .iter()
+        .filter(|chart| chart.scale == scale)
+        .map(|chart| chart.id)
+        .collect::<std::collections::BTreeSet<_>>();
+    if candidates.is_empty() {
+        return None;
+    }
+    let Some(anchor) = anchor else {
+        return candidates.into_iter().next();
+    };
+    let mut queue = std::collections::VecDeque::from([anchor]);
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some(current) = queue.pop_front() {
+        if !visited.insert(current) {
+            continue;
+        }
+        if candidates.contains(&current) {
+            return Some(current);
+        }
+        for mapping in &snapshot.spatial_chart_mappings {
+            let next = if mapping.source == current {
+                Some(mapping.target)
+            } else if mapping.target == current {
+                Some(mapping.source)
+            } else {
+                None
+            };
+            if let Some(next) = next {
+                queue.push_back(next);
             }
-            found = true;
         }
     }
-    for mesh in snapshot
+    candidates.into_iter().next()
+}
+
+pub(super) fn chart_region(
+    snapshot: &UniverseSnapshot,
+    chart: Option<SpatialChartId>,
+) -> Option<([f64; 3], f64)> {
+    let chart = chart?;
+    snapshot
+        .spatial_charts
+        .iter()
+        .find(|definition| definition.id == chart)
+        .and_then(|definition| {
+            definition.local_bounds.map(|bounds| {
+                let radius = bounds
+                    .half_extent
+                    .iter()
+                    .map(|value| value * value)
+                    .sum::<f64>()
+                    .sqrt();
+                (bounds.center, radius.max(0.01))
+            })
+        })
+        .or_else(|| {
+            snapshot
+                .spatial_chart_mappings
+                .iter()
+                .find(|mapping| mapping.source == chart)
+                .and_then(|mapping| {
+                    let units = mapping.source_units_in_target;
+                    let half = mapping.source_region_half_extent?;
+                    (units.is_finite() && units > 0.0).then(|| {
+                        let radius = half
+                            .iter()
+                            .map(|value| (value / units).powi(2))
+                            .sum::<f64>()
+                            .sqrt();
+                        ([0.0; 3], radius.max(0.01))
+                    })
+                })
+        })
+}
+
+fn region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    let mut found = false;
+    for geometry in snapshot
         .spatial_geometry
         .iter()
-        .filter(|mesh| mesh.scale == scale)
+        .filter(|geometry| geometry.scale == scale)
     {
-        for point in &mesh.vertices {
+        for point in &geometry.vertices {
             for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
+                minimum[axis] = minimum[axis].min(point[axis]);
+                maximum[axis] = maximum[axis].max(point[axis]);
             }
             found = true;
         }
     }
     found.then(|| {
-        let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+        let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
         let radius = (0..3)
-            .map(|axis| (max[axis] - center[axis]).powi(2))
+            .map(|axis| (maximum[axis] - center[axis]).powi(2))
             .sum::<f64>()
             .sqrt()
             .max(1.0);
@@ -344,36 +336,38 @@ pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialE
     let (center, radius) = scale_region(snapshot, scale)?;
     Some(SpatialExtent { center, radius })
 }
+
 pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
     let mut found = false;
     for geometry in &snapshot.spatial_geometry {
         let projection = geometry_projection(snapshot, geometry, true);
         if !projection.visible {
             continue;
         }
-        let mut projected_any = false;
         for point in &geometry.vertices {
             let Some(point) = projection.point(*point) else {
                 continue;
             };
-            projected_any = true;
             for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
+                minimum[axis] = minimum[axis].min(point[axis]);
+                maximum[axis] = maximum[axis].max(point[axis]);
             }
+            found = true;
         }
-        found |= projected_any;
     }
-    if !found {
-        return None;
-    }
-    let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
-    let radius = (0..3)
-        .map(|axis| (max[axis] - center[axis]).powi(2))
-        .sum::<f64>()
-        .sqrt()
-        .max(1.0);
-    Some(SpatialExtent { center, radius })
+    found.then(|| {
+        let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+        let radius = (0..3)
+            .map(|axis| (maximum[axis] - center[axis]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            .max(1.0);
+        SpatialExtent { center, radius }
+    })
+}
+
+fn add(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|axis| left[axis] + right[axis])
 }

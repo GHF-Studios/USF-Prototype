@@ -1,7 +1,7 @@
 use crate::{
     math::Vec3,
     usf_content::fields::spherical_mass_procedures::{SphericalMassIndex, SphericalMassSource},
-    usf_content::{kernels::gravity::GravityError, universes::poc::PocScale},
+    usf_content::{gravity_model::GravityError, universes::poc::PocScale},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::Field;
@@ -93,13 +93,13 @@ impl Field for GravitationalField {
     type Address = Vec3;
     type Value = Vec3;
     type Error = GravityError;
-    type Procedure = GravityFieldProcedure;
+    type Procedures = Vec<GravityFieldProcedure>;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         self.sample(*address).map(Some)
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.procedures.iter()
+    fn procedures(&self) -> &Self::Procedures {
+        &self.procedures
     }
 }

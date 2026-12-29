@@ -5,17 +5,19 @@ use crate::{
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     usf_content::{
         fields::mass::MassContribution,
-        kernels::gravity::{self, GravityError, GravitySettings},
+        fields::spherical_mass_procedures::direct_acceleration_samples,
+        gravity_model::{GravityError, GravitySettings},
         phenomena::point_mass::PointMassBody,
+        relations::gravity_scale::PocGravityScaleRelation,
         semantic_states::spherical_mass::SphericalMass,
-        universes::poc::{PocScale, PocScaleRelation, ScaleSpacetime},
+        universes::poc::{PocScale, ScaleSpacetime},
     },
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel};
 
 /// Input to the child-scale external-gravity preparation Kernel.
 pub struct ScaleGravityInputs<'a> {
-    pub relation: &'a PocScaleRelation,
+    pub relation: &'a PocGravityScaleRelation,
     /// The accepted or prepared procedures of the parent Mass Field.
     pub parent_contributions: &'a [MassContribution],
     /// The accepted or prepared procedures of the child Mass Field. Their
@@ -44,7 +46,7 @@ pub struct ScaleGravityEnvironment {
 
 /// Imports other parent-scale masses into a child Gravity Field and removes
 /// bulk acceleration plus mean differential tide from its comoving chart.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScaleGravityKernel;
 
 impl ScaleGravityKernel {
@@ -183,7 +185,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                 return Err(GravityError::InvalidMassContribution);
             }
             let origin_acceleration =
-                gravity::external_acceleration_samples(&contributions, &[zero], inputs.settings)?
+                external_acceleration_samples(&contributions, &[zero], inputs.settings)?
                     .into_iter()
                     .next()
                     .ok_or(GravityError::NumericalOverflow)?;
@@ -191,13 +193,10 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                 .iter()
                 .map(|contribution| contribution.position)
                 .collect::<Vec<_>>();
-            let accelerations = gravity::external_acceleration_samples(
-                &contributions,
-                &positions,
-                inputs.settings,
-            )?;
+            let accelerations =
+                external_acceleration_samples(&contributions, &positions, inputs.settings)?;
             let internal_accelerations =
-                gravity::external_acceleration_samples(&detail_group, &positions, inputs.settings)?;
+                external_acceleration_samples(&detail_group, &positions, inputs.settings)?;
             let mut total_mass = 0.0;
             let mut mean_tide = zero;
             let mut mean_internal_acceleration = zero;
@@ -236,25 +235,28 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
     }
 }
 
-/// Convenience entry point for the POC schedule and publication path.
-pub(crate) fn prepare_related_scale_gravity(
-    relation: &PocScaleRelation,
-    parent_contributions: &[MassContribution],
-    detail_contributions: &[MassContribution],
-    parent_mapping: ScaleSpacetime,
-    detail_mapping: ScaleSpacetime,
-    canonical_epoch: f64,
+/// Sample external Mass procedures for this scale-coupling Kernel's frame
+/// correction. These sources belong to the parent scale, not the detail Field.
+fn external_acceleration_samples(
+    sources: &[MassContribution],
+    positions: &[Vec3],
     settings: GravitySettings,
-    authored_baseline: Vec3,
-) -> Result<ScaleGravityEnvironment, GravityError> {
-    ScaleGravityKernel.evaluate(&ScaleGravityInputs {
-        relation,
-        parent_contributions,
-        detail_contributions,
-        parent_mapping,
-        detail_mapping,
-        canonical_epoch,
-        settings,
-        authored_baseline,
-    })
+) -> Result<Vec<Vec3>, GravityError> {
+    if !settings.is_valid() {
+        return Err(GravityError::InvalidSettings);
+    }
+    if sources.iter().any(|source| !source.is_valid()) {
+        return Err(GravityError::InvalidMassContribution);
+    }
+    if positions.iter().any(|position| !position.is_finite()) {
+        return Err(GravityError::InvalidSamplePosition);
+    }
+    direct_acceleration_samples(
+        sources,
+        positions,
+        settings.gravitational_constant,
+        Some(settings.softening),
+        Vec3([0.0; 3]),
+    )
+    .map_err(|_| GravityError::NumericalOverflow)
 }

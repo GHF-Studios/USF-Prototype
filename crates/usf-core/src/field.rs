@@ -61,24 +61,27 @@ pub trait Field {
     type Address;
     type Value;
     type Error;
-    type Procedure;
+    /// Content-owned representation of the Field's backing procedures. This
+    /// may be a finite collection, a compositional expression, or another
+    /// typed procedural structure; Core does not require enumeration.
+    type Procedures;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error>;
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure>;
+    fn procedures(&self) -> &Self::Procedures;
 }
 
 impl<R: Field> Field for FieldInstance<R> {
     type Address = R::Address;
     type Value = R::Value;
     type Error = R::Error;
-    type Procedure = R::Procedure;
+    type Procedures = R::Procedures;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         self.representation.sample(address)
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
+    fn procedures(&self) -> &Self::Procedures {
         self.representation.procedures()
     }
 }

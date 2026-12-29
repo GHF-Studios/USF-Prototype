@@ -62,7 +62,7 @@ impl WorkbenchSession {
         Self {
             state,
             context: ObservationContext {
-                scale: ScaleSelection::Specific("0".into()),
+                scale: ScaleSelection::Default,
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 view_demand: None,

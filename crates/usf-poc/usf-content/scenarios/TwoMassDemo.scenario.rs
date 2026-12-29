@@ -1,15 +1,16 @@
 use crate::{
     math::Vec3,
+    usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::MassContribution,
-        kernels::gravity::GravitySettings,
+        gravity_model::GravitySettings,
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocGravityScaleContent, PocPhenomena,
-            PocScaleDomain, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
-            PocUniverseError, ScaleSpacetime, SphericalMassCreation, POC_SCALE,
+            POC_SCALE, PocClassifiers, PocContent, PocFields, PocGravityKernels,
+            PocGravityScaleContent, PocPhenomena, PocScaleDomain, PocSemanticStates,
+            PocUniverseDefinition, PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
     },
 };
@@ -29,6 +30,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             parent: None,
             spacetime: ScaleSpacetime::IDENTITY,
         }],
+        default_scale: POC_SCALE,
         gravity_scales: vec![PocGravityScaleContent {
             scale: POC_SCALE,
             fields: PocFields {
@@ -64,8 +66,10 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             semantic_states: PocSemanticStates {
                 orbital: OrbitalClassification::GravitationalTrajectory,
             },
+            kernels: PocGravityKernels::default(),
         }],
-        scale_relations: Vec::<PocScaleRelation>::new(),
+        geometry: None,
+        gravity_scale_relations: Vec::<PocGravityScaleRelation>::new(),
     })
 }
 

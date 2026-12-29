@@ -256,7 +256,7 @@ fn draw_scale_context_hud(
     if observation.scale.is_all() {
         let active_scale = view
             .composite_chart_anchor
-            .and_then(|anchor| crate::ui::scale_navigation::realization_scale(snapshot, anchor));
+            .and_then(|anchor| crate::ui::scale_navigation::chart_scale(snapshot, anchor));
         let label = active_scale.map_or_else(
             || "All scales".to_owned(),
             |scale| format!("All scales · observing S{scale}"),

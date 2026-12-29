@@ -5,7 +5,7 @@ mod orbit;
 mod poc_mass_field_bridge;
 mod runtime;
 pub mod spacetime;
-pub use runtime::{CubeUniverseState, PocUniverseState};
+pub use runtime::PocUniverseState;
 mod transition_error;
 pub mod usf_content;
 

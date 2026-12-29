@@ -11,12 +11,11 @@ use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
     orbit::{
-        model_selection::{self, ActiveModel},
         OrbitalCoordinator,
+        model_selection::{self, ActiveModel},
     },
     usf_content::{
-        kernels::{gravity::GravitySettings, kepler_pair_evolution::KeplerPairEvolutionKernel},
-        phenomena::point_mass::PointMassBody,
+        gravity_model::GravitySettings, phenomena::point_mass::PointMassBody,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
@@ -118,6 +117,8 @@ fn prediction_snapshots(
             // POC gravity Kernel path and skip coordinator work per preview
             // step.
             crate::orbit::evolution::advance_n_body(
+                simulation.n_body_kernel(),
+                simulation.gravity_field_kernel(),
                 &prediction_state,
                 &prediction_state,
                 settings,
@@ -200,7 +201,7 @@ fn ideal_orbit_snapshots(
     let mut paths = Vec::new();
     for index in 0..=ORBIT_GEOMETRY_SEGMENTS {
         let time = period * index as f64 / ORBIT_GEOMETRY_SEGMENTS as f64;
-        let Ok(state) = KeplerPairEvolutionKernel::pair_state_at(
+        let Ok(state) = semantic.kepler_kernel().pair_state_at(
             pair,
             current,
             *elements,

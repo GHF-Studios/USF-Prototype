@@ -2,18 +2,20 @@ use std::collections::{BTreeMap, VecDeque};
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
-        InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
-        RuntimeError, ScaleSelection, UniverseSnapshot,
+        FieldSampleContext, InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand,
+        RuntimeCommandOutcome, RuntimeError, ScaleSelection, UniverseSnapshot,
     },
 };
-use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
 mod commands;
+#[path = "geometry.rs"]
+mod geometry_runtime;
 #[path = "observation.rs"]
 mod observation;
 #[path = "semantic_state_projection.rs"]
@@ -25,7 +27,7 @@ use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{PocScale, PocUniverseDefinition, POC_SCALE},
+    usf_content::universes::poc::{PocScale, PocUniverseDefinition},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
@@ -33,7 +35,16 @@ fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
     definition
         .install(seed, &mut app.world_mut())
         .expect("validated POC composition installs into a fresh USF App");
-    crate::ecs_integration::register(&mut app);
+    if let Some(geometry) = &definition.content().geometry {
+        geometry_runtime::host_install::install(
+            &mut app,
+            geometry,
+            definition.content().scale_domains.as_slice(),
+        );
+    }
+    if definition.gravity_scale_domains().next().is_some() {
+        crate::ecs_integration::register(&mut app);
+    }
     app
 }
 
@@ -53,7 +64,7 @@ impl UniverseDefinition for PocUniverseDefinition {
 pub struct PocUniverseState {
     seed: u64,
     definition: PocUniverseDefinition,
-    runtime: App,
+    app: App,
     update_count: u64,
     next_phenomenon_id: u64,
     history: BTreeMap<PocScale, VecDeque<trajectory_observation::Frame>>,
@@ -66,7 +77,7 @@ impl PocUniverseState {
         Self {
             seed,
             definition,
-            runtime,
+            app: runtime,
             update_count: 0,
             next_phenomenon_id,
             history: BTreeMap::new(),
@@ -74,7 +85,7 @@ impl PocUniverseState {
     }
 
     fn restart(&mut self) {
-        self.runtime = create_runtime(self.seed, self.definition.clone());
+        self.app = create_runtime(self.seed, self.definition.clone());
         self.update_count = 0;
         self.next_phenomenon_id = next_phenomenon_id(&self.definition);
         self.history.clear();
@@ -83,7 +94,7 @@ impl PocUniverseState {
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
         let label = match &context.scale {
             ScaleSelection::Specific(value) => value.parse::<i32>().ok()?,
-            ScaleSelection::Default => POC_SCALE.label(),
+            ScaleSelection::Default => self.definition.default_scale().label(),
             ScaleSelection::All => return None,
         };
         let scale = PocScale::new(label);
@@ -94,9 +105,10 @@ impl PocUniverseState {
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError> {
-        let mut values = self.sample_field_batch(field_id, scale, &[location])?;
+        let mut values = self.sample_field_batch(field_id, scale, context, &[location])?;
         Ok(values.pop().expect("one address produces one Field sample"))
     }
 
@@ -104,8 +116,16 @@ impl PocUniverseState {
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         locations: &[&[f64]],
     ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
+        if field_id == crate::usf_content::fields::boxes::BoxField::DEFINITION_ID
+            && self.definition.content().geometry.is_some()
+        {
+            return geometry_runtime::field_sampling::sample_field_batch(
+                self, field_id, scale, context, locations,
+            );
+        }
         let positions = locations
             .iter()
             .map(|location| {
@@ -128,7 +148,7 @@ impl PocUniverseState {
                 scale.label()
             )));
         }
-        let world = self.runtime.world();
+        let world = self.app.world();
         match field_id {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field_batch::<
@@ -162,14 +182,14 @@ impl PocUniverseState {
                         .collect()
                 })
             }
-            _ => Ok(vec![None; locations.len()]),
+            _ => Err(RuntimeError(format!("Unknown Field `{field_id}`."))),
         }
     }
 
     fn point_masses(&self, scale: PocScale) -> Option<Vec<PointMassBody>> {
-        self.definition.scale_content(scale).map(|_| {
-            crate::ecs_integration::point_masses_from_semantics(self.runtime.world(), scale)
-        })
+        self.definition
+            .scale_content(scale)
+            .map(|_| crate::ecs_integration::point_masses_from_semantics(self.app.world(), scale))
     }
 
     fn scale_domains(&self) -> &[PocScale] {
@@ -194,7 +214,7 @@ impl PocUniverseState {
     }
 
     fn transition_state_at(&self, scale: PocScale) -> PocTransitionState {
-        crate::ecs_integration::transition_state_at(&self.runtime, scale)
+        crate::ecs_integration::transition_state_at(&self.app, scale)
     }
 
     fn replace_masses(
@@ -211,25 +231,41 @@ impl PocUniverseState {
         let prepared = transition
             .prepare_mass_edit(&current_masses, &semantic, masses, discontinuity_reason)
             .map_err(|error| RuntimeError(error.to_string()))?;
-        crate::ecs_integration::publish_transition(&mut self.runtime, scale, prepared)
+        crate::ecs_integration::publish_transition(&mut self.app, scale, prepared)
             .map_err(|error| RuntimeError(error.to_string()))
     }
 }
 
 fn next_phenomenon_id(definition: &PocUniverseDefinition) -> u64 {
-    definition
+    let gravity_max = definition
         .scale_domains()
         .iter()
         .flat_map(|&scale| definition.initial_mass_procedures_at(scale))
         .map(|procedure| procedure.identity.get())
         .max()
-        .unwrap_or(0)
-        .saturating_add(1)
+        .unwrap_or(0);
+    let geometry_max = definition
+        .content()
+        .geometry
+        .iter()
+        .flat_map(|geometry| &geometry.realizations)
+        .map(|realization| realization.phenomenon.get())
+        .max()
+        .unwrap_or(0);
+    gravity_max.max(geometry_max).saturating_add(1)
 }
 
 impl RuntimeAccess for PocUniverseState {
     fn definition_inventory(&self) -> DefinitionInventory {
         self.definition.inventory()
+    }
+
+    fn service_view(&mut self, context: &ObservationContext) -> Result<bool, RuntimeError> {
+        if self.definition.content().geometry.is_some() {
+            geometry_runtime::generation::service_view(self, context)
+        } else {
+            Ok(false)
+        }
     }
 
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
@@ -240,18 +276,20 @@ impl RuntimeAccess for PocUniverseState {
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError> {
-        PocUniverseState::sample_field(self, field_id, scale, location)
+        PocUniverseState::sample_field(self, field_id, scale, context, location)
     }
 
     fn sample_field_batch(
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         locations: &[&[f64]],
     ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
-        PocUniverseState::sample_field_batch(self, field_id, scale, locations)
+        PocUniverseState::sample_field_batch(self, field_id, scale, context, locations)
     }
 
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
@@ -263,7 +301,7 @@ impl UniverseState for PocUniverseState {
     type Error = RuntimeError;
 
     fn step(&mut self) -> Result<(), Self::Error> {
-        self.runtime.run_schedule(Update);
+        self.app.run_schedule(Update);
         self.update_count += 1;
         self.record_current_state();
         Ok(())
@@ -313,6 +351,6 @@ impl PocUniverseState {
     }
 
     fn semantic_state_at(&self, scale: PocScale) -> Option<OrbitalSemanticStateInstance> {
-        crate::ecs_integration::orbital_semantic_state(self.runtime.world(), scale)
+        crate::ecs_integration::orbital_semantic_state(self.app.world(), scale)
     }
 }

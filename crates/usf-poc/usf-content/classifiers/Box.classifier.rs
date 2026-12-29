@@ -17,7 +17,9 @@ impl BoxClassifier {
             name: "Box procedure classifier".into(),
             rust_type: std::any::type_name::<Self>().into(),
             description: "Accepts geometric state directly from a validated BoxProcedure.".into(),
-            input_field_ids: vec![crate::usf_content::fields::boxes::BoxField::DEFINITION_ID.into()],
+            input_field_ids: vec![
+                crate::usf_content::fields::boxes::BoxField::DEFINITION_ID.into(),
+            ],
             input_phenomenon_type_ids: Vec::new(),
             result_rust_type: std::any::type_name::<SolidGeometry>().into(),
         }

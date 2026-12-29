@@ -600,9 +600,12 @@ fn draw_universe_browse(
         ui.label("Scale");
         egui::ComboBox::from_id_salt("universe_scale")
             .selected_text(match &observation.scale {
-                ScaleSelection::Default => "0",
-                ScaleSelection::All => "All scales",
-                ScaleSelection::Specific(scale) => scale,
+                ScaleSelection::Default => snapshot.selected_scale.as_deref().map_or_else(
+                    || "Default".to_owned(),
+                    |scale| format!("Default · {scale}"),
+                ),
+                ScaleSelection::All => "All scales".to_owned(),
+                ScaleSelection::Specific(scale) => scale.clone(),
             })
             .show_ui(ui, |ui| {
                 if ui

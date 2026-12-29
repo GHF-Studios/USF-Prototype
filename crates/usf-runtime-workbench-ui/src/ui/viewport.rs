@@ -5,7 +5,7 @@ use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 use usf_core::{
     SemanticStateId,
-    phenomenon::{PhenomenonId, RealizationId},
+    phenomenon::{PhenomenonId, SpatialChartId},
     runtime::{ObservationContext, ViewDemand},
 };
 
@@ -53,9 +53,9 @@ pub struct ViewState {
     /// zoom moves this with the active local chart without changing the
     /// simulation clock or scale definitions.
     pub composite_scale_floor: Option<String>,
-    /// Local realization chart that currently owns the composite observer.
+    /// Scale-local chart that currently anchors the composite observer.
     /// Scale navigation follows one authored spatial mapping at a time.
-    pub composite_chart_anchor: Option<RealizationId>,
+    pub composite_chart_anchor: Option<SpatialChartId>,
     /// Smooth-scroll remainder used to move the composite view's detail floor
     /// one authored scale at a time.
     pub composite_scale_scroll: f64,

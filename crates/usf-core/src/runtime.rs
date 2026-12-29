@@ -2,9 +2,9 @@
 
 use crate::definition::DefinitionInventory;
 use crate::{
-    phenomenon::{PhenomenonId, RealizationId},
-    semantic_state::SemanticStateId,
     UniverseState,
+    phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
+    semantic_state::SemanticStateId,
 };
 
 /// A request for a content-defined view of the current Universe State.
@@ -22,15 +22,25 @@ pub struct ObservationContext {
     pub selected_realization: Option<RealizationId>,
 }
 
+/// Identity needed to interpret an address inside one local Field chart.
+/// Fields whose address spaces are global to a scale may ignore this value;
+/// Fields with multiple local charts must require it rather than silently
+/// mixing equal numeric coordinates from different realizations.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FieldSampleContext {
+    pub chart: Option<SpatialChartId>,
+}
+
 /// A bounded view volume expressed as six inward-facing planes in a local
 /// chart. Points inside the volume satisfy `normal · point + offset >= 0` for
-/// every plane. The anchor identifies which realization owns that chart.
+/// every plane. The anchor identifies the coordinate chart, independently of
+/// whether a Phenomenon has a realization in it.
 ///
 /// Frustum planes keep this contract independent of a particular camera or
 /// rendering backend while supporting perspective and orthographic views.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewDemand {
-    pub chart_anchor: Option<RealizationId>,
+    pub chart_anchor: Option<SpatialChartId>,
     /// Scale at which this view stops asking the renderer for finer detail.
     /// This is a presentation request, not a world-generation mandate; content
     /// may use it when deciding which realizations to prepare.
@@ -94,6 +104,7 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError>;
     /// Sample one Field at a batch of addresses, returning one result per
@@ -104,11 +115,12 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
         &self,
         field_id: &str,
         scale: &str,
+        context: FieldSampleContext,
         locations: &[&[f64]],
     ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
         locations
             .iter()
-            .map(|location| self.sample_field(field_id, scale, location))
+            .map(|location| self.sample_field(field_id, scale, context, location))
             .collect()
     }
     /// Apply content-defined intent. Content validates types, properties, and
@@ -244,6 +256,7 @@ pub struct UniverseSnapshot {
     /// Content-authored mappings between scale-local spatial charts. These
     /// carry chart geometry for composition and are distinct from logical
     /// Phenomenon relations; they imply neither ownership nor semantic links.
+    pub spatial_charts: Vec<SpatialChartSnapshot>,
     pub spatial_chart_mappings: Vec<SpatialChartMappingSnapshot>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
@@ -256,11 +269,35 @@ pub struct SpatialGeometrySnapshot {
     pub phenomenon_id: PhenomenonId,
     /// Identity of this local realization when the content exposes one.
     pub realization_id: Option<RealizationId>,
+    /// Coordinate chart containing this realization's geometry.
+    pub chart_id: Option<SpatialChartId>,
     pub scale: String,
     pub name: String,
     pub vertices: Vec<[f64; 3]>,
     /// Triangle indices into `vertices`, grouped in triples.
     pub triangles: Vec<[u32; 3]>,
+}
+
+/// A coordinate chart that may exist without a physical realization or
+/// renderable geometry. This lets scale/world-generation ancestry remain
+/// explicit without manufacturing a Phenomenon or Field contribution.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialChartSnapshot {
+    pub id: SpatialChartId,
+    pub scale: String,
+    pub name: String,
+    /// Optional finite region in this chart's own coordinates. It belongs to
+    /// the chart definition, not to whichever geometry happens to occupy it.
+    pub local_bounds: Option<SpatialChartBoundsSnapshot>,
+}
+
+/// Axis-aligned finite support declared for a spatial chart. An absent value
+/// means the chart has no authored finite extent; consumers must not infer one
+/// from a mesh or other current realization.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialChartBoundsSnapshot {
+    pub center: [f64; 3],
+    pub half_extent: [f64; 3],
 }
 
 /// A content-defined relation whose participants remain logical Phenomenon
@@ -277,7 +314,7 @@ pub struct PhenomenonRelationSnapshot {
     pub target_scale: String,
 }
 
-/// Content-authored spatial mapping between two local realizations. Geometry
+/// Content-authored spatial mapping between two local charts. Geometry
 /// values remain in their own charts. The region center is in the target
 /// chart; half-extents are measured along source-chart axes, in target-chart
 /// units, and `source_basis_in_target` maps those axes into the target chart.
@@ -285,8 +322,10 @@ pub struct PhenomenonRelationSnapshot {
 /// or whether one is part of the other.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialChartMappingSnapshot {
-    pub source: RealizationId,
-    pub target: RealizationId,
+    pub source: SpatialChartId,
+    pub target: SpatialChartId,
+    /// One source-chart coordinate unit expressed in target-chart units.
+    pub source_units_in_target: f64,
     pub source_region_center: Option<[f64; 3]>,
     pub source_region_half_extent: Option<[f64; 3]>,
     /// Orientation basis of the source chart expressed in the target chart.

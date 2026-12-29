@@ -343,9 +343,9 @@ pub(crate) fn publish_transition(
                 (candidate_scale, bodies)
             })
             .collect::<BTreeMap<_, _>>();
-        crate::runtime::scale_relations::validate_scale_relations(
+        crate::runtime::gravity_relations::validate_gravity_scale_relations(
             &candidate_bodies,
-            &composition.relations,
+            &composition.gravity_relations,
             &composition.spacetime,
             canonical_epoch,
         )?;
@@ -362,7 +362,7 @@ pub(crate) fn publish_transition(
             .get(&scale)
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
         let parent_relation = composition
-            .relations
+            .gravity_relations
             .iter()
             .find(|relation| relation.detail_scale == scale);
         let parent_procedures = parent_relation
@@ -386,6 +386,7 @@ pub(crate) fn publish_transition(
             })
             .transpose()?;
         let fields = prepare_scale_field_instances(
+            transition.kernels(),
             &next_procedures,
             parent_scale,
             transition.mass_baseline_density(),
@@ -401,7 +402,7 @@ pub(crate) fn publish_transition(
         // cross-scale snapshot.
         let mut dependent = Vec::new();
         for relation in composition
-            .relations
+            .gravity_relations
             .iter()
             .filter(|relation| relation.aggregate_scale == scale)
         {
@@ -422,6 +423,7 @@ pub(crate) fn publish_transition(
                 canonical_epoch,
             };
             let (_, gravity_field) = prepare_scale_field_instances(
+                detail_transition.kernels(),
                 &detail_procedures,
                 Some(related_scale),
                 detail_transition.mass_baseline_density(),

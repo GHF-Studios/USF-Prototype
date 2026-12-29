@@ -7,26 +7,39 @@ use super::*;
 pub(super) struct CubeRuntimeTopology {
     phenomenon_relations: Vec<CubePhenomenonRelation>,
     spatial_chart_mappings: Vec<CubeSpatialChartMapping>,
-    next_phenomenon_id: u64,
+    charts: std::collections::BTreeMap<SpatialChartId, CubeChartDefinition>,
+    chart_by_realization: std::collections::BTreeMap<RealizationId, SpatialChartId>,
     next_realization_id: u64,
+    next_chart_id: u64,
 }
 
 impl CubeRuntimeTopology {
-    pub fn from_definition(definition: &CubeUniverseDefinition) -> Self {
+    pub fn from_definition(definition: &CubeContent) -> Self {
         Self {
             phenomenon_relations: definition.phenomenon_relations.clone(),
             spatial_chart_mappings: definition.spatial_chart_mappings.clone(),
-            next_phenomenon_id: definition
+            charts: definition
+                .charts
+                .iter()
+                .cloned()
+                .map(|chart| (chart.id, chart))
+                .collect(),
+            chart_by_realization: definition
                 .realizations
                 .iter()
-                .map(|item| item.phenomenon.get())
-                .max()
-                .unwrap_or(0)
-                .saturating_add(1),
+                .map(|realization| (realization.id, realization.chart_id))
+                .collect(),
             next_realization_id: definition
                 .realizations
                 .iter()
                 .map(|item| item.id.get())
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1),
+            next_chart_id: definition
+                .charts
+                .iter()
+                .map(|chart| chart.id.get())
                 .max()
                 .unwrap_or(0)
                 .saturating_add(1),
@@ -41,13 +54,16 @@ impl CubeRuntimeTopology {
         &self.spatial_chart_mappings
     }
 
-    pub fn allocate_phenomenon_id(&mut self) -> Result<PhenomenonId, RuntimeError> {
-        let id = PhenomenonId::new(self.next_phenomenon_id);
-        self.next_phenomenon_id = self
-            .next_phenomenon_id
-            .checked_add(1)
-            .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-        Ok(id)
+    pub fn chart_definitions(&self) -> impl Iterator<Item = &CubeChartDefinition> {
+        self.charts.values()
+    }
+
+    pub fn chart_for_realization(&self, realization: RealizationId) -> Option<SpatialChartId> {
+        self.chart_by_realization.get(&realization).copied()
+    }
+
+    pub fn chart_scale(&self, chart: SpatialChartId) -> Option<PocScale> {
+        self.charts.get(&chart).map(|definition| definition.scale)
     }
 
     pub fn allocate_realization_id(&mut self) -> Result<RealizationId, RuntimeError> {
@@ -57,6 +73,24 @@ impl CubeRuntimeTopology {
             .checked_add(1)
             .ok_or_else(|| RuntimeError("realization ID space exhausted".into()))?;
         Ok(id)
+    }
+
+    pub fn allocate_chart_id(&mut self) -> Result<SpatialChartId, RuntimeError> {
+        let id = SpatialChartId::new(self.next_chart_id);
+        self.next_chart_id = self
+            .next_chart_id
+            .checked_add(1)
+            .ok_or_else(|| RuntimeError("spatial chart ID space exhausted".into()))?;
+        Ok(id)
+    }
+
+    pub fn register_realization_chart(
+        &mut self,
+        realization: RealizationId,
+        chart: CubeChartDefinition,
+    ) {
+        self.chart_by_realization.insert(realization, chart.id);
+        self.charts.insert(chart.id, chart);
     }
 
     pub fn link_realization(
@@ -73,23 +107,14 @@ impl CubeRuntimeTopology {
         removed: &std::collections::BTreeSet<RealizationId>,
         removed_logical: &std::collections::BTreeSet<PhenomenonId>,
     ) {
-        self.spatial_chart_mappings.retain(|mapping| {
-            !removed.contains(&mapping.source) && !removed.contains(&mapping.target)
-        });
+        for id in removed {
+            self.chart_by_realization.remove(id);
+        }
         self.phenomenon_relations.retain(|relation| {
             !removed.contains(&relation.source_realization)
                 && !removed.contains(&relation.target_realization)
                 && !removed_logical.contains(&relation.source)
                 && !removed_logical.contains(&relation.target)
-        });
-    }
-
-    pub fn remove_mappings_touching(
-        &mut self,
-        realizations: &std::collections::BTreeSet<RealizationId>,
-    ) {
-        self.spatial_chart_mappings.retain(|mapping| {
-            !realizations.contains(&mapping.source) && !realizations.contains(&mapping.target)
         });
     }
 }

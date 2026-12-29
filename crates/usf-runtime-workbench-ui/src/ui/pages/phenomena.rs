@@ -587,8 +587,13 @@ fn draw_details(
                     ));
                 });
                 if let Some(mapping) = snapshot.spatial_chart_mappings.iter().find(|mapping| {
-                    Some(mapping.source) == relation.source_realization
-                        && Some(mapping.target) == relation.target_realization
+                    snapshot.spatial_geometry.iter().any(|geometry| {
+                        geometry.chart_id == Some(mapping.source)
+                            && geometry.realization_id == relation.source_realization
+                    }) && snapshot.spatial_geometry.iter().any(|geometry| {
+                        geometry.chart_id == Some(mapping.target)
+                            && geometry.realization_id == relation.target_realization
+                    })
                 }) {
                     if let (Some(center), Some(region)) = (
                         mapping.source_region_center,

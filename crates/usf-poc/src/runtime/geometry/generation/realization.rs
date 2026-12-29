@@ -1,14 +1,76 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
-use super::*;
+use super::super::topology::CubeRuntimeTopology;
+use super::super::{PocUniverseState, RealizationAddition};
+use super::index::CubeViewIndex;
+use super::schedule::GenerationTask;
+use super::state::CubeGenerationState;
+use crate::usf_content::{
+    fields::boxes::BoxProcedure,
+    geometry::cube_relations::{
+        CubePhenomenonRelation, CubePhenomenonRelationKind, CubeSpatialChartMapping,
+    },
+    kernels::cube_face_generation::CubeFaceGenerationInput,
+    scales::PocScale,
+};
+use usf_core::kernel::Kernel;
+use usf_core::{PhenomenonId, RealizationId, SpatialChartId, runtime::RuntimeError};
 
-impl CubeUniverseState {
+#[derive(Clone, Debug)]
+pub(super) struct StreamCandidate {
+    pub(super) task: GenerationTask,
+    pub(super) planned_children: Vec<PlannedChild>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PlannedChild {
+    pub(super) key: u8,
+    pub(super) identity: GeneratedPath,
+    pub(super) scale: PocScale,
+    pub(super) phenomenon: PhenomenonId,
+    pub(super) realization: RealizationId,
+    pub(super) chart: SpatialChartId,
+    pub(super) source_units_in_target: f64,
+    pub(super) local_center: [f64; 3],
+    pub(super) local_half_extent: [f64; 3],
+    pub(super) region_in_parent: crate::usf_content::geometry::cube_relations::ScaleRegion,
+    pub(super) relation: CubePhenomenonRelationKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GeneratedPath {
+    pub(crate) parent: RealizationId,
+    pub(crate) parent_scale: i32,
+    pub(crate) face: u8,
+}
+
+fn generated_path_id(
+    seed: u64,
+    parent_path: u64,
+    parent_scale: i32,
+    face: u64,
+    domain: u64,
+) -> u64 {
+    let mut value = seed ^ domain.rotate_left(17) ^ parent_path.rotate_left(31);
+    value ^= (parent_scale as i64 as u64).rotate_left(11);
+    value = value.wrapping_add(face.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^= value >> 31;
+    (1_u64 << 62) | (value & ((1_u64 << 62) - 1))
+}
+
+impl PocUniverseState {
     pub(super) fn planned_children(
         &self,
         index: &CubeViewIndex,
         task: GenerationTask,
+        demand: &usf_core::runtime::ViewDemand,
     ) -> Result<Vec<PlannedChild>, RuntimeError> {
-        if task.depth >= self.definition.generation.generation_depth {
+        let content = self.geometry_content();
+        if task.depth >= content.generation.generation_depth {
             return Ok(Vec::new());
         }
         let parent = index
@@ -16,14 +78,14 @@ impl CubeUniverseState {
             .get(&task.parent)
             .ok_or_else(|| RuntimeError("expandable realization disappeared".into()))?;
         let child_scale = PocScale::new(parent.scale.label() - 1);
-        if child_scale.label() < self.definition.generation.generation_floor.label() {
+        if child_scale.label() < content.generation.generation_floor.label() {
             return Ok(Vec::new());
         }
         if !self
             .definition
-            .scales
+            .scale_domains()
             .iter()
-            .any(|entry| entry.scale == child_scale)
+            .any(|entry| *entry == child_scale)
         {
             return Ok(Vec::new());
         }
@@ -36,19 +98,17 @@ impl CubeUniverseState {
         if !scale_ratio.is_finite() || scale_ratio <= 0.0 {
             return Err(RuntimeError("invalid cube face-generation output".into()));
         }
-        let children = self.definition.face_children(
-            parent_procedure.center,
-            parent_procedure.half_extent,
-            scale_ratio,
-        );
-        let mut keys = BTreeSet::new();
-        if children.is_empty()
-            || children
-                .iter()
-                .any(|child| !child.is_valid() || !keys.insert(child.key))
-        {
-            return Err(RuntimeError("invalid cube face-generation output".into()));
-        }
+        let Some(mut kernel) = content.generation.kernel else {
+            return Ok(Vec::new());
+        };
+        let children = kernel
+            .evaluate(&CubeFaceGenerationInput {
+                parent_center: parent_procedure.center,
+                parent_half_extent: parent_procedure.half_extent,
+                child_units_in_parent: scale_ratio,
+            })
+            .map_err(|error| RuntimeError(error.into()))?;
+        let children = kernel.children_for_demand(children, demand);
         Ok(children
             .into_iter()
             .map(|child| {
@@ -75,6 +135,14 @@ impl CubeUniverseState {
                         child_key,
                         0x5245_414c_495a_4154,
                     )),
+                    chart: SpatialChartId::new(generated_path_id(
+                        self.seed,
+                        parent.id.get(),
+                        parent.scale.label(),
+                        child_key,
+                        0x4348_4152_545f_4944,
+                    )),
+                    source_units_in_target: child.source_units_in_target,
                     local_center: child.local_center,
                     local_half_extent: child.local_half_extent,
                     region_in_parent: child.region_in_parent,
@@ -89,7 +157,6 @@ impl CubeUniverseState {
         index: &mut CubeViewIndex,
         task: GenerationTask,
         children: &[PlannedChild],
-        demanded_child_keys: &[u8],
     ) -> Result<bool, RuntimeError> {
         let parent = index
             .realizations
@@ -97,26 +164,27 @@ impl CubeUniverseState {
             .ok_or_else(|| RuntimeError("expandable realization disappeared".into()))?;
         let parent = parent.clone();
         let child_depth = task.depth + 1;
-        let existing_streaming = self.streaming_state();
+        let generation_depth = self.geometry_content().generation.generation_depth;
+        let existing_streaming = self.generation_state();
         let visible_children = children
             .iter()
             .filter(|child| {
                 !self.generated_child_exists(&existing_streaming, task.parent, child.realization)
-                    && demanded_child_keys.contains(&child.key)
+                    && !existing_streaming.suppressed.contains(&child.realization)
             })
             .collect::<Vec<_>>();
         let streaming = existing_streaming;
-        let mut remaining_residency = self
-            .definition
+        let mut remaining_generation_capacity = self
+            .geometry_content()
             .generation
             .max_generated_realizations
             .saturating_sub(streaming.generated_parent.len());
         let mut admitted_children = Vec::with_capacity(visible_children.len());
         for child in visible_children {
-            if remaining_residency == 0 {
+            if remaining_generation_capacity == 0 {
                 continue;
             }
-            remaining_residency -= 1;
+            remaining_generation_capacity -= 1;
             admitted_children.push(child);
         }
         let visible_children = admitted_children;
@@ -153,6 +221,7 @@ impl CubeUniverseState {
                 || !(BoxProcedure {
                     id: format!("cube-realization-{}", child.realization.get()),
                     phenomenon_id: child.phenomenon,
+                    chart_id: child.chart,
                     center: child.local_center,
                     half_extent: child.local_half_extent,
                 })
@@ -170,6 +239,7 @@ impl CubeUniverseState {
                 .map(|child| RealizationAddition {
                     phenomenon: child.phenomenon,
                     realization: child.realization,
+                    chart_id: child.chart,
                     scale: child_scale,
                     name: format!(
                         "S{} generated cube {} from {}",
@@ -205,8 +275,9 @@ impl CubeUniverseState {
                     target_scale: parent.scale,
                 },
                 CubeSpatialChartMapping {
-                    source: child.realization,
-                    target: parent.id,
+                    source: child.chart,
+                    target: parent.chart_id,
+                    source_units_in_target: child.source_units_in_target,
                     source_region_in_target: child.region_in_parent,
                 },
             );
@@ -214,7 +285,7 @@ impl CubeUniverseState {
         if expanded_any {
             let mut world = self.app.world_mut();
             let mut streaming = world
-                .get_resource_mut::<CubeStreamingState>()
+                .get_resource_mut::<CubeGenerationState>()
                 .expect("cube app installs its streaming state resource");
             for child in &visible_children {
                 Arc::make_mut(&mut streaming.generated_parent)
@@ -223,12 +294,13 @@ impl CubeUniverseState {
                     .insert(child.realization, child.identity);
                 Arc::make_mut(&mut streaming.generated_phenomenon_paths)
                     .insert(child.phenomenon, child.identity);
-                if child_depth < self.definition.generation.generation_depth {
+                if child_depth < generation_depth {
                     Arc::make_mut(&mut streaming.expandable).insert(child.realization, child_depth);
                 }
             }
-            streaming.pending_view_service = None;
-            streaming.last_view_service = None;
+        }
+        if expanded_any {
+            self.invalidate_view_service();
         }
         Ok(expanded_any)
     }

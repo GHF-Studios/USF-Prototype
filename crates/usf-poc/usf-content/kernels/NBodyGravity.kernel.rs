@@ -1,13 +1,14 @@
-use super::gravity::{point_mass_field, GravityError, GravitySettings};
 use crate::{
     math::Vec3,
     poc_mass_field_bridge::mass_procedures_from_bodies,
     usf_content::{
         fields::spherical_mass_procedures::{
-            direct_acceleration_samples, direct_pair_accelerations, SphericalMassSource,
-            DIRECT_SOURCE_LIMIT,
+            DIRECT_SOURCE_LIMIT, SphericalMassSource, direct_acceleration_samples,
+            direct_pair_accelerations,
         },
-        phenomena::point_mass::{PointMassBody, POINT_MASS_TYPE_ID},
+        gravity_model::{GravityError, GravitySettings},
+        kernels::gravity::GravityKernel,
+        phenomena::point_mass::{POINT_MASS_TYPE_ID, PointMassBody},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,10 +22,13 @@ pub struct NBodyGravityInputs<'a> {
     pub sources: &'a [PointMassBody],
     pub settings: GravitySettings,
     pub baseline_acceleration: Vec3,
+    /// The composed Field-derivation Kernel used by the indexed large-source
+    /// path. Small sets use its same content law through a fused evaluator.
+    pub gravity_field_kernel: GravityKernel,
 }
 
 /// Newtonian N-body candidate evolution for the POC's spherical-mass domain.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NBodyGravityKernel;
 
 pub fn definition() -> KernelDefinition {
@@ -45,6 +49,7 @@ impl Kernel<NBodyGravityInputs<'_>> for NBodyGravityKernel {
 
     fn evaluate(&mut self, inputs: &NBodyGravityInputs<'_>) -> Result<Self::Output, Self::Error> {
         evolve(
+            inputs.gravity_field_kernel,
             inputs.targets,
             inputs.sources,
             inputs.settings,
@@ -61,6 +66,7 @@ pub(crate) struct DriftedTarget {
 /// Advance the POC's target Phenomena under a Field sourced by the selected
 /// Phenomena. Source membership and evolution membership are independent.
 fn evolve(
+    mut gravity_field_kernel: GravityKernel,
     targets: &[PointMassBody],
     sources: &[PointMassBody],
     settings: GravitySettings,
@@ -74,7 +80,8 @@ fn evolve(
     if sources.len() <= DIRECT_SOURCE_LIMIT {
         return evolve_direct(targets, sources, settings, baseline_acceleration);
     }
-    let initial_field = point_mass_field(sources, settings, baseline_acceleration)?;
+    let initial_field =
+        gravity_field_kernel.point_mass_field(sources, settings, baseline_acceleration)?;
     let drifted = drift_targets(targets, &initial_field, settings.dt)?;
     let moved_by_id = drifted
         .iter()
@@ -88,7 +95,8 @@ fn evolve(
                 .map_or_else(|| source.clone(), |moved| (*moved).clone())
         })
         .collect::<Vec<_>>();
-    let next_field = point_mass_field(&moved_sources, settings, baseline_acceleration)?;
+    let next_field =
+        gravity_field_kernel.point_mass_field(&moved_sources, settings, baseline_acceleration)?;
     kick_targets(drifted, &next_field, settings.dt)
 }
 

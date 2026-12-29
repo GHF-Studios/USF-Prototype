@@ -1,13 +1,23 @@
 use usf_core::{
+    SpatialChartId,
     definition::{FieldDefinition, FieldDefinitionKind},
     field::Field,
 };
+
+/// A point in one scale-local chart. Equal coordinates in two charts are
+/// different addresses even when one has no Phenomenon realization.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxAddress {
+    pub chart: SpatialChartId,
+    pub position: [f64; 3],
+}
 
 /// One analytical axis-aligned box procedure in a scale-local chart.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxProcedure {
     pub id: String,
     pub phenomenon_id: usf_core::PhenomenonId,
+    pub chart_id: SpatialChartId,
     pub center: [f64; 3],
     pub half_extent: [f64; 3],
 }
@@ -80,7 +90,7 @@ impl BoxField {
             id: Self::DEFINITION_ID.into(),
             name: "Box geometry".into(),
             rust_type: std::any::type_name::<Self>().into(),
-            address_type: "[f64; 3]".into(),
+            address_type: "BoxAddress { chart, position }".into(),
             value_type: "bool".into(),
             description: "Analytical occupancy from authored box procedures; geometry is not stored as a sample grid.".into(),
             kind: FieldDefinitionKind::Computed,
@@ -96,23 +106,29 @@ pub enum BoxFieldError {
 }
 
 impl Field for BoxField {
-    type Address = [f64; 3];
+    type Address = BoxAddress;
     type Value = bool;
     type Error = BoxFieldError;
-    type Procedure = BoxProcedure;
+    type Procedures = Vec<BoxProcedure>;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
-        if !address.iter().all(|value| value.is_finite()) {
+        if !address.position.iter().all(|value| value.is_finite()) {
             return Err(BoxFieldError::InvalidAddress);
         }
+        let mut chart_procedures = self
+            .procedures
+            .iter()
+            .filter(|procedure| procedure.chart_id == address.chart)
+            .peekable();
+        if chart_procedures.peek().is_none() {
+            return Ok(None);
+        }
         Ok(Some(
-            self.procedures
-                .iter()
-                .any(|procedure| procedure.contains(*address)),
+            chart_procedures.any(|procedure| procedure.contains(address.position)),
         ))
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.procedures.iter()
+    fn procedures(&self) -> &Self::Procedures {
+        &self.procedures
     }
 }

@@ -1,9 +1,9 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{depth_surface, draw_single, InteractivePoint};
+use super::{InteractivePoint, depth_surface, draw_single};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::{
     ui::viewport::ViewState,
-    ui::visualization::providers::{provide_for_view, ProviderRegistry},
+    ui::visualization::providers::{ProviderRegistry, provide_for_view},
 };
 use eframe::egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -54,7 +54,7 @@ pub fn draw_composition_with_selection(
     let mut surfaces = depth_surface::SurfaceBatch::default();
     let active_composite_scale = view
         .composite_chart_anchor
-        .and_then(|anchor| crate::ui::scale_navigation::realization_scale(snapshot, anchor))
+        .and_then(|anchor| crate::ui::scale_navigation::chart_scale(snapshot, anchor))
         .or_else(|| view.composite_scale_floor.clone());
     for layer in &view.composition.layers {
         if !layer.visible {

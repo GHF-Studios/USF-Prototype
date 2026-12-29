@@ -1,13 +1,18 @@
 //! Snapshot decoding lives here, never in spatial representations.
 use super::*;
-use crate::runtime::{InspectableValue, ObservationContext, RuntimeAccess, UniverseSnapshot};
+use crate::runtime::{
+    FieldSampleContext, InspectableValue, ObservationContext, RuntimeAccess, UniverseSnapshot,
+};
 use std::any::Any;
 use std::fmt;
 use std::sync::Arc;
 
 #[path = "spatial_projection.rs"]
 mod spatial_projection;
-use spatial_projection::{SpatialChartIndex, identity_basis, phenomenon_projection, scale_region};
+use spatial_projection::{
+    SpatialChartIndex, chart_for_scale, chart_region, identity_basis, phenomenon_projection,
+    scale_region,
+};
 pub use spatial_projection::{
     geometry_projection, scale_chart_offsets, scale_composite_extent, scale_extent,
     scale_projection,
@@ -846,7 +851,22 @@ fn provide_with_camera(
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
-                let region = scale_region(snapshot, scale);
+                let anchor = context
+                    .view_demand
+                    .as_ref()
+                    .and_then(|demand| demand.chart_anchor)
+                    .or_else(|| {
+                        context.selected_realization.and_then(|selected| {
+                            snapshot
+                                .spatial_geometry
+                                .iter()
+                                .find(|geometry| geometry.realization_id == Some(selected))
+                                .and_then(|geometry| geometry.chart_id)
+                        })
+                    });
+                let chart = chart_for_scale(snapshot, anchor, scale);
+                let region =
+                    chart_region(snapshot, chart).or_else(|| scale_region(snapshot, scale));
                 let center = region.map_or(fallback_center, |(center, _)| center);
                 let radius = region.map(|(_, radius)| radius);
                 let locations = sampling.locations(center, radius);
@@ -855,7 +875,7 @@ fn provide_with_camera(
                     .map(|location| &location[..])
                     .collect::<Vec<_>>();
                 let sampled = state
-                    .sample_field_batch(field_id, scale, &addresses)
+                    .sample_field_batch(field_id, scale, FieldSampleContext { chart }, &addresses)
                     .map_err(|error| error.to_string())?;
                 let projection = scale_projection(
                     snapshot,
@@ -961,7 +981,7 @@ fn provide_with_camera(
                 .map(|geometry_snapshot| {
                     let render_path = chart_index
                         .as_ref()
-                        .map(|index| index.realization_path(geometry_snapshot))
+                        .map(|index| index.chart_path(geometry_snapshot))
                         .unwrap_or_default();
                     let projection = if all_scales && !render_path.is_empty() {
                         GeometryViewProjection {

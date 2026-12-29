@@ -1,20 +1,21 @@
 use crate::{
     math::Vec3,
+    usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::MassContribution,
-        kernels::gravity::GravitySettings,
+        gravity_model::GravitySettings,
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocGravityScaleContent, PocPhenomena, PocScale,
-            PocScaleDomain, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
+            PocClassifiers, PocContent, PocFields, PocGravityKernels, PocGravityScaleContent,
+            PocPhenomena, PocScale, PocScaleDomain, PocSemanticStates, PocUniverseDefinition,
             PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
     },
 };
 
-use super::solar_system::{AU_KM, BODIES, SOLAR_GM_KM3_PER_S2, SOLAR_G_AU3_PER_DAY2};
+use super::solar_system::{AU_KM, BODIES, SOLAR_G_AU3_PER_DAY2, SOLAR_GM_KM3_PER_S2};
 
 const PARENT: PocScale = PocScale::new(1);
 const EARTH_MOON: PocScale = PocScale::new(0);
@@ -119,6 +120,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
         },
         classifiers: classifiers(),
         semantic_states: semantic_states(),
+        kernels: PocGravityKernels::default(),
     };
 
     PocUniverseDefinition::from_content(PocContent {
@@ -151,6 +153,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                 },
             },
         ],
+        default_scale: EARTH_MOON,
         gravity_scales: vec![
             PocGravityScaleContent {
                 scale: PARENT,
@@ -179,10 +182,12 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                 },
                 classifiers: classifiers(),
                 semantic_states: semantic_states(),
+                kernels: PocGravityKernels::default(),
             },
             child,
         ],
-        scale_relations: vec![PocScaleRelation {
+        geometry: None,
+        gravity_scale_relations: vec![PocGravityScaleRelation {
             aggregate_scale: PARENT,
             aggregate: AGGREGATE_ID,
             detail_scale: EARTH_MOON,

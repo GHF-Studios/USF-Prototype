@@ -2,13 +2,13 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation},
     WorldMut,
+    semantic::{AcceptedSemanticState, FieldRepresentation},
 };
 
 use crate::{
     runtime::transition::{
-        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
+        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
     },
     usf_content::{
         phenomena::point_mass::PointMass,
@@ -40,6 +40,10 @@ pub(crate) fn install(
     // Related-scale gravity reads authored parent procedures directly;
     // installation order must not become an accidental dependency.
     let gravity_scales = definition.gravity_scale_domains().collect::<Vec<_>>();
+    if gravity_scales.is_empty() {
+        world.insert_resource(seed);
+        return Ok(());
+    }
     let procedures_by_scale = gravity_scales
         .iter()
         .map(|&scale| (scale, definition.initial_mass_procedures_at(scale)))
@@ -59,7 +63,7 @@ pub(crate) fn install(
             .classify_initial_procedures(procedures)
             .map_err(PocUniverseError::InvalidMassProcedure)?;
         let related_scale = definition
-            .scale_relations()
+            .gravity_scale_relations()
             .iter()
             .find(|relation| relation.detail_scale == scale)
             .map(|relation| {
@@ -82,6 +86,7 @@ pub(crate) fn install(
                 }
             });
         let (mass_field, gravity_field) = prepare_scale_field_instances(
+            content.kernels,
             procedures,
             related_scale,
             content.fields.mass_baseline_density,
@@ -102,7 +107,7 @@ pub(crate) fn install(
     world.insert_resource(PocScaleComposition {
         canonical_step: definition.content().canonical_step,
         scales: gravity_scales,
-        relations: definition.scale_relations().to_vec(),
+        gravity_relations: definition.gravity_scale_relations().to_vec(),
         parents: definition
             .scale_domains()
             .iter()

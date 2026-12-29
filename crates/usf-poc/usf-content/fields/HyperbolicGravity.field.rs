@@ -74,7 +74,7 @@ impl Field for HyperbolicGravityField {
     type Address = HyperbolicGravityAddress;
     type Value = H3Tangent;
     type Error = H3Error;
-    type Procedure = HyperbolicGravityProcedure;
+    type Procedures = Vec<HyperbolicGravityProcedure>;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         let mut acceleration = self.geometry.tangent(address.position, [0.0; 4])?;
@@ -96,8 +96,8 @@ impl Field for HyperbolicGravityField {
         Ok(Some(acceleration))
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.procedures.iter()
+    fn procedures(&self) -> &Self::Procedures {
+        &self.procedures
     }
 }
 

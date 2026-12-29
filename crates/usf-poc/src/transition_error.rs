@@ -1,7 +1,7 @@
 //! Typed failure causes at the POC's physical/semantic transition boundary.
 
 use crate::usf_content::{
-    kernels::{gravity::GravityError, kepler_pair_evolution::KeplerPairEvolutionError},
+    gravity_model::GravityError, kernels::kepler_pair_evolution::KeplerPairEvolutionError,
     semantic_states::orbit::OrbitError,
 };
 

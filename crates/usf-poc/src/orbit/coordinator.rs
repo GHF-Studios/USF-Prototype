@@ -7,10 +7,12 @@ use super::evolution;
 use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
     usf_content::{
-        kernels::gravity::{self as gravity_kernel, GravitySettings},
+        gravity_model::GravitySettings,
+        kernels::gravity::GravityKernel,
         kernels::kepler_pair_evolution::KeplerPairState,
         phenomena::point_mass::PointMassBody,
         semantic_states::orbit::{OrbitPair, OrbitalElements},
+        universes::poc::PocGravityKernels,
     },
 };
 use usf_core::classifier::Classifier;
@@ -50,6 +52,7 @@ pub struct OrbitalProvenance {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OrbitalCoordinator {
     pub classifier: OrbitalClassifier,
+    kernels: PocGravityKernels,
     pub diagnostics: OrbitalDiagnostics,
     pub provenance: OrbitalProvenance,
     active_model: ActiveModel,
@@ -66,9 +69,13 @@ pub(crate) struct PreparedOrbitalStep {
 }
 
 impl OrbitalCoordinator {
-    pub fn new(classifier_definition: OrbitalClassifierDefinition) -> Self {
+    pub fn new(
+        classifier_definition: OrbitalClassifierDefinition,
+        kernels: PocGravityKernels,
+    ) -> Self {
         Self {
             classifier: OrbitalClassifier::new(classifier_definition),
+            kernels,
             diagnostics: OrbitalDiagnostics {
                 perturbation_ratio: None,
                 reason: "Waiting for stable two-body elliptic motion".into(),
@@ -83,6 +90,35 @@ impl OrbitalCoordinator {
 
     pub(crate) const fn active_model(&self) -> ActiveModel {
         self.active_model
+    }
+
+    pub(crate) const fn active_kernel_definition_id(&self) -> &'static str {
+        match self.active_model {
+            ActiveModel::SoftenedNBody => {
+                crate::usf_content::kernels::n_body_gravity::DEFINITION_ID
+            }
+            ActiveModel::KeplerTwoBody => {
+                crate::usf_content::kernels::kepler_pair_evolution::DEFINITION_ID
+            }
+        }
+    }
+
+    pub(crate) const fn n_body_kernel(
+        &self,
+    ) -> crate::usf_content::kernels::n_body_gravity::NBodyGravityKernel {
+        self.kernels.evolve_n_body
+    }
+
+    pub(crate) const fn gravity_field_kernel(
+        &self,
+    ) -> crate::usf_content::kernels::gravity::GravityKernel {
+        self.kernels.derive_field
+    }
+
+    pub(crate) const fn kepler_kernel(
+        &self,
+    ) -> crate::usf_content::kernels::kepler_pair_evolution::KeplerPairEvolutionKernel {
+        self.kernels.evolve_elliptic_pair
     }
 
     /// Validate the POC's current policy coupling between a classification
@@ -178,7 +214,14 @@ impl OrbitalCoordinator {
             );
         }
 
-        let next = evolution::advance_n_body(masses, sources, settings, baseline_acceleration)?;
+        let next = evolution::advance_n_body(
+            self.kernels.evolve_n_body,
+            self.kernels.derive_field,
+            masses,
+            sources,
+            settings,
+            baseline_acceleration,
+        )?;
         self.provenance.simulation_time += settings.dt;
         self.classify_n_body_step(semantic_state, source_field, sources, settings, &next);
         Ok(next)
@@ -205,13 +248,20 @@ impl OrbitalCoordinator {
         ) {
             KeplerSelection::ReturnToNBody(pair) => {
                 // Build the replacement first: failure leaves the orbit active.
-                let next =
-                    evolution::advance_n_body(masses, sources, settings, baseline_acceleration)?;
+                let next = evolution::advance_n_body(
+                    self.kernels.evolve_n_body,
+                    self.kernels.derive_field,
+                    masses,
+                    sources,
+                    settings,
+                    baseline_acceleration,
+                )?;
                 self.diagnostics.perturbation_ratio = Some(differential_perturbation_ratio(
                     pair,
                     sources,
                     settings.gravitational_constant,
                     baseline_acceleration,
+                    &mut self.kernels.derive_field,
                 ));
                 self.leave_orbit(
                     semantic_state,
@@ -232,6 +282,8 @@ impl OrbitalCoordinator {
                     ));
                 };
                 let (next, evolved) = evolution::advance_kepler(
+                    self.kernels.evolve_elliptic_pair,
+                    self.kernels.derive_field,
                     KeplerPairState {
                         pair,
                         elements: *elements,
@@ -344,6 +396,7 @@ impl OrbitalCoordinator {
             ));
         };
         let next = evolution::apply_elements(
+            coordinator.kernels.evolve_elliptic_pair,
             KeplerPairState {
                 pair,
                 elements: *current_elements,
@@ -431,6 +484,7 @@ fn differential_perturbation_ratio(
     masses: &[PointMassBody],
     gravitational_constant: f64,
     baseline_acceleration: crate::math::Vec3,
+    gravity_kernel: &mut GravityKernel,
 ) -> f64 {
     let Some(first) = masses.iter().find(|body| body.id() == pair.first) else {
         return f64::INFINITY;
@@ -456,13 +510,13 @@ fn differential_perturbation_ratio(
         .filter(|body| body.id() != pair.first && body.id() != pair.second)
         .cloned()
         .collect::<Vec<_>>();
-    let first_acceleration = gravity_kernel::sample_unsoftened_field(
+    let first_acceleration = gravity_kernel.sample_unsoftened_field(
         &external_sources,
         gravitational_constant,
         baseline_acceleration,
         first.state().position,
     );
-    let second_acceleration = gravity_kernel::sample_unsoftened_field(
+    let second_acceleration = gravity_kernel.sample_unsoftened_field(
         &external_sources,
         gravitational_constant,
         baseline_acceleration,

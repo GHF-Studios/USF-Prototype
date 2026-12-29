@@ -4,18 +4,23 @@ use std::collections::BTreeMap;
 
 use crate::{
     runtime::{
-        scale_relations::{
-            interpolate_scale_contributions, recenter_related_detail, validate_scale_relations,
+        gravity_relations::{
+            interpolate_scale_contributions, recenter_related_detail,
+            validate_gravity_scale_relations,
         },
         transition::{
-            prepare_related_scale_environment, prepare_scale_field_instances, PocTransitionState,
-            PreparedFieldInstances, PreparedPocTransition, RelatedScaleGravityInput,
+            PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
+            RelatedScaleGravityInput, prepare_related_scale_environment,
+            prepare_scale_field_instances,
         },
     },
     transition_error::OrbitalTransitionError,
-    usf_content::semantic_states::orbit::OrbitalSemanticStateInstance,
-    usf_content::universes::poc::{PocScale, PocScaleRelation, ScaleSpacetime},
+    usf_content::universes::poc::{PocScale, ScaleSpacetime},
     usf_content::{fields::mass::MassContribution, phenomena::point_mass::PointMassBody},
+    usf_content::{
+        relations::gravity_scale::PocGravityScaleRelation,
+        semantic_states::orbit::OrbitalSemanticStateInstance,
+    },
 };
 
 /// Accepted participant data gathered by the ECS read adapter for one scale.
@@ -32,7 +37,7 @@ pub(crate) type PocScaleCandidate = (PocScale, PreparedPocTransition, PreparedFi
 pub(crate) fn prepare(
     scales: &[PocScale],
     parents: &BTreeMap<PocScale, Option<PocScale>>,
-    relations: &[PocScaleRelation],
+    gravity_relations: &[PocGravityScaleRelation],
     spacetime: &BTreeMap<PocScale, ScaleSpacetime>,
     canonical_step: f64,
     transitions: &BTreeMap<PocScale, PocTransitionState>,
@@ -98,7 +103,7 @@ pub(crate) fn prepare(
             let local_dt = scale_mapping
                 .local_duration(start_epoch, end_epoch)
                 .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
-            let environment = if let Some(relation) = relations
+            let environment = if let Some(relation) = gravity_relations
                 .iter()
                 .find(|relation| relation.detail_scale == scale)
             {
@@ -121,6 +126,7 @@ pub(crate) fn prepare(
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
                 Some(
                     prepare_related_scale_environment(
+                        transition.kernels(),
                         RelatedScaleGravityInput {
                             relation,
                             parent_procedures: &parent_contributions,
@@ -154,7 +160,7 @@ pub(crate) fn prepare(
                     local_dt,
                 )?
             };
-            if let Some(relation) = relations
+            if let Some(relation) = gravity_relations
                 .iter()
                 .find(|relation| relation.detail_scale == scale)
             {
@@ -183,7 +189,7 @@ pub(crate) fn prepare(
         }
         let prepared = working.finish_candidate(&snapshot.masses, masses.clone(), semantic)?;
         let next_procedures = prepared.procedures_after(current_procedures)?;
-        let final_related_scale = if let Some(relation) = relations
+        let final_related_scale = if let Some(relation) = gravity_relations
             .iter()
             .find(|relation| relation.detail_scale == scale)
         {
@@ -207,6 +213,7 @@ pub(crate) fn prepare(
             None
         };
         let fields = prepare_scale_field_instances(
+            transition.kernels(),
             &next_procedures,
             final_related_scale,
             transition.mass_baseline_density(),
@@ -224,6 +231,6 @@ pub(crate) fn prepare(
     if !next_epoch.is_finite() {
         return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
     }
-    validate_scale_relations(&candidate_bodies, relations, spacetime, next_epoch)?;
+    validate_gravity_scale_relations(&candidate_bodies, gravity_relations, spacetime, next_epoch)?;
     Ok((candidates, next_epoch))
 }

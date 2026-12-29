@@ -37,6 +37,21 @@ pub enum MassFieldProcedure {
     UniformSphere(MassContribution),
 }
 
+/// Domain-level access required by the current gravity Kernel. A concrete Mass
+/// Field may store these procedures in any representation that can visit the
+/// procedures it exposes; the Kernel does not depend on that storage type.
+pub trait MassProcedureAccess {
+    fn visit_mass_procedures(&self, visit: &mut dyn FnMut(&MassFieldProcedure));
+}
+
+impl MassProcedureAccess for Vec<MassFieldProcedure> {
+    fn visit_mass_procedures(&self, visit: &mut dyn FnMut(&MassFieldProcedure)) {
+        for procedure in self {
+            visit(procedure);
+        }
+    }
+}
+
 impl SphericalMassSource for MassFieldProcedure {
     fn spherical_mass(&self) -> Option<MassContribution> {
         match self {
@@ -153,7 +168,7 @@ impl Field for MassField {
     type Address = Vec3;
     type Value = f64;
     type Error = MassFieldError;
-    type Procedure = MassFieldProcedure;
+    type Procedures = Vec<MassFieldProcedure>;
 
     fn sample(&self, position: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
         if !position.is_finite() {
@@ -166,7 +181,7 @@ impl Field for MassField {
         Ok(Some(if density == 0.0 { 0.0 } else { density }))
     }
 
-    fn procedures(&self) -> impl Iterator<Item = &Self::Procedure> {
-        self.procedures.iter()
+    fn procedures(&self) -> &Self::Procedures {
+        &self.procedures
     }
 }

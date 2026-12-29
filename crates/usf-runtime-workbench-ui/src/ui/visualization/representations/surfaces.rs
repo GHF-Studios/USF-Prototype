@@ -28,10 +28,9 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         if !mesh.projection.visible {
             continue;
         }
-        let group = context.surfaces.group(
-            mesh.snapshot.realization_id,
-            mesh.render_path.first().cloned(),
-        );
+        let group = context
+            .surfaces
+            .group(mesh.snapshot.chart_id, &mesh.render_path);
         let selected = context.selected == Some(mesh.snapshot.phenomenon_id)
             && context
                 .selected_realization

@@ -19,14 +19,6 @@ pub(super) fn field_entity(world: &WorldRef<'_>, scale: PocScale) -> Option<usf_
     })
 }
 
-pub(super) fn field_instance(world: WorldRef<'_>, scale: PocScale) -> Option<BoxField> {
-    let entity = field_entity(&world, scale)?;
-    world
-        .entity(entity)
-        .get::<FieldRepresentation<BoxField>, TableStorage>()
-        .map(|field| field.representation().clone())
-}
-
 pub(super) fn realization_entity(
     world: &WorldRef<'_>,
     id: RealizationId,
@@ -39,7 +31,7 @@ pub(super) fn realization_entity(
     })
 }
 
-pub(super) fn logical_phenomenon_entity(
+pub(crate) fn logical_phenomenon_entity(
     world: &WorldRef<'_>,
     id: PhenomenonId,
 ) -> Option<usf_ecs::Entity> {
@@ -48,6 +40,18 @@ pub(super) fn logical_phenomenon_entity(
             .entity(*entity)
             .get::<Phenomenon<Cube>, TableStorage>()
             .is_some_and(|phenomenon| phenomenon.id() == id)
+    })
+}
+
+pub(crate) fn owns_semantic_state(
+    world: &WorldRef<'_>,
+    id: &usf_core::semantic_state::SemanticStateId,
+) -> bool {
+    world.entities().any(|entity| {
+        world
+            .entity(entity)
+            .get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()
+            .is_some_and(|state| state.state().id() == id)
     })
 }
 
@@ -72,6 +76,7 @@ fn observation_projection(
     world: WorldRef<'_>,
     selected_scales: &[PocScale],
     phenomenon_relations: &[CubePhenomenonRelation],
+    presentation_visible: Option<&BTreeSet<RealizationId>>,
 ) -> (
     Vec<PhenomenonSnapshot>,
     Vec<SpatialGeometrySnapshot>,
@@ -106,7 +111,9 @@ fn observation_projection(
         }
         if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
             realizations.insert(realization.id, realization.clone());
-            if selected.contains(&realization.scale) {
+            if selected.contains(&realization.scale)
+                && presentation_visible.is_none_or(|visible| visible.contains(&realization.id))
+            {
                 if let (Some(name), Some(mesh)) = (
                     reference.get::<CubeRealizationName, TableStorage>(),
                     reference.get::<GeometryMesh, TableStorage>(),
@@ -114,6 +121,7 @@ fn observation_projection(
                     geometry_snapshots.push(SpatialGeometrySnapshot {
                         phenomenon_id: realization.phenomenon,
                         realization_id: Some(realization.id),
+                        chart_id: Some(realization.chart_id),
                         scale: realization.scale.label().to_string(),
                         name: name.0.clone(),
                         vertices: mesh.vertices.clone(),
@@ -171,6 +179,8 @@ fn observation_projection(
 
     let mut phenomena = Vec::new();
     let mut state_snapshots = Vec::new();
+    // Frustum visibility is a render-geometry concern. Accepted Phenomena and
+    // Semantic State remain inspectable across the whole selected scale.
     for realization in realizations
         .values()
         .filter(|item| selected.contains(&item.scale))
@@ -261,6 +271,7 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
         scale: scale.label().to_string(),
         procedures: field
             .procedures()
+            .iter()
             .map(|procedure| FieldProcedureSnapshot {
                 id: procedure.id.clone(),
                 value: InspectableValue::Record {
@@ -304,6 +315,7 @@ fn spatial_chart_mapping_snapshots(
         .map(|mapping| SpatialChartMappingSnapshot {
             source: mapping.source,
             target: mapping.target,
+            source_units_in_target: mapping.source_units_in_target,
             source_region_center: Some(mapping.source_region_in_target.center_in_target),
             source_region_half_extent: Some(mapping.source_region_in_target.half_extent_in_target),
             source_basis_in_target: Some(mapping.source_region_in_target.basis_in_target),
@@ -311,133 +323,81 @@ fn spatial_chart_mapping_snapshots(
         .collect()
 }
 
-impl RuntimeAccess for CubeUniverseState {
-    fn definition_inventory(&self) -> DefinitionInventory {
-        DefinitionInventory {
-            phenomenon_types: vec![cube::definition()],
-            fields: vec![BoxField::definition()],
-            kernels: Vec::new(),
-            classifiers: vec![BoxClassifier::definition()],
-            semantic_states: vec![solid_geometry::definition()],
-        }
-    }
-
-    fn service_view(&mut self, context: &ObservationContext) -> Result<bool, RuntimeError> {
-        self.service_generation_view(context)
-    }
-
-    fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
-        let selected_scales = self.selected_scales(context);
-        let scale = self.selected_scale(context);
-        let world = self.app.world();
-        let topology = world
-            .get_resource::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology");
-        let (phenomena, geometry, fields, field_contributions, semantic_states) =
-            observation_projection(
-                self.app.world(),
-                &selected_scales,
-                topology.phenomenon_relations(),
-            );
-        let spatial_extent = aggregate_extent(&geometry);
-        let scales = self
-            .definition
-            .scales
-            .iter()
-            .map(|item| item.scale.label().to_string())
-            .collect();
-        UniverseSnapshot {
-            seed: self.seed,
-            update_count: self.update_count,
-            status: format!("{} · geometry only", self.definition.name()),
-            scales,
-            scale_contexts: self
-                .definition
-                .scales
-                .iter()
-                .map(|item| {
-                    let mapping = item.spacetime;
-                    ScaleObservationContext {
-                        scale: item.scale.label().to_string(),
-                        parent_scale: item.parent.map(|parent| parent.label().to_string()),
-                        canonical_epoch: mapping.canonical_epoch,
-                        local_epoch: mapping.local_time(mapping.canonical_epoch).unwrap_or(0.0),
-                        local_time_rate: mapping.local_time_rate_at(mapping.canonical_epoch),
-                        local_time_rate_acceleration: mapping.local_time_rate_acceleration,
-                        clock_unit_scale: mapping.clock_unit_scale,
-                        semantic_time_rate: mapping.semantic_time_rate,
-                        canonical_length_per_local_unit: mapping.spatial_unit,
-                        coordinate_origin: None,
-                        coordinate_frame: format!("scale-{}", item.scale.label()),
-                        spatial_unit: format!("10^{} m", item.scale.label()),
-                        time_unit: mapping.time_unit_name.into(),
-                        canonical_spatial_unit: "m".into(),
-                        canonical_time_unit: "s".into(),
-                    }
-                })
-                .collect(),
-            selected_scale: scale.map(|scale| scale.label().to_string()),
-            spatial_extent,
-            fields,
-            field_contributions,
-            semantic_states,
-            mechanism_states: Vec::new(),
-            phenomena,
-            spatial_geometry: geometry,
-            phenomenon_relations: relation_snapshots(topology.phenomenon_relations()),
-            spatial_chart_mappings: spatial_chart_mapping_snapshots(
-                topology.spatial_chart_mappings(),
-            ),
-            trajectories: Vec::new(),
-        }
-    }
-
-    fn sample_field(
-        &self,
-        field_id: &str,
-        scale: &str,
-        location: &[f64],
-    ) -> Result<Option<InspectableValue>, RuntimeError> {
-        if field_id != BoxField::DEFINITION_ID {
-            return Err(RuntimeError(format!("unknown Field `{field_id}`")));
-        }
-        if location.len() != 3 || !location.iter().all(|value| value.is_finite()) {
-            return Err(RuntimeError(
-                "Field address must be a finite 3D position".into(),
-            ));
-        }
-        let scale = parse_scale(&self.definition, scale)?;
-        self.sample_box_field(scale, [location[0], location[1], location[2]])
-            .map(|sample| {
-                sample.map(|value| InspectableValue::Scalar(if value { 1.0 } else { 0.0 }))
-            })
-    }
-
-    fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
-        super::commands::apply(self, command)
-    }
-}
-
-pub(super) fn parse_scale(
-    definition: &CubeUniverseDefinition,
-    label: &str,
-) -> Result<PocScale, RuntimeError> {
-    let scale = label
-        .parse::<i32>()
-        .map(PocScale::new)
-        .map_err(|_| RuntimeError(format!("invalid scale `{label}`")))?;
-    if scale.label() < definition.generation.generation_floor.label() {
-        return Err(RuntimeError(format!(
-            "scale `{label}` is finer than the configured current-scale floor {}",
-            definition.generation.generation_floor.label()
-        )));
-    }
-    definition
-        .scales
+pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
+    let selected_scales = state.selected_geometry_scales(context);
+    let scale = state.selected_geometry_scale(context);
+    let world = state.app.world();
+    let presentation_visible = world
+        .get_resource::<CubePresentationState>()
+        .and_then(|streaming| streaming.presentation_visible.as_deref());
+    let topology = world
+        .get_resource::<CubeRuntimeTopology>()
+        .expect("geometry content installs runtime topology");
+    let (phenomena, geometry, fields, field_contributions, semantic_states) =
+        observation_projection(
+            state.app.world(),
+            &selected_scales,
+            topology.phenomenon_relations(),
+            presentation_visible,
+        );
+    let spatial_extent = aggregate_extent(&geometry);
+    let scale_domains = &state.definition.content().scale_domains;
+    let scales = scale_domains
         .iter()
-        .any(|entry| entry.scale == scale)
-        .then_some(scale)
-        .ok_or_else(|| RuntimeError(format!("scale `{label}` is not installed")))
+        .map(|item| item.scale.label().to_string())
+        .collect();
+    UniverseSnapshot {
+        seed: state.seed,
+        update_count: state.update_count,
+        status: format!("{} · geometry", state.geometry_content().name()),
+        scales,
+        scale_contexts: scale_domains
+            .iter()
+            .map(|item| {
+                let mapping = item.spacetime;
+                ScaleObservationContext {
+                    scale: item.scale.label().to_string(),
+                    parent_scale: item.parent.map(|parent| parent.label().to_string()),
+                    canonical_epoch: mapping.canonical_epoch,
+                    local_epoch: mapping.local_time(mapping.canonical_epoch).unwrap_or(0.0),
+                    local_time_rate: mapping.local_time_rate_at(mapping.canonical_epoch),
+                    local_time_rate_acceleration: mapping.local_time_rate_acceleration,
+                    clock_unit_scale: mapping.clock_unit_scale,
+                    semantic_time_rate: mapping.semantic_time_rate,
+                    canonical_length_per_local_unit: mapping.spatial_unit,
+                    coordinate_origin: None,
+                    coordinate_frame: format!("scale-{}", item.scale.label()),
+                    spatial_unit: format!("10^{} m", item.scale.label()),
+                    time_unit: mapping.time_unit_name.into(),
+                    canonical_spatial_unit: "m".into(),
+                    canonical_time_unit: "s".into(),
+                }
+            })
+            .collect(),
+        selected_scale: scale.map(|scale| scale.label().to_string()),
+        spatial_extent,
+        fields,
+        field_contributions,
+        semantic_states,
+        mechanism_states: Vec::new(),
+        phenomena,
+        spatial_geometry: geometry,
+        phenomenon_relations: relation_snapshots(topology.phenomenon_relations()),
+        spatial_charts: topology
+            .chart_definitions()
+            .map(|chart| usf_core::runtime::SpatialChartSnapshot {
+                id: chart.id,
+                scale: chart.scale.label().to_string(),
+                name: chart.name.clone(),
+                local_bounds: Some(usf_core::runtime::SpatialChartBoundsSnapshot {
+                    center: chart.local_center,
+                    half_extent: chart.local_half_extent,
+                }),
+            })
+            .collect(),
+        spatial_chart_mappings: spatial_chart_mapping_snapshots(topology.spatial_chart_mappings()),
+        trajectories: Vec::new(),
+    }
 }
 
 fn aggregate_extent(meshes: &[SpatialGeometrySnapshot]) -> Option<SpatialExtent> {
@@ -458,18 +418,4 @@ fn aggregate_extent(meshes: &[SpatialGeometrySnapshot]) -> Option<SpatialExtent>
         .sum::<f64>()
         .sqrt();
     Some(SpatialExtent { center, radius })
-}
-
-impl UniverseState for CubeUniverseState {
-    type Error = RuntimeError;
-
-    fn step(&mut self) -> Result<(), Self::Error> {
-        self.app.update();
-        self.update_count = self.update_count.saturating_add(1);
-        Ok(())
-    }
-
-    fn reset(&mut self) {
-        self.restart();
-    }
 }

@@ -6,8 +6,14 @@
 
 pub mod classifiers;
 pub mod fields;
+pub mod geometry;
+#[path = "../../usf-content/Gravity.model.rs"]
+pub mod gravity_model;
 pub mod kernels;
 pub mod phenomena;
+pub mod relations;
+#[path = "../../usf-content/ScaleDomain.poc.rs"]
+pub mod scales;
 pub mod scenarios;
 pub mod semantic_states;
 pub mod universes;

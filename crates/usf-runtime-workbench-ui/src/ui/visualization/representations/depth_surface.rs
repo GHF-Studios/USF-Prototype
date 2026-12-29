@@ -9,23 +9,17 @@ use egui::{Color32, Painter, Rect, Shape};
 use glow::HasContext as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
-use usf_core::phenomenon::RealizationId;
+use usf_core::phenomenon::SpatialChartId;
 
 #[derive(Default)]
 pub(crate) struct SurfaceBatch {
     groups: Vec<SurfaceGroup>,
-    group_indices: BTreeMap<
-        (
-            Option<RealizationId>,
-            Option<(RealizationId, RealizationId)>,
-        ),
-        usize,
-    >,
+    group_indices: BTreeMap<Option<SpatialChartId>, usize>,
 }
 
 #[derive(Default)]
 pub(crate) struct SurfaceGroup {
-    pub(super) realization_id: Option<RealizationId>,
+    pub(super) chart_id: Option<SpatialChartId>,
     pub(super) mapping: Option<GeometryRenderMapping>,
     pub(super) triangles: Vec<SurfaceTriangle>,
     pub(super) edges: Vec<SurfaceEdge>,
@@ -58,25 +52,29 @@ impl SurfaceBatch {
 
     pub fn group(
         &mut self,
-        realization_id: Option<RealizationId>,
-        mapping: Option<GeometryRenderMapping>,
+        chart_id: Option<SpatialChartId>,
+        path: &[GeometryRenderMapping],
     ) -> &mut SurfaceGroup {
-        let key = (
-            realization_id,
-            mapping
-                .as_ref()
-                .map(|mapping| (mapping.source, mapping.target)),
-        );
-        if let Some(index) = self.group_indices.get(&key).copied() {
+        for mapping in path.iter().rev() {
+            self.ensure_chart(Some(mapping.target));
+            let group = self.ensure_chart(Some(mapping.source));
+            if group.mapping.is_none() {
+                group.mapping = Some(mapping.clone());
+            }
+        }
+        self.ensure_chart(chart_id)
+    }
+
+    fn ensure_chart(&mut self, chart_id: Option<SpatialChartId>) -> &mut SurfaceGroup {
+        if let Some(index) = self.group_indices.get(&chart_id).copied() {
             return &mut self.groups[index];
         }
         let index = self.groups.len();
         self.groups.push(SurfaceGroup {
-            realization_id,
-            mapping,
+            chart_id,
             ..SurfaceGroup::default()
         });
-        self.group_indices.insert(key, index);
+        self.group_indices.insert(chart_id, index);
         &mut self.groups[index]
     }
 }
@@ -107,9 +105,9 @@ struct Vertex {
     depth: f32,
 }
 
-/// Draw realization-local groups recursively. Each child is projected with a
-/// camera fitted to its own chart, then restricted to its direct parent
-/// region by stencil. No realization chain is collapsed into a world matrix.
+/// Draw geometry recursively through chart nodes, including empty pass-through
+/// charts. Each child keeps a local camera/depth chart and enters through its
+/// mapped parent aperture; geometry does not define the chart topology.
 pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: SurfaceBatch) {
     if batch.is_empty() {
         return;
@@ -170,7 +168,7 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
             group
                 .labels
                 .iter()
-                .map(move |label| (group.realization_id, label))
+                .map(move |label| (group.chart_id, label))
         })
         .collect::<Vec<_>>();
 
@@ -184,8 +182,8 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         callback: Arc::new(callback),
     }));
 
-    for (realization_id, label) in labels {
-        let label_view = realization_id
+    for (chart_id, label) in labels {
+        let label_view = chart_id
             .and_then(|id| anchored_views.get(&id))
             .unwrap_or(view);
         if let Some(position) = viewport::project_world(label.position, label_view, rect) {
@@ -202,29 +200,38 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
 
 fn anchored_chart_views(
     view: &ViewState,
-    anchor: RealizationId,
+    anchor: SpatialChartId,
     groups: &[SurfaceGroup],
-) -> BTreeMap<RealizationId, ViewState> {
+) -> BTreeMap<SpatialChartId, ViewState> {
     let mappings = groups
         .iter()
-        .filter_map(|group| Some((group.realization_id?, group.mapping.as_ref()?)))
+        .filter_map(|group| Some((group.chart_id?, group.mapping.as_ref()?)))
         .collect::<BTreeMap<_, _>>();
-    let mut result = BTreeMap::new();
-    let mut current = anchor;
-    let mut current_view = view.clone();
-    let mut visited = BTreeSet::new();
-    while visited.insert(current) {
-        result.insert(current, current_view.clone());
-        let Some(mapping) = mappings.get(&current) else {
-            break;
-        };
-        let Some(transform) = ChartTransform::from_render_mapping(mapping) else {
-            break;
-        };
-        if apply_view_transform(&mut current_view, transform).is_none() {
-            break;
+    let mut result = BTreeMap::from([(anchor, view.clone())]);
+    let mut queue = vec![anchor];
+    while let Some(current) = queue.pop() {
+        let current_view = result[&current].clone();
+        for mapping in mappings.values() {
+            let (next, transform) = if mapping.source == current {
+                (mapping.target, ChartTransform::from_render_mapping(mapping))
+            } else if mapping.target == current {
+                (
+                    mapping.source,
+                    ChartTransform::from_render_mapping(mapping).and_then(ChartTransform::inverse),
+                )
+            } else {
+                continue;
+            };
+            if result.contains_key(&next) {
+                continue;
+            }
+            let Some(transform) = transform else { continue };
+            let mut next_view = current_view.clone();
+            if apply_view_transform(&mut next_view, transform).is_some() {
+                result.insert(next, next_view);
+                queue.push(next);
+            }
         }
-        current = mapping.target;
     }
     result
 }
@@ -308,24 +315,25 @@ struct DepthEncoding {
 
 struct SurfaceGroupTree {
     roots: Vec<usize>,
-    children_by_parent: BTreeMap<RealizationId, Vec<usize>>,
+    children_by_parent: BTreeMap<usize, Vec<usize>>,
 }
 
 impl SurfaceGroupTree {
     fn build(groups: &[SurfaceGroup]) -> Self {
-        let realization_groups = groups
-            .iter()
-            .enumerate()
-            .filter_map(|(index, group)| group.realization_id.map(|id| (id, index)))
-            .collect::<BTreeMap<_, _>>();
-        let mut roots = Vec::new();
-        let mut children_by_parent = BTreeMap::<RealizationId, Vec<usize>>::new();
+        let mut chart_groups = BTreeMap::<SpatialChartId, usize>::new();
         for (index, group) in groups.iter().enumerate() {
-            let parent = group.mapping.as_ref().and_then(|mapping| {
-                realization_groups
-                    .contains_key(&mapping.target)
-                    .then_some(mapping.target)
-            });
+            if let Some(chart) = group.chart_id {
+                chart_groups.entry(chart).or_insert(index);
+            }
+        }
+        let mut roots = Vec::new();
+        let mut children_by_parent = BTreeMap::<usize, Vec<usize>>::new();
+        for (index, group) in groups.iter().enumerate() {
+            let parent = group
+                .mapping
+                .as_ref()
+                .and_then(|mapping| chart_groups.get(&mapping.target))
+                .copied();
             if let Some(parent) = parent {
                 children_by_parent.entry(parent).or_default().push(index);
             } else {
@@ -349,14 +357,14 @@ fn prepare_group(
     parent_view: Option<&ViewState>,
     parent_depth: Option<DepthEncoding>,
     view: &ViewState,
-    anchored_views: &BTreeMap<RealizationId, ViewState>,
+    anchored_views: &BTreeMap<SpatialChartId, ViewState>,
     rect: Rect,
     inherited_screen_region: &[[f64; 2]],
-    ancestors: &mut Vec<RealizationId>,
+    ancestors: &mut Vec<SpatialChartId>,
     lod_detail_visible: &mut BTreeMap<(u64, u64), bool>,
 ) -> PreparedGroup {
     let group = &groups[index];
-    let anchored_view = group.realization_id.and_then(|id| anchored_views.get(&id));
+    let anchored_view = group.chart_id.and_then(|id| anchored_views.get(&id));
     let mut local_view = anchored_view
         .cloned()
         .or_else(|| parent_view.cloned())
@@ -394,21 +402,18 @@ fn prepare_group(
         ortho_min: ortho_min_depth,
         ortho_span: ortho_depth_span,
     };
-    if let Some(id) = group.realization_id {
+    if let Some(id) = group.chart_id {
         ancestors.push(id);
     }
-    let mut direct_children = group
-        .realization_id
-        .and_then(|id| group_tree.children_by_parent.get(&id))
+    let mut direct_children = group_tree
+        .children_by_parent
+        .get(&index)
         .into_iter()
         .flatten()
         .filter_map(|child_index| {
             let child = &groups[*child_index];
             let mapping = child.mapping.as_ref()?;
-            if child
-                .realization_id
-                .is_some_and(|id| ancestors.contains(&id))
-            {
+            if child.chart_id.is_some_and(|id| ancestors.contains(&id)) {
                 return None;
             }
             let relation = (mapping.source.get(), mapping.target.get());
@@ -457,7 +462,7 @@ fn prepare_group(
             )
         })
         .collect();
-    if group.realization_id.is_some() {
+    if group.chart_id.is_some() {
         ancestors.pop();
     }
     let aperture = group

@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 
 use crate::{
     runtime::transition::PocTransitionState,
-    usf_content::universes::poc::{PocScale, PocScaleRelation, ScaleSpacetime},
+    usf_content::{
+        relations::gravity_scale::PocGravityScaleRelation,
+        universes::poc::{PocScale, ScaleSpacetime},
+    },
 };
 
 /// Stateful POC mechanisms and update bookkeeping stored in the USF ECS.
@@ -16,7 +19,7 @@ pub(crate) struct PocTransitionResource(pub(crate) BTreeMap<PocScale, PocTransit
 pub(crate) struct PocScaleComposition {
     pub(crate) canonical_step: f64,
     pub(crate) scales: Vec<PocScale>,
-    pub(crate) relations: Vec<PocScaleRelation>,
+    pub(crate) gravity_relations: Vec<PocGravityScaleRelation>,
     pub(crate) parents: BTreeMap<PocScale, Option<PocScale>>,
     pub(crate) spacetime: BTreeMap<PocScale, ScaleSpacetime>,
 }

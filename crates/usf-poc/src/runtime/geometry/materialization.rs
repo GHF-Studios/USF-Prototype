@@ -1,6 +1,6 @@
 use super::*;
 
-impl CubeUniverseState {
+impl PocUniverseState {
     pub(super) fn add_realization(
         &mut self,
         id: PhenomenonId,
@@ -15,13 +15,28 @@ impl CubeUniverseState {
             .get_resource_mut::<CubeRuntimeTopology>()
             .expect("cube app installs runtime topology")
             .allocate_realization_id()?;
-        self.add_realization_with_id(id, realization_id, scale, name, center, half_extent)
+        let chart_id = self
+            .app
+            .world_mut()
+            .get_resource_mut::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology")
+            .allocate_chart_id()?;
+        self.add_realization_with_id(
+            id,
+            realization_id,
+            chart_id,
+            scale,
+            name,
+            center,
+            half_extent,
+        )
     }
 
     pub(super) fn add_realization_with_id(
         &mut self,
         id: PhenomenonId,
         realization_id: RealizationId,
+        chart_id: SpatialChartId,
         scale: PocScale,
         name: String,
         center: [f64; 3],
@@ -33,6 +48,7 @@ impl CubeUniverseState {
         self.add_realization_with_field_entity(
             id,
             realization_id,
+            chart_id,
             scale,
             name,
             center,
@@ -46,6 +62,7 @@ impl CubeUniverseState {
         &mut self,
         id: PhenomenonId,
         realization_id: RealizationId,
+        chart_id: SpatialChartId,
         scale: PocScale,
         name: String,
         center: [f64; 3],
@@ -58,6 +75,7 @@ impl CubeUniverseState {
             vec![RealizationAddition {
                 phenomenon: id,
                 realization: realization_id,
+                chart_id,
                 scale,
                 name,
                 center,
@@ -84,19 +102,17 @@ impl CubeUniverseState {
                 field
                     .representation()
                     .procedures()
+                    .iter()
                     .cloned()
                     .collect::<Vec<_>>()
             })
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let added_realizations = additions
-            .iter()
-            .map(|addition| addition.realization)
-            .collect::<BTreeSet<_>>();
         let mut staged = Vec::with_capacity(additions.len());
         for addition in additions {
             let procedure = BoxProcedure {
                 id: format!("cube-realization-{}", addition.realization.get()),
                 phenomenon_id: addition.phenomenon,
+                chart_id: addition.chart_id,
                 center: addition.center,
                 half_extent: addition.half_extent,
             };
@@ -123,9 +139,22 @@ impl CubeUniverseState {
             if addition.spawn_logical {
                 world.spawn((
                     Phenomenon::<Cube>::new(addition.phenomenon),
-                    CubeName(addition.name),
+                    CubeName(addition.name.clone()),
                 ));
             }
+            world
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .register_realization_chart(
+                    addition.realization,
+                    CubeChartDefinition {
+                        id: addition.chart_id,
+                        scale: addition.scale,
+                        name: addition.name.clone(),
+                        local_center: addition.center,
+                        local_half_extent: addition.half_extent,
+                    },
+                );
             world.spawn((realization, name, mesh));
             world.spawn((
                 RealizationSubject(addition.realization),
@@ -136,19 +165,7 @@ impl CubeUniverseState {
         // Explicit runtime creation changes the observed field and geometry.
         // It is not a recursive-generation root, but the current view must be
         // serviced again so stale residency decisions are not reused.
-        if let Some(mut streaming) = self
-            .app
-            .world_mut()
-            .get_resource_mut::<CubeStreamingState>()
-        {
-            streaming.pending_view_service = None;
-            streaming.last_view_service = None;
-        }
-        self.app
-            .world_mut()
-            .get_resource_mut::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology")
-            .remove_mappings_touching(&added_realizations);
+        self.invalidate_view_service();
         Ok(())
     }
 }

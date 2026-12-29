@@ -7,7 +7,7 @@ pub mod representations;
 use crate::runtime::{
     InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
 };
-use usf_core::phenomenon::{PhenomenonId, RealizationId};
+use usf_core::phenomenon::{PhenomenonId, SpatialChartId};
 
 /// Workbench-selected world locations at which a computed Field is sampled.
 /// This query config belongs to the provider request, not the renderer.
@@ -197,8 +197,9 @@ pub struct SpatialGeometry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GeometryRenderMapping {
-    pub source: RealizationId,
-    pub target: RealizationId,
+    pub source: SpatialChartId,
+    pub target: SpatialChartId,
+    pub source_units_in_target: f64,
     pub source_center: [f64; 3],
     pub source_half_extent: [f64; 3],
     pub target_center: [f64; 3],

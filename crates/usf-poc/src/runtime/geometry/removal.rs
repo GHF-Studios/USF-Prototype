@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 
-impl CubeUniverseState {
+impl PocUniverseState {
     /// Apply an explicit runtime removal. Generated content needs a tombstone,
     /// otherwise its still-active parent recipe would recreate it immediately.
     pub(super) fn remove_realization(&mut self, id: RealizationId) -> Result<(), RuntimeError> {
@@ -17,7 +17,7 @@ impl CubeUniverseState {
         if roots.is_empty() {
             return Ok(());
         }
-        let streaming = self.streaming_state();
+        let streaming = self.generation_state();
         let mut children_by_parent = BTreeMap::<RealizationId, Vec<RealizationId>>::new();
         for (&child, &parent) in streaming.generated_parent.iter() {
             children_by_parent.entry(parent).or_default().push(child);
@@ -104,6 +104,7 @@ impl CubeUniverseState {
                 .expect("Field entity was indexed from this World")
                 .representation()
                 .procedures()
+                .iter()
                 .filter(|procedure| !procedure_ids.contains(&procedure.id))
                 .cloned()
                 .collect();
@@ -137,7 +138,7 @@ impl CubeUniverseState {
         Arc::make_mut(&mut next_streaming.generated_parent)
             .retain(|child, parent| !removed.contains(child) && !removed.contains(parent));
         Arc::make_mut(&mut next_streaming.expandable).retain(|id, _| !removed.contains(id));
-        Arc::make_mut(&mut next_streaming.pinned).retain(|id| !removed.contains(id));
+        Arc::make_mut(&mut next_streaming.edited_realizations).retain(|id| !removed.contains(id));
 
         // All fallible field reconstruction and identity resolution is complete
         // before any accepted ECS or relationship state is changed.
@@ -161,9 +162,14 @@ impl CubeUniverseState {
             .expect("cube app installs runtime topology");
         topology.remove_realizations(&removed, &removed_logical);
         drop(topology);
-        next_streaming.pending_view_service = None;
-        next_streaming.last_view_service = None;
         world.insert_resource(next_streaming);
+        if let Some(mut presentation) = world.get_resource_mut::<CubePresentationState>() {
+            if let Some(visible) = &mut presentation.presentation_visible {
+                Arc::make_mut(visible).retain(|id| !removed.contains(id));
+            }
+            presentation.pending_view_service = None;
+            presentation.last_view_service = None;
+        }
         Ok(())
     }
 
@@ -171,7 +177,7 @@ impl CubeUniverseState {
         &self,
         parent: RealizationId,
     ) -> Result<BTreeSet<RealizationId>, RuntimeError> {
-        let streaming = self.streaming_state();
+        let streaming = self.generation_state();
         let mut children_by_parent = BTreeMap::<RealizationId, Vec<RealizationId>>::new();
         for (&child, &owner) in streaming.generated_parent.iter() {
             children_by_parent.entry(owner).or_default().push(child);
@@ -185,7 +191,7 @@ impl CubeUniverseState {
             }
             if let Some(children) = children_by_parent.get(&owner) {
                 for child in children {
-                    if streaming.pinned.contains(child) {
+                    if streaming.edited_realizations.contains(child) {
                         return Err(RuntimeError(
                             "cannot revise generated parent geometry while a descendant has an accepted runtime edit".into(),
                         ));

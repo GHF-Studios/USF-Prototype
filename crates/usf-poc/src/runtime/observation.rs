@@ -17,8 +17,9 @@ use crate::{
             mass::{MassField, MassFieldProcedure},
         },
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -29,6 +30,67 @@ use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITIO
 use crate::usf_content::universes::poc::PocScale;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
+    if context.scale.is_all() {
+        return all_scales_snapshot(state);
+    }
+    let Some(_) = state.definition.content().geometry else {
+        return gravity_snapshot(state, context);
+    };
+    let mut geometry = super::geometry_runtime::observation::snapshot(state, context);
+    if state.definition.gravity_scale_domains().next().is_none() {
+        return geometry;
+    }
+    let mut gravity = gravity_snapshot(state, context);
+    gravity.fields.append(&mut geometry.fields);
+    gravity
+        .field_contributions
+        .append(&mut geometry.field_contributions);
+    gravity
+        .semantic_states
+        .append(&mut geometry.semantic_states);
+    gravity.phenomena.append(&mut geometry.phenomena);
+    gravity
+        .spatial_geometry
+        .append(&mut geometry.spatial_geometry);
+    gravity
+        .phenomenon_relations
+        .append(&mut geometry.phenomenon_relations);
+    gravity
+        .spatial_chart_mappings
+        .append(&mut geometry.spatial_chart_mappings);
+    gravity.spatial_extent = match (gravity.spatial_extent, geometry.spatial_extent) {
+        (Some(gravity), Some(geometry)) => Some(union_extents(gravity, geometry)),
+        (Some(extent), None) | (None, Some(extent)) => Some(extent),
+        (None, None) => None,
+    };
+    gravity.status = format!("{} · geometry", gravity.status);
+    gravity
+}
+
+fn union_extents(left: SpatialExtent, right: SpatialExtent) -> SpatialExtent {
+    let delta = std::array::from_fn::<_, 3, _>(|axis| right.center[axis] - left.center[axis]);
+    let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
+    if left.radius >= distance + right.radius {
+        return left;
+    }
+    if right.radius >= distance + left.radius {
+        return right;
+    }
+    if distance == 0.0 {
+        return SpatialExtent {
+            center: left.center,
+            radius: left.radius.max(right.radius),
+        };
+    }
+    let radius = (distance + left.radius + right.radius) * 0.5;
+    let shift = (radius - left.radius) / distance;
+    SpatialExtent {
+        center: std::array::from_fn(|axis| left.center[axis] + delta[axis] * shift),
+        radius,
+    }
+}
+
+fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     if context.scale.is_all() {
         return all_scales_snapshot(state);
     }
@@ -47,7 +109,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     let masses = state
         .point_masses(scale)
         .expect("the selected POC scale is installed");
-    let names = crate::ecs_integration::point_mass_names(state.runtime.world(), scale);
+    let names = crate::ecs_integration::point_mass_names(state.app.world(), scale);
     let empty_history = VecDeque::new();
     let history = state.history.get(&scale).unwrap_or(&empty_history);
     let scale_labels = state
@@ -74,6 +136,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         phenomena,
         spatial_geometry: Vec::new(),
         phenomenon_relations: Vec::new(),
+        spatial_charts: Vec::new(),
         spatial_chart_mappings: Vec::new(),
         trajectories: super::trajectory_observation::snapshots(
             history,
@@ -108,6 +171,7 @@ fn empty_scale_snapshot(state: &PocUniverseState, scale: PocScale) -> UniverseSn
         phenomena: Vec::new(),
         spatial_geometry: Vec::new(),
         phenomenon_relations: Vec::new(),
+        spatial_charts: Vec::new(),
         spatial_chart_mappings: Vec::new(),
         trajectories: Vec::new(),
     }
@@ -135,6 +199,13 @@ fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
         combined.semantic_states.extend(next.semantic_states);
         combined.mechanism_states.extend(next.mechanism_states);
         combined.phenomena.extend(next.phenomena);
+        combined.spatial_geometry.extend(next.spatial_geometry);
+        combined
+            .phenomenon_relations
+            .extend(next.phenomenon_relations);
+        combined
+            .spatial_chart_mappings
+            .extend(next.spatial_chart_mappings);
         combined.trajectories.extend(next.trajectories);
     }
     combined.selected_scale = None;
@@ -145,7 +216,7 @@ fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
 
 fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
     let epoch = state
-        .runtime
+        .app
         .world()
         .get_resource::<crate::ecs_integration::PocSimulationClock>()
         .map_or(0.0, |clock| clock.0);
@@ -166,7 +237,7 @@ fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
             let mapping = domain.spacetime;
             let coordinate_origin = state
                 .definition
-                .scale_relations()
+                .gravity_scale_relations()
                 .iter()
                 .find(|relation| relation.detail_scale == scale)
                 .map(|relation| relation.aggregate);
@@ -199,56 +270,68 @@ fn mechanism_state_snapshots(
     transition: &crate::runtime::transition::PocTransitionState,
 ) -> Vec<MechanismStateSnapshot> {
     let progress = transition.coordinator().classifier.progress();
-    vec![MechanismStateSnapshot {
-        definition_id: crate::usf_content::classifiers::orbit::OrbitalClassifier::DEFINITION_ID
-            .into(),
-        scale: scale.label().to_string(),
-        value: InspectableValue::Record {
-            type_name: std::any::type_name::<
-                crate::usf_content::classifiers::orbit::ClassificationProgress,
-            >()
-            .into(),
-            fields: vec![
-                (
-                    "pair".into(),
-                    progress.pair.map_or(InspectableValue::None, |pair| {
-                        InspectableValue::Sequence(vec![
-                            InspectableValue::PhenomenonRef(pair.first),
-                            InspectableValue::PhenomenonRef(pair.second),
-                        ])
-                    }),
-                ),
-                (
-                    "source_field".into(),
-                    progress
-                        .source_field
-                        .map_or(InspectableValue::None, |field| {
-                            InspectableValue::Text(field.as_str().into())
+    vec![
+        MechanismStateSnapshot {
+            definition_id: crate::usf_content::classifiers::orbit::OrbitalClassifier::DEFINITION_ID
+                .into(),
+            scale: scale.label().to_string(),
+            value: InspectableValue::Record {
+                type_name: std::any::type_name::<
+                    crate::usf_content::classifiers::orbit::ClassificationProgress,
+                >()
+                .into(),
+                fields: vec![
+                    (
+                        "pair".into(),
+                        progress.pair.map_or(InspectableValue::None, |pair| {
+                            InspectableValue::Sequence(vec![
+                                InspectableValue::PhenomenonRef(pair.first),
+                                InspectableValue::PhenomenonRef(pair.second),
+                            ])
                         }),
-                ),
-                (
-                    "consecutive_observations".into(),
-                    InspectableValue::Scalar(progress.consecutive_observations.into()),
-                ),
-                (
-                    "required_observations".into(),
-                    InspectableValue::Scalar(progress.required_observations.into()),
-                ),
-            ],
+                    ),
+                    (
+                        "source_field".into(),
+                        progress
+                            .source_field
+                            .map_or(InspectableValue::None, |field| {
+                                InspectableValue::Text(field.as_str().into())
+                            }),
+                    ),
+                    (
+                        "consecutive_observations".into(),
+                        InspectableValue::Scalar(progress.consecutive_observations.into()),
+                    ),
+                    (
+                        "required_observations".into(),
+                        InspectableValue::Scalar(progress.required_observations.into()),
+                    ),
+                ],
+            },
         },
-    }]
+        MechanismStateSnapshot {
+            definition_id: "poc.gravity.active-evolution-kernel".into(),
+            scale: scale.label().to_string(),
+            value: InspectableValue::Text(
+                transition
+                    .coordinator()
+                    .active_kernel_definition_id()
+                    .into(),
+            ),
+        },
+    ]
 }
 
 fn field_snapshots(state: &PocUniverseState, scale: PocScale) -> Vec<FieldSnapshot> {
     let label = scale.label().to_string();
     let mass = crate::ecs_integration::field_instance::<MassField>(
-        &state.runtime.world(),
+        &state.app.world(),
         FieldId::new(MassField::DEFINITION_ID).as_str(),
         scale,
     )
     .map(|field| mass_field_snapshot(&field, &label));
     let gravity = crate::ecs_integration::field_instance::<GravitationalField>(
-        &state.runtime.world(),
+        &state.app.world(),
         FieldId::new(GravitationalField::DEFINITION_ID).as_str(),
         scale,
     )
@@ -273,13 +356,14 @@ fn field_contribution_snapshots(
 ) -> Vec<FieldContributionSnapshot> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
     let procedures = crate::ecs_integration::field_instance::<MassField>(
-        &state.runtime.world(),
+        &state.app.world(),
         field_id.as_str(),
         scale,
     )
     .map(|field| {
         field
             .procedures()
+            .iter()
             .map(|procedure| match procedure {
                 MassFieldProcedure::BaselineDensity(density) => FieldProcedureSnapshot {
                     id: "root-baseline".into(),
@@ -329,12 +413,13 @@ fn field_contribution_snapshots(
     }];
     let gravity_id = FieldId::new(GravitationalField::DEFINITION_ID);
     if let Some(field) = crate::ecs_integration::field_instance::<GravitationalField>(
-        &state.runtime.world(),
+        &state.app.world(),
         gravity_id.as_str(),
         scale,
     ) {
         let procedures = field
             .procedures()
+            .iter()
             .map(|procedure| match procedure {
                 GravityFieldProcedure::BaselineAcceleration(acceleration) => {
                     FieldProcedureSnapshot {

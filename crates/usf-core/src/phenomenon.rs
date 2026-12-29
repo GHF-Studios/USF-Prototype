@@ -33,6 +33,23 @@ impl RealizationId {
     }
 }
 
+/// Content-assigned stable identity of a local spatial coordinate chart.
+///
+/// A chart is not a Phenomenon or one of its realizations: empty/pass-through
+/// charts may exist solely to define coordinate ancestry between scale domains.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SpatialChartId(u64);
+
+impl SpatialChartId {
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 /// A logical Phenomenon identity paired with one content-defined typed state.
 ///
 /// This value does not prescribe where the state is stored or how this typed

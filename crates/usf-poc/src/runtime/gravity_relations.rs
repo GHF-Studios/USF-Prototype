@@ -6,12 +6,13 @@ use crate::{
     math::Vec3,
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     transition_error::OrbitalTransitionError,
+    usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         fields::mass::MassContribution,
-        kernels::gravity::GravityError,
+        gravity_model::GravityError,
         phenomena::point_mass::PointMassBody,
         universes::poc::{
-            PocScale, PocScaleRelation, SCALE_RELATION_RELATIVE_TOLERANCE, ScaleSpacetime,
+            GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE, PocScale, ScaleSpacetime,
             relative_balance_error,
         },
     },
@@ -126,9 +127,9 @@ pub(crate) fn recenter_related_detail(
     Ok(())
 }
 
-pub(crate) fn validate_scale_relations(
+pub(crate) fn validate_gravity_scale_relations(
     candidates: &BTreeMap<PocScale, Vec<PointMassBody>>,
-    relations: &[PocScaleRelation],
+    relations: &[PocGravityScaleRelation],
     spacetime: &BTreeMap<PocScale, ScaleSpacetime>,
     canonical_epoch: f64,
 ) -> Result<(), OrbitalTransitionError> {
@@ -211,9 +212,9 @@ pub(crate) fn validate_scale_relations(
                 * detail_mapping.local_time_rate_at(canonical_epoch)
                 / total_mass,
         );
-        if relative_mass_error > SCALE_RELATION_RELATIVE_TOLERANCE
-            || position_balance > SCALE_RELATION_RELATIVE_TOLERANCE
-            || velocity_balance > SCALE_RELATION_RELATIVE_TOLERANCE
+        if relative_mass_error > GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE
+            || position_balance > GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE
+            || velocity_balance > GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE
         {
             return Err(OrbitalTransitionError::ScaleRelationMismatch);
         }

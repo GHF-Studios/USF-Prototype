@@ -7,8 +7,11 @@ mod solar_system;
 #[path = "../../usf-content/scenarios/TwoMassDemo.scenario.rs"]
 mod two_mass_demo;
 
-use super::universes::cubes::{CubeSceneKind, CubeUniverseDefinition};
-use crate::CubeUniverseState;
+use super::{
+    geometry::cubes,
+    scales::PocScale,
+    universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError},
+};
 use usf_core::{RuntimeAccess, UniverseDefinition};
 
 /// Concrete development starting compositions shipped by the POC.
@@ -17,7 +20,7 @@ pub enum PocScenario {
     TwoMassDemo,
     SolarSystem,
     NestedEarthMoon,
-    Cube(CubeSceneKind),
+    Cube(cubes::CubeSceneKind),
 }
 
 impl PocScenario {
@@ -25,10 +28,10 @@ impl PocScenario {
         Self::NestedEarthMoon,
         Self::TwoMassDemo,
         Self::SolarSystem,
-        Self::Cube(CubeSceneKind::CosmicSolid),
-        Self::Cube(CubeSceneKind::CosmicFractal),
-        Self::Cube(CubeSceneKind::OrdinarySolid),
-        Self::Cube(CubeSceneKind::OrdinaryFractal),
+        Self::Cube(cubes::CubeSceneKind::CosmicSolid),
+        Self::Cube(cubes::CubeSceneKind::CosmicFractal),
+        Self::Cube(cubes::CubeSceneKind::OrdinarySolid),
+        Self::Cube(cubes::CubeSceneKind::OrdinaryFractal),
     ];
 
     pub const fn name(self) -> &'static str {
@@ -55,10 +58,11 @@ impl PocScenario {
 
     pub fn runtime(self, seed: u64) -> Box<dyn RuntimeAccess> {
         match self {
-            Self::Cube(kind) => Box::new(CubeUniverseState::new(
-                seed,
-                CubeUniverseDefinition::scenario(kind),
-            )),
+            Self::Cube(kind) => Box::new(
+                cube_definition(kind)
+                    .expect("the selected geometry POC scenario is valid")
+                    .instantiate(seed),
+            ),
             Self::TwoMassDemo => Box::new(
                 two_mass_demo::definition()
                     .expect("the selected POC scenario is valid")
@@ -84,4 +88,20 @@ impl PocScenario {
             Self::TwoMassDemo | Self::SolarSystem => None,
         }
     }
+}
+
+/// Compose one authored scenario bucket into the single POC Universe.
+/// Scenario content defines its geometry and scale domains; this catalog owns
+/// only the choice of which homogeneous buckets enter the composition.
+fn cube_definition(kind: cubes::CubeSceneKind) -> Result<PocUniverseDefinition, PocUniverseError> {
+    let (scale_domains, geometry) = cubes::CubeContent::scenario(kind);
+    PocUniverseDefinition::from_content(PocContent {
+        canonical_step: 1.0,
+        canonical_time_unit: "s",
+        scale_domains,
+        default_scale: PocScale::new(0),
+        gravity_scales: Vec::new(),
+        geometry: Some(geometry),
+        gravity_scale_relations: Vec::new(),
+    })
 }

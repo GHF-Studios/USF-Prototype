@@ -7,15 +7,19 @@ use crate::{
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
-        kernels::gravity::{self, GravityError, GravityFieldInputs, GravitySettings},
-        kernels::scale_gravity::{self, ScaleGravityEnvironment},
-        universes::poc::{PocScaleRelation, ScaleSpacetime},
+        gravity_model::{GravityError, GravitySettings},
+        kernels::{
+            gravity::GravityFieldInputs,
+            scale_gravity::{ScaleGravityEnvironment, ScaleGravityInputs},
+        },
+        relations::gravity_scale::PocGravityScaleRelation,
+        universes::poc::{PocGravityKernels, ScaleSpacetime},
     },
 };
 
 #[derive(Clone, Copy)]
 pub(crate) struct RelatedScaleGravityInput<'a> {
-    pub relation: &'a PocScaleRelation,
+    pub relation: &'a PocGravityScaleRelation,
     pub parent_procedures: &'a [MassContribution],
     pub parent_mapping: ScaleSpacetime,
     pub detail_mapping: ScaleSpacetime,
@@ -23,24 +27,26 @@ pub(crate) struct RelatedScaleGravityInput<'a> {
 }
 
 pub(crate) fn prepare_related_scale_environment(
+    mut kernels: PocGravityKernels,
     input: RelatedScaleGravityInput<'_>,
     detail_procedures: &[MassContribution],
     settings: GravitySettings,
     authored_baseline: Vec3,
 ) -> Result<ScaleGravityEnvironment, GravityError> {
-    scale_gravity::prepare_related_scale_gravity(
-        input.relation,
-        input.parent_procedures,
-        detail_procedures,
-        input.parent_mapping,
-        input.detail_mapping,
-        input.canonical_epoch,
+    kernels.relate_scale.evaluate(&ScaleGravityInputs {
+        relation: input.relation,
+        parent_contributions: input.parent_procedures,
+        detail_contributions: detail_procedures,
+        parent_mapping: input.parent_mapping,
+        detail_mapping: input.detail_mapping,
+        canonical_epoch: input.canonical_epoch,
         settings,
         authored_baseline,
-    )
+    })
 }
 
 pub(crate) fn prepare_scale_field_instances(
+    kernels: PocGravityKernels,
     procedures: &[MassContribution],
     related_scale: Option<RelatedScaleGravityInput<'_>>,
     mass_baseline_density: f64,
@@ -51,6 +57,7 @@ pub(crate) fn prepare_scale_field_instances(
     let environment = related_scale
         .map(|input| {
             prepare_related_scale_environment(
+                kernels,
                 input,
                 procedures,
                 settings,
@@ -71,6 +78,7 @@ pub(crate) fn prepare_scale_field_instances(
             }),
         settings,
         active_model,
+        kernels,
     )
 }
 
@@ -84,13 +92,14 @@ fn prepare_field_instances(
     gravity_baseline_acceleration: Vec3,
     settings: GravitySettings,
     active_model: ActiveModel,
+    mut kernels: PocGravityKernels,
 ) -> Result<PreparedFieldInstances, GravityError> {
     let mass = mass_field_from_procedures(procedures.iter().copied(), mass_baseline_density)?;
     let softening = match active_model {
         ActiveModel::KeplerTwoBody => None,
         ActiveModel::SoftenedNBody => Some(settings.softening),
     };
-    let gravity = gravity::GravityKernel.evaluate(&GravityFieldInputs {
+    let gravity = kernels.derive_field.evaluate(&GravityFieldInputs {
         mass: &mass,
         baseline_acceleration: gravity_baseline_acceleration,
         gravitational_constant: settings.gravitational_constant,

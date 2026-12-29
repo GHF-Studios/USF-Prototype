@@ -1,6 +1,6 @@
 use super::*;
 
-impl CubeUniverseState {
+impl PocUniverseState {
     pub(super) fn set_geometry_property(
         &mut self,
         id: PhenomenonId,
@@ -104,6 +104,7 @@ impl CubeUniverseState {
                 .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?
                 .representation()
                 .procedures()
+                .iter()
                 .filter(|procedure| !descendant_procedure_ids.contains(&procedure.id))
                 .cloned()
                 .collect::<Vec<_>>()
@@ -158,17 +159,18 @@ impl CubeUniverseState {
                 .spatial_chart_mappings()
                 .iter()
                 .find(|mapping| {
-                    mapping.source == relation.source_realization
-                        && mapping.target == relation.target_realization
+                    topology.chart_for_realization(relation.source_realization)
+                        == Some(mapping.source)
+                        && topology.chart_for_realization(relation.target_realization)
+                            == Some(mapping.target)
                 })
                 .ok_or_else(|| {
                     RuntimeError("intrinsic part has no mapping into its parent".into())
                 })?;
-            if !region_is_contained_in_box(
-                mapping.source_region_in_target,
-                changed_procedure.center,
-                changed_procedure.half_extent,
-            ) {
+            if !mapping
+                .source_region_in_target
+                .is_contained_in_box(changed_procedure.center, changed_procedure.half_extent)
+            {
                 return Err(RuntimeError(
                     "geometry edit would move an intrinsic part outside its parent".into(),
                 ));
@@ -225,14 +227,13 @@ impl CubeUniverseState {
         if let Some(mut streaming) = self
             .app
             .world_mut()
-            .get_resource_mut::<CubeStreamingState>()
+            .get_resource_mut::<CubeGenerationState>()
         {
             if streaming.generated_parent.contains_key(&realization_id) {
-                std::sync::Arc::make_mut(&mut streaming.pinned).insert(realization_id);
+                std::sync::Arc::make_mut(&mut streaming.edited_realizations).insert(realization_id);
             }
-            streaming.pending_view_service = None;
-            streaming.last_view_service = None;
         }
+        self.invalidate_view_service();
         Ok(())
     }
 }

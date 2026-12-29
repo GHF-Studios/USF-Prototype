@@ -4,8 +4,9 @@ use crate::{
     math::Vec3,
     transition_error::OrbitalTransitionError,
     usf_content::{
+        gravity_model::GravitySettings,
         kernels::{
-            gravity::GravitySettings,
+            gravity::GravityKernel,
             kepler_pair_evolution::{
                 KeplerPairEvolutionInput, KeplerPairEvolutionKernel, KeplerPairEvolutionSettings,
                 KeplerPairState,
@@ -19,28 +20,33 @@ use crate::{
 use usf_core::kernel::Kernel;
 
 pub(crate) fn advance_n_body(
+    mut kernel: NBodyGravityKernel,
+    gravity_field_kernel: GravityKernel,
     masses: &[PointMassBody],
     sources: &[PointMassBody],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
-    NBodyGravityKernel
+    kernel
         .evaluate(&NBodyGravityInputs {
             targets: masses,
             sources,
             settings,
             baseline_acceleration,
+            gravity_field_kernel,
         })
         .map_err(Into::into)
 }
 
 pub(crate) fn advance_kepler(
+    mut kernel: KeplerPairEvolutionKernel,
+    gravity_field_kernel: GravityKernel,
     state: KeplerPairState,
     masses: &[PointMassBody],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<(Vec<PointMassBody>, KeplerPairState), OrbitalTransitionError> {
-    let output = KeplerPairEvolutionKernel.evaluate(&KeplerPairEvolutionInput {
+    let output = kernel.evaluate(&KeplerPairEvolutionInput {
         state,
         masses,
         settings: KeplerPairEvolutionSettings {
@@ -48,16 +54,19 @@ pub(crate) fn advance_kepler(
             gravitational_constant: settings.gravitational_constant,
         },
         baseline_acceleration,
+        gravity_field_kernel,
     })?;
     Ok((output.masses, output.state))
 }
 
 pub(crate) fn apply_elements(
+    kernel: KeplerPairEvolutionKernel,
     state: KeplerPairState,
     masses: &[PointMassBody],
     gravitational_constant: f64,
     elements: OrbitalElements,
 ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
-    KeplerPairEvolutionKernel::apply_elements(state, masses, gravitational_constant, elements)
+    kernel
+        .apply_elements(state, masses, gravitational_constant, elements)
         .map_err(Into::into)
 }

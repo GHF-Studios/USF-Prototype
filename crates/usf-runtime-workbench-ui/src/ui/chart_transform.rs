@@ -1,4 +1,3 @@
-use crate::runtime::SpatialGeometrySnapshot;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
 /// Affine conversion between two bounded scale-local charts. This is shared
@@ -10,69 +9,45 @@ pub(crate) struct ChartTransform {
 }
 
 impl ChartTransform {
-    pub(crate) fn from_bounds(
-        source_center: [f64; 3],
-        source_half_extent: [f64; 3],
-        target_center: [f64; 3],
-        target_half_extent: [f64; 3],
-        source_basis_in_target: [[f64; 3]; 3],
-    ) -> Option<Self> {
-        if source_center
-            .iter()
-            .chain(target_center.iter())
-            .chain(source_half_extent.iter())
-            .chain(target_half_extent.iter())
-            .chain(source_basis_in_target.iter().flatten())
-            .any(|value| !value.is_finite())
-            || source_half_extent
-                .iter()
-                .chain(target_half_extent.iter())
-                .any(|value| *value <= 0.0)
-        {
+    /// Coordinate transform is defined by chart metadata. Geometry is an
+    /// optional occupant of a chart and must not determine its scale mapping.
+    pub(crate) fn from_chart_mapping(mapping: &SpatialChartMappingSnapshot) -> Option<Self> {
+        let units = mapping.source_units_in_target;
+        let center = mapping.source_region_center?;
+        let basis = mapping.source_basis_in_target?;
+        if !units.is_finite() || units <= 0.0 {
             return None;
         }
-        let linear = std::array::from_fn(|row| {
-            std::array::from_fn(|column| {
-                source_basis_in_target[row][column] * target_half_extent[column]
-                    / source_half_extent[column]
-            })
-        });
-        let translation = subtract(target_center, apply_linear(linear, source_center));
+        let linear =
+            std::array::from_fn(|row| std::array::from_fn(|column| basis[row][column] * units));
         linear
             .iter()
             .flatten()
-            .chain(translation.iter())
+            .chain(center.iter())
             .all(|value| value.is_finite())
             .then_some(Self {
                 linear,
-                translation,
+                translation: center,
             })
-    }
-
-    pub(crate) fn from_mapping(
-        source_geometry: &SpatialGeometrySnapshot,
-        mapping: &SpatialChartMappingSnapshot,
-    ) -> Option<Self> {
-        let (source_center, source_half_extent) = geometry_bounds(source_geometry)?;
-        Self::from_bounds(
-            source_center,
-            source_half_extent,
-            mapping.source_region_center?,
-            mapping.source_region_half_extent?,
-            mapping.source_basis_in_target?,
-        )
     }
 
     pub(crate) fn from_render_mapping(
         mapping: &super::visualization::GeometryRenderMapping,
     ) -> Option<Self> {
-        Self::from_bounds(
-            mapping.source_center,
-            mapping.source_half_extent,
-            mapping.target_center,
-            mapping.target_half_extent,
-            mapping.source_basis_in_target,
-        )
+        let linear = std::array::from_fn(|row| {
+            std::array::from_fn(|column| {
+                mapping.source_basis_in_target[row][column] * mapping.source_units_in_target
+            })
+        });
+        linear
+            .iter()
+            .flatten()
+            .chain(mapping.target_center.iter())
+            .all(|value| value.is_finite())
+            .then_some(Self {
+                linear,
+                translation: mapping.target_center,
+            })
     }
 
     pub(crate) fn inverse(self) -> Option<Self> {
@@ -91,32 +66,6 @@ impl ChartTransform {
 
 pub(crate) fn inverse_linear(matrix: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     inverse_3x3(matrix)
-}
-
-pub(crate) fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
-    if geometry.vertices.is_empty()
-        || geometry
-            .vertices
-            .iter()
-            .flatten()
-            .any(|value| !value.is_finite())
-    {
-        return None;
-    }
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    for point in &geometry.vertices {
-        for axis in 0..3 {
-            minimum[axis] = minimum[axis].min(point[axis]);
-            maximum[axis] = maximum[axis].max(point[axis]);
-        }
-    }
-    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-    let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
-    half_extent
-        .iter()
-        .all(|extent| extent.is_finite() && *extent > 0.0)
-        .then_some((center, half_extent))
 }
 
 pub(crate) fn apply_linear(linear: [[f64; 3]; 3], point: [f64; 3]) -> [f64; 3] {
@@ -158,10 +107,6 @@ fn inverse_3x3(matrix: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 
 fn add(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|axis| left[axis] + right[axis])
-}
-
-fn subtract(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|axis| left[axis] - right[axis])
 }
 
 fn scale(vector: [f64; 3], value: f64) -> [f64; 3] {

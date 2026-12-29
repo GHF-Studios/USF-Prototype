@@ -11,10 +11,11 @@ use crate::{
     math::Vec3,
     usf_content::{
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
-        semantic_states::orbit::{OrbitalElements, ELEMENTS_PROPERTY_ID},
+        semantic_states::orbit::{ELEMENTS_PROPERTY_ID, OrbitalElements},
     },
 };
 
@@ -22,6 +23,35 @@ pub(super) fn apply(
     state: &mut PocUniverseState,
     command: RuntimeCommand,
 ) -> Result<RuntimeCommandOutcome, RuntimeError> {
+    let geometry_owns_command = state.definition.content().geometry.is_some()
+        && match &command {
+            RuntimeCommand::CreatePhenomenon { type_id, .. } => {
+                type_id == crate::usf_content::phenomena::cube::TYPE_ID
+            }
+            RuntimeCommand::RemoveFieldContribution { field_id, .. }
+            | RuntimeCommand::SetFieldValue { field_id, .. } => {
+                field_id == crate::usf_content::fields::boxes::BoxField::DEFINITION_ID
+            }
+            RuntimeCommand::SetSemanticStateValue {
+                semantic_state_id, ..
+            } => super::geometry_runtime::observation::owns_semantic_state(
+                &state.app.world(),
+                semantic_state_id,
+            ),
+            RuntimeCommand::SetPhenomenonProperty { phenomenon_id, .. }
+            | RuntimeCommand::RemovePhenomenon { phenomenon_id }
+            | RuntimeCommand::ReplacePhenomenonRepresentation { phenomenon_id, .. } => {
+                super::geometry_runtime::observation::logical_phenomenon_entity(
+                    &state.app.world(),
+                    *phenomenon_id,
+                )
+                .is_some()
+            }
+            RuntimeCommand::DuplicateSequenceItem { .. } => false,
+        };
+    if geometry_owns_command {
+        return super::geometry_runtime::commands::apply(state, command);
+    }
     match command {
         RuntimeCommand::SetPhenomenonProperty {
             phenomenon_id,
@@ -130,7 +160,7 @@ pub(super) fn apply(
                 .transition_state_at(scale)
                 .prepare_element_edit(&masses, &semantic_state, elements)
                 .map_err(|error| RuntimeError(error.to_string()))?;
-            crate::ecs_integration::publish_transition(&mut state.runtime, scale, prepared)
+            crate::ecs_integration::publish_transition(&mut state.app, scale, prepared)
                 .map_err(|error| RuntimeError(error.to_string()))?;
             state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
