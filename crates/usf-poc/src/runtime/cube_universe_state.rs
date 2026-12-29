@@ -171,7 +171,8 @@ fn prepare_cube_realization(
 ) {
     let phenomenon = procedure.phenomenon_id;
     let accepted = classify_box_procedure(procedure);
-    let semantic = solid_geometry::instance(phenomenon, realization, scale.label(), accepted.clone());
+    let semantic =
+        solid_geometry::instance(phenomenon, realization, scale.label(), accepted.clone());
     let (name, mesh) = cube::manifestation(phenomenon, name, &accepted);
     let realization = CubeRealization {
         id: realization,

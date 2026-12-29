@@ -37,12 +37,8 @@ pub(super) fn install(definition: &CubeUniverseDefinition, seed: u64) -> App {
             .iter()
             .filter(|item| item.scale == scale.scale)
         {
-            let (realization, state, name, mesh) = prepare_cube_realization(
-                item.id,
-                scale.scale,
-                item.name.clone(),
-                &item.procedure,
-            );
+            let (realization, state, name, mesh) =
+                prepare_cube_realization(item.id, scale.scale, item.name.clone(), &item.procedure);
             app.world_mut().spawn((realization, name, mesh));
             app.world_mut().spawn((
                 RealizationSubject(item.id),

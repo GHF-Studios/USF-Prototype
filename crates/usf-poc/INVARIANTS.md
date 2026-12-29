@@ -194,6 +194,16 @@ universal policies imposed by USF Core or USF ECS.
   are added in the same exclusive POC transition. Face-child placement is
   relative to the parent's current local center so an accepted parent-center
   edit does not regenerate its children around the chart origin.
+- Mutable relations, spatial chart mappings, and runtime identity allocation
+  are owned by the POC ECS `CubeRuntimeTopology` resource. The authored
+  `CubeUniverseDefinition` is startup/reset input; runtime edits do not mutate
+  that definition. Initial installation and live realization creation share
+  one preparation path for classification, accepted geometry Semantic State,
+  realization component, debug name, and mesh.
+- View demand is published only when a visible visualization provider declares
+  that it needs spatial realization. A coordinate frame by itself does not
+  trigger cube generation. The provider declaration is a workbench request
+  capability; the cube POC still interprets the frustum against its own recipe.
 - A runtime-created cube is an independent authored placement for the active
   run. It does not silently become a recursive-generation root; recursive
   expansion is rooted in the content-declared `CubeGenerationConfig` entry.

@@ -11,7 +11,7 @@ mod realization;
 mod residency;
 
 use super::*;
-use usf_app::{exclusive_system, App, Schedule};
+use usf_app::{App, Schedule, exclusive_system};
 use usf_core::runtime::ViewDemand;
 use usf_ecs::{Entity, ScheduleLabel, WorldMut};
 
