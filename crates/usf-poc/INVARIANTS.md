@@ -149,6 +149,12 @@ universal policies imposed by USF Core or USF ECS.
   evidence, but descriptors in `DefinitionInventory` are not themselves a
   runtime selection or an authority to publish. Runtime observations expose
   the selected evolution Kernel definition ID separately from that inventory.
+  The current scheduled gravity transition is still orbital-specific: every
+  gravity scale requires an `OrbitalSemanticStateInstance`, and
+  `PocTransitionState` owns an `OrbitalCoordinator`. N-body evolution cannot
+  currently run as an independent gravity mechanism without that orbital
+  state. The POC therefore has authored Kernel values but not yet a general
+  mechanism-composition/transition contract.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
   workbench does not author POC definitions or advance the physics tick, but
   its view demand may request POC-owned materialization of accepted Phenomena,
@@ -340,6 +346,13 @@ universal policies imposed by USF Core or USF ECS.
   failed `create_runtime` does not return the App, but this is not a
   prepare-all-domains-before-publish contract. Parent-scale gravity lookup
   reads authored procedures, not partially installed ECS state.
+- The public `UniverseComposition::install` implementation for
+  `PocUniverseDefinition` only installs gravity content. The actual
+  `PocUniverseState::create_runtime` path must separately call geometry
+  installation afterward. A geometry-only caller of the public composition
+  contract receives a World with the seed but without its authored geometry;
+  therefore the public trait contract and the complete POC host-construction
+  path are not equivalent today.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.
