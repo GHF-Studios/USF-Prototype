@@ -1,6 +1,7 @@
 //! Typed, workbench-owned spatial representation methods.
 pub mod canvas;
 pub mod controls;
+mod depth_surface;
 pub mod grid;
 pub mod magnitudes;
 pub mod paths;
@@ -100,6 +101,7 @@ pub struct DrawContext<'a> {
     pub data: &'a VisualizationData,
     pub selected: Option<PhenomenonId>,
     pub points: &'a mut Vec<InteractivePoint>,
+    pub(super) surfaces: &'a mut depth_surface::SurfaceBatch,
 }
 
 #[derive(Clone, Copy)]
@@ -251,7 +253,7 @@ fn build_world_composition(
     ViewportComposition { layers }
 }
 
-pub(crate) fn draw_single(
+pub(super) fn draw_single(
     painter: &Painter,
     rect: Rect,
     view: &ViewState,
@@ -259,6 +261,7 @@ pub(crate) fn draw_single(
     settings: MethodSettings,
     selected: Option<PhenomenonId>,
     points: &mut Vec<InteractivePoint>,
+    surfaces: &mut depth_surface::SurfaceBatch,
 ) -> Result<(), String> {
     let descriptor = method(settings.method());
     if descriptor.accepts != data.data.kind() {
@@ -275,6 +278,7 @@ pub(crate) fn draw_single(
         data,
         selected,
         points,
+        surfaces,
     };
     (descriptor.draw)(&mut context, settings)
 }

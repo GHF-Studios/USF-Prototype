@@ -1,5 +1,5 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{draw_single, InteractivePoint};
+use super::{depth_surface, draw_single, InteractivePoint};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::{
     ui::viewport::ViewState,
@@ -49,6 +49,7 @@ pub fn draw_composition_with_selection(
     providers: &ProviderRegistry,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
+    let mut surfaces = depth_surface::SurfaceBatch::default();
     for layer in &view.composition.layers {
         if !layer.visible {
             continue;
@@ -71,12 +72,14 @@ pub fn draw_composition_with_selection(
                 layer.representation,
                 selected_phenomenon,
                 &mut output.points,
+                &mut surfaces,
             )
         });
         if let Err(error) = result {
             output.errors.push(error);
         }
     }
+    depth_surface::paint(painter, rect, view, surfaces);
     output
 }
 
