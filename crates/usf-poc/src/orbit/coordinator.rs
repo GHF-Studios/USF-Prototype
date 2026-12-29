@@ -103,6 +103,10 @@ impl OrbitalCoordinator {
         }
     }
 
+    pub(crate) const fn kernels(&self) -> PocGravityKernels {
+        self.kernels
+    }
+
     pub(crate) const fn n_body_kernel(
         &self,
     ) -> crate::usf_content::kernels::n_body_gravity::NBodyGravityKernel {

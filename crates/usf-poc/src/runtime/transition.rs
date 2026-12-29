@@ -31,7 +31,6 @@ pub(crate) use fields::{
 pub struct PocTransitionState {
     coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
-    kernels: PocGravityKernels,
     settings: GravitySettings,
     mass_baseline_density: f64,
     gravity_baseline_acceleration: crate::math::Vec3,
@@ -146,7 +145,6 @@ impl PocTransitionState {
         Self {
             coordinator,
             mass_classifier: content.classifiers.mass.clone(),
-            kernels,
             settings: definition.settings_at(scale),
             mass_baseline_density: definition
                 .scale_content(scale)
@@ -184,7 +182,7 @@ impl PocTransitionState {
     }
 
     pub(crate) const fn kernels(&self) -> PocGravityKernels {
-        self.kernels
+        self.coordinator.kernels()
     }
 
     /// Prepare one detail-scale transition using related-scale sources as
