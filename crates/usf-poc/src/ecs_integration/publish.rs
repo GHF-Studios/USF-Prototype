@@ -343,7 +343,7 @@ pub(crate) fn publish_transition(
                 (candidate_scale, bodies)
             })
             .collect::<BTreeMap<_, _>>();
-        super::scale_relations::validate_scale_relations(
+        crate::runtime::scale_relations::validate_scale_relations(
             &candidate_bodies,
             &composition.relations,
             &composition.spacetime,

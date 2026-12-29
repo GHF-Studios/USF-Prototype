@@ -41,6 +41,7 @@ impl MechanismsPage {
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
                 ui.strong("Mechanisms");
+                ui.weak("Definition catalog · active Kernel selection is not currently observed.");
                 let browser = crate::ui::browser::Browser::new("mechanism_definitions");
                 browser.scroll(ui, |ui| {
                     ui.weak("Kernels");
@@ -127,7 +128,7 @@ impl MechanismsPage {
                     }
                 }
             } else {
-                ui.weak("No Kernel or Classifier definitions are composed into this Universe.");
+                ui.weak("This Universe exposes no Kernel or Classifier definitions.");
             }
         });
 

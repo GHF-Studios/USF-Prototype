@@ -64,7 +64,7 @@ pub struct PocScaleContent {
     pub spacetime: ScaleSpacetime,
     pub fields: PocFields,
     pub phenomena: PocPhenomena,
-    pub kernels: PocKernels,
+    pub gravity: GravitySettings,
     pub classifiers: PocClassifiers,
     pub semantic_states: PocSemanticStates,
 }
@@ -311,11 +311,6 @@ pub struct SphericalMassCreation {
     pub procedure: MassContribution,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PocKernels {
-    pub gravity: GravitySettings,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PocClassifiers {
     pub mass: crate::usf_content::classifiers::mass::MassClassifier,
@@ -484,7 +479,6 @@ impl PocUniverseDefinition {
     pub fn settings_at(&self, scale: PocScale) -> GravitySettings {
         self.scale_content(scale)
             .expect("POC scale domain exists")
-            .kernels
             .gravity
     }
 
@@ -525,8 +519,9 @@ impl PocUniverseDefinition {
         )
     }
 
-    /// Descriptions and install behavior both derive from these same named
-    /// POC content categories.
+    /// Inspection metadata for the authored POC content types. This does not
+    /// register or select executable Kernel instances; the current execution
+    /// path is still composed by POC integration code.
     pub fn inventory(&self) -> DefinitionInventory {
         DefinitionInventory {
             phenomenon_types: vec![PointMass::definition()],
@@ -536,6 +531,8 @@ impl PocUniverseDefinition {
             ],
             kernels: vec![
                 crate::usf_content::kernels::gravity::definition(),
+                crate::usf_content::kernels::n_body_gravity::definition(),
+                crate::usf_content::kernels::kepler_pair_evolution::definition(),
                 crate::usf_content::kernels::scale_gravity::ScaleGravityKernel::definition(),
             ],
             classifiers: vec![
@@ -731,7 +728,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
     }
 
     for domain in &content.scales {
-        let local_elapsed = domain.kernels.gravity.dt * f64::from(domain.spacetime.solver_substeps);
+        let local_elapsed = domain.gravity.dt * f64::from(domain.spacetime.solver_substeps);
         let expected_local_elapsed = domain
             .spacetime
             .local_duration(0.0, content.canonical_step)
@@ -785,7 +782,7 @@ fn scale_depth(content: &PocContent, scale: PocScale) -> usize {
 }
 
 fn validate_scale_content(content: &PocScaleContent) -> Result<(), PocUniverseError> {
-    let settings = content.kernels.gravity;
+    let settings = content.gravity;
     if !settings.is_valid() {
         return Err(PocUniverseError::InvalidGravitySettings);
     }

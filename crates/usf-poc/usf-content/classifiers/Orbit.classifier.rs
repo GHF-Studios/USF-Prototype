@@ -2,8 +2,10 @@
 
 use crate::{
     math::Vec3,
-    orbit::mechanics::{self as orbit, OrbitPair, OrbitalElements},
-    usf_content::phenomena::point_mass::PointMassBody,
+    usf_content::{
+        phenomena::point_mass::PointMassBody,
+        semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
+    },
 };
 use std::num::NonZeroU8;
 use usf_core::definition::ClassifierDefinition;
@@ -227,7 +229,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             self.entry_evidence = 0;
         }
 
-        match orbit::elements_from_state(pair, masses, gravitational_constant) {
+        match elements_from_state(pair, masses, gravitational_constant) {
             Ok((elements, barycenter, barycenter_velocity)) => {
                 self.entry_evidence = self.entry_evidence.saturating_add(1);
                 ClassificationObservation::Candidate {
@@ -252,4 +254,169 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             }
         }
     }
+}
+
+const EPSILON: f64 = 1.0e-10;
+
+/// Classifier math: fit the instantaneous two-body state to elliptic elements.
+fn elements_from_state(
+    pair: OrbitPair,
+    masses: &[PointMassBody],
+    gravitational_constant: f64,
+) -> Result<(OrbitalElements, Vec3, Vec3), OrbitError> {
+    if !gravitational_constant.is_finite() || gravitational_constant <= 0.0 {
+        return Err(OrbitError::InvalidInput);
+    }
+    let first = unique_member(masses, pair.first)?;
+    let second = unique_member(masses, pair.second)?;
+    let first_mass = first.state().mass().ok_or(OrbitError::InvalidInput)?;
+    let second_mass = second.state().mass().ok_or(OrbitError::InvalidInput)?;
+    let total_mass = first_mass + second_mass;
+    if !first_mass.is_finite()
+        || !second_mass.is_finite()
+        || first_mass <= 0.0
+        || second_mass <= 0.0
+        || !total_mass.is_finite()
+    {
+        return Err(OrbitError::InvalidInput);
+    }
+    let mu = gravitational_constant * total_mass;
+    let r = second.state().position.subtract(first.state().position);
+    let v = second.state().velocity.subtract(first.state().velocity);
+    let radius = r.magnitude();
+    if !mu.is_finite() || mu <= 0.0 || !radius.is_finite() || radius <= EPSILON || !v.is_finite() {
+        return Err(OrbitError::InvalidInput);
+    }
+    let h = cross(r, v);
+    let h_len = h.magnitude();
+    if !h_len.is_finite() || h_len <= EPSILON * radius.max(1.0) * v.magnitude().max(1.0) {
+        return Err(OrbitError::RadialDegeneracy);
+    }
+    let e_vec = cross(v, h).scale(1.0 / mu).subtract(r.scale(1.0 / radius));
+    let eccentricity = e_vec.magnitude();
+    let specific_energy = 0.5 * v.squared_length() - mu / radius;
+    let energy_scale = 0.5 * v.squared_length() + mu / radius;
+    if !specific_energy.is_finite()
+        || specific_energy >= -EPSILON * energy_scale
+        || !eccentricity.is_finite()
+        || eccentricity >= 1.0 - EPSILON
+    {
+        return Err(OrbitError::UnsupportedConic);
+    }
+    let semi_major_axis = -mu / (2.0 * specific_energy);
+    let h_hat = h.scale(1.0 / h_len);
+    let node = cross(Vec3([0.0, 0.0, 1.0]), h);
+    let node_len = node.magnitude();
+    let equatorial = node_len <= EPSILON * h_len;
+    let circular = eccentricity <= 1.0e-8;
+    let longitude_ascending_node = if equatorial {
+        0.0
+    } else {
+        wrap(node.0[1].atan2(node.0[0]))
+    };
+    let argument_periapsis = if circular {
+        0.0
+    } else if equatorial {
+        wrap(
+            (if h_hat.0[2] < 0.0 {
+                -e_vec.0[1]
+            } else {
+                e_vec.0[1]
+            })
+            .atan2(e_vec.0[0]),
+        )
+    } else {
+        let cosine = dot(node, e_vec) / (node_len * eccentricity);
+        let mut angle = cosine.clamp(-1.0, 1.0).acos();
+        if e_vec.0[2] < 0.0 {
+            angle = std::f64::consts::TAU - angle;
+        }
+        wrap(angle)
+    };
+    let true_anomaly = if circular {
+        let basis = perifocal_basis(
+            0.0,
+            if equatorial {
+                0.0
+            } else {
+                longitude_ascending_node
+            },
+            h_hat,
+        );
+        wrap(atan2_in_plane(r, basis.0, basis.1))
+    } else {
+        let cosine = dot(e_vec, r) / (eccentricity * radius);
+        let mut angle = cosine.clamp(-1.0, 1.0).acos();
+        if dot(r, v) < 0.0 {
+            angle = std::f64::consts::TAU - angle;
+        }
+        wrap(angle)
+    };
+    let eccentric_anomaly = 2.0
+        * (((1.0 - eccentricity).sqrt() * (true_anomaly / 2.0).sin())
+            .atan2((1.0 + eccentricity).sqrt() * (true_anomaly / 2.0).cos()));
+    let mean_anomaly = wrap(eccentric_anomaly - eccentricity * eccentric_anomaly.sin());
+    let elements = OrbitalElements {
+        semi_major_axis,
+        eccentricity,
+        inclination: h_hat.0[2].clamp(-1.0, 1.0).acos(),
+        longitude_ascending_node,
+        argument_periapsis,
+        mean_anomaly,
+    };
+    if !elements.is_valid() {
+        return Err(OrbitError::NumericalFailure);
+    }
+    let barycenter = first
+        .state()
+        .position
+        .scale(first_mass / total_mass)
+        .add(second.state().position.scale(second_mass / total_mass));
+    let barycenter_velocity = first
+        .state()
+        .velocity
+        .scale(first_mass / total_mass)
+        .add(second.state().velocity.scale(second_mass / total_mass));
+    if !barycenter.is_finite() || !barycenter_velocity.is_finite() {
+        return Err(OrbitError::NumericalFailure);
+    }
+    Ok((elements, barycenter, barycenter_velocity))
+}
+
+fn unique_member(
+    masses: &[PointMassBody],
+    id: usf_core::phenomenon::PhenomenonId,
+) -> Result<&PointMassBody, OrbitError> {
+    let mut matching = masses.iter().filter(|mass| mass.id() == id);
+    let member = matching.next().ok_or(OrbitError::MissingMember)?;
+    if matching.next().is_some() {
+        return Err(OrbitError::InvalidInput);
+    }
+    Ok(member)
+}
+
+fn wrap(angle: f64) -> f64 {
+    angle.rem_euclid(std::f64::consts::TAU)
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3([
+        a.0[1] * b.0[2] - a.0[2] * b.0[1],
+        a.0[2] * b.0[0] - a.0[0] * b.0[2],
+        a.0[0] * b.0[1] - a.0[1] * b.0[0],
+    ])
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a.0[0] * b.0[0] + a.0[1] * b.0[1] + a.0[2] * b.0[2]
+}
+
+fn perifocal_basis(node: f64, _inclination: f64, h_hat: Vec3) -> (Vec3, Vec3) {
+    let (s, c) = node.sin_cos();
+    let x = Vec3([c, s, 0.0]);
+    (x, cross(h_hat, x))
+}
+
+fn atan2_in_plane(r: Vec3, x: Vec3, y: Vec3) -> f64 {
+    dot(r, y).atan2(dot(r, x))
 }

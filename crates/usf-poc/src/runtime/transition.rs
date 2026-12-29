@@ -231,7 +231,7 @@ impl PocTransitionState {
         candidate_masses: Vec<PointMassBody>,
         discontinuity_reason: Option<&str>,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
-        crate::usf_content::kernels::gravity::validate_point_masses(&candidate_masses)
+        crate::usf_content::kernels::n_body_gravity::validate_point_masses(&candidate_masses)
             .map_err(OrbitalTransitionError::Gravity)?;
         let mut coordinator = self.coordinator.clone();
         let mut semantic_state = current_semantic_state.clone();
@@ -255,7 +255,7 @@ impl PocTransitionState {
         &self,
         masses: &[PointMassBody],
         semantic_state: &OrbitalSemanticStateInstance,
-        elements: crate::orbit::mechanics::OrbitalElements,
+        elements: crate::usf_content::semantic_states::orbit::OrbitalElements,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
         let field_id = FieldId::new(crate::usf_content::fields::mass::MassField::DEFINITION_ID);
         let prepared = self.coordinator.prepare_element_edit(

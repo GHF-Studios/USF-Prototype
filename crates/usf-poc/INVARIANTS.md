@@ -125,6 +125,16 @@ universal policies imposed by USF Core or USF ECS.
   the current procedures.
 - Gravity consumes Mass Field procedures and derives a continuous acceleration
   Field. No visualization grid is simulation state or an input to its physics.
+- The POC exposes distinct authored gravity mechanisms for distinct jobs:
+  `GravityKernel` derives the acceleration Field, `NBodyGravityKernel` prepares
+  softened Newtonian velocity-Verlet candidates, and
+  `KeplerPairEvolutionKernel` advances an accepted elliptic pair analytically;
+  `ScaleGravityKernel` maps parent-scale procedures into a detail Gravity
+  Field's local chart. The orbital coordinator decides whether the pair regime
+  still applies; these Kernels prepare results and never publish accepted
+  state. Their settings and assumptions are not one universal gravity model.
+  Initial Field derivation reads the coordinator's initial active model, so
+  startup and later candidate preparation use the same selected-regime source.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
   workbench consumes Core observations and commands without authoring or
   advancing simulation state.
@@ -132,14 +142,16 @@ universal policies imposed by USF Core or USF ECS.
 ## Multi-scale cube residency
 
 - The cube scenarios author the scale ancestry and each child-placement rule.
-  A view demand supplies a local chart anchor and six frustum planes; the cube
-  POC decides whether one of its authored child regions intersects that view.
-  The frustum does not define placement, relation kind, or geometry.
-- A supplied chart anchor must still identify a resident realization. A stale
-  anchor is rejected before scheduling generation work because the frustum
-  planes belong to that removed chart; the workbench must reframe before
-  publishing another demand. If the workbench cannot find a replacement chart,
-  it withholds that view demand instead of treating the stale pose as
+  The current cube recipe is stored in `CubeUniverseDefinition`; there is no
+  cube-generation Kernel. A view demand supplies a local chart anchor and
+  frustum planes. `CubeUniverseState` interprets those against its recipe,
+  assigns generated identities, decides residency, and publishes accepted
+  relations and mappings. This is POC behavior, not a Core contract, and is
+  still separate from the main `PocUniverseState` host.
+- A supplied chart anchor must still identify a resident realization. If a
+  stale composite anchor is removed, workbench reconciliation chooses a valid
+  replacement and reframes before publishing another demand. If no replacement
+  exists, it withholds the demand instead of treating the stale pose as
   unanchored. Composite chart anchors are only published for the all-scales
   view.
 - Every generated realization is exactly one authored adjacent-scale step
@@ -200,7 +212,10 @@ universal policies imposed by USF Core or USF ECS.
   and accepted geometry Semantic States. Child relationships and chart mappings
   are added in the same exclusive POC transition. Face-child placement is
   relative to the parent's current local center so an accepted parent-center
-  edit does not regenerate its children around the chart origin.
+  edit does not regenerate its children around the chart origin. The current
+  placement and frustum-intersection logic lives in POC runtime code, not in an
+  authored Kernel; moving it requires first consolidating the two Universe
+  runtime paths.
 - Mutable relations, spatial chart mappings, and runtime identity allocation
   are owned by the POC ECS `CubeRuntimeTopology` resource. The authored
   `CubeUniverseDefinition` is startup/reset input; runtime edits do not mutate

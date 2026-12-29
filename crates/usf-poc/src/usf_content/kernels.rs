@@ -2,5 +2,9 @@
 pub mod gravity;
 #[path = "../../usf-content/kernels/HyperbolicGravity.kernel.rs"]
 pub mod hyperbolic_gravity;
+#[path = "../../usf-content/kernels/KeplerPairEvolution.kernel.rs"]
+pub mod kepler_pair_evolution;
+#[path = "../../usf-content/kernels/NBodyGravity.kernel.rs"]
+pub mod n_body_gravity;
 #[path = "../../usf-content/kernels/ScaleGravity.kernel.rs"]
 pub mod scale_gravity;

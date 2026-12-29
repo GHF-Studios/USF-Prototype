@@ -4,15 +4,15 @@ use usf_app::{App, Update, exclusive_system};
 use usf_ecs::WorldMut;
 
 use crate::{
+    runtime::scale_relations::{
+        interpolate_scale_contributions, recenter_related_detail, validate_scale_relations,
+    },
     runtime::transition::{
         RelatedScaleGravityInput, prepare_related_scale_environment, prepare_scale_field_instances,
     },
     transition_error::OrbitalTransitionError,
 };
 
-use super::scale_relations::{
-    interpolate_scale_contributions, recenter_related_detail, validate_scale_relations,
-};
 use super::{
     PocScaleComposition, PocSimulationClock, PocTransitionResource, publish_prepared_transitions,
     transition_snapshots,

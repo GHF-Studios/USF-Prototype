@@ -17,7 +17,7 @@ use crate::{
     },
 };
 
-pub(super) fn interpolate_scale_contributions(
+pub(crate) fn interpolate_scale_contributions(
     before: &[MassContribution],
     after: &[MassContribution],
     fraction: f64,
@@ -46,7 +46,7 @@ pub(super) fn interpolate_scale_contributions(
         .collect()
 }
 
-pub(super) fn recenter_related_detail(
+pub(crate) fn recenter_related_detail(
     bodies: &mut [PointMassBody],
     member_ids: &[usf_core::phenomenon::PhenomenonId],
 ) -> Result<(), OrbitalTransitionError> {
@@ -126,7 +126,7 @@ pub(super) fn recenter_related_detail(
     Ok(())
 }
 
-pub(super) fn validate_scale_relations(
+pub(crate) fn validate_scale_relations(
     candidates: &BTreeMap<PocScale, Vec<PointMassBody>>,
     relations: &[PocScaleRelation],
     spacetime: &BTreeMap<PocScale, ScaleSpacetime>,

@@ -4,7 +4,6 @@ mod install;
 mod observe;
 mod publish;
 mod resources;
-mod scale_relations;
 mod schedule;
 
 pub(crate) use observe::{

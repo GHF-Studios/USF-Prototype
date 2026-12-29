@@ -1,11 +1,15 @@
-//! Typed failure causes at the gravity POC's physical/semantic transition boundary.
+//! Typed failure causes at the POC's physical/semantic transition boundary.
 
-use crate::{orbit::mechanics::OrbitError, usf_content::kernels::gravity::GravityError};
+use crate::usf_content::{
+    kernels::{gravity::GravityError, kepler_pair_evolution::KeplerPairEvolutionError},
+    semantic_states::orbit::OrbitError,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrbitalTransitionError {
     Gravity(GravityError),
     Orbit(OrbitError),
+    KeplerEvolution(KeplerPairEvolutionError),
     InvalidCoordinatorState(TransitionStateError),
     CandidatePhenomenonSetChanged,
     ScaleRelationMismatch,
@@ -27,6 +31,9 @@ impl std::fmt::Display for OrbitalTransitionError {
         match self {
             Self::Gravity(error) => write!(formatter, "gravity evolution failed: {error:?}"),
             Self::Orbit(error) => write!(formatter, "orbital evolution failed: {error:?}"),
+            Self::KeplerEvolution(error) => {
+                write!(formatter, "Kepler pair Kernel failed: {error:?}")
+            }
             Self::InvalidCoordinatorState(error) => {
                 write!(formatter, "invalid orbital transition state: {error:?}")
             }
@@ -60,5 +67,11 @@ impl From<GravityError> for OrbitalTransitionError {
 impl From<OrbitError> for OrbitalTransitionError {
     fn from(error: OrbitError) -> Self {
         Self::Orbit(error)
+    }
+}
+
+impl From<KeplerPairEvolutionError> for OrbitalTransitionError {
+    fn from(error: KeplerPairEvolutionError) -> Self {
+        Self::KeplerEvolution(error)
     }
 }

@@ -3,15 +3,14 @@
 //! evolution model is coordinator state. Both advance through one prepared
 //! transition.
 
-use super::{
-    evolution::{self, KeplerState},
-    mechanics::{OrbitPair, OrbitalElements},
-};
+use super::evolution;
 use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
     usf_content::{
         kernels::gravity::{self as gravity_kernel, GravitySettings},
+        kernels::kepler_pair_evolution::KeplerPairState,
         phenomena::point_mass::PointMassBody,
+        semantic_states::orbit::{OrbitPair, OrbitalElements},
     },
 };
 use usf_core::classifier::Classifier;
@@ -233,7 +232,7 @@ impl OrbitalCoordinator {
                     ));
                 };
                 let (next, evolved) = evolution::advance_kepler(
-                    KeplerState {
+                    KeplerPairState {
                         pair,
                         elements: *elements,
                         barycenter: *barycenter,
@@ -345,7 +344,7 @@ impl OrbitalCoordinator {
             ));
         };
         let next = evolution::apply_elements(
-            KeplerState {
+            KeplerPairState {
                 pair,
                 elements: *current_elements,
                 barycenter: *barycenter,

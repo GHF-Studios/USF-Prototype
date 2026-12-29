@@ -5,7 +5,7 @@ use crate::{
         kernels::gravity::GravitySettings,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocScaleContent,
+            PocClassifiers, PocContent, PocFields, PocPhenomena, PocScaleContent,
             PocScaleRelation, PocSemanticStates, PocUniverseDefinition, PocUniverseError,
             ScaleSpacetime, SphericalMassCreation, POC_SCALE,
         },
@@ -133,12 +133,10 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
             phenomena: PocPhenomena {
                 spherical_mass_creations: creations,
             },
-            kernels: PocKernels {
-                gravity: GravitySettings {
-                    dt: 0.01,
-                    gravitational_constant: SOLAR_G_AU3_PER_DAY2,
-                    softening: 1.0e-9,
-                },
+            gravity: GravitySettings {
+                dt: 0.01,
+                gravitational_constant: SOLAR_G_AU3_PER_DAY2,
+                softening: 1.0e-9,
             },
             classifiers: PocClassifiers {
                 mass: Default::default(),

@@ -1,9 +1,9 @@
 //! POC policy for selecting between the existing orbital evolution regimes.
 
-use super::mechanics::OrbitPair;
 use crate::usf_content::{
     classifiers::orbit::{ClassificationObservation, EllipticPairClassification},
     phenomena::point_mass::PointMassBody,
+    semantic_states::orbit::OrbitPair,
 };
 use usf_core::field::FieldId;
 

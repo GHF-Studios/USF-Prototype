@@ -7,7 +7,7 @@ use crate::{
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocScale,
+            PocClassifiers, PocContent, PocFields, PocPhenomena, PocScale,
             PocScaleContent, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
             PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
@@ -122,14 +122,12 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                 ),
             ],
         },
-        kernels: PocKernels {
-            gravity: GravitySettings {
-                dt: (SECONDS_PER_DAY * CHILD_TIME_MULTIPLIER * CANONICAL_STEP_DAYS
-                    + 0.5 * CHILD_CLOCK_RATE_ACCELERATION * CANONICAL_STEP_DAYS.powi(2))
-                    / 2.0,
-                gravitational_constant: child_gravitational_constant,
-                softening: 1.0,
-            },
+        gravity: GravitySettings {
+            dt: (SECONDS_PER_DAY * CHILD_TIME_MULTIPLIER * CANONICAL_STEP_DAYS
+                + 0.5 * CHILD_CLOCK_RATE_ACCELERATION * CANONICAL_STEP_DAYS.powi(2))
+                / 2.0,
+            gravitational_constant: child_gravitational_constant,
+            softening: 1.0,
         },
         classifiers: classifiers(),
         semantic_states: semantic_states(),
@@ -171,12 +169,10 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                         aggregate,
                     ],
                 },
-                kernels: PocKernels {
-                    gravity: GravitySettings {
-                        dt: CANONICAL_STEP_DAYS,
-                        gravitational_constant: SOLAR_G_AU3_PER_DAY2,
-                        softening: 1.0e-9,
-                    },
+                gravity: GravitySettings {
+                    dt: CANONICAL_STEP_DAYS,
+                    gravitational_constant: SOLAR_G_AU3_PER_DAY2,
+                    softening: 1.0e-9,
                 },
                 classifiers: classifiers(),
                 semantic_states: semantic_states(),

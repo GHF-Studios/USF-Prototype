@@ -7,7 +7,6 @@ use usf_ecs::{
 };
 
 use crate::{
-    orbit::model_selection::ActiveModel,
     runtime::transition::{
         PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
     },
@@ -55,6 +54,7 @@ pub(crate) fn install(
             .get(&scale)
             .expect("every declared scale has an authored procedure set");
         let mut transition = PocTransitionState::new(definition, scale);
+        let initial_model = transition.coordinator().active_model();
         let mass_states = transition
             .classify_initial_procedures(procedures)
             .map_err(PocUniverseError::InvalidMassProcedure)?;
@@ -84,7 +84,7 @@ pub(crate) fn install(
             content.fields.mass_baseline_density,
             content.fields.gravity_baseline_acceleration,
             definition.settings_at(scale),
-            ActiveModel::SoftenedNBody,
+            initial_model,
         )
         .map_err(PocUniverseError::InvalidFieldConfiguration)?
         .into_fields();

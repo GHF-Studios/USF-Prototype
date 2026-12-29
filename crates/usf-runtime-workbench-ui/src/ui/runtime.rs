@@ -1,5 +1,7 @@
 use super::WorkbenchScenario;
-use crate::runtime::{DefinitionInventory, ObservationContext, ScaleSelection, UniverseSnapshot};
+use crate::runtime::{
+    DefinitionInventory, ObservationContext, RuntimeCommand, ScaleSelection, UniverseSnapshot,
+};
 use crate::{
     ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
@@ -402,13 +404,12 @@ impl WorkbenchApp {
                         crate::ui::inspector::show(ui, "universe_inspector", |ui| {
                             crate::ui::inspector::section(ui, "Selected Phenomenon", true, |ui| {
                                 let selected = self.session.context().selected_phenomenon;
-                                draw_selected_phenomenon_inspector(
+                                pending_commands.extend(draw_selected_phenomenon_inspector(
                                     &self.inventory,
                                     &snapshot,
                                     selected,
-                                    &mut self.session,
                                     ui,
-                                );
+                                ));
                             });
                         });
                     });
@@ -654,19 +655,18 @@ fn draw_selected_phenomenon_inspector(
     inventory: &DefinitionInventory,
     snapshot: &UniverseSnapshot,
     selected: Option<usf_core::phenomenon::PhenomenonId>,
-    session: &mut WorkbenchSession,
     ui: &mut egui::Ui,
-) {
+) -> Vec<RuntimeCommand> {
     let Some(id) = selected else {
         ui.label("Select a Phenomenon to inspect it.");
-        return;
+        return Vec::new();
     };
     let Some(phenomenon) = snapshot.phenomena.iter().find(|item| item.id == id) else {
         ui.colored_label(
             egui::Color32::LIGHT_RED,
             format!("Phenomenon #{} is not in this snapshot.", id.get()),
         );
-        return;
+        return Vec::new();
     };
     let definition = phenomenon
         .type_id
@@ -678,7 +678,5 @@ fn draw_selected_phenomenon_inspector(
         definition.map_or(phenomenon.kind.as_str(), |ty| ty.name.as_str())
     ));
     ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
-    for command in crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon, definition) {
-        let _ = session.apply(command);
-    }
+    crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon, definition)
 }

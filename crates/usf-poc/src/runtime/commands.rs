@@ -9,13 +9,12 @@ use usf_core::runtime::{
 use super::PocUniverseState;
 use crate::{
     math::Vec3,
-    orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
             PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
         },
-        semantic_states::orbit::ELEMENTS_PROPERTY_ID,
+        semantic_states::orbit::{OrbitalElements, ELEMENTS_PROPERTY_ID},
     },
 };
 

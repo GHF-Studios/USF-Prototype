@@ -1,7 +1,8 @@
 /// A content-authored Universe that can create one concrete runtime state.
 ///
-/// Core defines this lifecycle boundary without prescribing an ECS backend,
-/// observation format, or runtime command protocol.
+/// Core defines this lifecycle boundary without prescribing an ECS backend.
+/// The separate `RuntimeAccess` contract defines an optional app-facing
+/// observation and command exchange; it is not part of this definition trait.
 pub trait UniverseDefinition {
     type State: UniverseState;
     /// Scale identity type authored by this Universe. Core gives it no

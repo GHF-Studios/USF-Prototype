@@ -7,7 +7,7 @@ use crate::{
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocKernels, PocPhenomena, PocScaleContent,
+            PocClassifiers, PocContent, PocFields, PocPhenomena, PocScaleContent,
             PocScaleRelation, PocSemanticStates, PocUniverseDefinition, PocUniverseError,
             ScaleSpacetime, SphericalMassCreation, POC_SCALE,
         },
@@ -53,9 +53,7 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                     ),
                 ],
             },
-            kernels: PocKernels {
-                gravity: GravitySettings::default(),
-            },
+            gravity: GravitySettings::default(),
             classifiers: PocClassifiers {
                 mass: Default::default(),
                 orbital: OrbitalClassifierDefinition::default(),

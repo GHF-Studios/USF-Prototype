@@ -1,7 +1,7 @@
-//! Content-defined accepted orbital Semantic State.
+//! Content-defined orbital values and accepted orbital Semantic State.
 
-pub use crate::orbit::mechanics::{OrbitPair, OrbitalElements};
 use usf_core::definition::{DefinitionProperty, SemanticStateDefinition};
+use usf_core::phenomenon::PhenomenonId;
 use usf_core::{
     field::FieldId,
     semantic_state::{SemanticState, SemanticStateId},
@@ -15,6 +15,94 @@ pub const SOURCE_FIELD_PROPERTY_ID: &str = "source_field";
 pub const ELEMENTS_PROPERTY_ID: &str = "elements";
 pub const BARYCENTER_PROPERTY_ID: &str = "barycenter";
 pub const BARYCENTER_VELOCITY_PROPERTY_ID: &str = "barycenter_velocity";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrbitPair {
+    pub first: PhenomenonId,
+    pub second: PhenomenonId,
+}
+
+impl OrbitPair {
+    pub fn new(a: PhenomenonId, b: PhenomenonId) -> Result<Self, OrbitError> {
+        if a == b {
+            return Err(OrbitError::DuplicateMember);
+        }
+        let (first, second) = if a < b { (a, b) } else { (b, a) };
+        Ok(Self { first, second })
+    }
+}
+
+/// Elliptic elements in radians. Undefined angles for circular/equatorial
+/// orbits use the documented zero-angle convention.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrbitalElements {
+    pub semi_major_axis: f64,
+    pub eccentricity: f64,
+    pub inclination: f64,
+    pub longitude_ascending_node: f64,
+    pub argument_periapsis: f64,
+    pub mean_anomaly: f64,
+}
+
+impl OrbitalElements {
+    pub const TYPE_NAME: &'static str = "OrbitalElements";
+    pub const PROPERTY_IDS: [&'static str; 6] = [
+        "semi_major_axis",
+        "eccentricity",
+        "inclination",
+        "longitude_ascending_node",
+        "argument_periapsis",
+        "mean_anomaly",
+    ];
+
+    pub fn property_values(self) -> [(&'static str, f64); 6] {
+        [
+            (Self::PROPERTY_IDS[0], self.semi_major_axis),
+            (Self::PROPERTY_IDS[1], self.eccentricity),
+            (Self::PROPERTY_IDS[2], self.inclination),
+            (Self::PROPERTY_IDS[3], self.longitude_ascending_node),
+            (Self::PROPERTY_IDS[4], self.argument_periapsis),
+            (Self::PROPERTY_IDS[5], self.mean_anomaly),
+        ]
+    }
+
+    pub fn from_property_values(values: [f64; 6]) -> Self {
+        Self {
+            semi_major_axis: values[0],
+            eccentricity: values[1],
+            inclination: values[2],
+            longitude_ascending_node: values[3],
+            argument_periapsis: values[4],
+            mean_anomaly: values[5],
+        }
+    }
+
+    pub fn is_valid(self) -> bool {
+        self.semi_major_axis.is_finite()
+            && self.semi_major_axis > 0.0
+            && self.eccentricity.is_finite()
+            && (0.0..1.0).contains(&self.eccentricity)
+            && [
+                self.inclination,
+                self.longitude_ascending_node,
+                self.argument_periapsis,
+                self.mean_anomaly,
+            ]
+            .iter()
+            .all(|value| value.is_finite())
+            && (0.0..=std::f64::consts::PI).contains(&self.inclination)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrbitError {
+    DuplicateMember,
+    MissingMember,
+    InvalidInput,
+    RadialDegeneracy,
+    UnsupportedConic,
+    NumericalFailure,
+}
 
 /// Content-defined subject of one accepted orbital classification.
 #[derive(Clone, Debug, PartialEq, Eq)]
