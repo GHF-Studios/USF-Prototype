@@ -19,6 +19,12 @@ impl ScalesPage {
             workspace_layout::show_pane(ui, rect, |ui| {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
+                    if ui
+                        .selectable_label(observation.scale.as_deref() == Some("all"), "All scales")
+                        .clicked()
+                    {
+                        observation.scale = Some("all".to_owned());
+                    }
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
                     }
@@ -69,36 +75,35 @@ impl ScalesPage {
                 });
             let scale = selected_scale(snapshot, observation);
             ui.separator();
-            ui.heading(format!("Scale {scale}"));
-            if let Some(context) = scale_context(snapshot, scale) {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("Frame: {}", context.coordinate_frame));
-                    ui.separator();
-                    ui.label(format!(
-                        "1 {} = {:.6e} {}",
-                        context.spatial_unit,
-                        context.canonical_length_per_local_unit,
-                        context.canonical_spatial_unit,
-                    ));
-                    ui.separator();
-                    ui.label(format!(
-                        "Base clock rate: {:.4}×",
-                        context.semantic_time_rate
-                    ));
-                });
-                ui.weak(format!(
-                    "Local epoch {:.6} {} · instantaneous rate {:.6} {} per {} · rate slope {:.3e} {} per {}²",
-                    context.local_epoch,
-                    context.time_unit,
-                    context.local_time_rate,
-                    context.time_unit,
-                    context.canonical_time_unit,
-                    context.local_time_rate_acceleration,
-                    context.time_unit,
-                    context.canonical_time_unit,
-                ));
+            ui.heading(if scale == "all" {
+                "All scales".to_owned()
+            } else {
+                format!("Scale {scale}")
+            });
+            if scale != "all" {
+                if let Some(context) = scale_context(snapshot, scale) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format!("Frame: {}", context.coordinate_frame));
+                        ui.separator();
+                        ui.label(format!(
+                            "1 {} = {:.6e} {}",
+                            context.spatial_unit,
+                            context.canonical_length_per_local_unit,
+                            context.canonical_spatial_unit,
+                        ));
+                        ui.separator();
+                        ui.label(format!(
+                            "Base clock rate: {:.4}×",
+                            context.semantic_time_rate
+                        ));
+                    });
+                }
             }
-            let fields = snapshot.fields.iter().collect::<Vec<_>>();
+            let fields = snapshot
+                .fields
+                .iter()
+                .filter(|field| scale == "all" || field.scale == scale)
+                .collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
             } else {
@@ -107,7 +112,12 @@ impl ScalesPage {
                     .max_height(ui.available_height())
                     .show(ui, |ui| {
                         for field in fields {
-                            ui.collapsing(format!("{} · {}", field.name, field.value_type), |ui| {
+                            let title = if scale == "all" {
+                                format!("S{} · {} · {}", field.scale, field.name, field.value_type)
+                            } else {
+                                format!("{} · {}", field.name, field.value_type)
+                            };
+                            ui.collapsing(title, |ui| {
                                 ui.weak(&field.representation);
                                 let entries = field_entries_at_scale(field, scale);
                                 if entries.is_empty() {
@@ -194,7 +204,7 @@ fn field_entries_at_scale<'a>(
     field: &'a FieldSnapshot,
     scale: &str,
 ) -> Vec<&'a FieldEntrySnapshot> {
-    if field.scale == scale {
+    if scale == "all" || field.scale == scale {
         field.entries.iter().collect()
     } else {
         Vec::new()

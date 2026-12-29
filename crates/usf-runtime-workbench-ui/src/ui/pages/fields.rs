@@ -426,9 +426,6 @@ impl FieldsPage {
             }
         }
         if matches!(choice, SourceChoice::Computed { .. }) {
-            ui.label(
-                "This procedural Field is sampled directly by its active viewport representation.",
-            );
             return pending;
         }
         let provided = providers::provide(snapshot, observation, &request);
@@ -498,8 +495,35 @@ impl FieldsPage {
         let response = &frame.response;
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();
-        let errors =
-            draw_field_composition(painter, response.rect, view, snapshot, observation, state);
+        let all_scale_composition = if observation.scale.as_deref() == Some("all") {
+            let mut composition = view.clone();
+            if let Some(layer_id) = self.browser_layer {
+                if let Some(layer) = composition
+                    .composition
+                    .layers
+                    .iter_mut()
+                    .find(|layer| layer.id() == layer_id)
+                {
+                    match &mut layer.source {
+                        ProviderRequest::ComputedVectors { address, .. }
+                        | ProviderRequest::ComputedScalars { address, .. } => *address = None,
+                        _ => {}
+                    }
+                }
+            }
+            Some(composition)
+        } else {
+            None
+        };
+        let render_view = all_scale_composition.as_ref().unwrap_or(view);
+        let errors = draw_field_composition(
+            painter,
+            response.rect,
+            render_view,
+            snapshot,
+            observation,
+            state,
+        );
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }

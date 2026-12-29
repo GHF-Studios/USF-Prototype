@@ -4,6 +4,61 @@ use super::{DatasetKind, FieldSamplingLayout, SamplingPlane};
 use crate::runtime::{FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot};
 use eframe::egui;
 
+pub fn coordinate_frame_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    vec![("World grid".into(), ProviderRequest::CoordinateFrame)]
+}
+
+pub fn phenomenon_point_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    default_request(ProviderId::PhenomenonPoints, snapshot)
+        .map(|request| vec![(source_label(&request, snapshot), request)])
+        .unwrap_or_default()
+}
+
+pub fn phenomenon_vector_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    default_request(ProviderId::PhenomenonVectors, snapshot)
+        .map(|request| vec![(source_label(&request, snapshot), request)])
+        .unwrap_or_default()
+}
+
+pub fn computed_vector_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    field_choices(snapshot, DatasetKind::WorldVectors)
+}
+
+pub fn computed_scalar_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    field_choices(snapshot, DatasetKind::WorldScalars)
+}
+
+pub fn trajectory_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    vec![(
+        "Trajectories".into(),
+        ProviderRequest::Trajectories {
+            phenomenon_id: None,
+        },
+    )]
+}
+
+pub fn geometry_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
+    (!snapshot.spatial_geometry.is_empty())
+        .then_some(("Spatial geometry".into(), ProviderRequest::SpatialGeometry))
+        .into_iter()
+        .collect()
+}
+
+fn field_choices(snapshot: &UniverseSnapshot, kind: DatasetKind) -> Vec<(String, ProviderRequest)> {
+    let mut seen = std::collections::BTreeSet::new();
+    snapshot
+        .fields
+        .iter()
+        .filter_map(|field| {
+            if !seen.insert(field.id.clone()) {
+                return None;
+            }
+            let request = field_request(field)?;
+            (request.kind() == kind).then(|| (field.name.clone(), request))
+        })
+        .collect()
+}
+
 pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<ProviderRequest> {
     let vectors = observed_vector_properties(snapshot);
     match id {
@@ -176,9 +231,11 @@ fn draw_computed_field(
     sampling: &mut FieldSamplingLayout,
     kind: DatasetKind,
 ) {
+    let mut seen = std::collections::BTreeSet::new();
     let fields: Vec<_> = snapshot
         .fields
         .iter()
+        .filter(|field| seen.insert(field.id.clone()))
         .filter(|field| match kind {
             DatasetKind::WorldVectors => field.value_type.ends_with("Vec3"),
             DatasetKind::WorldScalars => field.value_type == std::any::type_name::<f64>(),
@@ -206,7 +263,15 @@ fn draw_computed_field(
     );
     let mut explicit = address.is_some();
     if ui.checkbox(&mut explicit, "Explicit address").changed() {
-        *address = explicit.then(|| observation.scale.clone().unwrap_or_else(|| "0".into()));
+        *address = explicit.then(|| {
+            observation
+                .scale
+                .as_deref()
+                .filter(|scale| *scale != "all")
+                .or_else(|| snapshot.scales.first().map(String::as_str))
+                .unwrap_or("0")
+                .to_owned()
+        });
     }
     if let Some(address) = address {
         ui.text_edit_singleline(address);

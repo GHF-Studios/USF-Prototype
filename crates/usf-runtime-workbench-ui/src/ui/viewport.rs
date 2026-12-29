@@ -43,6 +43,8 @@ struct SubjectCameraPreference {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
+    /// Scale presentation currently framed by this viewport.
+    pub observed_scale: Option<String>,
     pub cursor_locked: bool,
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
@@ -69,6 +71,7 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             mode: ViewMode::Perspective,
+            observed_scale: None,
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,

@@ -167,6 +167,7 @@ pub struct WorldPoint {
 pub struct WorldSample<T> {
     pub source: SourceIdentity,
     pub phenomenon_id: Option<PhenomenonId>,
+    pub scale: Option<String>,
     pub position: [f64; 3],
     pub value: Result<T, String>,
 }

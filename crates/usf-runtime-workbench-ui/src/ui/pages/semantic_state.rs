@@ -8,7 +8,10 @@ use crate::{
     ui::canvas_navigation,
     ui::selection::SelectionState,
     ui::viewport::ViewState,
-    ui::visualization::representations::{canvas, default_world_composition},
+    ui::visualization::{
+        providers::ProviderRegistry,
+        representations::{canvas, default_world_composition},
+    },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui::{self, Pos2};
@@ -27,8 +30,9 @@ impl SemanticStatePage {
     pub(crate) fn view_for_toolbar(
         &mut self,
         snapshot: &UniverseSnapshot,
+        providers: &ProviderRegistry,
     ) -> Option<&mut ViewState> {
-        self.ensure_view(snapshot);
+        self.ensure_view(snapshot, providers);
         self.view.as_mut()
     }
 
@@ -47,8 +51,9 @@ impl SemanticStatePage {
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
+        providers: &ProviderRegistry,
     ) -> Option<RuntimeCommand> {
-        self.ensure_view(snapshot);
+        self.ensure_view(snapshot, providers);
         if !self.selection_initialized {
             if selection.semantic_state().is_none() {
                 selection.select_semantic_state(
@@ -192,12 +197,12 @@ impl SemanticStatePage {
         });
     }
 
-    fn ensure_view(&mut self, snapshot: &UniverseSnapshot) {
+    fn ensure_view(&mut self, snapshot: &UniverseSnapshot, providers: &ProviderRegistry) {
         if self.view.is_some() {
             return;
         }
         let mut view = ViewState::default();
-        view.composition = default_world_composition(snapshot);
+        view.composition = default_world_composition(snapshot, providers);
         self.view = Some(view);
     }
 }
@@ -289,7 +294,6 @@ fn draw_semantic_choice_popup(
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_min_width(240.0);
                 ui.strong("Choose Semantic State");
-                ui.weak("This Phenomenon participates in more than one.");
                 for id in candidates.iter() {
                     if let Some(state) = snapshot
                         .semantic_states

@@ -1,10 +1,21 @@
 //! Menus that stay open while their controls are being adjusted.
-use eframe::egui::{self, IntoAtoms};
+use eframe::egui::{self, Id, IntoAtoms, Pos2, Rect};
 
 pub const TOOLBAR_BUTTON_SIZE: f32 = 24.0;
 pub const TOOLBAR_HEIGHT: f32 = 28.0;
 pub const TOOLBAR_EDGE_INSET: i8 = 2;
 pub const TOOLBAR_ITEM_SPACING: f32 = 3.0;
+
+#[derive(Clone, Copy, Default)]
+struct ToolbarMenuState {
+    open_id: Option<Id>,
+    trigger_rect: Option<Rect>,
+    popup_rect: Option<Rect>,
+    aim_origin: Option<Pos2>,
+    previous_pointer: Option<Pos2>,
+    pointer: Option<Pos2>,
+    frame_time: f64,
+}
 
 #[derive(Clone, Copy)]
 pub enum ToolbarIcon {
@@ -76,11 +87,117 @@ pub fn toolbar(
 ) {
     let config = egui::menu::MenuConfig::default()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    let (response, _) = egui::menu::MenuButton::from_button(toolbar_button(false))
-        .config(config)
-        .ui(ui, add_contents);
+    let state_id = ui.make_persistent_id("workbench_toolbar_menu_state");
+    let mut state = ui.ctx().data(|data| {
+        data.get_temp::<ToolbarMenuState>(state_id)
+            .unwrap_or_default()
+    });
+    let pointer = ui.ctx().pointer_hover_pos();
+    let frame_time = ui.input(|input| input.time);
+    if state.frame_time != frame_time {
+        state.previous_pointer = state.pointer;
+        state.pointer = pointer;
+        state.frame_time = frame_time;
+    }
+
+    let id = ui.next_auto_id();
+    let response = ui.add(toolbar_button(state.open_id == Some(id)));
+    let clicked = response.clicked();
+    let aiming_at_popup = state.open_id.is_some_and(|open_id| open_id != id)
+        && pointer.is_some_and(|current| moving_through_menu_aim(&state, current));
+
+    let open_command = if clicked {
+        if state.open_id == Some(id) {
+            state.open_id = None;
+            state.trigger_rect = None;
+            state.popup_rect = None;
+            state.aim_origin = None;
+            Some(egui::SetOpenCommand::Bool(false))
+        } else {
+            state.open_id = Some(id);
+            state.trigger_rect = Some(response.rect);
+            state.popup_rect = None;
+            state.aim_origin = pointer.or(Some(response.rect.center()));
+            Some(egui::SetOpenCommand::Bool(true))
+        }
+    } else if response.hovered() && state.open_id.is_some() && state.open_id != Some(id) {
+        if aiming_at_popup {
+            Some(egui::SetOpenCommand::Bool(false))
+        } else {
+            state.open_id = Some(id);
+            state.trigger_rect = Some(response.rect);
+            state.popup_rect = None;
+            state.aim_origin = pointer.or(Some(response.rect.center()));
+            Some(egui::SetOpenCommand::Bool(true))
+        }
+    } else if state.open_id == Some(id) {
+        None
+    } else {
+        Some(egui::SetOpenCommand::Bool(false))
+    };
+
+    let popup = egui::Popup::menu(&response)
+        .open_memory(open_command)
+        .close_behavior(config.close_behavior)
+        .style(config.style.clone())
+        .info(
+            egui::UiStackInfo::new(egui::UiKind::Menu)
+                .with_tag_value(egui::menu::MenuConfig::MENU_CONFIG_TAG, config),
+        )
+        .show(add_contents);
+    if state.open_id == Some(id) {
+        if let Some(popup) = &popup {
+            state.trigger_rect = Some(response.rect);
+            state.popup_rect = Some(popup.response.rect);
+        } else {
+            state.open_id = None;
+            state.trigger_rect = None;
+            state.popup_rect = None;
+            state.aim_origin = None;
+        }
+    }
+    ui.ctx().data_mut(|data| data.insert_temp(state_id, state));
     paint_icon(ui, response.rect, icon);
     response.on_hover_text(label);
+}
+
+fn moving_through_menu_aim(state: &ToolbarMenuState, current: Pos2) -> bool {
+    let (Some(origin), Some(trigger), Some(popup), Some(previous)) = (
+        state.aim_origin,
+        state.trigger_rect,
+        state.popup_rect,
+        state.previous_pointer,
+    ) else {
+        return false;
+    };
+    if popup.contains(current) || trigger.contains(current) {
+        return false;
+    }
+    let moving_toward_popup = if popup.center().y >= origin.y {
+        current.y > previous.y
+    } else {
+        current.y < previous.y
+    };
+    if !moving_toward_popup {
+        return false;
+    }
+    let (left, right) = if popup.center().y >= origin.y {
+        (popup.left_top(), popup.right_top())
+    } else {
+        (popup.left_bottom(), popup.right_bottom())
+    };
+    point_in_triangle(current, origin, left, right)
+}
+
+fn point_in_triangle(point: Pos2, a: Pos2, b: Pos2, c: Pos2) -> bool {
+    let cross = |first: Pos2, second: Pos2, third: Pos2| {
+        (second.x - first.x) * (third.y - first.y) - (second.y - first.y) * (third.x - first.x)
+    };
+    let first = cross(a, b, point);
+    let second = cross(b, c, point);
+    let third = cross(c, a, point);
+    (first >= 0.0 && second >= 0.0 && third >= 0.0)
+        || (first <= 0.0 && second <= 0.0 && third <= 0.0)
 }
 
 pub fn icon_button(ui: &mut egui::Ui, label: &str, icon: ToolbarIcon) -> egui::Response {

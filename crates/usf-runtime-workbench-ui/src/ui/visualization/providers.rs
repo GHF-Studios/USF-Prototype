@@ -1,6 +1,8 @@
 //! Snapshot decoding lives here, never in spatial representations.
 use super::*;
-use crate::runtime::{InspectableValue, ObservationContext, RuntimeAccess, UniverseSnapshot};
+use crate::runtime::{
+    InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderId {
@@ -16,44 +18,139 @@ pub enum ProviderId {
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderDescriptor {
     pub id: ProviderId,
-    pub label: &'static str,
+    pub category: ProviderCategory,
+    pub choices: fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)>,
+    pub default_in: ProviderDefault,
+    pub visible_by_default: bool,
 }
 
-pub const PROVIDERS: &[ProviderDescriptor] = &[
-    ProviderDescriptor {
-        id: ProviderId::CoordinateFrame,
-        label: "World",
-    },
-    ProviderDescriptor {
-        id: ProviderId::StoredField,
-        label: "Stored values",
-    },
-    ProviderDescriptor {
-        id: ProviderId::PhenomenonPoints,
-        label: "Phenomenon positions",
-    },
-    ProviderDescriptor {
-        id: ProviderId::PhenomenonVectors,
-        label: "Phenomenon vectors",
-    },
-    ProviderDescriptor {
-        id: ProviderId::ComputedVectors,
-        label: "Vector Field",
-    },
-    ProviderDescriptor {
-        id: ProviderId::ComputedScalars,
-        label: "Scalar Field",
-    },
-    ProviderDescriptor {
-        id: ProviderId::Trajectories,
-        label: "Trajectories",
-    },
-    ProviderDescriptor {
-        id: ProviderId::SpatialGeometry,
-        label: "Spatial geometry",
-    },
-];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderDefault {
+    Universe,
+    AllViews,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderCategory {
+    World,
+    Fields,
+    Phenomena,
+    Paths,
+    Geometry,
+}
+
+impl ProviderCategory {
+    pub const ORDER: [Self; 5] = [
+        Self::World,
+        Self::Fields,
+        Self::Phenomena,
+        Self::Paths,
+        Self::Geometry,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::World => "World",
+            Self::Fields => "Fields",
+            Self::Phenomena => "Phenomena",
+            Self::Paths => "Paths",
+            Self::Geometry => "Geometry",
+        }
+    }
+}
+
+/// Providers are registered with the workbench, then queried for the choices
+/// available in the current snapshot. The menu does not maintain a second
+/// hand-written list of sources or categories.
+#[derive(Default)]
+pub struct ProviderRegistry {
+    providers: Vec<ProviderDescriptor>,
+}
+
+impl ProviderRegistry {
+    pub fn builtins() -> Self {
+        let mut registry = Self::default();
+        registry.register(ProviderDescriptor {
+            id: ProviderId::CoordinateFrame,
+            category: ProviderCategory::World,
+            choices: crate::ui::visualization::provider_config::coordinate_frame_choices,
+            default_in: ProviderDefault::AllViews,
+            visible_by_default: true,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::PhenomenonPoints,
+            category: ProviderCategory::Phenomena,
+            choices: crate::ui::visualization::provider_config::phenomenon_point_choices,
+            default_in: ProviderDefault::AllViews,
+            visible_by_default: true,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::PhenomenonVectors,
+            category: ProviderCategory::Phenomena,
+            choices: crate::ui::visualization::provider_config::phenomenon_vector_choices,
+            default_in: ProviderDefault::AllViews,
+            visible_by_default: false,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::ComputedVectors,
+            category: ProviderCategory::Fields,
+            choices: crate::ui::visualization::provider_config::computed_vector_choices,
+            default_in: ProviderDefault::Universe,
+            visible_by_default: true,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::ComputedScalars,
+            category: ProviderCategory::Fields,
+            choices: crate::ui::visualization::provider_config::computed_scalar_choices,
+            default_in: ProviderDefault::Universe,
+            visible_by_default: true,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::Trajectories,
+            category: ProviderCategory::Paths,
+            choices: crate::ui::visualization::provider_config::trajectory_choices,
+            default_in: ProviderDefault::AllViews,
+            visible_by_default: true,
+        });
+        registry.register(ProviderDescriptor {
+            id: ProviderId::SpatialGeometry,
+            category: ProviderCategory::Geometry,
+            choices: crate::ui::visualization::provider_config::geometry_choices,
+            default_in: ProviderDefault::AllViews,
+            visible_by_default: true,
+        });
+        registry
+    }
+
+    pub fn register(&mut self, provider: ProviderDescriptor) {
+        assert!(
+            !self
+                .providers
+                .iter()
+                .any(|existing| existing.id == provider.id),
+            "visualization provider IDs must be unique"
+        );
+        self.providers.push(provider);
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &ProviderDescriptor> {
+        self.providers.iter()
+    }
+}
 impl ProviderId {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CoordinateFrame => "World",
+            Self::StoredField => "Stored values",
+            Self::PhenomenonPoints => "Phenomenon positions",
+            Self::PhenomenonVectors => "Phenomenon vectors",
+            Self::ComputedVectors => "Vector Field",
+            Self::ComputedScalars => "Scalar Field",
+            Self::Trajectories => "Trajectories",
+            Self::SpatialGeometry => "Spatial geometry",
+        }
+    }
+
     pub fn kind(self) -> DatasetKind {
         match self {
             Self::CoordinateFrame => DatasetKind::CoordinateFrame,
@@ -201,19 +298,9 @@ pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTr
     let mut offsets = std::collections::BTreeMap::new();
     let mut cursor = 0.0;
     for context in &snapshot.scale_contexts {
-        let meshes = snapshot
-            .spatial_geometry
-            .iter()
-            .filter(|mesh| mesh.scale == context.scale)
-            .collect::<Vec<_>>();
-        if meshes.is_empty() {
+        let Some((_, radius)) = scale_region(snapshot, &context.scale) else {
             continue;
-        }
-        let radius = meshes
-            .iter()
-            .flat_map(|mesh| &mesh.vertices)
-            .map(|point| point[0].hypot(point[1]).hypot(point[2]))
-            .fold(1.0_f64, f64::max);
+        };
         let offset = if offsets.is_empty() {
             0.0
         } else {
@@ -223,6 +310,76 @@ pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTr
         cursor = offset + radius;
     }
     offsets
+}
+
+fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    let mut found = false;
+    for phenomenon in snapshot.phenomena.iter().filter(|item| item.scale == scale) {
+        if let Some(extent) = phenomenon.spatial_extent {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(extent.center[axis] - extent.radius);
+                max[axis] = max[axis].max(extent.center[axis] + extent.radius);
+            }
+            found = true;
+        }
+    }
+    for mesh in snapshot
+        .spatial_geometry
+        .iter()
+        .filter(|mesh| mesh.scale == scale)
+    {
+        for point in &mesh.vertices {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(point[axis]);
+                max[axis] = max[axis].max(point[axis]);
+            }
+            found = true;
+        }
+    }
+    found.then(|| {
+        let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+        let radius = (0..3)
+            .map(|axis| (max[axis] - center[axis]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            .max(1.0);
+        (center, radius)
+    })
+}
+
+pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialExtent> {
+    let (center, radius) = scale_region(snapshot, scale)?;
+    Some(SpatialExtent { center, radius })
+}
+
+pub fn scale_atlas_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
+    let offsets = scale_chart_offsets(snapshot);
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    let mut found = false;
+    for (scale, offset) in offsets {
+        let Some((mut center, radius)) = scale_region(snapshot, &scale) else {
+            continue;
+        };
+        center[0] += offset;
+        for axis in 0..3 {
+            min[axis] = min[axis].min(center[axis] - radius);
+            max[axis] = max[axis].max(center[axis] + radius);
+        }
+        found = true;
+    }
+    if !found {
+        return None;
+    }
+    let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+    let radius = (0..3)
+        .map(|axis| (max[axis] - center[axis]).powi(2))
+        .sum::<f64>()
+        .sqrt()
+        .max(1.0);
+    Some(SpatialExtent { center, radius })
 }
 
 fn vectors(
@@ -253,6 +410,7 @@ fn vectors(
                     property_id: value_property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
+                scale: Some(item.scale.clone()),
                 position,
                 value,
             })
@@ -306,12 +464,7 @@ fn provide_with_camera(
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
 ) -> Result<VisualizationData, String> {
-    let mut label = PROVIDERS
-        .iter()
-        .find(|item| item.id == request.id())
-        .map(|item| item.label)
-        .unwrap_or("Visualization")
-        .to_owned();
+    let mut label = request.id().label().to_owned();
     let mut description = String::new();
     let data = match request {
         ProviderRequest::CoordinateFrame => {
@@ -323,10 +476,28 @@ fn provide_with_camera(
                     .filter(|value| value.is_finite())
                     .unwrap_or(0.0)
             });
-            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(
-                boom_origin,
-                camera_position.unwrap_or(boom_origin),
-            ))
+            let camera = camera_position.unwrap_or(boom_origin);
+            if context.scale.as_deref() == Some("all") {
+                let offsets = scale_chart_offsets(snapshot);
+                let mut lines = Vec::new();
+                for (scale, offset) in offsets {
+                    let local_origin =
+                        scale_region(snapshot, &scale).map_or(boom_origin, |(center, _)| center);
+                    let local_camera = [camera[0] - offset, camera[1], camera[2]];
+                    lines.extend(
+                        crate::ui::viewport::world_grid_lines(local_origin, local_camera)
+                            .into_iter()
+                            .map(|mut line| {
+                                line.start[0] += offset;
+                                line.end[0] += offset;
+                                line
+                            }),
+                    );
+                }
+                Dataset::CoordinateFrame(lines)
+            } else {
+                Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
+            }
         }
         ProviderRequest::StoredField { field_id, address } => {
             let value = field_value(snapshot, field_id, address)?.clone();
@@ -364,12 +535,24 @@ fn provide_with_camera(
             position_property_id,
             property_id,
             phenomenon_id,
-        } => Dataset::WorldVectors(
-            vectors(snapshot, position_property_id, property_id)?
-                .into_iter()
-                .filter(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)))
-                .collect(),
-        ),
+        } => {
+            let offsets =
+                (context.scale.as_deref() == Some("all")).then(|| scale_chart_offsets(snapshot));
+            let mut samples = vectors(snapshot, position_property_id, property_id)?;
+            samples
+                .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
+            if let Some(offsets) = offsets {
+                for sample in &mut samples {
+                    sample.position[0] += sample
+                        .scale
+                        .as_deref()
+                        .and_then(|scale| offsets.get(scale))
+                        .copied()
+                        .unwrap_or(0.0);
+                }
+            }
+            Dataset::WorldVectors(samples)
+        }
         ProviderRequest::ComputedVectors {
             field_id,
             address: selected_address,
@@ -389,46 +572,73 @@ fn provide_with_camera(
                 })?;
             label = field.name.clone();
             description = field.representation.clone();
-            let address = selected_address
-                .as_deref()
-                .or(context.scale.as_deref())
-                .unwrap_or("0");
-            let center = vector(&context.location).unwrap_or([0.0; 3]);
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
-            let locations =
-                sampling.locations(center, snapshot.spatial_extent.map(|extent| extent.radius));
-            let addresses = locations
-                .iter()
-                .map(|location| &location[..])
-                .collect::<Vec<_>>();
-            let sampled = state
-                .sample_field_batch(field_id, address, &addresses)
-                .map_err(|error| error.to_string())?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            let source = SourceIdentity::ComputedField {
-                field_id: field_id.into(),
-                address: address.into(),
+            let all_scales = selected_address.is_none() && context.scale.as_deref() == Some("all");
+            let scales = if all_scales {
+                snapshot
+                    .scale_contexts
+                    .iter()
+                    .filter(|scale| {
+                        snapshot
+                            .fields
+                            .iter()
+                            .any(|field| field.id == *field_id && field.scale == scale.scale)
+                    })
+                    .map(|scale| scale.scale.as_str())
+                    .collect::<Vec<_>>()
+            } else {
+                vec![selected_address
+                    .as_deref()
+                    .or(context.scale.as_deref())
+                    .unwrap_or("0")]
             };
-            for (location, sample) in locations.into_iter().zip(sampled) {
-                let result = sample.ok_or_else(|| {
-                    format!("Field `{field_id}` has no representation at `{address}`.")
-                });
-                if matches!(request, ProviderRequest::ComputedVectors { .. }) {
-                    vectors.push(WorldSample {
-                        source: source.clone(),
-                        phenomenon_id: None,
-                        position: location,
-                        value: result.as_ref().map_err(Clone::clone).and_then(vec3),
+            let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
+            let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
+            for scale in scales {
+                let region = scale_region(snapshot, scale);
+                let center = region.map_or(fallback_center, |(center, _)| center);
+                let radius = region.map(|(_, radius)| radius);
+                let locations = sampling.locations(center, radius);
+                let addresses = locations
+                    .iter()
+                    .map(|location| &location[..])
+                    .collect::<Vec<_>>();
+                let sampled = state
+                    .sample_field_batch(field_id, scale, &addresses)
+                    .map_err(|error| error.to_string())?;
+                let offset = offsets
+                    .as_ref()
+                    .and_then(|offsets| offsets.get(scale))
+                    .copied()
+                    .unwrap_or(0.0);
+                for (mut location, sample) in locations.into_iter().zip(sampled) {
+                    location[0] += offset;
+                    let result = sample.ok_or_else(|| {
+                        format!("Field `{field_id}` has no representation at `{scale}`.")
                     });
-                } else {
-                    let value = result.as_ref().map_err(Clone::clone).and_then(number);
-                    scalars.push(WorldSample {
-                        source: source.clone(),
-                        phenomenon_id: None,
-                        position: location,
-                        value,
-                    });
+                    let source = SourceIdentity::ComputedField {
+                        field_id: field_id.into(),
+                        address: scale.into(),
+                    };
+                    if matches!(request, ProviderRequest::ComputedVectors { .. }) {
+                        vectors.push(WorldSample {
+                            source,
+                            phenomenon_id: None,
+                            scale: Some(scale.into()),
+                            position: location,
+                            value: result.as_ref().map_err(Clone::clone).and_then(vec3),
+                        });
+                    } else {
+                        scalars.push(WorldSample {
+                            source,
+                            phenomenon_id: None,
+                            scale: Some(scale.into()),
+                            position: location,
+                            value: result.as_ref().map_err(Clone::clone).and_then(number),
+                        });
+                    }
                 }
             }
             if matches!(request, ProviderRequest::ComputedVectors { .. }) {
@@ -437,10 +647,21 @@ fn provide_with_camera(
                 Dataset::WorldScalars(scalars)
             }
         }
-        ProviderRequest::Trajectories { phenomenon_id } => Dataset::Trajectories(trajectories(
-            snapshot,
-            phenomenon_id.or(context.selected_phenomenon),
-        )),
+        ProviderRequest::Trajectories { phenomenon_id } => {
+            let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
+            if context.scale.as_deref() == Some("all") {
+                let offsets = scale_chart_offsets(snapshot);
+                for path in &mut paths {
+                    let offset = offsets.get(&path.snapshot.scale).copied().unwrap_or(0.0);
+                    for point in &mut path.snapshot.points {
+                        if let Some(x) = point.position.first_mut() {
+                            *x += offset;
+                        }
+                    }
+                }
+            }
+            Dataset::Trajectories(paths)
+        }
         ProviderRequest::SpatialGeometry => {
             let all_scales = context.scale.as_deref() == Some("all");
             let offsets = all_scales.then(|| scale_chart_offsets(snapshot));

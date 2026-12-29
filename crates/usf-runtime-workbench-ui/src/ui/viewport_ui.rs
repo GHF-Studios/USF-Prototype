@@ -247,6 +247,19 @@ fn draw_scale_context_hud(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
 ) {
+    if observation.scale.as_deref() == Some("all") {
+        painter.text(
+            rect.left_top() + Vec2::new(12.0, 28.0),
+            egui::Align2::LEFT_TOP,
+            format!(
+                "All scales · {} domains · local chart atlas",
+                snapshot.scale_contexts.len()
+            ),
+            egui::FontId::proportional(11.0),
+            Color32::from_rgb(154, 177, 198),
+        );
+        return;
+    }
     let Some(scale) = snapshot
         .scale_contexts
         .iter()
@@ -254,20 +267,14 @@ fn draw_scale_context_hud(
     else {
         return;
     };
-    let parent = scale
-        .parent_scale
-        .as_deref()
-        .map_or_else(|| "root".to_owned(), |parent| format!("child of {parent}"));
     painter.text(
         rect.left_top() + Vec2::new(12.0, 28.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "Scale {} · {parent} · {}/{} · local t {:.3} {} · {:.3}× per fixed host interval",
+            "S{} · 1 unit = {:.3e} {} · time {:.3}×",
             scale.scale,
-            scale.spatial_unit,
-            scale.time_unit,
-            scale.local_epoch,
-            scale.time_unit,
+            scale.canonical_length_per_local_unit,
+            scale.canonical_spatial_unit,
             scale.local_time_rate / scale.clock_unit_scale,
         ),
         egui::FontId::proportional(11.0),

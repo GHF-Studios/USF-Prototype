@@ -93,7 +93,6 @@ impl MechanismsPage {
                             ui.strong("Outputs");
                             draw_ids(ui, &definition.output_field_ids, &[]);
                             ui.add_space(12.0);
-                            ui.weak("Kernel is authored as Rust behavior. Its current computed Field is observed in Fields.");
                             if retained_state(snapshot, id).is_none() {
                                 ui.weak("No retained Kernel state is exposed.");
                             }

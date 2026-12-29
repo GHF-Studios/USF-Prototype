@@ -10,7 +10,7 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
     ui::visualization::{
-        providers::{self, ProviderId, ProviderRequest},
+        providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{canvas, default_world_composition},
         Dataset,
     },
@@ -38,8 +38,9 @@ impl PhenomenaPage {
     pub(crate) fn view_for_toolbar(
         &mut self,
         snapshot: &UniverseSnapshot,
+        providers: &ProviderRegistry,
     ) -> Option<&mut ViewState> {
-        self.ensure_view(snapshot);
+        self.ensure_view(snapshot, providers);
         self.view.as_mut()
     }
 
@@ -58,9 +59,10 @@ impl PhenomenaPage {
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
+        providers: &ProviderRegistry,
     ) -> Vec<RuntimeCommand> {
         let mut pending = Vec::new();
-        self.ensure_view(snapshot);
+        self.ensure_view(snapshot, providers);
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
@@ -287,18 +289,18 @@ impl PhenomenaPage {
                         point_property,
                     ))
             {
-                ui.weak("No spatial point is exposed for this Phenomenon at the selected scale. Selection remains available.");
+                ui.weak("No point at this scale.");
             }
             crate::ui::viewport_canvas::finish(&frame, view);
         }
     }
 
-    fn ensure_view(&mut self, snapshot: &UniverseSnapshot) {
+    fn ensure_view(&mut self, snapshot: &UniverseSnapshot, providers: &ProviderRegistry) {
         if self.view.is_some() {
             return;
         }
         let mut view = ViewState::default();
-        view.composition = default_world_composition(snapshot);
+        view.composition = default_world_composition(snapshot, providers);
         self.view = Some(view);
     }
 }
@@ -600,7 +602,6 @@ fn draw_details(
                     mesh.triangles.len(),
                     mesh.scale
                 ));
-                ui.weak("Shape edits below update the authored Field procedure and its accepted Semantic State.");
             });
         }
         if let Some(extent) = item.spatial_extent {
@@ -617,7 +618,6 @@ fn draw_details(
         });
         if !item.representation_targets.is_empty() {
             crate::ui::inspector::section(ui, "Representation", false, |ui| {
-                ui.weak("Changing representation preserves this Phenomenon's identity.");
                 for target in &item.representation_targets {
                     if ui.button(format!("Use {}", target.name)).clicked() {
                         pending.push(RuntimeCommand::ReplacePhenomenonRepresentation {

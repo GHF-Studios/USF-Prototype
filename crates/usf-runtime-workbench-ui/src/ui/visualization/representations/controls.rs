@@ -6,7 +6,7 @@ use super::{
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::{
     provider_config,
-    providers::{ProviderId, ProviderRequest},
+    providers::{ProviderCategory, ProviderId, ProviderRegistry, ProviderRequest},
     DatasetKind,
 };
 use eframe::egui;
@@ -16,6 +16,7 @@ pub fn draw_visualizations_menu(
     composition: &mut ViewportComposition,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    providers: &ProviderRegistry,
 ) {
     let visible = composition
         .layers
@@ -45,9 +46,10 @@ pub fn draw_visualizations_menu(
             });
             egui::ScrollArea::vertical()
                 .id_salt("viewport_visualizations")
-                .max_height((ui.ctx().content_rect().height() - 88.0).max(120.0))
+                .auto_shrink([false, true])
+                .max_height(popup_max_height(ui))
                 .show(ui, |ui| {
-                    draw_visualizations(ui, composition, snapshot, observation);
+                    draw_visualizations(ui, composition, snapshot, observation, providers);
                 });
         },
     );
@@ -58,6 +60,7 @@ fn draw_visualizations(
     composition: &mut ViewportComposition,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    providers: &ProviderRegistry,
 ) {
     let mut remove = None;
     let mut move_item = None;
@@ -66,10 +69,13 @@ fn draw_visualizations(
         ui.push_id(layer.id(), |ui| {
             ui.horizontal(|ui| {
                 let label = view_label(layer, snapshot);
-                ui.checkbox(&mut layer.visible, label);
+                ui.checkbox(&mut layer.visible, "");
+                ui.add(egui::Label::new(&label).truncate())
+                    .on_hover_text(&label);
                 crate::ui::menu::persistent(ui, "Configure", |ui| {
                     egui::ScrollArea::vertical()
-                        .max_height((ui.ctx().content_rect().height() - 64.0).max(120.0))
+                        .auto_shrink([false, true])
+                        .max_height(popup_max_height(ui))
                         .show(ui, |ui| {
                             draw_layer_options(
                                 ui,
@@ -91,7 +97,7 @@ fn draw_visualizations(
     } else if let Some((id, offset)) = move_item {
         composition.move_layer(id, offset);
     }
-    draw_add_menu(ui, composition, snapshot);
+    draw_add_menu(ui, composition, snapshot, providers);
 }
 
 fn draw_layer_options(
@@ -152,86 +158,31 @@ fn draw_add_menu(
     ui: &mut egui::Ui,
     composition: &mut ViewportComposition,
     snapshot: &UniverseSnapshot,
+    providers: &ProviderRegistry,
 ) {
     crate::ui::menu::persistent(ui, "Add visualization", |ui| {
         egui::ScrollArea::vertical()
             .id_salt("add_visualization_choices")
-            .max_height((ui.ctx().content_rect().height() - 64.0).max(120.0))
+            .auto_shrink([false, true])
+            .max_height(popup_max_height(ui))
             .show(ui, |ui| {
-                ui.collapsing("World", |ui| {
-                    draw_provider_choices(ui, ProviderId::CoordinateFrame, composition, snapshot);
-                });
-                ui.collapsing("Fields", |ui| {
-                    draw_field_choices(ui, composition, snapshot);
-                });
-                ui.collapsing("Phenomena", |ui| {
-                    let points =
-                        provider_config::default_request(ProviderId::PhenomenonPoints, snapshot);
-                    let vectors =
-                        provider_config::default_request(ProviderId::PhenomenonVectors, snapshot);
-                    if points.is_none() && vectors.is_none() {
-                        ui.weak("No 3D vector properties are available.");
-                    } else {
-                        if let Some(source) = points {
-                            draw_source_choice(
-                                ui,
-                                provider_config::source_label(&source, snapshot),
-                                source,
-                                composition,
-                            );
-                        }
-                        if let Some(source) = vectors {
-                            draw_source_choice(
-                                ui,
-                                provider_config::source_label(&source, snapshot),
-                                source,
-                                composition,
-                            );
-                        }
+                for category in ProviderCategory::ORDER {
+                    let choices = providers
+                        .iter()
+                        .filter(|provider| provider.category == category)
+                        .flat_map(|provider| (provider.choices)(snapshot))
+                        .collect::<Vec<_>>();
+                    if choices.is_empty() {
+                        continue;
                     }
-                });
-                ui.collapsing("Paths", |ui| {
-                    draw_provider_choices(ui, ProviderId::Trajectories, composition, snapshot);
-                });
-                ui.collapsing("Geometry", |ui| {
-                    draw_provider_choices(ui, ProviderId::SpatialGeometry, composition, snapshot);
-                });
+                    ui.collapsing(category.label(), |ui| {
+                        for (label, request) in choices {
+                            draw_source_choice(ui, label, request, composition);
+                        }
+                    });
+                }
             });
     });
-}
-
-fn draw_provider_choices(
-    ui: &mut egui::Ui,
-    provider: ProviderId,
-    composition: &mut ViewportComposition,
-    snapshot: &UniverseSnapshot,
-) {
-    let Some(source) = provider_config::default_request(provider, snapshot) else {
-        return;
-    };
-    draw_source_choice(
-        ui,
-        provider_config::source_label(&source, snapshot),
-        source,
-        composition,
-    );
-}
-
-fn draw_field_choices(
-    ui: &mut egui::Ui,
-    composition: &mut ViewportComposition,
-    snapshot: &UniverseSnapshot,
-) {
-    let mut found = false;
-    for field in &snapshot.fields {
-        if let Some(source) = provider_config::field_request(field) {
-            found = true;
-            draw_source_choice(ui, field.name.clone(), source, composition);
-        }
-    }
-    if !found {
-        ui.weak("No renderable Fields are available.");
-    }
 }
 
 fn draw_source_choice(
@@ -247,16 +198,11 @@ fn draw_source_choice(
 }
 
 fn default_method(kind: DatasetKind) -> Option<&'static super::MethodDescriptor> {
-    let id = match kind {
-        DatasetKind::CoordinateFrame => MethodId::Grid,
-        DatasetKind::WorldPoints => MethodId::Points,
-        DatasetKind::WorldVectors => MethodId::Vectors,
-        DatasetKind::WorldScalars => MethodId::Scalars,
-        DatasetKind::Trajectories => MethodId::Paths,
-        DatasetKind::SpatialGeometry => MethodId::Surfaces,
-        DatasetKind::StoredValues => return None,
-    };
-    (method(id).accepts == kind).then(|| method(id))
+    compatible_methods(kind).next()
+}
+
+fn popup_max_height(ui: &egui::Ui) -> f32 {
+    (ui.ctx().content_rect().height() - 96.0).clamp(80.0, 620.0)
 }
 
 fn draw_source_choice_with_method(

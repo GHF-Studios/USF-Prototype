@@ -80,13 +80,28 @@ pub struct WorkbenchApp {
     semantic_state_page: SemanticStatePage,
     workspace_layout: WorkspaceLayoutState,
     selections: [SelectionState; 6],
+    provider_registry: crate::ui::visualization::providers::ProviderRegistry,
 }
 
 impl WorkbenchApp {
     pub fn new(
+        session: WorkbenchSession,
+        inventory: DefinitionInventory,
+        scenarios: Vec<WorkbenchScenario>,
+    ) -> Self {
+        Self::new_with_provider_registry(
+            session,
+            inventory,
+            scenarios,
+            crate::ui::visualization::providers::ProviderRegistry::builtins(),
+        )
+    }
+
+    pub fn new_with_provider_registry(
         mut session: WorkbenchSession,
         inventory: DefinitionInventory,
         scenarios: Vec<WorkbenchScenario>,
+        provider_registry: crate::ui::visualization::providers::ProviderRegistry,
     ) -> Self {
         let initial_snapshot = session.observe();
         if let Some(scale) = scenarios
@@ -106,6 +121,7 @@ impl WorkbenchApp {
         viewport.composition =
             crate::ui::visualization::representations::default_universe_composition(
                 &initial_snapshot,
+                &provider_registry,
             );
         if let Some(extent) = initial_snapshot.spatial_extent {
             viewport.focus_extent(extent.center, extent.radius, 16.0 / 9.0);
@@ -128,6 +144,7 @@ impl WorkbenchApp {
             semantic_state_page: SemanticStatePage::default(),
             workspace_layout: WorkspaceLayoutState::default(),
             selections: std::array::from_fn(|_| SelectionState::default()),
+            provider_registry,
         }
     }
 }
@@ -243,10 +260,12 @@ impl WorkbenchApp {
                             Page::Fields => self
                                 .fields_page
                                 .view_for_toolbar(&self.inventory, &snapshot),
-                            Page::Phenomena => self.phenomena_page.view_for_toolbar(&snapshot),
-                            Page::SemanticState => {
-                                self.semantic_state_page.view_for_toolbar(&snapshot)
-                            }
+                            Page::Phenomena => self
+                                .phenomena_page
+                                .view_for_toolbar(&snapshot, &self.provider_registry),
+                            Page::SemanticState => self
+                                .semantic_state_page
+                                .view_for_toolbar(&snapshot, &self.provider_registry),
                         };
                         if let Some(view) = view {
                             if self.page == Page::SemanticState {
@@ -258,6 +277,7 @@ impl WorkbenchApp {
                                     selection,
                                     &snapshot,
                                     &mut view_observation,
+                                    &self.provider_registry,
                                 );
                             } else {
                                 crate::ui::viewport_toolbar::draw_controls(
@@ -266,6 +286,7 @@ impl WorkbenchApp {
                                     selection,
                                     &snapshot,
                                     self.session.context_mut(),
+                                    &self.provider_registry,
                                 );
                             }
                         }
@@ -426,6 +447,7 @@ impl WorkbenchApp {
                     observation,
                     selection,
                     &mut self.workspace_layout,
+                    &self.provider_registry,
                 );
             }
             Page::SemanticState => {
@@ -440,6 +462,7 @@ impl WorkbenchApp {
                         observation,
                         selection,
                         &mut self.workspace_layout,
+                        &self.provider_registry,
                     )
                     .map(|command| viewport_ui::PendingEdit {
                         command,
@@ -542,7 +565,10 @@ impl WorkbenchApp {
         self.selections = std::array::from_fn(|_| SelectionState::default());
         self.viewport = ViewState::default();
         self.viewport.composition =
-            crate::ui::visualization::representations::default_universe_composition(&snapshot);
+            crate::ui::visualization::representations::default_universe_composition(
+                &snapshot,
+                &self.provider_registry,
+            );
         if let Some(extent) = snapshot.spatial_extent {
             self.viewport
                 .focus_extent(extent.center, extent.radius, 16.0 / 9.0);

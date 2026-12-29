@@ -9,7 +9,10 @@ pub mod scalars;
 pub mod surfaces;
 pub mod vectors;
 
-use super::{provider_config, providers::ProviderRequest, DatasetKind, VisualizationData};
+use super::{
+    providers::{ProviderDefault, ProviderRegistry, ProviderRequest},
+    DatasetKind, VisualizationData,
+};
 use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
@@ -206,65 +209,43 @@ impl ViewportComposition {
 }
 
 /// Defaults are workbench presentation choices, separate from provider data.
-pub fn default_world_composition(snapshot: &UniverseSnapshot) -> ViewportComposition {
-    build_world_composition(snapshot, false)
+pub fn default_world_composition(
+    snapshot: &UniverseSnapshot,
+    providers: &ProviderRegistry,
+) -> ViewportComposition {
+    build_world_composition(snapshot, providers, false)
 }
 
 /// Universe starts with renderable computed Field sources as well as the
 /// Phenomena and trajectory layers used by other world views.
-pub fn default_universe_composition(snapshot: &UniverseSnapshot) -> ViewportComposition {
-    build_world_composition(snapshot, true)
+pub fn default_universe_composition(
+    snapshot: &UniverseSnapshot,
+    providers: &ProviderRegistry,
+) -> ViewportComposition {
+    build_world_composition(snapshot, providers, true)
 }
 
 fn build_world_composition(
     snapshot: &UniverseSnapshot,
+    providers: &ProviderRegistry,
     include_computed_fields: bool,
 ) -> ViewportComposition {
-    let mut defaults = vec![(ProviderRequest::CoordinateFrame, MethodId::Grid, true)];
-    if let Some(source) =
-        provider_config::default_request(super::providers::ProviderId::PhenomenonPoints, snapshot)
-    {
-        defaults.push((source, MethodId::Points, true));
-    }
-    if let Some(source) =
-        provider_config::default_request(super::providers::ProviderId::PhenomenonVectors, snapshot)
-    {
-        defaults.push((source, MethodId::Vectors, false));
-    }
-
-    if include_computed_fields {
-        if let Some(source) = provider_config::default_request(
-            super::providers::ProviderId::ComputedVectors,
-            snapshot,
-        ) {
-            defaults.push((source, MethodId::Vectors, true));
-        }
-        if let Some(source) = provider_config::default_request(
-            super::providers::ProviderId::ComputedScalars,
-            snapshot,
-        ) {
-            defaults.push((source, MethodId::Scalars, true));
-        }
-    }
-    defaults.push((
-        provider_config::default_request(super::providers::ProviderId::Trajectories, snapshot)
-            .expect("trajectories do not require a default source"),
-        MethodId::Paths,
-        true,
-    ));
-    if let Some(source) =
-        provider_config::default_request(super::providers::ProviderId::SpatialGeometry, snapshot)
-    {
-        defaults.push((source, MethodId::Surfaces, true));
-    }
-
-    let layers = defaults
-        .into_iter()
-        .map(|(source, method, visible)| {
-            let mut layer = ViewportLayer::new(source, method)
-                .expect("default source and representation are compatible");
-            layer.visible = visible;
-            layer
+    let layers = providers
+        .iter()
+        .filter(|provider| match provider.default_in {
+            ProviderDefault::Universe => include_computed_fields,
+            ProviderDefault::AllViews => true,
+        })
+        .flat_map(|provider| {
+            (provider.choices)(snapshot)
+                .into_iter()
+                .map(move |(_, source)| (provider, source))
+        })
+        .filter_map(|(provider, source)| {
+            let method = compatible_methods(source.kind()).next()?;
+            let mut layer = ViewportLayer::new(source, method.id).ok()?;
+            layer.visible = provider.visible_by_default;
+            Some(layer)
         })
         .collect();
     ViewportComposition { layers }

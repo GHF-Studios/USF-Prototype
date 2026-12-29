@@ -9,7 +9,6 @@ use eframe::egui;
 pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
     crate::ui::menu::toolbar(ui, "View", crate::ui::menu::ToolbarIcon::View, |ui| {
         ui.set_min_width(250.0);
-        ui.weak("Choose a world projection. Use the Camera menu to control the observer.");
         let initial_mode = view.mode;
         ui.separator();
         ui.horizontal(|ui| {

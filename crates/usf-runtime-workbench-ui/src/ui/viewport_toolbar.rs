@@ -1,7 +1,11 @@
 //! Shared toolbar for configurable world viewports.
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::selection::SelectionState;
-use crate::ui::{view_controls, viewport::ViewState, visualization::representations::controls};
+use crate::ui::{
+    view_controls,
+    viewport::ViewState,
+    visualization::{providers::ProviderRegistry, representations::controls},
+};
 use eframe::egui;
 
 pub fn draw_controls(
@@ -10,9 +14,61 @@ pub fn draw_controls(
     selection: &mut SelectionState,
     snapshot: &UniverseSnapshot,
     observation: &mut ObservationContext,
+    providers: &ProviderRegistry,
 ) {
+    if view.observed_scale != observation.scale {
+        view.observed_scale.clone_from(&observation.scale);
+        let extent = if observation.scale.as_deref() == Some("all") {
+            crate::ui::visualization::providers::scale_atlas_extent(snapshot)
+        } else {
+            observation
+                .scale
+                .as_deref()
+                .and_then(|scale| {
+                    crate::ui::visualization::providers::scale_extent(snapshot, scale)
+                })
+                .or(snapshot.spatial_extent)
+        };
+        if let Some(extent) = extent {
+            let rect = ui.ctx().content_rect();
+            view.focus_extent(
+                extent.center,
+                extent.radius,
+                rect.width() / rect.height().max(1.0),
+            );
+        }
+    }
+    crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {
+        ui.set_min_width(150.0);
+        let current = observation.scale.as_deref().unwrap_or("default");
+        ui.label(format!("Viewing: {current}"));
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("viewport_scale_choices")
+            .max_height((ui.ctx().content_rect().height() - 96.0).clamp(80.0, 620.0))
+            .show(ui, |ui| {
+                if ui
+                    .selectable_label(observation.scale.as_deref() == Some("all"), "All scales")
+                    .clicked()
+                {
+                    select_scale(observation, "all");
+                }
+                for scale in &snapshot.scales {
+                    if ui
+                        .selectable_label(observation.scale.as_deref() == Some(scale), scale)
+                        .clicked()
+                    {
+                        select_scale(observation, scale);
+                    }
+                }
+            });
+    });
     view_controls::draw_menu(ui, view);
     view_controls::draw_camera_menu(ui, view, selection, snapshot, observation);
     crate::ui::selection::draw_menu(ui, selection, observation, snapshot);
-    controls::draw_visualizations_menu(ui, &mut view.composition, snapshot, observation);
+    controls::draw_visualizations_menu(ui, &mut view.composition, snapshot, observation, providers);
+}
+
+fn select_scale(observation: &mut ObservationContext, scale: &str) {
+    observation.scale = Some(scale.to_owned());
 }

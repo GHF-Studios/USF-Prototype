@@ -27,7 +27,7 @@ pub fn show<R>(
             .layout(Layout::left_to_right(Align::Center)),
     );
     add_leading(&mut leading);
-    let result = add_contents(&mut content);
+    let result = egui::MenuBar::new().ui(&mut content, add_contents).inner;
 
     result
 }
