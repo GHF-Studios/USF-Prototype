@@ -118,6 +118,16 @@ universal policies imposed by USF Core or USF ECS.
   procedures. The Gravity Kernel copies those spherical procedures and rejects
   a nonzero uniform-density baseline because this gravity model has no finite
   domain or rule for turning that background into gravitational influence.
+  For each current POC Field, the exposed procedure set is the
+  canonical description of that Field's current content; `sample` evaluates
+  those procedures directly or through an acceleration structure built from
+  that same set. A derived index must be prepared from the candidate procedures
+  before the matching Field representation is accepted. Any approximation is
+  part of that Field's declared model: Mass density sampling remains exact,
+  while Gravity sampling uses exact direct interactions through 64 spherical
+  sources and Barnes–Hut aggregation for distant cells above that threshold.
+  This is a POC content invariant, not a Core requirement that it understand or
+  execute opaque procedure types.
 - The current POC has no temporary, unbacked runtime Field input. A
   `UniformSphere` procedure is accepted state synchronized with its
   `SphericalMass` Semantic State and PointMass manifestation; its removal is
