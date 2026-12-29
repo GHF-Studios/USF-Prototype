@@ -115,20 +115,7 @@ pub fn draw(
             Some(PointView {
                 id,
                 realization_id: item.point.realization_id,
-                scale: snapshot
-                    .phenomena
-                    .iter()
-                    .find(|phenomenon| {
-                        phenomenon.id == id
-                            && phenomenon.properties.iter().any(|property| {
-                                matches!(&property.value, InspectableValue::Vector(values)
-                                    if values.as_slice() == item.point.position)
-                            })
-                    })
-                    .map(|phenomenon| phenomenon.scale.clone())
-                    .or_else(|| Some(item.point.scale.clone()))
-                    .or_else(|| observation.scale.specific().map(str::to_owned))
-                    .unwrap_or_else(|| "0".into()),
+                scale: item.point.scale.clone(),
                 position: item.point.position,
                 source: item.point.source,
                 radius_pixels: item.radius_pixels,
