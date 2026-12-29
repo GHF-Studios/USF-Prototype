@@ -1,5 +1,5 @@
 //! Shared toolbar for configurable world viewports.
-use crate::runtime::{ObservationContext, UniverseSnapshot};
+use crate::runtime::{ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::ui::selection::SelectionState;
 use crate::ui::{
     view_controls,
@@ -18,12 +18,12 @@ pub fn draw_controls(
 ) {
     if view.observed_scale != observation.scale {
         view.observed_scale.clone_from(&observation.scale);
-        let extent = if observation.scale.as_deref() == Some("all") {
+        let extent = if observation.scale.is_all() {
             crate::ui::visualization::providers::scale_atlas_extent(snapshot)
         } else {
             observation
                 .scale
-                .as_deref()
+                .specific()
                 .and_then(|scale| {
                     crate::ui::visualization::providers::scale_extent(snapshot, scale)
                 })
@@ -40,7 +40,11 @@ pub fn draw_controls(
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {
         ui.set_min_width(150.0);
-        let current = observation.scale.as_deref().unwrap_or("default");
+        let current = match &observation.scale {
+            ScaleSelection::Default => "default",
+            ScaleSelection::All => "all scales",
+            ScaleSelection::Specific(scale) => scale,
+        };
         ui.label(format!("Viewing: {current}"));
         ui.separator();
         egui::ScrollArea::vertical()
@@ -48,14 +52,17 @@ pub fn draw_controls(
             .max_height((ui.ctx().content_rect().height() - 96.0).clamp(80.0, 620.0))
             .show(ui, |ui| {
                 if ui
-                    .selectable_label(observation.scale.as_deref() == Some("all"), "All scales")
+                    .selectable_label(observation.scale.is_all(), "All scales")
                     .clicked()
                 {
-                    select_scale(observation, "all");
+                    observation.scale = ScaleSelection::All;
                 }
                 for scale in &snapshot.scales {
                     if ui
-                        .selectable_label(observation.scale.as_deref() == Some(scale), scale)
+                        .selectable_label(
+                            observation.scale.specific() == Some(scale.as_str()),
+                            scale,
+                        )
                         .clicked()
                     {
                         select_scale(observation, scale);
@@ -70,5 +77,5 @@ pub fn draw_controls(
 }
 
 fn select_scale(observation: &mut ObservationContext, scale: &str) {
-    observation.scale = Some(scale.to_owned());
+    observation.scale = ScaleSelection::Specific(scale.to_owned());
 }

@@ -1,6 +1,6 @@
 use crate::runtime::{
     DefinitionInventory, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
-    UniverseSnapshot,
+    ScaleSelection, UniverseSnapshot,
 };
 
 /// A workbench session owns the host interaction handle and presentation context.
@@ -19,7 +19,7 @@ impl WorkbenchSession {
         Self {
             state,
             context: ObservationContext {
-                scale: Some("0".into()),
+                scale: ScaleSelection::Specific("0".into()),
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
@@ -88,7 +88,7 @@ impl WorkbenchSession {
     pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>) {
         self.state = state;
         self.context = ObservationContext {
-            scale: Some("0".into()),
+            scale: ScaleSelection::Specific("0".into()),
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
             selected_phenomenon: None,

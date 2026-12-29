@@ -1,5 +1,7 @@
 //! Scale browsing and the observation's current scale context.
-use crate::runtime::{FieldEntrySnapshot, FieldSnapshot, ObservationContext, UniverseSnapshot};
+use crate::runtime::{
+    FieldEntrySnapshot, FieldSnapshot, ObservationContext, ScaleSelection, UniverseSnapshot,
+};
 use crate::ui::workspace_layout::{self, WorkspaceLayoutState};
 use eframe::egui;
 
@@ -20,17 +22,20 @@ impl ScalesPage {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
                     if ui
-                        .selectable_label(observation.scale.as_deref() == Some("all"), "All scales")
+                        .selectable_label(observation.scale.is_all(), "All scales")
                         .clicked()
                     {
-                        observation.scale = Some("all".to_owned());
+                        observation.scale = ScaleSelection::All;
                     }
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
                     }
                     for scale in &snapshot.scales {
                         if ui
-                            .selectable_label(observation.scale.as_deref() == Some(scale), scale)
+                            .selectable_label(
+                                observation.scale.specific() == Some(scale.as_str()),
+                                scale,
+                            )
                             .clicked()
                         {
                             select_scale(observation, scale, snapshot);
@@ -55,8 +60,8 @@ impl ScalesPage {
                             ui.strong("Rate now");
                             ui.end_row();
                             for context in &snapshot.scale_contexts {
-                                let selected =
-                                    context.scale == selected_scale(snapshot, observation);
+                                let selected = Some(context.scale.as_str())
+                                    == selected_scale(snapshot, observation);
                                 if ui.selectable_label(selected, &context.scale).clicked() {
                                     select_scale(observation, &context.scale, snapshot);
                                 }
@@ -75,13 +80,13 @@ impl ScalesPage {
                 });
             let scale = selected_scale(snapshot, observation);
             ui.separator();
-            ui.heading(if scale == "all" {
+            ui.heading(if observation.scale.is_all() {
                 "All scales".to_owned()
             } else {
-                format!("Scale {scale}")
+                scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}"))
             });
-            if scale != "all" {
-                if let Some(context) = scale_context(snapshot, scale) {
+            if !observation.scale.is_all() {
+                if let Some(context) = scale.and_then(|scale| scale_context(snapshot, scale)) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(format!("Frame: {}", context.coordinate_frame));
                         ui.separator();
@@ -102,7 +107,9 @@ impl ScalesPage {
             let fields = snapshot
                 .fields
                 .iter()
-                .filter(|field| scale == "all" || field.scale == scale)
+                .filter(|field| {
+                    observation.scale.is_all() || scale.is_some_and(|scale| field.scale == scale)
+                })
                 .collect::<Vec<_>>();
             if fields.is_empty() {
                 ui.weak("No field values are exposed in this snapshot at the selected scale.");
@@ -112,14 +119,18 @@ impl ScalesPage {
                     .max_height(ui.available_height())
                     .show(ui, |ui| {
                         for field in fields {
-                            let title = if scale == "all" {
+                            let title = if observation.scale.is_all() {
                                 format!("S{} · {} · {}", field.scale, field.name, field.value_type)
                             } else {
                                 format!("{} · {}", field.name, field.value_type)
                             };
                             ui.collapsing(title, |ui| {
                                 ui.weak(&field.representation);
-                                let entries = field_entries_at_scale(field, scale);
+                                let entries = field_entries_at_scale(
+                                    field,
+                                    scale,
+                                    observation.scale.is_all(),
+                                );
                                 if entries.is_empty() {
                                     ui.weak(field_value_state(entries.len()));
                                 }
@@ -137,14 +148,18 @@ impl ScalesPage {
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
                 crate::ui::inspector::show(ui, "scale_inspector", |ui| {
-                    ui.strong(format!("Scale {}", selected_scale(snapshot, observation)));
+                    ui.strong(if observation.scale.is_all() {
+                        "All scales".into()
+                    } else {
+                        selected_scale(snapshot, observation)
+                            .map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}"))
+                    });
                     if snapshot.scales.is_empty() {
                         ui.weak("No scale is available.");
-                    } else if observation
-                        .scale
-                        .as_deref()
-                        .is_none_or(|scale| !snapshot.scales.contains(&scale.to_owned()))
-                    {
+                    } else if matches!(
+                        &observation.scale,
+                        ScaleSelection::Specific(scale) if !snapshot.scales.contains(scale)
+                    ) {
                         ui.colored_label(
                             egui::Color32::YELLOW,
                             "The selected scale is not present in the current snapshot.",
@@ -168,17 +183,17 @@ impl ScalesPage {
 fn selected_scale<'a>(
     snapshot: &'a UniverseSnapshot,
     observation: &'a ObservationContext,
-) -> &'a str {
-    observation
-        .scale
-        .as_deref()
-        .or_else(|| snapshot.scales.first().map(String::as_str))
-        .unwrap_or("none")
+) -> Option<&'a str> {
+    match &observation.scale {
+        ScaleSelection::Default => snapshot.scales.first().map(String::as_str),
+        ScaleSelection::All => None,
+        ScaleSelection::Specific(scale) => Some(scale),
+    }
 }
 
 fn select_scale(observation: &mut ObservationContext, scale: &str, snapshot: &UniverseSnapshot) {
     if snapshot.scales.iter().any(|available| available == scale) {
-        observation.scale = Some(scale.to_owned());
+        observation.scale = ScaleSelection::Specific(scale.to_owned());
     }
 }
 
@@ -202,9 +217,10 @@ fn field_value_state(entry_count: usize) -> &'static str {
 
 fn field_entries_at_scale<'a>(
     field: &'a FieldSnapshot,
-    scale: &str,
+    scale: Option<&str>,
+    all_scales: bool,
 ) -> Vec<&'a FieldEntrySnapshot> {
-    if scale == "all" || field.scale == scale {
+    if all_scales || scale.is_some_and(|scale| field.scale == scale) {
         field.entries.iter().collect()
     } else {
         Vec::new()

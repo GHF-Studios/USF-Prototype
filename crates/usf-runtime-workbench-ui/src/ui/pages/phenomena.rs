@@ -2,7 +2,7 @@
 //! Association labels are never interpreted as ontology.
 use crate::runtime::{
     DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, UniverseSnapshot,
+    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, ScaleSelection, UniverseSnapshot,
 };
 use crate::{
     ui::action_feedback::ActionFeedback,
@@ -165,7 +165,9 @@ impl PhenomenaPage {
                     .as_deref()
                     .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
                     .map_or(item.kind.as_str(), |ty| ty.name.as_str());
-                let scale_label = (observation.scale.as_deref() == Some("all"))
+                let scale_label = observation
+                    .scale
+                    .is_all()
                     .then(|| format!(" · S{}", item.scale))
                     .unwrap_or_default();
                 let label = format!(
@@ -192,7 +194,7 @@ impl PhenomenaPage {
                             selection.select_only(item.id);
                         }
                         observation.selected_phenomenon = selection.focused();
-                        observation.scale = Some(item.scale.clone());
+                        observation.scale = ScaleSelection::Specific(item.scale.clone());
                     }
                 });
             }

@@ -1,6 +1,6 @@
 use crate::runtime::{
-    InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, SpatialGeometrySnapshot,
-    UniverseSnapshot,
+    InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, ScaleSelection,
+    SpatialGeometrySnapshot, UniverseSnapshot,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
@@ -17,6 +17,12 @@ const POINT_RADIUS: f32 = 8.0;
 const GIZMO_WORLD_LENGTH: f64 = 1.4;
 const GIZMO_HIT_RADIUS: f32 = 9.0;
 const MIN_GIZMO_PIXELS: f32 = 10.0;
+
+fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
+    selection
+        .specific()
+        .is_none_or(|selected| selected == scale)
+}
 
 use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
 
@@ -115,7 +121,7 @@ pub fn draw(
                     })
                     .map(|phenomenon| phenomenon.scale.clone())
                     .or_else(|| Some(item.point.scale.clone()))
-                    .or_else(|| observation.scale.clone())
+                    .or_else(|| observation.scale.specific().map(str::to_owned))
                     .unwrap_or_else(|| "0".into()),
                 position: item.point.position,
                 source: item.point.source,
@@ -195,7 +201,7 @@ pub fn draw(
 
     if let Some(selected) = observation.selected_phenomenon {
         if let Some(point) = points.iter().find(|point| {
-            point.id == selected && observation.scale.as_deref() == Some(point.scale.as_str())
+            point.id == selected && scale_selection_matches(&observation.scale, &point.scale)
         }) {
             draw_gizmo(&painter, rect, view, point.position);
         }
@@ -249,7 +255,7 @@ fn draw_scale_context_hud(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
 ) {
-    if observation.scale.as_deref() == Some("all") {
+    if observation.scale.is_all() {
         painter.text(
             rect.left_top() + Vec2::new(12.0, 28.0),
             egui::Align2::LEFT_TOP,
@@ -265,7 +271,7 @@ fn draw_scale_context_hud(
     let Some(scale) = snapshot
         .scale_contexts
         .iter()
-        .find(|scale| observation.scale.as_deref() == Some(scale.scale.as_str()))
+        .find(|scale| observation.scale.specific() == Some(scale.scale.as_str()))
     else {
         return;
     };
@@ -317,20 +323,15 @@ fn handle_input(
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
-            if let Some((id, scale)) = hit_geometry(
-                pointer,
-                geometry,
-                observation.scale.as_deref(),
-                snapshot,
-                view,
-                rect,
-            ) {
+            if let Some((id, scale)) =
+                hit_geometry(pointer, geometry, &observation.scale, snapshot, view, rect)
+            {
                 observation.selected_phenomenon = Some(id);
-                observation.scale = Some(scale);
+                observation.scale = ScaleSelection::Specific(scale);
             } else {
                 if let Some(point) = hit_point(pointer, points, view, rect) {
                     observation.selected_phenomenon = Some(point.id);
-                    observation.scale = Some(point.scale.clone());
+                    observation.scale = ScaleSelection::Specific(point.scale.clone());
                 } else {
                     observation.selected_phenomenon = None;
                 }
@@ -342,7 +343,7 @@ fn handle_input(
         if let Some(pointer) = pointer {
             let selected_mass = observation.selected_phenomenon.and_then(|id| {
                 points.iter().find(|mass| {
-                    mass.id == id && observation.scale.as_deref() == Some(mass.scale.as_str())
+                    mass.id == id && scale_selection_matches(&observation.scale, &mass.scale)
                 })
             });
             if let Some(mass) = selected_mass {
@@ -510,16 +511,21 @@ fn handle_input(
 fn hit_geometry(
     pointer: Pos2,
     geometry: &[SpatialGeometrySnapshot],
-    selected_scale: Option<&str>,
+    scale_selection: &ScaleSelection,
     snapshot: &UniverseSnapshot,
     view: &ViewState,
     rect: Rect,
 ) -> Option<(PhenomenonId, String)> {
-    let offsets = (selected_scale == Some("all"))
+    let offsets = scale_selection
+        .is_all()
         .then(|| crate::ui::visualization::providers::scale_chart_offsets(snapshot));
     geometry
         .iter()
-        .filter(|mesh| selected_scale.is_none_or(|scale| scale == "all" || mesh.scale == scale))
+        .filter(|mesh| {
+            scale_selection
+                .specific()
+                .is_none_or(|scale| mesh.scale == scale)
+        })
         .filter(|mesh| {
             mesh.triangles.iter().any(|triangle| {
                 let Some(points) = triangle

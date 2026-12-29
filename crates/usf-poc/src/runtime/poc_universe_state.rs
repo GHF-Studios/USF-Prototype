@@ -6,7 +6,7 @@ use usf_core::{
     definition::DefinitionInventory,
     runtime::{
         InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
-        RuntimeError, UniverseSnapshot,
+        RuntimeError, ScaleSelection, UniverseSnapshot,
     },
 };
 use usf_core::{UniverseDefinition, UniverseState};
@@ -81,9 +81,10 @@ impl PocUniverseState {
     }
 
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
-        let label = match context.scale.as_deref() {
-            Some(value) => value.parse::<i32>().ok()?,
-            None => POC_SCALE.label(),
+        let label = match &context.scale {
+            ScaleSelection::Specific(value) => value.parse::<i32>().ok()?,
+            ScaleSelection::Default => POC_SCALE.label(),
+            ScaleSelection::All => return None,
         };
         let scale = PocScale::new(label);
         self.definition.scale_content(scale).map(|_| scale)

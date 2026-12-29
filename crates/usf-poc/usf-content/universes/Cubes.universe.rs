@@ -71,7 +71,7 @@ impl CubeUniverseDefinition {
         let detail_scale = PocScale::new(if cosmic {
             0
         } else if fractal {
-            -1
+            -35
         } else {
             0
         });
@@ -83,26 +83,104 @@ impl CubeUniverseDefinition {
                 parent: (label < root_scale.label()).then(|| PocScale::new(label + 1)),
             })
             .collect::<Vec<_>>();
-        let mut manifestations = vec![CubeManifestationDefinition {
-            scale: root_scale,
-            name: if cosmic { "Cosmic cube" } else { "Cube" }.into(),
-            procedure: procedure(root_id, "root-coarse", [0.0; 3], [1.0; 3]),
-        }];
+        let mut manifestations = Vec::new();
         let mut relations = Vec::new();
 
-        if cosmic || fractal {
-            let detail_half_extent = if cosmic { [0.5; 3] } else { [10.0; 3] };
+        if fractal {
+            let child_half_extent = 0.1;
+            let mut next_child_id = 2;
+
+            for scale in &scales {
+                let label = scale.scale.label();
+                let root_half_extent = if cosmic && scale.scale == root_scale {
+                    1.0
+                } else if cosmic {
+                    0.5
+                } else {
+                    1.0
+                };
+                let child_center = root_half_extent + child_half_extent;
+                manifestations.push(CubeManifestationDefinition {
+                    scale: scale.scale,
+                    name: if scale.scale == root_scale {
+                        if cosmic { "Cosmic cube" } else { "Cube" }.into()
+                    } else {
+                        format!("Cube refinement · S{label}")
+                    },
+                    procedure: procedure(
+                        root_id,
+                        format!("root-s{label}"),
+                        [0.0; 3],
+                        [root_half_extent; 3],
+                    ),
+                });
+
+                for (index, offset) in [
+                    [child_center, 0.0, 0.0],
+                    [-child_center, 0.0, 0.0],
+                    [0.0, child_center, 0.0],
+                    [0.0, -child_center, 0.0],
+                    [0.0, 0.0, child_center],
+                    [0.0, 0.0, -child_center],
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let id = PhenomenonId::new(next_child_id);
+                    next_child_id += 1;
+                    manifestations.push(CubeManifestationDefinition {
+                        scale: scale.scale,
+                        name: format!("S{label} attached cube {}", index + 1),
+                        procedure: procedure(
+                            id,
+                            format!("attached-s{label}-{index}"),
+                            offset,
+                            [child_half_extent; 3],
+                        ),
+                    });
+                    relations.push(CubePhenomenonRelation {
+                        kind: CubeRelationKind::PartOf,
+                        source: id,
+                        target: root_id,
+                        source_scale: scale.scale,
+                        target_scale: scale.scale,
+                        source_region_in_target: None,
+                    });
+                }
+            }
+
+            for pair in scales.windows(2) {
+                let finer = pair[1].scale;
+                let coarser = pair[0].scale;
+                let finer_half_extent = if cosmic { 0.5 } else { 1.0 };
+                let local_to_parent =
+                    10_f64.powi(finer.label() - coarser.label()) * finer_half_extent;
+                relations.push(CubePhenomenonRelation {
+                    kind: CubeRelationKind::Refines,
+                    source: root_id,
+                    target: root_id,
+                    source_scale: finer,
+                    target_scale: coarser,
+                    source_region_in_target: Some(ScaleRegion {
+                        center_in_target: [0.0; 3],
+                        half_extent_in_target: [local_to_parent; 3],
+                    }),
+                });
+            }
+        } else {
+            manifestations.push(CubeManifestationDefinition {
+                scale: root_scale,
+                name: if cosmic { "Cosmic cube" } else { "Cube" }.into(),
+                procedure: procedure(root_id, "root-coarse", [0.0; 3], [1.0; 3]),
+            });
+        }
+
+        if cosmic && !fractal {
             manifestations.push(CubeManifestationDefinition {
                 scale: detail_scale,
-                name: if cosmic {
-                    "Bounded S0 region"
-                } else {
-                    "Finer cube representation"
-                }
-                .into(),
-                procedure: procedure(root_id, "root-detail", [0.0; 3], detail_half_extent),
+                name: "Bounded S0 region".into(),
+                procedure: procedure(root_id, "root-detail", [0.0; 3], [0.5; 3]),
             });
-            let parent_half_extent = if cosmic { [5.0e-36; 3] } else { [1.0; 3] };
             relations.push(CubePhenomenonRelation {
                 kind: CubeRelationKind::Refines,
                 source: root_id,
@@ -111,45 +189,9 @@ impl CubeUniverseDefinition {
                 target_scale: root_scale,
                 source_region_in_target: Some(ScaleRegion {
                     center_in_target: [0.0; 3],
-                    half_extent_in_target: parent_half_extent,
+                    half_extent_in_target: [5.0e-36; 3],
                 }),
             });
-        }
-
-        if fractal {
-            let child_half_extent = if cosmic { 0.1 } else { 1.0 };
-            let center = if cosmic { 0.6 } else { 11.0 };
-            for (index, offset) in [
-                [center, 0.0, 0.0],
-                [-center, 0.0, 0.0],
-                [0.0, center, 0.0],
-                [0.0, -center, 0.0],
-                [0.0, 0.0, center],
-                [0.0, 0.0, -center],
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let id = PhenomenonId::new(index as u64 + 2);
-                manifestations.push(CubeManifestationDefinition {
-                    scale: detail_scale,
-                    name: format!("Attached cube {}", index + 1),
-                    procedure: procedure(
-                        id,
-                        format!("attached-{index}"),
-                        offset,
-                        [child_half_extent; 3],
-                    ),
-                });
-                relations.push(CubePhenomenonRelation {
-                    kind: CubeRelationKind::PartOf,
-                    source: id,
-                    target: root_id,
-                    source_scale: detail_scale,
-                    target_scale: detail_scale,
-                    source_region_in_target: None,
-                });
-            }
         }
 
         Self {
@@ -175,11 +217,11 @@ impl CubeUniverseDefinition {
                 "A coarse cosmic cube with one bounded, scale-linked S0 region."
             }
             CubeSceneKind::CosmicFractal => {
-                "A bounded S0 refinement plus six separately identified attached cubes."
+                "A 36-scale recursive cube pattern from S35 through S0."
             }
             CubeSceneKind::OrdinarySolid => "One metre-scale cube with no dynamics.",
             CubeSceneKind::OrdinaryFractal => {
-                "A cube with a finer same-identity representation and six attached Phenomena."
+                "A 36-scale recursive cube pattern from S0 through S-35."
             }
         }
     }

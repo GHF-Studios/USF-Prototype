@@ -5,8 +5,8 @@ use usf_core::field::{Field, FieldId, FieldInstance};
 use usf_core::runtime::{
     FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
     InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,
-    PhenomenonSnapshot, ScaleObservationContext, SemanticStateSnapshot, SemanticSubjectParticipant,
-    SemanticSubjectSnapshot, SpatialExtent, UniverseSnapshot,
+    PhenomenonSnapshot, ScaleObservationContext, ScaleSelection, SemanticStateSnapshot,
+    SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent, UniverseSnapshot,
 };
 
 use crate::{
@@ -29,6 +29,9 @@ use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITIO
 use crate::usf_content::universes::poc::PocScale;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
+    if context.scale.is_all() {
+        return all_scales_snapshot(state);
+    }
     let scale = state
         .selected_scale(context)
         .unwrap_or_else(|| state.definition.scale_domains()[0]);
@@ -77,6 +80,33 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
             transition.gravity_baseline_acceleration(),
         ),
     }
+}
+
+fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
+    let scales = state.definition.scale_domains();
+    let first = *scales
+        .first()
+        .expect("a running POC Universe has at least one scale");
+    let mut context = ObservationContext::default();
+    context.scale = ScaleSelection::Specific(first.label().to_string());
+    let mut combined = snapshot(state, &context);
+
+    for scale in scales.iter().copied().skip(1) {
+        context.scale = ScaleSelection::Specific(scale.label().to_string());
+        let next = snapshot(state, &context);
+        combined.fields.extend(next.fields);
+        combined
+            .field_contributions
+            .extend(next.field_contributions);
+        combined.semantic_states.extend(next.semantic_states);
+        combined.mechanism_states.extend(next.mechanism_states);
+        combined.phenomena.extend(next.phenomena);
+        combined.trajectories.extend(next.trajectories);
+    }
+    combined.selected_scale = None;
+    combined.spatial_extent = None;
+    combined.status = format!("{} · all {} scale domains", combined.status, scales.len());
+    combined
 }
 
 fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {

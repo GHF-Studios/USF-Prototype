@@ -1,4 +1,4 @@
-use crate::runtime::UniverseSnapshot;
+use crate::runtime::{ScaleSelection, UniverseSnapshot};
 use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
 use eframe::egui::{pos2, Pos2, Rect, Vec2};
@@ -44,7 +44,7 @@ struct SubjectCameraPreference {
 pub struct ViewState {
     pub mode: ViewMode,
     /// Scale presentation currently framed by this viewport.
-    pub observed_scale: Option<String>,
+    pub observed_scale: ScaleSelection,
     pub cursor_locked: bool,
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
@@ -71,7 +71,7 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             mode: ViewMode::Perspective,
-            observed_scale: None,
+            observed_scale: ScaleSelection::Default,
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,

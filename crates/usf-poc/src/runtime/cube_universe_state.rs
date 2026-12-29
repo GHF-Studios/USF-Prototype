@@ -11,8 +11,8 @@ use usf_core::{
         FieldContributionSnapshot, FieldProcedureSnapshot, FieldSnapshot, InspectableValue,
         ObservationContext, PhenomenonPropertySnapshot, PhenomenonRelationSnapshot,
         PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
-        ScaleObservationContext, SemanticStateSnapshot, SemanticSubjectSnapshot, SpatialExtent,
-        SpatialGeometrySnapshot, UniverseSnapshot,
+        ScaleObservationContext, ScaleSelection, SemanticStateSnapshot, SemanticSubjectSnapshot,
+        SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
     Classifier, UniverseState,
 };
@@ -80,9 +80,9 @@ impl CubeUniverseState {
     }
 
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
-        match context.scale.as_deref() {
-            Some("all") => None,
-            Some(label) => label
+        match &context.scale {
+            ScaleSelection::All => None,
+            ScaleSelection::Specific(label) => label
                 .parse::<i32>()
                 .ok()
                 .map(PocScale::new)
@@ -93,19 +93,21 @@ impl CubeUniverseState {
                         .any(|entry| entry.scale == *scale)
                 })
                 .or_else(|| self.definition.scales.first().map(|entry| entry.scale)),
-            None => self.definition.scales.first().map(|entry| entry.scale),
+            ScaleSelection::Default => self.definition.scales.first().map(|entry| entry.scale),
         }
     }
 
     fn selected_scales(&self, context: &ObservationContext) -> Vec<PocScale> {
-        match context.scale.as_deref() {
-            Some("all") => self
+        match &context.scale {
+            ScaleSelection::All => self
                 .definition
                 .scales
                 .iter()
                 .map(|entry| entry.scale)
                 .collect(),
-            _ => self.selected_scale(context).into_iter().collect(),
+            ScaleSelection::Default | ScaleSelection::Specific(_) => {
+                self.selected_scale(context).into_iter().collect()
+            }
         }
     }
 
@@ -530,13 +532,12 @@ impl RuntimeAccess for CubeUniverseState {
             .flat_map(|&scale| states_for_scale(self.app.world(), scale))
             .collect::<Vec<_>>();
         let spatial_extent = aggregate_extent(&geometry);
-        let mut scales = vec!["all".to_owned()];
-        scales.extend(
-            self.definition
-                .scales
-                .iter()
-                .map(|item| item.scale.label().to_string()),
-        );
+        let scales = self
+            .definition
+            .scales
+            .iter()
+            .map(|item| item.scale.label().to_string())
+            .collect();
         UniverseSnapshot {
             seed: self.seed,
             update_count: self.update_count,

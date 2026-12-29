@@ -720,7 +720,7 @@ fn provide_with_camera(
                     .unwrap_or(0.0)
             });
             let camera = camera_position.unwrap_or(boom_origin);
-            if context.scale.as_deref() == Some("all") {
+            if context.scale.is_all() {
                 let offsets = scale_chart_offsets(snapshot);
                 let mut lines = Vec::new();
                 for (scale, offset) in offsets {
@@ -759,8 +759,10 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let offsets =
-                (context.scale.as_deref() == Some("all")).then(|| scale_chart_offsets(snapshot));
+            let offsets = context
+                .scale
+                .is_all()
+                .then(|| scale_chart_offsets(snapshot));
             Dataset::WorldPoints(
                 points(snapshot, property_id)?
                     .into_iter()
@@ -779,8 +781,10 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let offsets =
-                (context.scale.as_deref() == Some("all")).then(|| scale_chart_offsets(snapshot));
+            let offsets = context
+                .scale
+                .is_all()
+                .then(|| scale_chart_offsets(snapshot));
             let mut samples = vectors(snapshot, position_property_id, property_id)?;
             samples
                 .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
@@ -818,7 +822,7 @@ fn provide_with_camera(
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            let all_scales = selected_address.is_none() && context.scale.as_deref() == Some("all");
+            let all_scales = selected_address.is_none() && context.scale.is_all();
             let scales = if all_scales {
                 snapshot
                     .scale_contexts
@@ -834,7 +838,7 @@ fn provide_with_camera(
             } else {
                 vec![selected_address
                     .as_deref()
-                    .or(context.scale.as_deref())
+                    .or(context.scale.specific())
                     .unwrap_or("0")]
             };
             let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
@@ -892,7 +896,7 @@ fn provide_with_camera(
         }
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
-            if context.scale.as_deref() == Some("all") {
+            if context.scale.is_all() {
                 let offsets = scale_chart_offsets(snapshot);
                 for path in &mut paths {
                     let offset = offsets.get(&path.snapshot.scale).copied().unwrap_or(0.0);
@@ -906,7 +910,7 @@ fn provide_with_camera(
             Dataset::Trajectories(paths)
         }
         ProviderRequest::SpatialGeometry => {
-            let all_scales = context.scale.as_deref() == Some("all");
+            let all_scales = context.scale.is_all();
             let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
             if all_scales {
                 description = "All-scale atlas. Each scale-local chart is spaced apart for inspection; the spacing is display-only.".into();
@@ -919,8 +923,8 @@ fn provide_with_camera(
                     .filter(|mesh| {
                         context
                             .scale
-                            .as_deref()
-                            .is_none_or(|scale| scale == "all" || mesh.scale == scale)
+                            .specific()
+                            .is_none_or(|scale| mesh.scale == scale)
                     })
                     .map(|snapshot| SpatialGeometry {
                         display_offset: [

@@ -497,7 +497,7 @@ impl FieldsPage {
         let response = &frame.response;
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();
-        let all_scale_composition = if observation.scale.as_deref() == Some("all") {
+        let all_scale_composition = if observation.scale.is_all() {
             let mut composition = view.clone();
             if let Some(layer_id) = self.browser_layer {
                 if let Some(layer) = composition

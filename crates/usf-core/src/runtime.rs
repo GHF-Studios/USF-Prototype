@@ -6,10 +6,35 @@ use crate::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseS
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObservationContext {
-    pub scale: Option<String>,
+    /// Scale-view scope. `All` is an observation mode, never a scale domain.
+    pub scale: ScaleSelection,
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ScaleSelection {
+    /// Let the active content choose its normal observation scale.
+    #[default]
+    Default,
+    /// Compose observations from every declared scale domain.
+    All,
+    /// Observe one exact content-defined scale label.
+    Specific(String),
+}
+
+impl ScaleSelection {
+    pub fn specific(&self) -> Option<&str> {
+        match self {
+            Self::Specific(scale) => Some(scale),
+            Self::Default | Self::All => None,
+        }
+    }
+
+    pub fn is_all(&self) -> bool {
+        matches!(self, Self::All)
+    }
 }
 
 /// Observation and mutation operations exposed by one authored Universe.

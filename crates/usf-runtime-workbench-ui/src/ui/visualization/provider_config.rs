@@ -268,8 +268,7 @@ fn draw_computed_field(
         *address = explicit.then(|| {
             observation
                 .scale
-                .as_deref()
-                .filter(|scale| *scale != "all")
+                .specific()
                 .or_else(|| snapshot.scales.first().map(String::as_str))
                 .unwrap_or("0")
                 .to_owned()

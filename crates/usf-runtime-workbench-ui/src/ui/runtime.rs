@@ -1,5 +1,5 @@
 use super::WorkbenchScenario;
-use crate::runtime::{DefinitionInventory, ObservationContext, UniverseSnapshot};
+use crate::runtime::{DefinitionInventory, ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::{
     ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
@@ -114,7 +114,7 @@ impl WorkbenchApp {
                     .any(|available| available == scale)
             })
         {
-            session.context_mut().scale = Some(scale.to_owned());
+            session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
         }
         let initial_snapshot = session.observe();
         let mut viewport = ViewState::default();
@@ -559,7 +559,7 @@ impl WorkbenchApp {
                 .iter()
                 .any(|available| available == scale)
         }) {
-            self.session.context_mut().scale = Some(scale.to_owned());
+            self.session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
         }
         let snapshot = self.session.observe();
 
@@ -597,10 +597,24 @@ fn draw_universe_browse(
     crate::ui::browser::Browser::new("universe_browse").show(ui, |ui| {
         ui.label("Scale");
         egui::ComboBox::from_id_salt("universe_scale")
-            .selected_text(observation.scale.as_deref().unwrap_or("0"))
+            .selected_text(match &observation.scale {
+                ScaleSelection::Default => "0",
+                ScaleSelection::All => "All scales",
+                ScaleSelection::Specific(scale) => scale,
+            })
             .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(observation.scale.is_all(), "All scales")
+                    .clicked()
+                {
+                    observation.scale = ScaleSelection::All;
+                }
                 for scale in &snapshot.scales {
-                    ui.selectable_value(&mut observation.scale, Some(scale.clone()), scale);
+                    ui.selectable_value(
+                        &mut observation.scale,
+                        ScaleSelection::Specific(scale.clone()),
+                        scale,
+                    );
                 }
             });
         ui.separator();
