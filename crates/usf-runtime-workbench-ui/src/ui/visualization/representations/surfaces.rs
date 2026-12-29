@@ -4,6 +4,8 @@ use crate::ui::visualization::Dataset;
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use std::collections::BTreeMap;
 
+const MIN_PROJECTED_FILL_THICKNESS: f32 = 0.75;
+
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Surfaces,
     label: "Surfaces",
@@ -87,10 +89,10 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                 continue;
             };
             let area = projected_area(&points);
-            // A projected triangle collapses toward a line at grazing angles.
-            // Filling these nearly zero-area polygons can produce long wedges
-            // when the 2D painter blends the front and back faces together.
-            if area <= 0.2 {
+            // A face viewed edge-on can still have a large area because one
+            // projected edge is very long. Reject thin fills by their width,
+            // not just by total area, while retaining the actual mesh edges.
+            if area <= 0.2 || projected_fill_thickness(&points) < MIN_PROJECTED_FILL_THICKNESS {
                 continue;
             }
             projected.push((camera_depth(&world, context.view), points));
@@ -179,6 +181,20 @@ fn projected_area(points: &[Pos2]) -> f32 {
         .map(|(a, b)| a.x * b.y - a.y * b.x)
         .sum::<f32>();
     twice_area.abs() * 0.5
+}
+
+fn projected_fill_thickness(points: &[Pos2]) -> f32 {
+    let longest_edge = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .take(points.len())
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0_f32, f32::max);
+    if longest_edge > 0.0 {
+        projected_area(points) / longest_edge
+    } else {
+        0.0
+    }
 }
 
 fn camera_depth(points: &[[f64; 3]], view: &crate::ui::viewport::ViewState) -> f64 {
