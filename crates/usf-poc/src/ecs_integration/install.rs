@@ -2,14 +2,14 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation},
     WorldMut,
+    semantic::{AcceptedSemanticState, FieldRepresentation},
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
     runtime::transition::{
-        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
+        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
     },
     usf_content::{
         phenomena::point_mass::PointMass,
@@ -100,7 +100,7 @@ pub(crate) fn install(
         canonical_step: definition.content().canonical_step,
         scales: definition.scale_domains().to_vec(),
         relations: definition.scale_relations().to_vec(),
-        content: definition
+        parents: definition
             .scale_domains()
             .iter()
             .map(|&scale| {
@@ -109,7 +109,20 @@ pub(crate) fn install(
                     definition
                         .scale_content(scale)
                         .expect("validated scale domain has content")
-                        .clone(),
+                        .parent,
+                )
+            })
+            .collect(),
+        spacetime: definition
+            .scale_domains()
+            .iter()
+            .map(|&scale| {
+                (
+                    scale,
+                    definition
+                        .scale_content(scale)
+                        .expect("validated scale domain has content")
+                        .spacetime,
                 )
             })
             .collect(),

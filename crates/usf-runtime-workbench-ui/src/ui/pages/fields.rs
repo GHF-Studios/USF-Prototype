@@ -333,17 +333,28 @@ impl FieldsPage {
                     ui.label("No Fields are installed at this scale.");
                 }
                 for field in &snapshot.fields {
-                    ui.push_id(("field", field.id.as_str()), |ui| {
+                    ui.push_id(("field", field.scale.as_str(), field.id.as_str()), |ui| {
                         let computed = choices.iter().find(|choice| {
-                            matches!(choice, SourceChoice::Computed { field_id, .. } if field_id == &field.id)
+                            matches!(
+                                choice,
+                                SourceChoice::Computed {
+                                    field_id,
+                                    address,
+                                    ..
+                                } if field_id == &field.id && address == &field.scale
+                            )
                         });
                         if let Some(choice) = computed {
                             let label = format!("{} · {}", field.name, field.value_type);
-                            let response = ui.selectable_label(self.selected.as_ref() == Some(choice), label);
+                            let response =
+                                ui.selectable_label(self.selected.as_ref() == Some(choice), label);
                             if response.clicked() {
                                 self.select(choice.clone());
                             }
-                            response.on_hover_text(format!("Scale {} · {}", field.scale, field.representation));
+                            response.on_hover_text(format!(
+                                "Scale {} · {}",
+                                field.scale, field.representation
+                            ));
                         }
                         let details_label = if computed.is_some() {
                             "Field details".to_owned()
@@ -369,25 +380,27 @@ impl FieldsPage {
                         .map_or_else(|| contribution.field_id.clone(), |field| field.name.clone());
                     ui.push_id(
                         (contribution.field_id.as_str(), contribution.scale.as_str()),
-                        |ui| ui.collapsing(field_name, |ui| {
-                        if contribution.procedures.is_empty() {
-                            ui.weak("This Field exposes no procedures.");
-                        }
-                        for procedure in &contribution.procedures {
-                            ui.collapsing(format!("Procedure {}", procedure.id), |ui| {
-                                value_view::draw_read_only(ui, &procedure.value, 4);
-                                if procedure.id != "root-baseline"
-                                    && ui.small_button("Remove contribution").clicked()
-                                {
-                                    pending.push(RuntimeCommand::RemoveFieldContribution {
-                                        field_id: contribution.field_id.clone(),
-                                        scale: contribution.scale.clone(),
-                                        procedure_id: procedure.id.clone(),
+                        |ui| {
+                            ui.collapsing(field_name, |ui| {
+                                if contribution.procedures.is_empty() {
+                                    ui.weak("This Field exposes no procedures.");
+                                }
+                                for procedure in &contribution.procedures {
+                                    ui.collapsing(format!("Procedure {}", procedure.id), |ui| {
+                                        value_view::draw_read_only(ui, &procedure.value, 4);
+                                        if procedure.id != "root-baseline"
+                                            && ui.small_button("Remove contribution").clicked()
+                                        {
+                                            pending.push(RuntimeCommand::RemoveFieldContribution {
+                                                field_id: contribution.field_id.clone(),
+                                                scale: contribution.scale.clone(),
+                                                procedure_id: procedure.id.clone(),
+                                            });
+                                        }
                                     });
                                 }
-                            });
-                        }
-                        }),
+                            })
+                        },
                     );
                 }
             }
@@ -616,13 +629,16 @@ fn computed_choices(
             } else {
                 return None;
             };
+            Some((definition.id.as_str(), provider))
+        })
+        .flat_map(|(field_id, provider)| {
             snapshot
                 .fields
                 .iter()
-                .find(|field| field.id == definition.id)
-                .map(|field| SourceChoice::Computed {
-                    provider,
-                    field_id: definition.id.clone(),
+                .filter(move |field| field.id == field_id)
+                .map(move |field| SourceChoice::Computed {
+                    provider: provider.clone(),
+                    field_id: field_id.to_owned(),
                     address: field.scale.clone(),
                 })
         })

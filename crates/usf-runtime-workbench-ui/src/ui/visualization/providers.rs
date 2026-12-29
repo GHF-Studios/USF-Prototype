@@ -697,15 +697,9 @@ fn provide_with_camera(
                     .unwrap_or(0.0)
             });
             let camera = camera_position.unwrap_or(boom_origin);
-            if context.scale.is_all() {
-                // A composite has one active local observer. Drawing a full
-                // 3D grid for every scale produced tens of thousands of lines
-                // per repaint and made the view unusable; the active chart's
-                // grid is the useful one while nested geometry supplies context.
-                Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
-            } else {
-                Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
-            }
+            // The grid belongs to the active local observer chart, including
+            // composite views; nested geometry supplies the other scale context.
+            Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
         }
         ProviderRequest::StoredField { field_id, address } => {
             let value = field_value(snapshot, field_id, address)?.clone();

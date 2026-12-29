@@ -271,6 +271,13 @@ universal policies imposed by USF Core or USF ECS.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.
+- At tick start, accepted mass Semantic State, orbital Semantic State, and
+  Mass Field procedures are gathered in one read-only ECS pass. The transition
+  may prepare candidates from those snapshots, but it does not publish any of
+  them until the existing POC publication path has validated the complete
+  transition. The ECS composition resource stores only scale topology and
+  spacetime metadata needed by execution; it does not retain a second clone of
+  the authored per-scale content.
 - One POC transition prepares per-identity mass Upsert/Remove changes. Each
   Upsert carries its accepted Semantic-State value and matching Field
   procedure; the Phenomenon bundle is derived from that accepted value. The

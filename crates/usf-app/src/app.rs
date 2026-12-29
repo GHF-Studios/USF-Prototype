@@ -25,6 +25,7 @@ pub enum AppLifecycleState {
 pub struct App {
     pub(crate) inner: bevy_app::App,
     plugins: Vec<Arc<dyn Plugin>>,
+    building_plugins: Vec<core::any::TypeId>,
     finished_plugins: bool,
     cleaned_plugins: bool,
     cleanup_on_drop: bool,
@@ -66,6 +67,7 @@ impl App {
         Self {
             inner,
             plugins: Vec::new(),
+            building_plugins: Vec::new(),
             finished_plugins: false,
             cleaned_plugins: false,
             cleanup_on_drop: false,
@@ -79,15 +81,27 @@ impl App {
             !self.finished_plugins,
             "plugins cannot be added after app setup is finished"
         );
-        if plugin.is_unique()
-            && self
-                .plugins
-                .iter()
-                .any(|added| added.plugin_type_id() == plugin.plugin_type_id())
-        {
+        let plugin_type = plugin.plugin_type_id();
+        let already_added = self
+            .plugins
+            .iter()
+            .any(|added| added.plugin_type_id() == plugin_type);
+        if plugin.is_unique() && already_added {
             panic!("plugin `{}` may only be added once", plugin.name());
         }
+        if self.building_plugins.contains(&plugin_type) {
+            panic!(
+                "plugin `{}` cannot be added recursively while building",
+                plugin.name()
+            );
+        }
+        // Mark before calling user plugin code: `build` can add dependencies,
+        // including a cycle back to this plugin. The in-progress mark is part
+        // of the app's registration state until `build` returns.
+        self.building_plugins.push(plugin_type);
         plugin.build(self);
+        let removed = self.building_plugins.pop();
+        debug_assert_eq!(removed, Some(plugin_type));
         self.plugins.push(Arc::new(plugin));
         self
     }
@@ -106,6 +120,7 @@ impl App {
         self.plugins
             .iter()
             .any(|plugin| plugin.plugin_type_id() == expected)
+            || self.building_plugins.contains(&expected)
     }
 
     pub fn add_systems<L: ScheduleTarget, M>(
@@ -368,6 +383,7 @@ impl App {
             let mut app = App {
                 inner,
                 plugins,
+                building_plugins: Vec::new(),
                 finished_plugins: true,
                 cleaned_plugins: false,
                 cleanup_on_drop: true,

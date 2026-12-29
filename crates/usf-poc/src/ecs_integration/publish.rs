@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use usf_app::App;
 use usf_core::{phenomenon::PhenomenonId, semantic_state::SemanticStateId};
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation},
     Entity, TableStorage, WorldMut, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation},
 };
 
 use crate::{
     runtime::transition::{
-        prepare_scale_field_instances, MassParticipantChange, PreparedFieldInstances,
-        PreparedPocTransition, RelatedScaleGravityInput,
+        MassParticipantChange, PreparedFieldInstances, PreparedPocTransition,
+        RelatedScaleGravityInput, prepare_scale_field_instances,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -343,14 +343,10 @@ pub(crate) fn publish_transition(
                 (candidate_scale, bodies)
             })
             .collect::<BTreeMap<_, _>>();
-        super::schedule::validate_scale_relations(
+        super::scale_relations::validate_scale_relations(
             &candidate_bodies,
             &composition.relations,
-            &composition
-                .content
-                .iter()
-                .map(|(&candidate_scale, content)| (candidate_scale, content.spacetime))
-                .collect(),
+            &composition.spacetime,
             canonical_epoch,
         )?;
         let transition = world
@@ -361,8 +357,8 @@ pub(crate) fn publish_transition(
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
         let current_procedures = current_mass_procedures(&world, scale)?;
         let next_procedures = prepared.procedures_after(&current_procedures)?;
-        let scale_content = composition
-            .content
+        let scale_mapping = composition
+            .spacetime
             .get(&scale)
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
         let parent_relation = composition
@@ -376,15 +372,15 @@ pub(crate) fn publish_transition(
             .zip(parent_procedures.as_deref())
             .map(|(relation, parent_procedures)| {
                 let parent_mapping = composition
-                    .content
+                    .spacetime
                     .get(&relation.aggregate_scale)
-                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?
-                    .spacetime;
+                    .copied()
+                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
                 Ok::<_, OrbitalTransitionError>(RelatedScaleGravityInput {
                     relation,
                     parent_procedures,
                     parent_mapping,
-                    detail_mapping: scale_content.spacetime,
+                    detail_mapping: *scale_mapping,
                     canonical_epoch,
                 })
             })
@@ -409,8 +405,8 @@ pub(crate) fn publish_transition(
             .iter()
             .filter(|relation| relation.aggregate_scale == scale)
         {
-            let detail_content = composition
-                .content
+            let detail_mapping = composition
+                .spacetime
                 .get(&relation.detail_scale)
                 .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
             let detail_transition = world
@@ -421,8 +417,8 @@ pub(crate) fn publish_transition(
             let related_scale = RelatedScaleGravityInput {
                 relation,
                 parent_procedures: &next_procedures,
-                parent_mapping: scale_content.spacetime,
-                detail_mapping: detail_content.spacetime,
+                parent_mapping: *scale_mapping,
+                detail_mapping: *detail_mapping,
                 canonical_epoch,
             };
             let (_, gravity_field) = prepare_scale_field_instances(

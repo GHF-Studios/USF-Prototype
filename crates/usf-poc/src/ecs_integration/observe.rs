@@ -9,8 +9,8 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     Entity, EntityRef, TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::{
@@ -52,6 +52,89 @@ pub(crate) fn point_masses_from_semantics(
         .collect::<Vec<_>>();
     masses.sort_by_key(PointMassBody::id);
     masses
+}
+
+/// Accepted inputs for one POC transition, gathered in a single ECS read pass.
+/// These are snapshots of accepted state; the transition coordinator remains
+/// the only authority that prepares and publishes their next state.
+pub(crate) struct PocScaleSnapshot {
+    pub(crate) masses: Vec<PointMassBody>,
+    pub(crate) orbital_semantic: Option<OrbitalSemanticStateInstance>,
+    pub(crate) mass_procedures: Option<Vec<MassContribution>>,
+}
+
+/// Gather all declared scales together so the tick pays for one world walk,
+/// rather than one walk per participant type and scale.
+pub(crate) fn transition_snapshots(
+    world: &WorldRef<'_>,
+    scales: &[PocScale],
+) -> Result<BTreeMap<PocScale, PocScaleSnapshot>, OrbitalTransitionError> {
+    let mut snapshots = scales
+        .iter()
+        .copied()
+        .map(|scale| {
+            (
+                scale,
+                PocScaleSnapshot {
+                    masses: Vec::new(),
+                    orbital_semantic: None,
+                    mass_procedures: None,
+                },
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    for entity in world.entities() {
+        let entity = world.entity(entity);
+        let Some(scale) = entity
+            .get::<PocScaleMembership, TableStorage>()
+            .map(|membership| membership.0)
+            .filter(|scale| snapshots.contains_key(scale))
+        else {
+            continue;
+        };
+        let snapshot = snapshots
+            .get_mut(&scale)
+            .expect("scale was checked against the snapshot set");
+
+        if let Some(accepted) =
+            entity.get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()
+        {
+            snapshot.masses.push(PointMassBody::new(
+                *accepted.state().subject(),
+                *accepted.state().state(),
+            ));
+        }
+        if let Some(accepted) = entity.get::<
+            AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>,
+            TableStorage,
+        >() {
+            let expected_id = SemanticStateId::new(format!(
+                "orbital-classification/scale-{}",
+                scale.label()
+            ));
+            if accepted.state().id() == &expected_id {
+                if snapshot.orbital_semantic.is_some() {
+                    return Err(OrbitalTransitionError::SemanticStateNotInstalled);
+                }
+                snapshot.orbital_semantic = Some(accepted.state().clone());
+            }
+        }
+        if let Some(field) = entity.get::<FieldRepresentation<MassField>, TableStorage>() {
+            if field.id() == &FieldId::new(MassField::DEFINITION_ID) {
+                if snapshot.mass_procedures.is_some() {
+                    return Err(OrbitalTransitionError::FieldRepresentationChanged);
+                }
+                snapshot.mass_procedures =
+                    Some(field.representation().contributions().copied().collect());
+            }
+        }
+    }
+
+    for snapshot in snapshots.values_mut() {
+        snapshot.masses.sort_by_key(PointMassBody::id);
+    }
+    Ok(snapshots)
 }
 
 pub(crate) fn point_mass_names(
@@ -234,7 +317,10 @@ pub(crate) fn current_mass_procedures(
     world: &WorldRef<'_>,
     scale: PocScale,
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
-    let field = field_instance::<MassField>(world, MassField::DEFINITION_ID, scale)
+    let entity = field_entity::<MassField>(world, MassField::DEFINITION_ID, scale)?;
+    let entity = world.entity(entity);
+    let field = entity
+        .get::<FieldRepresentation<MassField>, TableStorage>()
         .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
     Ok(field.representation().contributions().copied().collect())
 }
