@@ -10,6 +10,7 @@
 
 - [x] Keep Fields, Semantic State, and Phenomena distinct while allowing one authored cause to affect more than one layer.
 - [x] Keep Field values/procedures separate from Phenomenon instances; a Mass Field is not a container of PointMass Phenomena.
+- [x] Keep Box Field procedure identity independent of Phenomenon identity. The accepted realization composition binds a classified Box procedure to its authored Phenomenon; the Field procedure itself describes only its chart-local geometry.
 - [x] Keep the POC's preparation and accepted publication boundary as the place that checks and publishes linked Field, Semantic-State, Phenomenon, and mechanism changes.
 - [x] Make the two-mass startup an explicit POC cross-layer creation: authored Phenomenon name plus a Mass Field procedure; classify the procedure into accepted spherical-mass Semantic State; materialize the Phenomenon from that accepted result.
 - [x] Keep a distinct Field-originating procedure path available for classification without a pre-authored rich creation.

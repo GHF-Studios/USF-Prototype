@@ -111,7 +111,6 @@ impl PocUniverseState {
         for addition in additions {
             let procedure = BoxProcedure {
                 id: format!("cube-realization-{}", addition.realization.get()),
-                phenomenon_id: addition.phenomenon,
                 chart_id: addition.chart_id,
                 center: addition.center,
                 half_extent: addition.half_extent,
@@ -120,6 +119,7 @@ impl PocUniverseState {
                 addition.realization,
                 addition.scale,
                 addition.name.clone(),
+                addition.phenomenon,
                 &procedure,
             );
             procedures.push(procedure);

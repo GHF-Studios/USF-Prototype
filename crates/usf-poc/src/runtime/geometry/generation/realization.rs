@@ -220,7 +220,6 @@ impl PocUniverseState {
                 || !planned_realizations.insert(child.realization)
                 || !(BoxProcedure {
                     id: format!("cube-realization-{}", child.realization.get()),
-                    phenomenon_id: child.phenomenon,
                     chart_id: child.chart,
                     center: child.local_center,
                     half_extent: child.local_half_extent,

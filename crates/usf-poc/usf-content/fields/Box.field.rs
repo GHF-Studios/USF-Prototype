@@ -16,7 +16,6 @@ pub struct BoxAddress {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxProcedure {
     pub id: String,
-    pub phenomenon_id: usf_core::PhenomenonId,
     pub chart_id: SpatialChartId,
     pub center: [f64; 3],
     pub half_extent: [f64; 3],

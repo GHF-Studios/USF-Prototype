@@ -147,6 +147,7 @@ fn prepare_cube_realization(
     realization: RealizationId,
     scale: PocScale,
     name: String,
+    phenomenon: PhenomenonId,
     procedure: &BoxProcedure,
 ) -> (
     CubeRealization,
@@ -154,11 +155,10 @@ fn prepare_cube_realization(
     CubeRealizationName,
     GeometryMesh,
 ) {
-    let phenomenon = procedure.phenomenon_id;
     let accepted = classify_box_procedure(procedure);
     let semantic =
         solid_geometry::instance(phenomenon, realization, scale.label(), accepted.clone());
-    let (name, mesh) = cube::manifestation(phenomenon, procedure.chart_id, name, &accepted);
+    let (name, mesh) = cube::manifestation(procedure.chart_id, name, &accepted);
     let realization = CubeRealization {
         id: realization,
         phenomenon,

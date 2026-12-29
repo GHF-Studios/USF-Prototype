@@ -41,19 +41,17 @@ pub struct CubeRealization {
 pub struct RealizationSubject(pub RealizationId);
 
 pub fn manifestation(
-    id: PhenomenonId,
     chart_id: SpatialChartId,
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
 ) -> (CubeRealizationName, GeometryMesh) {
-    let procedure = crate::usf_content::fields::boxes::BoxProcedure {
+    let (vertices, triangles) = crate::usf_content::fields::boxes::BoxProcedure {
         id: geometry.procedure_id.clone(),
-        phenomenon_id: id,
         chart_id,
         center: geometry.center,
         half_extent: geometry.half_extent,
-    };
-    let (vertices, triangles) = procedure.mesh();
+    }
+    .mesh();
     (
         CubeRealizationName(name),
         GeometryMesh {

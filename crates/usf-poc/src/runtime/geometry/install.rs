@@ -34,8 +34,13 @@ pub(crate) fn install(app: &mut App, definition: &CubeContent, scales: &[PocScal
             .iter()
             .filter(|item| item.scale == scale.scale)
         {
-            let (realization, state, name, mesh) =
-                prepare_cube_realization(item.id, scale.scale, item.name.clone(), &item.procedure);
+            let (realization, state, name, mesh) = prepare_cube_realization(
+                item.id,
+                scale.scale,
+                item.name.clone(),
+                item.phenomenon,
+                &item.procedure,
+            );
             world.spawn((realization, name, mesh));
             world.spawn((
                 RealizationSubject(item.id),

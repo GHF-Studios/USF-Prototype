@@ -192,7 +192,6 @@ impl CubeContent {
                     format!("Bounded cube region · S{}", scale.label())
                 },
                 procedure: procedure(
-                    root_id,
                     chart,
                     format!("root-s{}", scale.label()),
                     [0.0; 3],
@@ -271,7 +270,6 @@ impl CubeContent {
                     scale: detail_scale,
                     name: format!("Cube partition · region {}", octant + 1),
                     procedure: procedure(
-                        phenomenon,
                         chart,
                         format!("partition-{}", octant + 1),
                         [0.0; 3],
@@ -328,7 +326,6 @@ const fn identity_basis() -> [[f64; 3]; 3] {
 }
 
 fn procedure(
-    phenomenon_id: PhenomenonId,
     chart_id: SpatialChartId,
     id: impl Into<String>,
     center: [f64; 3],
@@ -336,7 +333,6 @@ fn procedure(
 ) -> BoxProcedure {
     BoxProcedure {
         id: id.into(),
-        phenomenon_id,
         chart_id,
         center,
         half_extent,

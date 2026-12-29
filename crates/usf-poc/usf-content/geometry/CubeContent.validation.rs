@@ -103,7 +103,6 @@ impl CubeContent {
                 || item.scale.label() < self.generation.generation_floor.label()
                 || charts.get(&item.chart_id) != Some(&item.scale)
                 || !item.procedure.is_valid()
-                || item.procedure.phenomenon_id != item.phenomenon
                 || !realization_ids.insert(item.id)
                 || !realization_keys.insert(item.id)
             {
