@@ -10,8 +10,8 @@ use usf_ecs::{
 
 use crate::{
     runtime::transition::{
-        prepare_field_instances, MassParticipantChange, PreparedFieldInstances,
-        PreparedPocTransition,
+        prepare_scale_field_instances, MassParticipantChange, PreparedFieldInstances,
+        PreparedPocTransition, RelatedScaleGravityInput,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -365,42 +365,35 @@ pub(crate) fn publish_transition(
             .content
             .get(&scale)
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
-        let parent_environment = composition
+        let parent_relation = composition
             .relations
             .iter()
-            .find(|relation| relation.detail_scale == scale)
-            .map(|relation| {
-                let parent_contributions =
-                    current_mass_procedures(&world, relation.aggregate_scale)?;
+            .find(|relation| relation.detail_scale == scale);
+        let parent_procedures = parent_relation
+            .map(|relation| current_mass_procedures(&world, relation.aggregate_scale))
+            .transpose()?;
+        let parent_scale = parent_relation
+            .zip(parent_procedures.as_deref())
+            .map(|(relation, parent_procedures)| {
                 let parent_mapping = composition
                     .content
                     .get(&relation.aggregate_scale)
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?
                     .spacetime;
-                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
+                Ok::<_, OrbitalTransitionError>(RelatedScaleGravityInput {
                     relation,
-                    &parent_contributions,
-                    &next_procedures,
+                    parent_procedures,
                     parent_mapping,
-                    scale_content.spacetime,
+                    detail_mapping: scale_content.spacetime,
                     canonical_epoch,
-                    transition.settings(),
-                    transition.gravity_baseline_acceleration(),
-                )
-                .map_err(OrbitalTransitionError::Gravity)
+                })
             })
             .transpose()?;
-        let fields = prepare_field_instances(
+        let fields = prepare_scale_field_instances(
             &next_procedures,
-            parent_environment
-                .as_ref()
-                .map_or(&[][..], |environment| environment.procedures.as_slice()),
+            parent_scale,
             transition.mass_baseline_density(),
-            parent_environment
-                .as_ref()
-                .map_or(transition.gravity_baseline_acceleration(), |environment| {
-                    environment.baseline_acceleration
-                }),
+            transition.gravity_baseline_acceleration(),
             transition.settings(),
             prepared.coordinator.active_model(),
         )
@@ -425,23 +418,18 @@ pub(crate) fn publish_transition(
                 .and_then(|resource| resource.0.get(&relation.detail_scale))
                 .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
             let detail_procedures = current_mass_procedures(&world, relation.detail_scale)?;
-            let environment =
-                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
-                    relation,
-                    &next_procedures,
-                    &detail_procedures,
-                    scale_content.spacetime,
-                    detail_content.spacetime,
-                    canonical_epoch,
-                    detail_transition.settings(),
-                    detail_transition.gravity_baseline_acceleration(),
-                )
-                .map_err(OrbitalTransitionError::Gravity)?;
-            let (_, gravity_field) = prepare_field_instances(
+            let related_scale = RelatedScaleGravityInput {
+                relation,
+                parent_procedures: &next_procedures,
+                parent_mapping: scale_content.spacetime,
+                detail_mapping: detail_content.spacetime,
+                canonical_epoch,
+            };
+            let (_, gravity_field) = prepare_scale_field_instances(
                 &detail_procedures,
-                &environment.procedures,
+                Some(related_scale),
                 detail_transition.mass_baseline_density(),
-                environment.baseline_acceleration,
+                detail_transition.gravity_baseline_acceleration(),
                 detail_transition.settings(),
                 detail_transition.coordinator().active_model(),
             )

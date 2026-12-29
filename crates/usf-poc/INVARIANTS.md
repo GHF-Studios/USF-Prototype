@@ -150,20 +150,28 @@ universal policies imposed by USF Core or USF ECS.
   the observation and rescanning a settled view on every repaint. The service
   cache check precedes construction of its temporary ECS lookup index. When a
   pass budget truncates visible work, round-robin scheduling gives later
-  expandable parents a turn on a subsequent service pass.
+  expandable parents a turn on a subsequent service pass. A demand keeps
+  per-demand sweep progress until one complete expandable-inventory pass has
+  been considered; otherwise a no-op view larger than the budget could never
+  settle after the cursor wrapped.
 - Expandable parents are durable work inventory, not queue entries competing
   with their child tasks for a fixed number of frontier slots. The content's
   resident-realization limit bounds generated resident realizations. Candidate
-  discovery and planning still scan the expandable inventory before the
-  schedule applies its per-pass parent-selection budget; that budget bounds
-  selected/expanded candidates, not how many parents are considered. If
-  residency is full, demanded children remain eligible for a later pass. The
-  unchanged view may cache that no-op result because accepted state/residency
-  mutations invalidate the key; off-view eviction or a later edit therefore
-  causes reconsideration.
-  A saturated unchanged view must be cached even when undispatched candidate
-  parents remain; only work deferred by the per-pass budget should schedule
-  another identical-demand pass.
+  parent tasks are selected from the expandable inventory by a round-robin
+  cursor before view transformation and child planning; a new demand starts at
+  its nearest expandable chart ancestor so unrelated earlier IDs do not delay
+  the active view's direct refinement. The pass budget bounds parent tasks.
+  Per-demand progress records the number of unvisited inventory entries, so a
+  no-op view can settle after one complete sweep even when the inventory is
+  larger than one budget. Building the temporary ECS
+  index and checking eviction still scale with resident entities. If residency
+  is full, demanded children remain eligible for a later pass. The unchanged
+  view may cache that no-op result because accepted state/residency mutations
+  invalidate the key; off-view eviction or a later edit therefore causes
+  reconsideration.
+  A saturated unchanged view may be cached immediately because no remaining
+  generated resident slot can admit children. Otherwise, an unchanged view is
+  cached only after its complete inventory sweep has been considered.
 - View eviction removes only residency, so deterministic content recipes may
   recreate those realizations when demanded again. An explicit runtime removal
   of generated content records a run-local suppression so the parent recipe

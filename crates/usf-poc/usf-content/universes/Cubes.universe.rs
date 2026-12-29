@@ -1,6 +1,6 @@
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::universes::poc::PocScale;
-use usf_core::{PhenomenonId, RealizationId, runtime::ViewDemand};
+use usf_core::{runtime::ViewDemand, PhenomenonId, RealizationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CubeSceneKind {
@@ -8,6 +8,39 @@ pub enum CubeSceneKind {
     CosmicFractal,
     OrdinarySolid,
     OrdinaryFractal,
+}
+
+impl CubeSceneKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::CosmicSolid => "Cosmic solid cube",
+            Self::CosmicFractal => "Cosmic fractal cube",
+            Self::OrdinarySolid => "Ordinary solid cube",
+            Self::OrdinaryFractal => "Ordinary fractal cube",
+        }
+    }
+
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::CosmicSolid => "A coarse cosmic cube with one bounded, scale-linked S0 region.",
+            Self::CosmicFractal => {
+                "A bounded recursive cube-face proof across the full S35 through S-35 ancestry."
+            }
+            Self::OrdinarySolid => {
+                "A metre-scale cube divided into eight intrinsic cube Phenomena."
+            }
+            Self::OrdinaryFractal => {
+                "A recursive cube-face proof beginning at S0 inside S+35 through S-35 ancestry."
+            }
+        }
+    }
+
+    pub const fn initial_scale(self) -> Option<&'static str> {
+        match self {
+            Self::CosmicSolid | Self::CosmicFractal => Some("0"),
+            Self::OrdinarySolid | Self::OrdinaryFractal => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -310,12 +343,7 @@ impl CubeUniverseDefinition {
     }
 
     pub fn name(&self) -> &'static str {
-        match self.kind {
-            CubeSceneKind::CosmicSolid => "Cosmic solid cube",
-            CubeSceneKind::CosmicFractal => "Cosmic fractal cube",
-            CubeSceneKind::OrdinarySolid => "Ordinary solid cube",
-            CubeSceneKind::OrdinaryFractal => "Ordinary fractal cube",
-        }
+        self.kind.name()
     }
 
     /// The content-authored geometric recipe for one generation. Each result
@@ -382,20 +410,7 @@ impl CubeUniverseDefinition {
     }
 
     pub fn description(&self) -> &'static str {
-        match self.kind {
-            CubeSceneKind::CosmicSolid => {
-                "A coarse cosmic cube with one bounded, scale-linked S0 region."
-            }
-            CubeSceneKind::CosmicFractal => {
-                "A bounded recursive cube-face proof across the full S35 through S-35 ancestry."
-            }
-            CubeSceneKind::OrdinarySolid => {
-                "A metre-scale cube divided into eight intrinsic cube Phenomena."
-            }
-            CubeSceneKind::OrdinaryFractal => {
-                "A recursive cube-face proof beginning at S0 inside S+35 through S-35 ancestry."
-            }
-        }
+        self.kind.description()
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {

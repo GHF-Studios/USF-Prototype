@@ -221,6 +221,7 @@ impl CubeUniverseState {
             if streaming.generated_parent.contains_key(&realization_id) {
                 std::sync::Arc::make_mut(&mut streaming.pinned).insert(realization_id);
             }
+            streaming.pending_view_service = None;
             streaming.last_view_service = None;
         }
         Ok(())

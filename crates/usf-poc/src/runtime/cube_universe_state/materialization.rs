@@ -151,6 +151,7 @@ impl CubeUniverseState {
             .world_mut()
             .get_resource_mut::<CubeStreamingState>()
         {
+            streaming.pending_view_service = None;
             streaming.last_view_service = None;
         }
         self.spatial_chart_mappings.retain(|mapping| {

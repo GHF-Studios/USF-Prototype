@@ -159,6 +159,7 @@ impl CubeUniverseState {
                 && !removed_logical.contains(&relation.source)
                 && !removed_logical.contains(&relation.target)
         });
+        next_streaming.pending_view_service = None;
         next_streaming.last_view_service = None;
         self.app.world_mut().insert_resource(next_streaming);
         Ok(())

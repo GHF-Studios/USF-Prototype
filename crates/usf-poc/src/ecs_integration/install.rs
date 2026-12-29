@@ -2,13 +2,15 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    WorldMut,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    WorldMut,
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
-    runtime::transition::{PocTransitionState, prepare_field_instances},
+    runtime::transition::{
+        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
+    },
     usf_content::{
         phenomena::point_mass::PointMass,
         universes::poc::{PocScale, PocScaleMembership, PocUniverseDefinition, PocUniverseError},
@@ -56,7 +58,7 @@ pub(crate) fn install(
         let mass_states = transition
             .classify_initial_procedures(procedures)
             .map_err(PocUniverseError::InvalidMassProcedure)?;
-        let related_environment = definition
+        let related_scale = definition
             .scale_relations()
             .iter()
             .find(|relation| relation.detail_scale == scale)
@@ -68,29 +70,19 @@ pub(crate) fn install(
                     .scale_content(relation.aggregate_scale)
                     .expect("validated aggregate scale exists")
                     .spacetime;
-                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
+                RelatedScaleGravityInput {
                     relation,
-                    parent,
-                    procedures,
+                    parent_procedures: parent,
                     parent_mapping,
-                    content.spacetime,
-                    0.0,
-                    definition.settings_at(scale),
-                    content.fields.gravity_baseline_acceleration,
-                )
-            })
-            .transpose()
-            .map_err(PocUniverseError::InvalidFieldConfiguration)?;
-        let (mass_field, gravity_field) = prepare_field_instances(
+                    detail_mapping: content.spacetime,
+                    canonical_epoch: 0.0,
+                }
+            });
+        let (mass_field, gravity_field) = prepare_scale_field_instances(
             procedures,
-            related_environment
-                .as_ref()
-                .map_or(&[][..], |environment| environment.procedures.as_slice()),
+            related_scale,
             content.fields.mass_baseline_density,
-            related_environment.as_ref().map_or(
-                content.fields.gravity_baseline_acceleration,
-                |environment| environment.baseline_acceleration,
-            ),
+            content.fields.gravity_baseline_acceleration,
             definition.settings_at(scale),
             ActiveModel::SoftenedNBody,
         )

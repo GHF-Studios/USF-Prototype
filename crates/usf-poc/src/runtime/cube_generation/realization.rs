@@ -221,6 +221,7 @@ impl CubeUniverseState {
                     Arc::make_mut(&mut streaming.expandable).insert(child.realization, child_depth);
                 }
             }
+            streaming.pending_view_service = None;
             streaming.last_view_service = None;
         }
         Ok(expanded_any)

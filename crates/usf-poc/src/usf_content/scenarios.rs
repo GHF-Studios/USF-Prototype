@@ -17,10 +17,7 @@ pub enum PocScenario {
     TwoMassDemo,
     SolarSystem,
     NestedEarthMoon,
-    CosmicSolidCube,
-    CosmicFractalCube,
-    OrdinarySolidCube,
-    OrdinaryFractalCube,
+    Cube(CubeSceneKind),
 }
 
 impl PocScenario {
@@ -28,10 +25,10 @@ impl PocScenario {
         Self::NestedEarthMoon,
         Self::TwoMassDemo,
         Self::SolarSystem,
-        Self::CosmicSolidCube,
-        Self::CosmicFractalCube,
-        Self::OrdinarySolidCube,
-        Self::OrdinaryFractalCube,
+        Self::Cube(CubeSceneKind::CosmicSolid),
+        Self::Cube(CubeSceneKind::CosmicFractal),
+        Self::Cube(CubeSceneKind::OrdinarySolid),
+        Self::Cube(CubeSceneKind::OrdinaryFractal),
     ];
 
     pub const fn name(self) -> &'static str {
@@ -39,10 +36,7 @@ impl PocScenario {
             Self::TwoMassDemo => "Two-mass demonstration",
             Self::SolarSystem => "Solar System · 36 bodies",
             Self::NestedEarthMoon => "Nested Earth–Moon scales",
-            Self::CosmicSolidCube => "Cosmic cube · bounded S0 region",
-            Self::CosmicFractalCube => "Cosmic fractal cube",
-            Self::OrdinarySolidCube => "Ordinary solid cube",
-            Self::OrdinaryFractalCube => "Ordinary fractal cube",
+            Self::Cube(kind) => kind.name(),
         }
     }
 
@@ -55,30 +49,15 @@ impl PocScenario {
             Self::NestedEarthMoon => {
                 "Sun and Earth–Moon aggregate at the parent scale; Earth and Moon evolve in a kilometre/second child domain whose local clock advances faster within each fixed host step."
             }
-            Self::CosmicSolidCube => "A Scale 35 cube with a bounded linked Scale 0 region.",
-            Self::CosmicFractalCube => "A view-streamed, recursively six-face branching cube hierarchy across S+35 through S0.",
-            Self::OrdinarySolidCube => "One metre-scale cube with editable analytical geometry.",
-            Self::OrdinaryFractalCube => "A view-streamed cube hierarchy beginning at S0 inside S+35 through S-35 ancestry.",
+            Self::Cube(kind) => kind.description(),
         }
     }
 
     pub fn runtime(self, seed: u64) -> Box<dyn RuntimeAccess> {
         match self {
-            Self::CosmicSolidCube => Box::new(CubeUniverseState::new(
+            Self::Cube(kind) => Box::new(CubeUniverseState::new(
                 seed,
-                CubeUniverseDefinition::scenario(CubeSceneKind::CosmicSolid),
-            )),
-            Self::CosmicFractalCube => Box::new(CubeUniverseState::new(
-                seed,
-                CubeUniverseDefinition::scenario(CubeSceneKind::CosmicFractal),
-            )),
-            Self::OrdinarySolidCube => Box::new(CubeUniverseState::new(
-                seed,
-                CubeUniverseDefinition::scenario(CubeSceneKind::OrdinarySolid),
-            )),
-            Self::OrdinaryFractalCube => Box::new(CubeUniverseState::new(
-                seed,
-                CubeUniverseDefinition::scenario(CubeSceneKind::OrdinaryFractal),
+                CubeUniverseDefinition::scenario(kind),
             )),
             Self::TwoMassDemo => Box::new(
                 two_mass_demo::definition()
@@ -100,8 +79,9 @@ impl PocScenario {
 
     pub const fn initial_scale(self) -> Option<&'static str> {
         match self {
-            Self::NestedEarthMoon | Self::CosmicSolidCube | Self::CosmicFractalCube => Some("0"),
-            _ => None,
+            Self::NestedEarthMoon => Some("0"),
+            Self::Cube(kind) => kind.initial_scale(),
+            Self::TwoMassDemo | Self::SolarSystem => None,
         }
     }
 }

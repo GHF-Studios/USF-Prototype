@@ -11,7 +11,7 @@ mod realization;
 mod residency;
 
 use super::*;
-use usf_app::{App, Schedule, exclusive_system};
+use usf_app::{exclusive_system, App, Schedule};
 use usf_core::runtime::ViewDemand;
 use usf_ecs::{Entity, ScheduleLabel, WorldMut};
 
@@ -45,6 +45,10 @@ pub(super) struct CubeStreamingState {
     /// Round-robin position for bounded view servicing. This is scheduling
     /// state, not simulation state or a change to the tick schedule.
     last_scheduled_parent: Option<RealizationId>,
+    /// Progress through one demand's inventory scan. Without this, a demand
+    /// with more parents than the per-pass budget could never settle: each
+    /// pass would see unselected inventory and restart its no-op decision.
+    pub(super) pending_view_service: Option<PendingViewService>,
     pub(super) last_view_service: Option<ViewServiceKey>,
 }
 
@@ -53,6 +57,12 @@ pub(super) struct ViewServiceKey {
     demand: ViewDemand,
     anchor: RealizationId,
     requested_floor: i32,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PendingViewService {
+    key: ViewServiceKey,
+    remaining_parents: usize,
 }
 
 impl CubeStreamingState {
@@ -66,6 +76,7 @@ impl CubeStreamingState {
             suppressed: Arc::default(),
             pinned: Arc::default(),
             last_scheduled_parent: None,
+            pending_view_service: None,
             last_view_service: None,
         }
     }
@@ -176,47 +187,52 @@ impl CubeViewIndex {
 #[derive(Clone, Debug)]
 struct StreamScheduleInput {
     budget: usize,
-    candidates: Vec<StreamCandidate>,
+    expandable: Arc<BTreeMap<RealizationId, usize>>,
     start_after: Option<RealizationId>,
 }
 
 #[derive(Clone, Debug, Default)]
-struct StreamScheduleOutput(Vec<StreamCandidate>);
+struct StreamScheduleOutput {
+    tasks: Vec<GenerationTask>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, ScheduleLabel)]
 struct CubeStreamingSchedule;
 
 pub(super) fn register_streaming_schedule(app: &mut App) {
     let mut schedule = Schedule::new(CubeStreamingSchedule);
-    schedule.add_systems(exclusive_system(select_visible_generation));
+    schedule.add_systems(exclusive_system(select_generation_work));
     app.add_schedule(schedule);
 }
 
-fn select_visible_generation(world: &mut WorldMut<'_>) {
+fn select_generation_work(world: &mut WorldMut<'_>) {
     let Some(input) = world.get_resource::<StreamScheduleInput>().cloned() else {
         return;
     };
-    let candidates = input
-        .candidates
-        .into_iter()
-        .filter(|candidate| !candidate.demanded_child_keys.is_empty())
-        .collect::<Vec<_>>();
-    let split = input
-        .start_after
-        .and_then(|last| {
-            candidates
-                .iter()
-                .position(|candidate| candidate.task.parent > last)
-        })
-        .unwrap_or(0);
-    let selected = candidates
-        .iter()
-        .skip(split)
-        .chain(candidates.iter().take(split))
-        .take(input.budget)
-        .cloned()
-        .collect();
-    world.insert_resource(StreamScheduleOutput(selected));
+    let budget = input.budget.min(input.expandable.len());
+    let mut tasks = Vec::with_capacity(budget);
+    if let Some(cursor) = input.start_after {
+        for (&parent, &depth) in input.expandable.range((
+            std::ops::Bound::Excluded(cursor),
+            std::ops::Bound::Unbounded,
+        )) {
+            if tasks.len() == budget {
+                break;
+            }
+            tasks.push(GenerationTask { parent, depth });
+        }
+        for (&parent, &depth) in input.expandable.range(..=cursor) {
+            if tasks.len() == budget {
+                break;
+            }
+            tasks.push(GenerationTask { parent, depth });
+        }
+    } else {
+        for (&parent, &depth) in input.expandable.iter().take(budget) {
+            tasks.push(GenerationTask { parent, depth });
+        }
+    }
+    world.insert_resource(StreamScheduleOutput { tasks });
 }
 
 pub(super) fn initial_expandable_parents(
@@ -371,6 +387,68 @@ impl CubeUniverseState {
         {
             return Ok(false);
         }
+        // Bound demand transformation and child planning before building the
+        // full ECS index. The schedule walks the durable inventory by cursor,
+        // selecting at most one pass budget of parents without copying it.
+        let streaming = self.streaming_state();
+        let pending_for_demand = streaming
+            .pending_view_service
+            .as_ref()
+            .filter(|pending| pending.key == service_key);
+        let remaining_before_pass = pending_for_demand
+            .map(|pending| pending.remaining_parents)
+            .unwrap_or(streaming.expandable.len());
+        // Start a new demand at its closest expandable chart ancestor. This
+        // makes the active view's direct refinement responsive even when the
+        // global inventory contains thousands of unrelated branches. Continue
+        // the ordinary round-robin cursor once this demand has started.
+        let start_after = if pending_for_demand.is_some() {
+            streaming.last_scheduled_parent
+        } else {
+            match self.preferred_generation_parent(&streaming, anchor) {
+                Some(preferred) => streaming
+                    .expandable
+                    .range(..preferred)
+                    .next_back()
+                    .map(|(&parent, _)| parent),
+                None => streaming.last_scheduled_parent,
+            }
+        };
+        self.app.insert_resource(StreamScheduleInput {
+            budget: self.definition.generation.work_budget_per_view_pass.max(1),
+            expandable: Arc::clone(&streaming.expandable),
+            start_after,
+        });
+        drop(streaming);
+        self.app.run_schedule(CubeStreamingSchedule);
+        let output = self
+            .app
+            .world()
+            .get_resource::<StreamScheduleOutput>()
+            .cloned()
+            .unwrap_or_default();
+        self.app
+            .world_mut()
+            .remove_resource::<StreamScheduleInput>();
+        self.app
+            .world_mut()
+            .remove_resource::<StreamScheduleOutput>();
+        let remaining_after_pass = remaining_before_pass.saturating_sub(output.tasks.len());
+        if let Some(mut streaming) = self
+            .app
+            .world_mut()
+            .get_resource_mut::<CubeStreamingState>()
+        {
+            if let Some(last) = output.tasks.last().map(|task| task.parent) {
+                streaming.last_scheduled_parent = Some(last);
+            }
+            streaming.pending_view_service =
+                (remaining_after_pass > 0).then(|| PendingViewService {
+                    key: service_key.clone(),
+                    remaining_parents: remaining_after_pass,
+                });
+        }
+
         // Build the temporary lookups only when this view needs servicing.
         // The settled-view fast path above must stay cheaper than a full ECS walk.
         let mut index = CubeViewIndex::new(self);
@@ -379,8 +457,7 @@ impl CubeUniverseState {
         }
         let streaming = self.streaming_state();
         let mut candidates = Vec::new();
-        for (&parent, &depth) in streaming.expandable.iter() {
-            let task = GenerationTask { parent, depth };
+        for task in output.tasks.iter().copied() {
             if let Some(task_demand) =
                 self.demand_in_realization_chart(&index, demand, anchor, task.parent)
             {
@@ -413,47 +490,17 @@ impl CubeUniverseState {
                 });
             }
         }
-        let candidate_count = candidates.len();
-        let start_after = streaming.last_scheduled_parent;
-        candidates.sort_by_key(|candidate| candidate.task.parent);
-        self.app.insert_resource(StreamScheduleInput {
-            budget: self.definition.generation.work_budget_per_view_pass.max(1),
-            candidates,
-            start_after,
-        });
-        self.app.run_schedule(CubeStreamingSchedule);
-        let selected = self
-            .app
-            .world()
-            .get_resource::<StreamScheduleOutput>()
-            .cloned()
-            .unwrap_or_default()
-            .0;
-        self.app
-            .world_mut()
-            .remove_resource::<StreamScheduleInput>();
-        self.app
-            .world_mut()
-            .remove_resource::<StreamScheduleOutput>();
-        if let Some(last) = selected.last().map(|candidate| candidate.task.parent) {
-            if let Some(mut streaming) = self
-                .app
-                .world_mut()
-                .get_resource_mut::<CubeStreamingState>()
-            {
-                streaming.last_scheduled_parent = Some(last);
-            }
-        }
         drop(streaming);
-        if selected.is_empty() {
+        if candidates.is_empty() {
             let changed = self.unload_outside_view(&index, demand, anchor, requested_floor)?;
-            if !changed && candidate_count == 0 {
+            let residency_is_full = self.residency_is_full();
+            if !changed && (remaining_after_pass == 0 || residency_is_full) {
                 self.record_view_service(service_key);
             }
             return Ok(changed);
         }
         let mut changed = false;
-        for candidate in &selected {
+        for candidate in &candidates {
             let expanded = self.expand_generation_task(
                 &mut index,
                 candidate.task,
@@ -466,18 +513,41 @@ impl CubeUniverseState {
         // Cache any fully serviced no-op result, including residency-cap
         // deferral. Every accepted state/residency mutation invalidates this
         // key, so deferred branches are reconsidered when capacity can change.
-        let residency_is_full = self
-            .app
+        let residency_is_full = self.residency_is_full();
+        if !changed && (remaining_after_pass == 0 || residency_is_full) {
+            self.record_view_service(service_key);
+        }
+        Ok(changed)
+    }
+
+    fn preferred_generation_parent(
+        &self,
+        streaming: &CubeStreamingState,
+        anchor: RealizationId,
+    ) -> Option<RealizationId> {
+        let mut current = anchor;
+        let mut visited = BTreeSet::new();
+        while visited.insert(current) {
+            if streaming.expandable.contains_key(&current) {
+                return Some(current);
+            }
+            let mapping = self
+                .spatial_chart_mappings
+                .iter()
+                .find(|mapping| mapping.source == current)?;
+            current = mapping.target;
+        }
+        None
+    }
+
+    fn residency_is_full(&self) -> bool {
+        self.app
             .world()
             .get_resource::<CubeStreamingState>()
             .is_some_and(|streaming| {
                 streaming.generated_parent.len()
                     >= self.definition.generation.max_generated_realizations
-            });
-        if !changed && (candidate_count <= selected.len() || residency_is_full) {
-            self.record_view_service(service_key);
-        }
-        Ok(changed)
+            })
     }
 
     fn record_view_service(&mut self, key: ViewServiceKey) {
@@ -486,6 +556,7 @@ impl CubeUniverseState {
             .world_mut()
             .get_resource_mut::<CubeStreamingState>()
         {
+            streaming.pending_view_service = None;
             streaming.last_view_service = Some(key);
         }
     }

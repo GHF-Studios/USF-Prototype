@@ -4,7 +4,10 @@ use usf_app::{exclusive_system, App, Update};
 use usf_ecs::WorldMut;
 
 use crate::{
-    runtime::transition::prepare_field_instances, transition_error::OrbitalTransitionError,
+    runtime::transition::{
+        prepare_related_scale_environment, prepare_scale_field_instances, RelatedScaleGravityInput,
+    },
+    transition_error::OrbitalTransitionError,
 };
 
 use super::{
@@ -117,13 +120,15 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
                     .get(&relation.detail_scale)
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
                 Some(
-                    crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
-                        relation,
-                        &parent_contributions,
+                    prepare_related_scale_environment(
+                        RelatedScaleGravityInput {
+                            relation,
+                            parent_procedures: &parent_contributions,
+                            parent_mapping,
+                            detail_mapping,
+                            canonical_epoch: epoch,
+                        },
                         &detail_contributions,
-                        parent_mapping,
-                        detail_mapping,
-                        epoch,
                         transition.settings(),
                         transition.gravity_baseline_acceleration(),
                     )
@@ -178,7 +183,7 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
         }
         let prepared = working.finish_candidate(&current_masses, masses.clone(), semantic)?;
         let next_procedures = prepared.procedures_after(&current_procedures)?;
-        let final_environment = if let Some(relation) = relations
+        let final_related_scale = if let Some(relation) = relations
             .iter()
             .find(|relation| relation.detail_scale == scale)
         {
@@ -191,33 +196,21 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
             let detail_mapping = *spacetime
                 .get(&relation.detail_scale)
                 .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
-            Some(
-                crate::usf_content::kernels::scale_gravity::prepare_related_scale_gravity(
-                    relation,
-                    parent_contributions,
-                    &next_procedures,
-                    parent_mapping,
-                    detail_mapping,
-                    current_epoch + canonical_step,
-                    transition.settings(),
-                    transition.gravity_baseline_acceleration(),
-                )
-                .map_err(OrbitalTransitionError::Gravity)?,
-            )
+            Some(RelatedScaleGravityInput {
+                relation,
+                parent_procedures: parent_contributions,
+                parent_mapping,
+                detail_mapping,
+                canonical_epoch: current_epoch + canonical_step,
+            })
         } else {
             None
         };
-        let fields = prepare_field_instances(
+        let fields = prepare_scale_field_instances(
             &next_procedures,
-            final_environment
-                .as_ref()
-                .map_or(&[][..], |environment| environment.procedures.as_slice()),
+            final_related_scale,
             transition.mass_baseline_density(),
-            final_environment
-                .as_ref()
-                .map_or(transition.gravity_baseline_acceleration(), |environment| {
-                    environment.baseline_acceleration
-                }),
+            transition.gravity_baseline_acceleration(),
             transition.settings(),
             prepared.coordinator.active_model(),
         )
