@@ -3,6 +3,7 @@ use super::*;
 use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
 };
+use crate::ui::chart_transform::{apply_linear, geometry_bounds, multiply_linear, ChartTransform};
 use std::any::Any;
 use std::fmt;
 use std::sync::Arc;
@@ -236,6 +237,27 @@ impl ProviderRegistry {
         camera_position: Option<[f64; 3]>,
         state: Option<&dyn RuntimeAccess>,
     ) -> Result<VisualizationData, String> {
+        self.provide_with_camera_and_floor(
+            snapshot,
+            context,
+            request,
+            camera_position,
+            state,
+            None,
+            None,
+        )
+    }
+
+    fn provide_with_camera_and_floor(
+        &self,
+        snapshot: &UniverseSnapshot,
+        context: &ObservationContext,
+        request: &ProviderRequest,
+        camera_position: Option<[f64; 3]>,
+        state: Option<&dyn RuntimeAccess>,
+        composite_scale_floor: Option<&str>,
+        active_composite_scale: Option<&str>,
+    ) -> Result<VisualizationData, String> {
         if let ProviderRequest::Custom { provider_id, .. } = request {
             let descriptor = self
                 .get(&ProviderId::Custom(provider_id.clone()))
@@ -247,7 +269,15 @@ impl ProviderRegistry {
                 .ok_or_else(|| format!("Provider `{provider_id}` has no resolver."))?;
             return resolve(snapshot, context, request, camera_position, state);
         }
-        provide_with_camera(snapshot, context, request, camera_position, state)
+        provide_with_camera(
+            snapshot,
+            context,
+            request,
+            camera_position,
+            state,
+            composite_scale_floor,
+            active_composite_scale,
+        )
     }
 
     pub fn draw_source_controls(
@@ -780,43 +810,16 @@ fn scale_projection_from_root(
                 Some("Mapped source geometry is absent from the observation.".into());
             return projection;
         };
-        let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
-            projection.visible = false;
-            projection.omission_reason = Some("Mapped source geometry has invalid bounds.".into());
-            return projection;
-        };
-        let (Some(target_center), Some(target_half_extent), Some(basis)) = (
-            mapping.source_region_center,
-            mapping.source_region_half_extent,
-            mapping.source_basis_in_target,
-        ) else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Realization mapping has no bounded target region.".into());
-            return projection;
-        };
-        if target_half_extent
-            .iter()
-            .any(|value| !value.is_finite() || *value <= 0.0)
-            || basis.iter().flatten().any(|value| !value.is_finite())
-        {
+        let Some(step) = ChartTransform::from_mapping(source_geometry, mapping) else {
             projection.visible = false;
             projection.omission_reason =
                 Some("Realization mapping cannot be represented finitely.".into());
             return projection;
-        }
-        let step_linear: [[f64; 3]; 3] = std::array::from_fn(|row| {
-            std::array::from_fn(|column| {
-                basis[row][column] * target_half_extent[column] / source_half_extent[column]
-            })
-        });
-        let transformed_source_center = apply_linear(step_linear, source_center);
-        let step_translation: [f64; 3] =
-            std::array::from_fn(|axis| target_center[axis] - transformed_source_center[axis]);
-        let transformed_translation = apply_linear(step_linear, projection.translation);
+        };
+        let transformed_translation = apply_linear(step.linear, projection.translation);
         projection.translation =
-            std::array::from_fn(|axis| transformed_translation[axis] + step_translation[axis]);
-        projection.linear = multiply_linear(step_linear, projection.linear);
+            std::array::from_fn(|axis| transformed_translation[axis] + step.translation[axis]);
+        projection.linear = multiply_linear(step.linear, projection.linear);
         if projection
             .linear
             .iter()
@@ -857,69 +860,6 @@ fn scale_projection_from_root(
 
 fn identity_basis() -> [[f64; 3]; 3] {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
-fn apply_linear(linear: [[f64; 3]; 3], point: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|row| {
-        (0..3)
-            .map(|column| linear[row][column] * point[column])
-            .sum()
-    })
-}
-
-fn multiply_linear(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
-    std::array::from_fn(|row| {
-        std::array::from_fn(|column| (0..3).map(|inner| a[row][inner] * b[inner][column]).sum())
-    })
-}
-
-fn inverse_linear(linear: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
-    let [[a, b, c], [d, e, f], [g, h, i]] = linear;
-    let determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    if !determinant.is_finite() || determinant.abs() <= f64::MIN_POSITIVE {
-        return None;
-    }
-    let inverse = [
-        [e * i - f * h, c * h - b * i, b * f - c * e],
-        [f * g - d * i, a * i - c * g, c * d - a * f],
-        [d * h - e * g, b * g - a * h, a * e - b * d],
-    ]
-    .map(|row| row.map(|value| value / determinant));
-    inverse
-        .iter()
-        .flatten()
-        .all(|value| value.is_finite())
-        .then_some(inverse)
-}
-
-fn unproject_point(projection: &GeometryViewProjection, point: [f64; 3]) -> Option<[f64; 3]> {
-    let inverse = inverse_linear(projection.linear)?;
-    let local = std::array::from_fn(|axis| point[axis] - projection.translation[axis]);
-    let result = apply_linear(inverse, local);
-    result
-        .iter()
-        .all(|value| value.is_finite())
-        .then_some(result)
-}
-
-fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
-    if geometry.vertices.is_empty() {
-        return None;
-    }
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    for point in &geometry.vertices {
-        for axis in 0..3 {
-            minimum[axis] = minimum[axis].min(point[axis]);
-            maximum[axis] = maximum[axis].max(point[axis]);
-        }
-    }
-    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-    let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
-    half_extent
-        .iter()
-        .all(|extent| extent.is_finite() && *extent > 0.0)
-        .then_some((center, half_extent))
 }
 
 fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
@@ -1055,7 +995,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None, None)
+    provide_with_camera(snapshot, context, request, None, None, None, None)
 }
 
 pub fn provide_for_view(
@@ -1065,13 +1005,17 @@ pub fn provide_for_view(
     request: &ProviderRequest,
     camera_position: [f64; 3],
     state: &dyn RuntimeAccess,
+    composite_scale_floor: Option<&str>,
+    active_composite_scale: Option<&str>,
 ) -> Result<VisualizationData, String> {
-    registry.provide_with_camera(
+    registry.provide_with_camera_and_floor(
         snapshot,
         context,
         request,
         Some(camera_position),
         Some(state),
+        composite_scale_floor,
+        active_composite_scale,
     )
 }
 
@@ -1081,6 +1025,8 @@ fn provide_with_camera(
     request: &ProviderRequest,
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
+    composite_scale_floor: Option<&str>,
+    active_composite_scale: Option<&str>,
 ) -> Result<VisualizationData, String> {
     let mut label = request.label();
     let mut description = String::new();
@@ -1096,26 +1042,11 @@ fn provide_with_camera(
             });
             let camera = camera_position.unwrap_or(boom_origin);
             if context.scale.is_all() {
-                let mut lines = Vec::new();
-                for scale in &snapshot.scale_contexts {
-                    let projection = scale_projection(snapshot, &scale.scale, true);
-                    if !projection.visible {
-                        continue;
-                    }
-                    let local_origin = scale_region(snapshot, &scale.scale)
-                        .map_or(boom_origin, |(center, _)| center);
-                    let local_camera = unproject_point(&projection, camera).unwrap_or(local_origin);
-                    lines.extend(
-                        crate::ui::viewport::world_grid_lines(local_origin, local_camera)
-                            .into_iter()
-                            .filter_map(|mut line| {
-                                line.start = projection.point(line.start)?;
-                                line.end = projection.point(line.end)?;
-                                Some(line)
-                            }),
-                    );
-                }
-                Dataset::CoordinateFrame(lines)
+                // A composite has one active local observer. Drawing a full
+                // 3D grid for every scale produced tens of thousands of lines
+                // per repaint and made the view unusable; the active chart's
+                // grid is the useful one while nested geometry supplies context.
+                Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
             } else {
                 Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
             }
@@ -1141,9 +1072,13 @@ fn provide_with_camera(
             Dataset::WorldPoints(
                 points(snapshot, property_id)?
                     .into_iter()
+                    .filter(|point| {
+                        !composite
+                            || active_composite_scale.is_none_or(|scale| point.scale == scale)
+                    })
                     .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
                     .filter_map(|mut point| {
-                        if composite {
+                        if composite && active_composite_scale.is_none() {
                             let projection = point
                                 .phenomenon_id
                                 .map(|id| {
@@ -1181,9 +1116,15 @@ fn provide_with_camera(
         } => {
             let composite = context.scale.is_all();
             let mut samples = vectors(snapshot, position_property_id, property_id)?;
+            if composite {
+                samples.retain(|sample| {
+                    active_composite_scale
+                        .is_none_or(|scale| sample.scale.as_deref() == Some(scale))
+                });
+            }
             samples
                 .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
-            if composite {
+            if composite && active_composite_scale.is_none() {
                 for sample in &mut samples {
                     let Some(scale) = sample.scale.as_deref() else {
                         continue;
@@ -1231,17 +1172,20 @@ fn provide_with_camera(
             let mut scalars = Vec::new();
             let all_scales = selected_address.is_none() && context.scale.is_all();
             let scales = if all_scales {
-                snapshot
-                    .scale_contexts
-                    .iter()
-                    .filter(|scale| {
+                active_composite_scale
+                    .map(|scale| vec![scale])
+                    .unwrap_or_else(|| {
                         snapshot
-                            .fields
+                            .scale_contexts
                             .iter()
-                            .any(|field| field.id == *field_id && field.scale == scale.scale)
+                            .filter(|scale| {
+                                snapshot.fields.iter().any(|field| {
+                                    field.id == *field_id && field.scale == scale.scale
+                                })
+                            })
+                            .map(|scale| scale.scale.as_str())
+                            .collect::<Vec<_>>()
                     })
-                    .map(|scale| scale.scale.as_str())
-                    .collect::<Vec<_>>()
             } else {
                 vec![selected_address
                     .as_deref()
@@ -1261,7 +1205,11 @@ fn provide_with_camera(
                 let sampled = state
                     .sample_field_batch(field_id, scale, &addresses)
                     .map_err(|error| error.to_string())?;
-                let projection = scale_projection(snapshot, scale, all_scales);
+                let projection = scale_projection(
+                    snapshot,
+                    scale,
+                    all_scales && active_composite_scale.is_none(),
+                );
                 for (location, sample) in locations.into_iter().zip(sampled) {
                     let Some(location) = projection.point(location) else {
                         continue;
@@ -1311,6 +1259,11 @@ fn provide_with_camera(
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
             if context.scale.is_all() {
+                paths.retain(|path| {
+                    active_composite_scale.is_none_or(|scale| path.snapshot.scale == scale)
+                });
+            }
+            if context.scale.is_all() && active_composite_scale.is_none() {
                 for path in &mut paths {
                     let projection = phenomenon_projection(
                         snapshot,
@@ -1332,6 +1285,9 @@ fn provide_with_camera(
         }
         ProviderRequest::SpatialGeometry => {
             let all_scales = context.scale.is_all();
+            let floor = all_scales
+                .then(|| composite_scale_floor.and_then(parse_scale_label))
+                .flatten();
             let chart_index = all_scales.then(|| SpatialChartIndex::new(snapshot));
             if all_scales {
                 description = "Nested realization view. Direct authored regions open apertures into child-local geometry charts.".into();
@@ -1344,6 +1300,11 @@ fn provide_with_camera(
                         .scale
                         .specific()
                         .is_none_or(|scale| mesh.scale == scale)
+                })
+                .filter(|mesh| {
+                    floor.is_none_or(|floor| {
+                        parse_scale_label(&mesh.scale).is_none_or(|scale| scale >= floor)
+                    })
                 })
                 .map(|geometry_snapshot| {
                     let render_path = chart_index
@@ -1391,4 +1352,8 @@ fn provide_with_camera(
         declared_unit: None,
         data,
     })
+}
+
+fn parse_scale_label(label: &str) -> Option<i32> {
+    label.strip_prefix('S').unwrap_or(label).parse().ok()
 }

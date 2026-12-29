@@ -3,7 +3,11 @@ use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
 use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
-use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
+use usf_core::{
+    phenomenon::{PhenomenonId, RealizationId},
+    runtime::{ObservationContext, ViewDemand},
+    SemanticStateId,
+};
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
@@ -46,9 +50,12 @@ pub struct ViewState {
     /// Scale presentation currently framed by this viewport.
     pub observed_scale: ScaleSelection,
     /// Finest scale currently included by the all-scales composite. Wheel
-    /// zoom can move this floor through the authored scales without changing
-    /// the simulation clock or scale definitions.
+    /// zoom moves this with the active local chart without changing the
+    /// simulation clock or scale definitions.
     pub composite_scale_floor: Option<String>,
+    /// Local realization chart that currently owns the composite observer.
+    /// Scale navigation follows one authored spatial mapping at a time.
+    pub composite_chart_anchor: Option<RealizationId>,
     /// Smooth-scroll remainder used to move the composite view's detail floor
     /// one authored scale at a time.
     pub composite_scale_scroll: f64,
@@ -80,6 +87,7 @@ impl Default for ViewState {
             mode: ViewMode::Perspective,
             observed_scale: ScaleSelection::Default,
             composite_scale_floor: None,
+            composite_chart_anchor: None,
             composite_scale_scroll: 0.0,
             cursor_locked: false,
             tracking_enabled: true,
@@ -100,6 +108,61 @@ impl Default for ViewState {
 }
 
 impl ViewState {
+    /// Describe the visible volume in the current scale-local chart. The near
+    /// and far limits are world-space presentation limits; they never change
+    /// simulation time or the authored scale hierarchy.
+    pub fn view_demand(&self, aspect: f64) -> ViewDemand {
+        let aspect = if aspect.is_finite() {
+            aspect.max(1.0e-6)
+        } else {
+            1.0
+        };
+        let (right, up, forward) = match self.mode {
+            ViewMode::Xy => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            ViewMode::Xz => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]),
+            ViewMode::Yz => ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            ViewMode::Perspective => camera_basis(self),
+        };
+        let camera = finite_center(self.position);
+        let near = 0.01;
+        let far = 1.0e15;
+        let planes = match self.mode {
+            ViewMode::Perspective => {
+                let half_vertical = (vertical_fov_radians(self) * 0.5).clamp(1.0e-4, 1.5);
+                let half_horizontal = (half_vertical.tan() * aspect).atan();
+                let sin_h = half_horizontal.sin();
+                let cos_h = half_horizontal.cos();
+                let sin_v = half_vertical.sin();
+                let cos_v = half_vertical.cos();
+                [
+                    plane(add(scale(forward, sin_h), scale(right, cos_h)), camera),
+                    plane(subtract(scale(forward, sin_h), scale(right, cos_h)), camera),
+                    plane(add(scale(forward, sin_v), scale(up, cos_v)), camera),
+                    plane(subtract(scale(forward, sin_v), scale(up, cos_v)), camera),
+                    plane(forward, add(camera, scale(forward, near))),
+                    plane(scale(forward, -1.0), add(camera, scale(forward, far))),
+                ]
+            }
+            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+                let half_height = self.range.abs().max(MIN_RANGE);
+                let half_width = half_height * aspect;
+                [
+                    plane(right, add(camera, scale(right, -half_width))),
+                    plane(scale(right, -1.0), add(camera, scale(right, half_width))),
+                    plane(up, add(camera, scale(up, -half_height))),
+                    plane(scale(up, -1.0), add(camera, scale(up, half_height))),
+                    plane(forward, add(camera, scale(forward, near))),
+                    plane(scale(forward, -1.0), add(camera, scale(forward, far))),
+                ]
+            }
+        };
+        ViewDemand {
+            chart_anchor: self.composite_chart_anchor,
+            scale_floor: self.composite_scale_floor.clone(),
+            planes,
+        }
+    }
+
     pub fn set_tracking_target(&mut self, target: Option<CameraTarget>) {
         if !self.tracking_enabled || self.tracking_target == target {
             return;
@@ -215,6 +278,20 @@ impl ViewState {
         }
         self.remember_tracking_view();
     }
+}
+
+/// Publish view demand only while at least one representation is enabled. A
+/// blank viewport must not keep advancing content-owned residency work.
+pub fn publish_view_demand(context: &mut ObservationContext, view: &ViewState, rect: Rect) {
+    context.view_demand = view
+        .composition
+        .layers
+        .iter()
+        .any(|layer| layer.visible)
+        .then(|| {
+            let aspect = f64::from(rect.width() / rect.height().max(1.0));
+            view.view_demand(aspect)
+        });
 }
 
 fn target_exists(snapshot: &UniverseSnapshot, target: &CameraTarget) -> bool {
@@ -508,6 +585,10 @@ fn subtract(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn scale(value: [f64; 3], amount: f64) -> [f64; 3] {
     [value[0] * amount, value[1] * amount, value[2] * amount]
+}
+
+fn plane(normal: [f64; 3], point: [f64; 3]) -> [f64; 4] {
+    [normal[0], normal[1], normal[2], -dot(normal, point)]
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {

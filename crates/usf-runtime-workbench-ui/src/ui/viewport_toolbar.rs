@@ -21,12 +21,7 @@ pub fn draw_controls(
     }
     if view.observed_scale != observation.scale {
         view.composite_scale_scroll = 0.0;
-        if observation.scale.is_all() && view.composite_scale_floor.is_none() {
-            view.composite_scale_floor = snapshot
-                .selected_scale
-                .clone()
-                .or_else(|| snapshot.scales.first().cloned());
-        }
+        view.composite_chart_anchor = None;
         view.observed_scale.clone_from(&observation.scale);
         let extent = if observation.scale.is_all() {
             crate::ui::visualization::providers::scale_composite_extent(snapshot)
@@ -46,6 +41,26 @@ pub fn draw_controls(
                 extent.radius,
                 rect.width() / rect.height().max(1.0),
             );
+        }
+        if observation.scale.is_all() {
+            // “All” includes the complete authored range. The active observer
+            // starts in the coarsest chart; semantic wheel steps enter finer
+            // mapped regions without dropping the surrounding scale geometry.
+            view.composite_scale_floor = snapshot
+                .scales
+                .iter()
+                .filter(|scale| crate::ui::scale_navigation::parse_scale_label(scale).is_some())
+                .min_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
+                .cloned();
+            if let Some(coarsest) = snapshot
+                .scales
+                .iter()
+                .filter(|scale| crate::ui::scale_navigation::parse_scale_label(scale).is_some())
+                .max_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
+            {
+                view.composite_chart_anchor =
+                    crate::ui::scale_navigation::anchor_for_scale(view, snapshot, coarsest);
+            }
         }
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {

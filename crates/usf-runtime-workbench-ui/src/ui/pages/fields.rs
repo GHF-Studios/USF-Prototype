@@ -367,7 +367,9 @@ impl FieldsPage {
                         .iter()
                         .find(|field| field.id == contribution.field_id)
                         .map_or_else(|| contribution.field_id.clone(), |field| field.name.clone());
-                    ui.collapsing(field_name, |ui| {
+                    ui.push_id(
+                        (contribution.field_id.as_str(), contribution.scale.as_str()),
+                        |ui| ui.collapsing(field_name, |ui| {
                         if contribution.procedures.is_empty() {
                             ui.weak("This Field exposes no procedures.");
                         }
@@ -385,7 +387,8 @@ impl FieldsPage {
                                 }
                             });
                         }
-                    });
+                        }),
+                    );
                 }
             }
         });
@@ -492,9 +495,10 @@ impl FieldsPage {
             ui,
             view,
             crate::ui::viewport_canvas::Interaction::Camera,
-            &snapshot.scales,
+            snapshot,
         );
         view.update_tracking(snapshot, frame.rect.width() / frame.rect.height().max(1.0));
+        crate::ui::viewport::publish_view_demand(observation, view, frame.rect);
         let response = &frame.response;
         let painter = &frame.painter;
         observation.location = view.observation_origin().to_vec();

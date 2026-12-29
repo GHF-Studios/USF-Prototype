@@ -1,4 +1,5 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
+use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::{
     camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
     translate_camera_rig, ViewMode, ViewState,
@@ -39,7 +40,7 @@ pub fn handle_canvas(
     response: &Response,
     rect: Rect,
     view: &mut ViewState,
-    scales: &[String],
+    snapshot: &UniverseSnapshot,
 ) {
     handle_cursor_navigation(ui, response, view);
     if view.cursor_locked {
@@ -61,12 +62,17 @@ pub fn handle_canvas(
         enter_perspective(view);
     }
     apply_camera_input(view, rect, drag, operation);
-    handle_wheel_zoom(ui, response, view, scales);
+    handle_wheel_zoom(ui, response, view, snapshot);
 }
 
 /// Apply camera zoom to every viewport and semantic scale steps while viewing
 /// a composite, including canvases owned by selection or translation tools.
-pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState, scales: &[String]) {
+pub fn handle_wheel_zoom(
+    ui: &Ui,
+    response: &Response,
+    view: &mut ViewState,
+    snapshot: &UniverseSnapshot,
+) {
     if !response.hovered() || view.cursor_locked {
         return;
     }
@@ -75,7 +81,12 @@ pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState, sca
         return;
     }
     if scroll_y.is_finite() {
-        advance_composite_detail(view, scales, f64::from(scroll_y));
+        advance_composite_detail(
+            view,
+            snapshot,
+            f64::from(scroll_y),
+            response.rect.width() / response.rect.height().max(1.0),
+        );
     }
     let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
         .exp()
@@ -91,38 +102,41 @@ pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState, sca
     }
 }
 
-fn advance_composite_detail(view: &mut ViewState, scales: &[String], scroll: f64) {
+fn advance_composite_detail(
+    view: &mut ViewState,
+    snapshot: &UniverseSnapshot,
+    scroll: f64,
+    aspect: f32,
+) {
     const SCALE_SCROLL_STEP: f64 = 80.0;
-    if !view.observed_scale.is_all() || scales.is_empty() {
+    if !view.observed_scale.is_all() || snapshot.scales.is_empty() {
         view.composite_scale_scroll = 0.0;
         return;
     }
 
-    let mut index = view
-        .composite_scale_floor
-        .as_ref()
-        .and_then(|floor| scales.iter().position(|scale| scale == floor))
-        .unwrap_or(0);
+    if view.composite_chart_anchor.is_none() {
+        if let Some(scale) = view
+            .composite_scale_floor
+            .as_deref()
+            .or_else(|| snapshot.scales.last().map(String::as_str))
+        {
+            view.composite_chart_anchor =
+                crate::ui::scale_navigation::anchor_for_scale(view, snapshot, scale);
+        }
+    }
     view.composite_scale_scroll += scroll;
     while view.composite_scale_scroll.abs() >= SCALE_SCROLL_STEP {
         let toward_finer = view.composite_scale_scroll > 0.0;
-        let next = if toward_finer {
-            index.saturating_add(1).min(scales.len() - 1)
-        } else {
-            index.saturating_sub(1)
-        };
-        if next == index {
+        if crate::ui::scale_navigation::step(view, snapshot, toward_finer, aspect).is_none() {
             view.composite_scale_scroll = 0.0;
             break;
         }
-        index = next;
         view.composite_scale_scroll += if toward_finer {
             -SCALE_SCROLL_STEP
         } else {
             SCALE_SCROLL_STEP
         };
     }
-    view.composite_scale_floor = Some(scales[index].clone());
 }
 
 /// Z over a viewport toggles native cursor lock and fly navigation. Escape or

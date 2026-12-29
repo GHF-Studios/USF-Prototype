@@ -242,10 +242,11 @@ impl PhenomenaPage {
                 ui,
                 view,
                 crate::ui::viewport_canvas::Interaction::Camera,
-                &snapshot.scales,
+                snapshot,
             );
             let rect = frame.rect;
             view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
+            crate::ui::viewport::publish_view_demand(observation, view, rect);
             let response = &frame.response;
             observation.location = view.observation_origin().to_vec();
             let render_view =
@@ -586,12 +587,19 @@ fn draw_details(
                         relation.target_scale,
                     ));
                 });
-                if let Some(region) = relation.source_region_half_extent {
-                    let center = relation.source_region_center.unwrap_or([0.0; 3]);
-                    ui.weak(format!(
+                if let Some(mapping) = snapshot.spatial_chart_mappings.iter().find(|mapping| {
+                    Some(mapping.source) == relation.source_realization
+                        && Some(mapping.target) == relation.target_realization
+                }) {
+                    if let (Some(center), Some(region)) = (
+                        mapping.source_region_center,
+                        mapping.source_region_half_extent,
+                    ) {
+                        ui.weak(format!(
                         "Mapped region in target chart: center [{:.3e}, {:.3e}, {:.3e}], half-size [{:.3e}, {:.3e}, {:.3e}]",
                         center[0], center[1], center[2], region[0], region[1], region[2]
                     ));
+                    }
                 }
             }
         });

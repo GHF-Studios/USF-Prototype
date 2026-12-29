@@ -2,12 +2,22 @@ use crate::runtime::{
     DefinitionInventory, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
     ScaleSelection, UniverseSnapshot,
 };
+use std::sync::Arc;
 
 /// A workbench session owns the host interaction handle and presentation context.
 pub struct WorkbenchSession {
     state: Box<dyn RuntimeAccess>,
     context: ObservationContext,
     last_error: Option<String>,
+    state_revision: u64,
+    cached_observation: Option<CachedObservation>,
+}
+
+struct CachedObservation {
+    state_revision: u64,
+    context: ObservationContext,
+    last_error: Option<String>,
+    snapshot: Arc<UniverseSnapshot>,
 }
 
 impl WorkbenchSession {
@@ -22,18 +32,42 @@ impl WorkbenchSession {
                 scale: ScaleSelection::Specific("0".into()),
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
+                view_demand: None,
                 selected_phenomenon: None,
                 selected_realization: None,
             },
             last_error: None,
+            state_revision: 0,
+            cached_observation: None,
         }
     }
 
-    pub fn observe(&self) -> UniverseSnapshot {
+    pub fn observe(&mut self) -> Arc<UniverseSnapshot> {
+        match self.state.service_view(&self.context) {
+            Ok(true) => self.state_revision = self.state_revision.wrapping_add(1),
+            Ok(false) => {}
+            Err(error) => self.last_error = Some(error.to_string()),
+        }
+        if let Some(cached) = &self.cached_observation {
+            if cached.state_revision == self.state_revision
+                && cached.context == self.context
+                && cached.last_error == self.last_error
+            {
+                return Arc::clone(&cached.snapshot);
+            }
+        }
+
         let mut snapshot = self.state.observe(&self.context);
         if let Some(error) = &self.last_error {
             snapshot.status = error.clone();
         }
+        let snapshot = Arc::new(snapshot);
+        self.cached_observation = Some(CachedObservation {
+            state_revision: self.state_revision,
+            context: self.context.clone(),
+            last_error: self.last_error.clone(),
+            snapshot: Arc::clone(&snapshot),
+        });
         snapshot
     }
 
@@ -51,6 +85,7 @@ impl WorkbenchSession {
 
     pub fn step(&mut self) {
         self.last_error = self.state.step().err().map(|error| error.to_string());
+        self.state_revision = self.state_revision.wrapping_add(1);
     }
 
     pub fn apply(&mut self, command: RuntimeCommand) -> Result<(), String> {
@@ -60,6 +95,7 @@ impl WorkbenchSession {
         };
         match self.state.apply(command) {
             Ok(outcome) => {
+                self.state_revision = self.state_revision.wrapping_add(1);
                 // Content allocates identity; selection follows the successful outcome.
                 // Rejected mutations leave the current focus intact.
                 if let RuntimeCommandOutcome::PhenomenonCreated(id) = outcome {
@@ -81,6 +117,7 @@ impl WorkbenchSession {
     pub fn reset(&mut self) {
         self.state.reset();
         self.last_error = None;
+        self.state_revision = self.state_revision.wrapping_add(1);
     }
 
     /// Replace the active run with a fully constructed candidate state.
@@ -88,10 +125,12 @@ impl WorkbenchSession {
     /// resets the generic observation context around the accepted new state.
     pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>) {
         self.state = state;
+        self.state_revision = self.state_revision.wrapping_add(1);
         self.context = ObservationContext {
             scale: ScaleSelection::Specific("0".into()),
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
+            view_demand: None,
             selected_phenomenon: None,
             selected_realization: None,
         };

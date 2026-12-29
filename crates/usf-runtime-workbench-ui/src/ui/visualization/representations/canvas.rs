@@ -3,10 +3,7 @@ use super::{depth_surface, draw_single, InteractivePoint};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::{
     ui::viewport::ViewState,
-    ui::visualization::{
-        providers::{provide_for_view, ProviderRegistry},
-        Dataset,
-    },
+    ui::visualization::providers::{provide_for_view, ProviderRegistry},
 };
 use eframe::egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -55,6 +52,10 @@ pub fn draw_composition_with_selection(
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
     let mut surfaces = depth_surface::SurfaceBatch::default();
+    let active_composite_scale = view
+        .composite_chart_anchor
+        .and_then(|anchor| crate::ui::scale_navigation::realization_scale(snapshot, anchor))
+        .or_else(|| view.composite_scale_floor.clone());
     for layer in &view.composition.layers {
         if !layer.visible {
             continue;
@@ -66,19 +67,10 @@ pub fn draw_composition_with_selection(
             &layer.source,
             view.position,
             state,
+            view.composite_scale_floor.as_deref(),
+            active_composite_scale.as_deref(),
         )
-        .and_then(|mut data| {
-            if observation.scale.is_all() {
-                let active_scale = view.composite_scale_floor.as_deref();
-                if let Some(active_value) = active_scale.and_then(scale_number) {
-                    if let Dataset::SpatialGeometry(geometry) = &mut data.data {
-                        geometry.retain(|item| {
-                            scale_number(&item.snapshot.scale)
-                                .is_none_or(|value| value >= active_value)
-                        });
-                    }
-                }
-            }
+        .and_then(|data| {
             layer.validate(&data)?;
             draw_single(
                 painter,
@@ -98,10 +90,6 @@ pub fn draw_composition_with_selection(
     }
     depth_surface::paint(painter, rect, view, surfaces);
     output
-}
-
-fn scale_number(label: &str) -> Option<i32> {
-    label.strip_prefix('S').unwrap_or(label).parse().ok()
 }
 
 pub fn value_label(value: f64, declared_unit: Option<&str>) -> String {

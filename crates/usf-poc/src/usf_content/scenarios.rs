@@ -56,9 +56,9 @@ impl PocScenario {
                 "Sun and Earth–Moon aggregate at the parent scale; Earth and Moon evolve in a kilometre/second child domain whose local clock advances faster within each fixed host step."
             }
             Self::CosmicSolidCube => "A Scale 35 cube with a bounded linked Scale 0 region.",
-            Self::CosmicFractalCube => "A linked cube hierarchy across S+35 through S0, with six attached cube Phenomena at each scale.",
+            Self::CosmicFractalCube => "A view-streamed, recursively six-face branching cube hierarchy across S+35 through S0.",
             Self::OrdinarySolidCube => "One metre-scale cube with editable analytical geometry.",
-            Self::OrdinaryFractalCube => "A linked cube hierarchy across S0 through S-35, with six attached cube Phenomena at each scale.",
+            Self::OrdinaryFractalCube => "A view-streamed cube hierarchy beginning at S0 inside S+35 through S-35 ancestry.",
         }
     }
 

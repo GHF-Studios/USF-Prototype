@@ -1,12 +1,14 @@
 mod action_feedback;
 mod browser;
 mod canvas_navigation;
+mod chart_transform;
 mod inspector;
 mod menu;
 mod numeric_field;
 mod pages;
 mod panel_bar;
 mod runtime;
+mod scale_navigation;
 mod selection;
 mod session;
 mod slider;

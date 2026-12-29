@@ -1,5 +1,7 @@
 //! One depth-tested GPU pass shared by all spatial surface layers in a viewport.
 use super::screen_space_detail::{ScreenFootprint, ScreenSpaceDetailPolicy};
+use crate::ui::chart_transform::ChartTransform;
+use crate::ui::scale_navigation::apply_view_transform;
 use crate::ui::viewport::{self, ViewMode, ViewState};
 use crate::ui::visualization::GeometryRenderMapping;
 use eframe::{egui, egui_glow as egui_gl, glow};
@@ -123,6 +125,10 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         .map(|mapping| (mapping.source.get(), mapping.target.get()))
         .collect::<BTreeSet<_>>();
     let group_tree = SurfaceGroupTree::build(&batch.groups);
+    let anchored_views = view
+        .composite_chart_anchor
+        .map(|anchor| anchored_chart_views(view, anchor, &batch.groups))
+        .unwrap_or_default();
     let mut prepared = Vec::new();
     let viewport_region = vec![[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
     for root in &group_tree.roots {
@@ -133,6 +139,7 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
             None,
             None,
             view,
+            &anchored_views,
             rect,
             &viewport_region,
             &mut Vec::new(),
@@ -159,7 +166,12 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         .groups
         .iter()
         .filter(|group| group.mapping.is_none())
-        .flat_map(|group| group.labels.iter())
+        .flat_map(|group| {
+            group
+                .labels
+                .iter()
+                .map(move |label| (group.realization_id, label))
+        })
         .collect::<Vec<_>>();
 
     let callback = egui_gl::CallbackFn::new(move |info, gl_painter| {
@@ -172,8 +184,11 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         callback: Arc::new(callback),
     }));
 
-    for label in labels {
-        if let Some(position) = viewport::project_world(label.position, view, rect) {
+    for (realization_id, label) in labels {
+        let label_view = realization_id
+            .and_then(|id| anchored_views.get(&id))
+            .unwrap_or(view);
+        if let Some(position) = viewport::project_world(label.position, label_view, rect) {
             painter.text(
                 position,
                 egui::Align2::CENTER_BOTTOM,
@@ -183,6 +198,35 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
             );
         }
     }
+}
+
+fn anchored_chart_views(
+    view: &ViewState,
+    anchor: RealizationId,
+    groups: &[SurfaceGroup],
+) -> BTreeMap<RealizationId, ViewState> {
+    let mappings = groups
+        .iter()
+        .filter_map(|group| Some((group.realization_id?, group.mapping.as_ref()?)))
+        .collect::<BTreeMap<_, _>>();
+    let mut result = BTreeMap::new();
+    let mut current = anchor;
+    let mut current_view = view.clone();
+    let mut visited = BTreeSet::new();
+    while visited.insert(current) {
+        result.insert(current, current_view.clone());
+        let Some(mapping) = mappings.get(&current) else {
+            break;
+        };
+        let Some(transform) = ChartTransform::from_render_mapping(mapping) else {
+            break;
+        };
+        if apply_view_transform(&mut current_view, transform).is_none() {
+            break;
+        }
+        current = mapping.target;
+    }
+    result
 }
 
 fn pack_group(group: PreparedGroup, packed: &mut Vec<f32>, background: [f32; 4]) -> PackedGroup {
@@ -305,20 +349,32 @@ fn prepare_group(
     parent_view: Option<&ViewState>,
     parent_depth: Option<DepthEncoding>,
     view: &ViewState,
+    anchored_views: &BTreeMap<RealizationId, ViewState>,
     rect: Rect,
     inherited_screen_region: &[[f64; 2]],
     ancestors: &mut Vec<RealizationId>,
     lod_detail_visible: &mut BTreeMap<(u64, u64), bool>,
 ) -> PreparedGroup {
     let group = &groups[index];
-    let mut local_view = parent_view.cloned().unwrap_or_else(|| view.clone());
-    if parent_view.is_some() {
+    let anchored_view = group.realization_id.and_then(|id| anchored_views.get(&id));
+    let mut local_view = anchored_view
+        .cloned()
+        .or_else(|| parent_view.cloned())
+        .unwrap_or_else(|| view.clone());
+    if parent_view.is_some() && anchored_view.is_none() {
         if let (Some(parent_view), Some(mapping)) = (parent_view, group.mapping.as_ref()) {
-            map_camera_orientation_into_child(parent_view, mapping, &mut local_view);
-        }
-        if let Some((center, half)) = group_bounds(group) {
-            let radius = half.iter().map(|value| value * value).sum::<f64>().sqrt();
-            local_view.focus_extent(center, radius, rect.width() / rect.height().max(1.0));
+            let mapped = ChartTransform::from_render_mapping(mapping)
+                .and_then(ChartTransform::inverse)
+                .is_some_and(|transform| {
+                    local_view = parent_view.clone();
+                    apply_view_transform(&mut local_view, transform).is_some()
+                });
+            if !mapped {
+                if let Some((center, half)) = group_bounds(group) {
+                    let radius = half.iter().map(|value| value * value).sum::<f64>().sqrt();
+                    local_view.focus_extent(center, radius, rect.width() / rect.height().max(1.0));
+                }
+            }
         }
     }
     let (
@@ -393,6 +449,7 @@ fn prepare_group(
                 Some(&local_view),
                 Some(own_depth),
                 view,
+                anchored_views,
                 rect,
                 child_screen_region,
                 ancestors,
@@ -426,54 +483,6 @@ fn prepare_group(
         aperture,
         children,
     }
-}
-
-fn map_camera_orientation_into_child(
-    parent: &ViewState,
-    mapping: &GeometryRenderMapping,
-    child: &mut ViewState,
-) {
-    if parent.mode != ViewMode::Perspective || child.mode != ViewMode::Perspective {
-        return;
-    }
-    let parent_forward = viewport::camera_basis(parent).2;
-    let Some(target_to_source_basis) = inverse_3x3(mapping.source_basis_in_target) else {
-        return;
-    };
-    let mut child_forward: [f64; 3] = std::array::from_fn(|child_axis| {
-        let basis_local = (0..3)
-            .map(|parent_axis| {
-                target_to_source_basis[child_axis][parent_axis] * parent_forward[parent_axis]
-            })
-            .sum::<f64>();
-        basis_local * mapping.source_half_extent[child_axis]
-            / mapping.target_half_extent[child_axis]
-    });
-    let norm = child_forward
-        .iter()
-        .map(|value| value * value)
-        .sum::<f64>()
-        .sqrt();
-    if !norm.is_finite() || norm <= f64::EPSILON {
-        return;
-    }
-    child_forward.iter_mut().for_each(|value| *value /= norm);
-    child.yaw = (-child_forward[1]).atan2(-child_forward[0]);
-    child.pitch = (-child_forward[2]).asin().clamp(-1.55, 1.55);
-}
-
-fn inverse_3x3(matrix: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
-    let [[a, b, c], [d, e, f], [g, h, i]] = matrix;
-    let cofactors = [
-        [e * i - f * h, c * h - b * i, b * f - c * e],
-        [f * g - d * i, a * i - c * g, c * d - a * f],
-        [d * h - e * g, b * g - a * h, a * e - b * d],
-    ];
-    let determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    if !determinant.is_finite() || determinant.abs() <= f64::MIN_POSITIVE {
-        return None;
-    }
-    Some(cofactors.map(|row| row.map(|value| value / determinant)))
 }
 
 /// A nested scale chart is presentation detail: only open it when the mapped

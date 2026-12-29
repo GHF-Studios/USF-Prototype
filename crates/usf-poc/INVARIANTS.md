@@ -129,6 +129,45 @@ universal policies imposed by USF Core or USF ECS.
   workbench consumes Core observations and commands without authoring or
   advancing simulation state.
 
+## Multi-scale cube residency
+
+- The cube scenarios author the scale ancestry and each child-placement rule.
+  A view demand supplies a local chart anchor and six frustum planes; the cube
+  POC decides whether one of its authored child regions intersects that view.
+  The frustum does not define placement, relation kind, or geometry.
+- Every generated realization is exactly one authored adjacent-scale step
+  below its parent and carries a mapping into that parent's local chart.
+  Pass-through root realizations keep the full declared ancestry present even
+  when recursive generation starts at a middle scale.
+- View servicing does not advance the simulation tick. Invalid demand is
+  ignored without evicting residency. A generated realization that has been
+  edited through an accepted runtime command is pinned; unedited generated
+  entities and their procedures may be removed and deterministically rebuilt.
+  Persistence of evicted state is not part of this proof.
+- A repeated, identical view demand with unchanged POC residency state is a
+  no-op after its visible generation and eviction work settles. Accepted edits
+  and residency changes invalidate that no-op condition. This avoids rebuilding
+  the observation and rescanning a settled view on every repaint; it does not
+  bound the one-time discovery cost for a large frontier. When a pass budget
+  truncates visible work, the next pass resumes after the last scheduled parent
+  so a blocked early task cannot starve later visible parents.
+- If the bounded frontier is full and eviction cannot free a slot, the same
+  demand has no available expansion transition. The host may mark that demand
+  settled until the view or accepted state changes; it must not report a
+  snapshot change for a skipped expansion. A later view demand retries.
+- A runtime-created cube is an independent authored placement for the active
+  run. It does not silently become a recursive-generation root; recursive
+  expansion is rooted in the content-declared `CubeGenerationConfig` entry.
+- All-scales navigation enters a finer chart only when the viewport center ray
+  intersects a direct child mapping. If no region lies on that ray, a zoom
+  request leaves the observer in the current chart rather than picking an
+  unrelated nearest child.
+- This is a cube-specific, bounded residency demonstration. It is not yet a
+  general spatial index, generic chunk loader, reusable world-state persistence
+  contract, or fully Bevy-system-owned transition. The POC host still prepares
+  candidate children and applies accepted entity/relation/Field changes after
+  Bevy schedule selection.
+
 ## Accepted state and authority
 
 - The POC's mass-state projection is deliberate: accepted `SphericalMass`

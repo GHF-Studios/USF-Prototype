@@ -8,8 +8,8 @@ use usf_core::phenomenon::{PhenomenonId, RealizationId};
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
-        ViewState,
+        place_camera_on_boom, project_world, publish_view_demand, screen_delta_to_world,
+        translate_camera_rig, ViewMode, ViewState,
     },
 };
 
@@ -98,10 +98,11 @@ pub fn draw(
         ui,
         view,
         crate::ui::viewport_canvas::Interaction::Tools,
-        &snapshot.scales,
+        snapshot,
     );
     let rect = frame.rect;
     view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
+    publish_view_demand(observation, view, rect);
     let response = &frame.response;
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
@@ -268,13 +269,12 @@ fn draw_scale_context_hud(
     view: &ViewState,
 ) {
     if observation.scale.is_all() {
-        let detail_floor = view
-            .composite_scale_floor
-            .as_deref()
-            .or_else(|| snapshot.scales.first().map(String::as_str));
-        let label = detail_floor.map_or_else(
+        let active_scale = view
+            .composite_chart_anchor
+            .and_then(|anchor| crate::ui::scale_navigation::realization_scale(snapshot, anchor));
+        let label = active_scale.map_or_else(
             || "All scales".to_owned(),
-            |scale| format!("All scales · detail through {scale}"),
+            |scale| format!("All scales · observing S{scale}"),
         );
         painter.text(
             rect.left_top() + Vec2::new(12.0, 28.0),

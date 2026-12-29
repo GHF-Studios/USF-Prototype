@@ -14,9 +14,39 @@ pub struct ObservationContext {
     pub scale: ScaleSelection,
     pub location: Vec<f64>,
     pub radius: f64,
+    /// Optional camera demand in one scale-local chart. This describes what a
+    /// view currently needs; it does not select or mutate simulation state.
+    pub view_demand: Option<ViewDemand>,
     pub selected_phenomenon: Option<PhenomenonId>,
     /// Optional exact local realization selected within that Phenomenon.
     pub selected_realization: Option<RealizationId>,
+}
+
+/// A bounded view volume expressed as six inward-facing planes in a local
+/// chart. Points inside the volume satisfy `normal · point + offset >= 0` for
+/// every plane. The anchor identifies which realization owns that chart.
+///
+/// Frustum planes keep this contract independent of a particular camera or
+/// rendering backend while supporting perspective and orthographic views.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewDemand {
+    pub chart_anchor: Option<RealizationId>,
+    /// Scale at which this view stops asking the renderer for finer detail.
+    /// This is a presentation request, not a world-generation mandate; content
+    /// may use it when deciding which realizations to prepare.
+    pub scale_floor: Option<String>,
+    pub planes: [[f64; 4]; 6],
+}
+
+impl ViewDemand {
+    /// A valid bounded view has six finite planes with nonzero normals. Plane
+    /// orientation and chart meaning remain the responsibility of the caller.
+    pub fn is_valid(&self) -> bool {
+        self.planes.iter().all(|plane| {
+            plane.iter().all(|value| value.is_finite())
+                && plane[0].hypot(plane[1]).hypot(plane[2]) > f64::MIN_POSITIVE
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,6 +80,13 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     fn definition_inventory(&self) -> DefinitionInventory;
     /// Return a content-defined projection of the current Universe State.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
+    /// Give content a chance to service view-driven realization before the
+    /// corresponding observation is built. Implementations must not advance
+    /// simulation time here. The return value reports whether the observable
+    /// state changed and therefore whether the observation cache is stale.
+    fn service_view(&mut self, _context: &ObservationContext) -> Result<bool, RuntimeError> {
+        Ok(false)
+    }
     /// Sample one declared Field at one address. Spatial layouts and the
     /// number of samples belong to the requesting representation, not to the
     /// Universe observation contract.
@@ -204,10 +241,9 @@ pub struct UniverseSnapshot {
     /// carry no Core policy; `refines` and `part-of` may have different
     /// semantics and must not be collapsed into one parent pointer.
     pub phenomenon_relations: Vec<PhenomenonRelationSnapshot>,
-    /// Content-authored relations between scale-local realizations. These
-    /// mappings are not view transforms and do not imply shared coordinates.
-    /// Explicit mappings between local spatial charts. These are geometry
-    /// composition data, not Phenomenon ownership or semantic relations.
+    /// Content-authored mappings between scale-local spatial charts. These
+    /// carry chart geometry for composition and are distinct from logical
+    /// Phenomenon relations; they imply neither ownership nor semantic links.
     pub spatial_chart_mappings: Vec<SpatialChartMappingSnapshot>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
@@ -234,17 +270,19 @@ pub struct PhenomenonRelationSnapshot {
     pub kind: String,
     pub source: PhenomenonId,
     pub target: PhenomenonId,
+    /// Scale-local endpoints when this relation binds particular realizations.
+    pub source_realization: Option<RealizationId>,
+    pub target_realization: Option<RealizationId>,
     pub source_scale: String,
     pub target_scale: String,
-    /// Optional bounded source region in the target scale's local chart.
-    pub source_region_center: Option<[f64; 3]>,
-    pub source_region_half_extent: Option<[f64; 3]>,
 }
 
 /// Content-authored spatial mapping between two local realizations. Geometry
-/// values remain in their own charts; the bounded source region is described
-/// in the target realization's chart. This mapping says nothing about whether
-/// the Phenomena are the same object or whether one is part of the other.
+/// values remain in their own charts. The region center is in the target
+/// chart; half-extents are measured along source-chart axes, in target-chart
+/// units, and `source_basis_in_target` maps those axes into the target chart.
+/// This mapping says nothing about whether the Phenomena are the same object
+/// or whether one is part of the other.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialChartMappingSnapshot {
     pub source: RealizationId,
