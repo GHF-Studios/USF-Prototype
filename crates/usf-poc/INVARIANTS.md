@@ -158,6 +158,9 @@ universal policies imposed by USF Core or USF ECS.
   demanded children remain eligible for a later pass. The unchanged view may
   cache that no-op result because accepted state/residency mutations invalidate
   the key; off-view eviction or a later edit therefore causes reconsideration.
+  A saturated unchanged view must be cached even when undispatched candidate
+  parents remain; only work deferred by the per-pass budget should schedule
+  another identical-demand pass.
 - View eviction removes only residency, so deterministic content recipes may
   recreate those realizations when demanded again. An explicit runtime removal
   of generated content records a run-local suppression so the parent recipe
@@ -173,7 +176,9 @@ universal policies imposed by USF Core or USF ECS.
 - One parent expansion stages all admitted child procedures and rebuilds its
   scale's Box Field once before publishing the matching Phenomena, realizations,
   and accepted geometry Semantic States. Child relationships and chart mappings
-  are added in the same exclusive POC transition.
+  are added in the same exclusive POC transition. Face-child placement is
+  relative to the parent's current local center so an accepted parent-center
+  edit does not regenerate its children around the chart origin.
 - A runtime-created cube is an independent authored placement for the active
   run. It does not silently become a recursive-generation root; recursive
   expansion is rooted in the content-declared `CubeGenerationConfig` entry.

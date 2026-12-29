@@ -1,6 +1,6 @@
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::universes::poc::PocScale;
-use usf_core::{runtime::ViewDemand, PhenomenonId, RealizationId};
+use usf_core::{PhenomenonId, RealizationId, runtime::ViewDemand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CubeSceneKind {
@@ -323,6 +323,7 @@ impl CubeUniverseDefinition {
     /// runtime only assigns stable identities and materializes it.
     pub fn face_children(
         &self,
+        parent_center: [f64; 3],
         parent_half_extent: [f64; 3],
         child_units_in_parent: f64,
     ) -> Vec<CubeGenerationChild> {
@@ -343,8 +344,8 @@ impl CubeUniverseDefinition {
                 let mapped_half_extent =
                     local_half_extent.map(|extent| extent * child_units_in_parent);
                 let axis = direction.iter().position(|value| *value != 0.0).unwrap();
-                let mut center_in_parent = [0.0; 3];
-                center_in_parent[axis] =
+                let mut center_in_parent = parent_center;
+                center_in_parent[axis] +=
                     direction[axis] * (parent_half_extent[axis] + mapped_half_extent[axis]);
                 CubeGenerationChild {
                     key: key as u8,
@@ -475,7 +476,7 @@ impl CubeUniverseDefinition {
                     return Err("recursive generation scales must form one adjacent ancestry");
                 }
             }
-            let children = self.face_children([1.0; 3], 0.1);
+            let children = self.face_children([0.0; 3], [1.0; 3], 0.1);
             let mut child_keys = std::collections::BTreeSet::new();
             if children.is_empty()
                 || children

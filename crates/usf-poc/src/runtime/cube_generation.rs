@@ -507,7 +507,15 @@ impl CubeUniverseState {
         // Cache any fully serviced no-op result, including residency-cap
         // deferral. Every accepted state/residency mutation invalidates this
         // key, so deferred branches are reconsidered when capacity can change.
-        if !changed && candidate_count <= selected.len() {
+        let residency_is_full = self
+            .app
+            .world()
+            .get_resource::<CubeStreamingState>()
+            .is_some_and(|streaming| {
+                streaming.generated_parent.len()
+                    >= self.definition.generation.max_generated_realizations
+            });
+        if !changed && (candidate_count <= selected.len() || residency_is_full) {
             self.record_view_service(service_key);
         }
         Ok(changed)
@@ -732,9 +740,11 @@ impl CubeUniverseState {
         if !scale_ratio.is_finite() || scale_ratio <= 0.0 {
             return Err(RuntimeError("invalid cube face-generation output".into()));
         }
-        let children = self
-            .definition
-            .face_children(parent_procedure.half_extent, scale_ratio);
+        let children = self.definition.face_children(
+            parent_procedure.center,
+            parent_procedure.half_extent,
+            scale_ratio,
+        );
         let mut keys = BTreeSet::new();
         if children.is_empty()
             || children
