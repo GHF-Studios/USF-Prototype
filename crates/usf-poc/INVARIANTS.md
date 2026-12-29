@@ -171,8 +171,12 @@ universal policies imposed by USF Core or USF ECS.
   the current run, materialization fails instead of silently reusing identity.
 - Evicting a generated subtree stages all removals first, rebuilds each affected
   scale's Box Field once, then removes its realization, semantic-state, and
-  logical Phenomenon entities together. An invalid edit or missing Field is
-  rejected before this accepted state is changed.
+  logical Phenomenon entities together. A geometry edit also stages the final
+  edited Box Field, mesh, and classified Semantic State, and resolves all target
+  ECS components before invalidating generated descendants. It filters those
+  descendants' procedures from the staged Field. If preflight or subtree
+  removal fails, no part of the edit is published; after subtree removal starts,
+  only preflighted component writes remain.
 - One parent expansion stages all admitted child procedures and rebuilds its
   scale's Box Field once before publishing the matching Phenomena, realizations,
   and accepted geometry Semantic States. Child relationships and chart mappings
