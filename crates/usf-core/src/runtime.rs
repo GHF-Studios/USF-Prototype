@@ -14,8 +14,9 @@ pub struct ObservationContext {
     pub scale: ScaleSelection,
     pub location: Vec<f64>,
     pub radius: f64,
-    /// Optional camera demand in one scale-local chart. This describes what a
-    /// view currently needs; it does not select or mutate simulation state.
+    /// Optional camera demand in one scale-local chart. Merely storing this in
+    /// an observation context has no effect. Content may process it through
+    /// `RuntimeAccess::service_view` to prepare or materialize realizations.
     pub view_demand: Option<ViewDemand>,
     pub selected_phenomenon: Option<PhenomenonId>,
     /// Optional exact local realization selected within that Phenomenon.
@@ -90,10 +91,9 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     fn definition_inventory(&self) -> DefinitionInventory;
     /// Return a content-defined projection of the current Universe State.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
-    /// Give content a chance to service view-driven realization before the
-    /// corresponding observation is built. Implementations must not advance
-    /// simulation time here. The return value reports whether the observable
-    /// state changed and therefore whether the observation cache is stale.
+    /// Explicitly process view demand, separately from observing. Content may
+    /// change realization/residency state, but must not advance simulation
+    /// time. The return value reports whether the observable state changed.
     fn service_view(&mut self, _context: &ObservationContext) -> Result<bool, RuntimeError> {
         Ok(false)
     }

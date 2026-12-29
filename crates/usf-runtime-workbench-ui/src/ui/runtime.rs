@@ -201,6 +201,7 @@ impl WorkbenchApp {
         if context_wants_clear(&context) {
             self.selections[self.page.selection_index()].clear();
         }
+        self.session.service_view_demand();
         let current = self.session.observe();
         let current_phenomena = current
             .phenomena

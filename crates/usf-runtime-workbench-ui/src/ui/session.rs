@@ -76,11 +76,6 @@ impl WorkbenchSession {
     }
 
     pub fn observe(&mut self) -> Arc<UniverseSnapshot> {
-        match self.state.service_view(&self.context) {
-            Ok(true) => self.state_revision = self.state_revision.wrapping_add(1),
-            Ok(false) => {}
-            Err(error) => self.last_error = Some(error.to_string()),
-        }
         let projection = ObservationProjection::from(&self.context);
         if let Some(cached) = &self.cached_observation {
             if cached.state_revision == self.state_revision
@@ -103,6 +98,17 @@ impl WorkbenchSession {
             snapshot: Arc::clone(&snapshot),
         });
         snapshot
+    }
+
+    /// Process the current camera/view demand as an explicit runtime action.
+    /// This is kept outside `observe` because a POC may materialize accepted
+    /// content while fulfilling demand.
+    pub fn service_view_demand(&mut self) {
+        match self.state.service_view(&self.context) {
+            Ok(true) => self.state_revision = self.state_revision.wrapping_add(1),
+            Ok(false) => {}
+            Err(error) => self.last_error = Some(error.to_string()),
+        }
     }
 
     pub fn context(&self) -> &ObservationContext {
