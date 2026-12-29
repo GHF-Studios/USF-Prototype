@@ -68,7 +68,9 @@ pub struct PocGravityKernels {
     pub derive_field: GravityKernel,
     pub evolve_n_body: NBodyGravityKernel,
     pub evolve_elliptic_pair: KeplerPairEvolutionKernel,
-    pub relate_scale: ScaleGravityKernel,
+    /// Present only on a scale that participates in a composed cross-scale
+    /// gravity relation.
+    pub relate_scale: Option<ScaleGravityKernel>,
 }
 
 /// Relative tolerance for preserving one aggregate/detail mass centre across
@@ -136,6 +138,7 @@ pub enum PocUniverseError {
     InvalidScaleSpacetime(PocScale),
     UndeclaredGravityScale(PocScale),
     DuplicateGravityScale(PocScale),
+    MissingScaleGravityKernel(PocScale),
     InvalidGeometry(&'static str),
     InvalidScaleRelation,
 }
@@ -206,6 +209,11 @@ impl std::fmt::Display for PocUniverseError {
             Self::DuplicateGravityScale(scale) => write!(
                 formatter,
                 "gravity content is duplicated for POC scale {}",
+                scale.label()
+            ),
+            Self::MissingScaleGravityKernel(scale) => write!(
+                formatter,
+                "POC gravity relation targets scale {} without a composed ScaleGravityKernel",
                 scale.label()
             ),
             Self::InvalidGeometry(reason) => {
@@ -367,7 +375,12 @@ impl PocUniverseDefinition {
                 crate::usf_content::kernels::n_body_gravity::definition(),
                 crate::usf_content::kernels::kepler_pair_evolution::definition(),
             ]);
-            if !self.content.gravity_scale_relations.is_empty() {
+            if self
+                .content
+                .gravity_scales
+                .iter()
+                .any(|scale| scale.kernels.relate_scale.is_some())
+            {
                 inventory.kernels.push(ScaleGravityKernel::definition());
             }
             inventory.classifiers.extend([

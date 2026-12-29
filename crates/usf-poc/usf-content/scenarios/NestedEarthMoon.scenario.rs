@@ -120,7 +120,10 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
         },
         classifiers: classifiers(),
         semantic_states: semantic_states(),
-        kernels: PocGravityKernels::default(),
+        kernels: PocGravityKernels {
+            relate_scale: Some(Default::default()),
+            ..PocGravityKernels::default()
+        },
     };
 
     PocUniverseDefinition::from_content(PocContent {

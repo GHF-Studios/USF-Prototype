@@ -27,22 +27,25 @@ pub(crate) struct RelatedScaleGravityInput<'a> {
 }
 
 pub(crate) fn prepare_related_scale_environment(
-    mut kernels: PocGravityKernels,
+    kernels: PocGravityKernels,
     input: RelatedScaleGravityInput<'_>,
     detail_procedures: &[MassContribution],
     settings: GravitySettings,
     authored_baseline: Vec3,
 ) -> Result<ScaleGravityEnvironment, GravityError> {
-    kernels.relate_scale.evaluate(&ScaleGravityInputs {
-        relation: input.relation,
-        parent_contributions: input.parent_procedures,
-        detail_contributions: detail_procedures,
-        parent_mapping: input.parent_mapping,
-        detail_mapping: input.detail_mapping,
-        canonical_epoch: input.canonical_epoch,
-        settings,
-        authored_baseline,
-    })
+    kernels
+        .relate_scale
+        .expect("POC validation requires the detail scale's relation Kernel")
+        .evaluate(&ScaleGravityInputs {
+            relation: input.relation,
+            parent_contributions: input.parent_procedures,
+            detail_contributions: detail_procedures,
+            parent_mapping: input.parent_mapping,
+            detail_mapping: input.detail_mapping,
+            canonical_epoch: input.canonical_epoch,
+            settings,
+            authored_baseline,
+        })
 }
 
 pub(crate) fn prepare_scale_field_instances(

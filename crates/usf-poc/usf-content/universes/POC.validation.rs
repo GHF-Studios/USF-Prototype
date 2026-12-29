@@ -125,6 +125,16 @@ pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(),
     let mut relation_keys = BTreeSet::new();
     let mut detail_domains = BTreeSet::new();
     for relation in &content.gravity_scale_relations {
+        // A relation is executable only when its detail-scale content authors
+        // the mechanism that maps parent procedures into that local chart.
+        let detail_has_scale_kernel = content.gravity_scales.iter().any(|scale| {
+            scale.scale == relation.detail_scale && scale.kernels.relate_scale.is_some()
+        });
+        if !detail_has_scale_kernel {
+            return Err(PocUniverseError::MissingScaleGravityKernel(
+                relation.detail_scale,
+            ));
+        }
         let members = relation.members.iter().copied().collect::<BTreeSet<_>>();
         let relation_key = (
             relation.aggregate_scale,
