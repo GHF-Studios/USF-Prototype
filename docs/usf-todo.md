@@ -26,7 +26,7 @@
 - [x] Keep Box Field procedure identity independent of Phenomenon identity. The accepted realization composition binds a classified Box procedure to its authored Phenomenon; the Field procedure itself describes only its chart-local geometry.
 - [x] Represent classified box geometry as a persistent Semantic State subject to its Field procedure. A realized Phenomenon links to that state through its realization; it is not the state’s subject.
 - [x] Keep the POC's preparation and accepted publication boundary as the place that checks and publishes linked Field, Semantic-State, Phenomenon, and mechanism changes.
-- [x] Make the two-mass startup an explicit POC cross-layer creation: authored Phenomenon name plus a Mass Field procedure; classify the procedure into accepted spherical-mass Semantic State; materialize the Phenomenon from that accepted result.
+- [x] Keep the current two-mass path explicit: each named `SphericalMassCreation` supplies a `MassContribution` procedure, which is classified into accepted spherical-mass Semantic State and then materialized as a PointMass Phenomenon. This proves that specific Field-procedure → classification → materialization path; it does not yet define a distinct Phenomenon-first or direct cross-layer creation/override contract.
 - [x] Keep a distinct Field-originating procedure path available for classification without a pre-authored rich creation.
 - [x] Carry authored startup names on Phenomena instead of reconstructing them from identity in the workbench projection.
 - [x] Allow the scenario's initial Phenomena to be removed at runtime; initial membership does not mean permanence.
