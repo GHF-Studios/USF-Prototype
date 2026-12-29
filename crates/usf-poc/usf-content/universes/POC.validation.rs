@@ -344,7 +344,8 @@ fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUni
         usf_core::field::FieldId::new(MassField::DEFINITION_ID),
         mass_field,
     );
-    let gravity_field = gravity::GravityKernel
+    let mut gravity_kernel = content.kernels.derive_field;
+    let gravity_field = gravity_kernel
         .evaluate(&gravity::GravityFieldInputs {
             mass: &mass,
             baseline_acceleration: content.fields.gravity_baseline_acceleration,
