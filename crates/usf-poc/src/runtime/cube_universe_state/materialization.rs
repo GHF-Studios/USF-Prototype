@@ -9,11 +9,12 @@ impl CubeUniverseState {
         center: [f64; 3],
         half_extent: [f64; 3],
     ) -> Result<(), RuntimeError> {
-        let realization_id = RealizationId::new(self.next_realization_id);
-        self.next_realization_id = self
-            .next_realization_id
-            .checked_add(1)
-            .ok_or_else(|| RuntimeError("realization ID space exhausted".into()))?;
+        let realization_id = self
+            .app
+            .world_mut()
+            .get_resource_mut::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology")
+            .allocate_realization_id()?;
         self.add_realization_with_id(id, realization_id, scale, name, center, half_extent)
     }
 
@@ -154,10 +155,11 @@ impl CubeUniverseState {
             streaming.pending_view_service = None;
             streaming.last_view_service = None;
         }
-        self.spatial_chart_mappings.retain(|mapping| {
-            !added_realizations.contains(&mapping.source)
-                && !added_realizations.contains(&mapping.target)
-        });
+        self.app
+            .world_mut()
+            .get_resource_mut::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology")
+            .remove_mappings_touching(&added_realizations);
         Ok(())
     }
 }

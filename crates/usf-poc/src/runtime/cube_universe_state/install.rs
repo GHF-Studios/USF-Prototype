@@ -6,6 +6,8 @@ pub(super) fn install(definition: &CubeUniverseDefinition, seed: u64) -> App {
     app.world_mut().insert_resource(seed);
     app.world_mut()
         .insert_resource(CubeStreamingState::from_definition(definition));
+    app.world_mut()
+        .insert_resource(CubeRuntimeTopology::from_definition(definition));
     let mut logical_phenomena = definition
         .realizations
         .iter()

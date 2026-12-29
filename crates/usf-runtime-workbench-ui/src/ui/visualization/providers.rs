@@ -27,6 +27,9 @@ pub struct ProviderDescriptor {
     pub choices: Arc<dyn Fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)> + Send + Sync>,
     pub default_in: ProviderDefault,
     pub visible_by_default: bool,
+    /// Whether a visible request for this source needs the POC to realize
+    /// content from the current spatial view before it can be observed.
+    pub requests_spatial_realization: bool,
     pub resolve: Option<ProviderResolver>,
     pub controls: Option<ProviderControls>,
 }
@@ -87,6 +90,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::coordinate_frame_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            requests_spatial_realization: false,
             resolve: None,
             controls: None,
         });
@@ -96,6 +100,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::phenomenon_point_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            requests_spatial_realization: true,
             resolve: None,
             controls: None,
         });
@@ -105,6 +110,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::phenomenon_vector_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: false,
+            requests_spatial_realization: false,
             resolve: None,
             controls: None,
         });
@@ -114,6 +120,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::computed_vector_choices),
             default_in: ProviderDefault::Universe,
             visible_by_default: true,
+            requests_spatial_realization: false,
             resolve: None,
             controls: None,
         });
@@ -123,6 +130,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::computed_scalar_choices),
             default_in: ProviderDefault::Universe,
             visible_by_default: true,
+            requests_spatial_realization: false,
             resolve: None,
             controls: None,
         });
@@ -132,6 +140,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::trajectory_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            requests_spatial_realization: true,
             resolve: None,
             controls: None,
         });
@@ -141,6 +150,7 @@ impl ProviderRegistry {
             choices: Arc::new(crate::ui::visualization::provider_config::geometry_choices),
             default_in: ProviderDefault::AllViews,
             visible_by_default: true,
+            requests_spatial_realization: true,
             resolve: None,
             controls: None,
         });
@@ -172,6 +182,7 @@ impl ProviderRegistry {
         controls: ProviderControls,
         default_in: ProviderDefault,
         visible_by_default: bool,
+        requests_spatial_realization: bool,
     ) {
         let id = id.into();
         let provider_id = ProviderId::Custom(id.clone());
@@ -198,6 +209,7 @@ impl ProviderRegistry {
             choices: Arc::new(choices),
             default_in,
             visible_by_default,
+            requests_spatial_realization,
             resolve: Some(resolve),
             controls: Some(controls),
         });
@@ -218,6 +230,18 @@ impl ProviderRegistry {
 
     pub fn get(&self, id: &ProviderId) -> Option<&ProviderDescriptor> {
         self.providers.iter().find(|provider| &provider.id == id)
+    }
+
+    pub fn composition_requests_spatial_realization(
+        &self,
+        composition: &super::representations::ViewportComposition,
+    ) -> bool {
+        composition.layers.iter().any(|layer| {
+            layer.visible
+                && self
+                    .get(&layer.source.id())
+                    .is_some_and(|provider| provider.requests_spatial_realization)
+        })
     }
 
     pub fn provide(

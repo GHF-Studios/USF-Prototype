@@ -329,11 +329,15 @@ impl RuntimeAccess for CubeUniverseState {
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
         let selected_scales = self.selected_scales(context);
         let scale = self.selected_scale(context);
+        let world = self.app.world();
+        let topology = world
+            .get_resource::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology");
         let (phenomena, geometry, fields, field_contributions, semantic_states) =
             observation_projection(
                 self.app.world(),
                 &selected_scales,
-                &self.phenomenon_relations,
+                topology.phenomenon_relations(),
             );
         let spatial_extent = aggregate_extent(&geometry);
         let scales = self
@@ -380,8 +384,10 @@ impl RuntimeAccess for CubeUniverseState {
             mechanism_states: Vec::new(),
             phenomena,
             spatial_geometry: geometry,
-            phenomenon_relations: relation_snapshots(&self.phenomenon_relations),
-            spatial_chart_mappings: spatial_chart_mapping_snapshots(&self.spatial_chart_mappings),
+            phenomenon_relations: relation_snapshots(topology.phenomenon_relations()),
+            spatial_chart_mappings: spatial_chart_mapping_snapshots(
+                topology.spatial_chart_mappings(),
+            ),
             trajectories: Vec::new(),
         }
     }

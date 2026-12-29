@@ -174,8 +174,10 @@ impl CubeViewIndex {
             generated_realizations: BTreeSet::new(),
             fields,
             procedures,
-            mappings: state
-                .spatial_chart_mappings
+            mappings: world
+                .get_resource::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .spatial_chart_mappings()
                 .iter()
                 .cloned()
                 .map(|mapping| (mapping.source, mapping))
@@ -531,8 +533,11 @@ impl CubeUniverseState {
             if streaming.expandable.contains_key(&current) {
                 return Some(current);
             }
-            let mapping = self
-                .spatial_chart_mappings
+            let world = self.app.world();
+            let mapping = world
+                .get_resource::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .spatial_chart_mappings()
                 .iter()
                 .find(|mapping| mapping.source == current)?;
             current = mapping.target;

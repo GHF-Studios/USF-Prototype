@@ -16,6 +16,9 @@ mod host_install;
 mod materialization;
 #[path = "cube_universe_state/removal.rs"]
 mod removal;
+#[path = "cube_universe_state/topology.rs"]
+mod topology;
+use topology::CubeRuntimeTopology;
 
 #[path = "cube_universe_state/commands.rs"]
 mod commands;
@@ -66,11 +69,7 @@ pub struct CubeUniverseState {
     seed: u64,
     definition: CubeUniverseDefinition,
     app: App,
-    phenomenon_relations: Vec<CubePhenomenonRelation>,
-    spatial_chart_mappings: Vec<CubeSpatialChartMapping>,
     update_count: u64,
-    next_phenomenon_id: u64,
-    next_realization_id: u64,
 }
 
 struct RealizationAddition {
@@ -96,58 +95,18 @@ impl CubeUniverseState {
         definition
             .validate()
             .expect("authored cube composition is valid");
-        let next_phenomenon_id = definition
-            .realizations
-            .iter()
-            .map(|item| item.phenomenon.get())
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
-        let phenomenon_relations = definition.phenomenon_relations.clone();
-        let spatial_chart_mappings = definition.spatial_chart_mappings.clone();
-        let next_realization_id = definition
-            .realizations
-            .iter()
-            .map(|item| item.id.get())
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
         let app = host_install::install(&definition, seed);
         Self {
             seed,
             definition,
             app,
-            phenomenon_relations,
-            spatial_chart_mappings,
             update_count: 0,
-            next_phenomenon_id,
-            next_realization_id,
         }
     }
 
     fn restart(&mut self) {
         self.app = host_install::install(&self.definition, self.seed);
-        self.phenomenon_relations
-            .clone_from(&self.definition.phenomenon_relations);
-        self.spatial_chart_mappings
-            .clone_from(&self.definition.spatial_chart_mappings);
         self.update_count = 0;
-        self.next_phenomenon_id = self
-            .definition
-            .realizations
-            .iter()
-            .map(|item| item.phenomenon.get())
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
-        self.next_realization_id = self
-            .definition
-            .realizations
-            .iter()
-            .map(|item| item.id.get())
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
     }
 
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {

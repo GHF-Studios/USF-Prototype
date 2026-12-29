@@ -150,18 +150,15 @@ impl CubeUniverseState {
         }
         drop(world);
 
-        self.spatial_chart_mappings.retain(|mapping| {
-            !removed.contains(&mapping.source) && !removed.contains(&mapping.target)
-        });
-        self.phenomenon_relations.retain(|relation| {
-            !removed.contains(&relation.source_realization)
-                && !removed.contains(&relation.target_realization)
-                && !removed_logical.contains(&relation.source)
-                && !removed_logical.contains(&relation.target)
-        });
+        let mut world = self.app.world_mut();
+        let mut topology = world
+            .get_resource_mut::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology");
+        topology.remove_realizations(&removed, &removed_logical);
+        drop(topology);
         next_streaming.pending_view_service = None;
         next_streaming.last_view_service = None;
-        self.app.world_mut().insert_resource(next_streaming);
+        world.insert_resource(next_streaming);
         Ok(())
     }
 

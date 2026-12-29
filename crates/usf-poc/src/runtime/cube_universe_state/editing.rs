@@ -141,12 +141,16 @@ impl CubeUniverseState {
         if !changed_procedure.is_valid() {
             return Err(RuntimeError("box edit rejected: invalid geometry".into()));
         }
-        for relation in self.phenomenon_relations.iter().filter(|relation| {
+        let world = self.app.world();
+        let topology = world
+            .get_resource::<CubeRuntimeTopology>()
+            .expect("cube app installs runtime topology");
+        for relation in topology.phenomenon_relations().iter().filter(|relation| {
             relation.kind == CubePhenomenonRelationKind::PartOf
                 && relation.target_realization == realization_id
         }) {
-            let mapping = self
-                .spatial_chart_mappings
+            let mapping = topology
+                .spatial_chart_mappings()
                 .iter()
                 .find(|mapping| {
                     mapping.source == relation.source_realization

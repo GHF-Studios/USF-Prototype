@@ -190,20 +190,26 @@ impl CubeUniverseState {
         for child in &visible_children {
             index.logical_phenomena.insert(child.phenomenon);
             index.generated_realizations.insert(child.realization);
-            self.phenomenon_relations.push(CubePhenomenonRelation {
-                kind: child.relation,
-                source: child.phenomenon,
-                target: parent.phenomenon,
-                source_realization: child.realization,
-                target_realization: parent.id,
-                source_scale: child_scale,
-                target_scale: parent.scale,
-            });
-            self.spatial_chart_mappings.push(CubeSpatialChartMapping {
-                source: child.realization,
-                target: parent.id,
-                source_region_in_target: child.region_in_parent,
-            });
+            let mut world = self.app.world_mut();
+            let mut topology = world
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology");
+            topology.link_realization(
+                CubePhenomenonRelation {
+                    kind: child.relation,
+                    source: child.phenomenon,
+                    target: parent.phenomenon,
+                    source_realization: child.realization,
+                    target_realization: parent.id,
+                    source_scale: child_scale,
+                    target_scale: parent.scale,
+                },
+                CubeSpatialChartMapping {
+                    source: child.realization,
+                    target: parent.id,
+                    source_region_in_target: child.region_in_parent,
+                },
+            );
         }
         if expanded_any {
             let mut world = self.app.world_mut();

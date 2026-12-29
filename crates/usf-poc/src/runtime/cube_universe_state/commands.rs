@@ -22,9 +22,6 @@ pub(super) fn apply(
         }
         RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
             state.remove_phenomenon(phenomenon_id)?;
-            state.phenomenon_relations.retain(|relation| {
-                relation.source != phenomenon_id && relation.target != phenomenon_id
-            });
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::RemoveFieldContribution { field_id, scale, procedure_id } => {
@@ -56,9 +53,12 @@ pub(super) fn apply(
                     (id, _) => return Err(RuntimeError(format!("invalid cube property `{id}`"))),
                 }
             }
-            let id = PhenomenonId::new(state.next_phenomenon_id);
-            state.next_phenomenon_id = state.next_phenomenon_id.checked_add(1)
-                .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
+            let id = state
+                .app
+                .world_mut()
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .allocate_phenomenon_id()?;
             state.add_realization(id, scale, name, center, half_extent)?;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }

@@ -291,6 +291,7 @@ pub fn publish_view_demand(
     view: &mut ViewState,
     snapshot: &UniverseSnapshot,
     rect: Rect,
+    providers: &crate::ui::visualization::providers::ProviderRegistry,
 ) {
     if context.scale.is_all() {
         crate::ui::scale_navigation::reconcile_anchor(
@@ -299,11 +300,8 @@ pub fn publish_view_demand(
             rect.width() / rect.height().max(1.0),
         );
     }
-    context.view_demand = view
-        .composition
-        .layers
-        .iter()
-        .any(|layer| layer.visible)
+    context.view_demand = providers
+        .composition_requests_spatial_realization(&view.composition)
         .then(|| {
             let aspect = f64::from(rect.width() / rect.height().max(1.0));
             view.view_demand(aspect, &context.scale)
