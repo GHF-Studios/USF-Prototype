@@ -157,3 +157,31 @@ impl CubeUniverseState {
             .map_err(|error| RuntimeError(format!("Box Field sampling failed: {error:?}")))
     }
 }
+
+fn prepare_cube_realization(
+    realization: RealizationId,
+    scale: PocScale,
+    name: String,
+    procedure: &BoxProcedure,
+) -> (
+    CubeRealization,
+    solid_geometry::SolidGeometryState,
+    CubeRealizationName,
+    GeometryMesh,
+) {
+    let phenomenon = procedure.phenomenon_id;
+    let accepted = classify_box_procedure(procedure);
+    let semantic = solid_geometry::instance(phenomenon, realization, scale.label(), accepted.clone());
+    let (name, mesh) = cube::manifestation(phenomenon, name, &accepted);
+    let realization = CubeRealization {
+        id: realization,
+        phenomenon,
+        scale,
+        procedure_id: procedure.id.clone(),
+    };
+    (realization, semantic, name, mesh)
+}
+
+fn classify_box_procedure(procedure: &BoxProcedure) -> SolidGeometry {
+    BoxClassifier.classify(procedure)
+}

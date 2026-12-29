@@ -95,33 +95,17 @@ impl CubeUniverseState {
                 center: addition.center,
                 half_extent: addition.half_extent,
             };
-            let procedure_id = procedure.id.clone();
-            let next_state = host_install::classify(&procedure);
+            let (realization, accepted, name, mesh) = prepare_cube_realization(
+                addition.realization,
+                addition.scale,
+                addition.name.clone(),
+                &procedure,
+            );
             procedures.push(procedure);
-            staged.push((addition, procedure_id, next_state));
+            staged.push((addition, accepted, name, mesh, realization));
         }
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
-        let staged = staged
-            .into_iter()
-            .map(|(addition, procedure_id, state)| {
-                let accepted = solid_geometry::instance(
-                    addition.phenomenon,
-                    addition.realization,
-                    addition.scale.label(),
-                    state.clone(),
-                );
-                let (name, mesh) =
-                    cube::manifestation(addition.phenomenon, addition.name.clone(), &state);
-                let realization = CubeRealization {
-                    id: addition.realization,
-                    phenomenon: addition.phenomenon,
-                    scale: addition.scale,
-                    procedure_id,
-                };
-                (addition, accepted, name, mesh, realization)
-            })
-            .collect::<Vec<_>>();
         let mut world = self.app.world_mut();
         *world
             .entity_mut(field_entity)

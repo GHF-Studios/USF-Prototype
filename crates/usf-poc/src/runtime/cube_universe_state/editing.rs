@@ -171,7 +171,7 @@ impl CubeUniverseState {
         }
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
-        let next_semantic = host_install::classify(&changed_procedure);
+        let next_semantic = classify_box_procedure(&changed_procedure);
         let (vertices, triangles) = changed_procedure.mesh();
         {
             let world = self.app.world();

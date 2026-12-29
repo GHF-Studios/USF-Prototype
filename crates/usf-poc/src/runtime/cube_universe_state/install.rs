@@ -37,24 +37,13 @@ pub(super) fn install(definition: &CubeUniverseDefinition, seed: u64) -> App {
             .iter()
             .filter(|item| item.scale == scale.scale)
         {
-            let accepted = classify(&item.procedure);
-            let state = solid_geometry::instance(
-                item.phenomenon,
+            let (realization, state, name, mesh) = prepare_cube_realization(
                 item.id,
-                scale.scale.label(),
-                accepted.clone(),
+                scale.scale,
+                item.name.clone(),
+                &item.procedure,
             );
-            let (name, mesh) = cube::manifestation(item.phenomenon, item.name.clone(), &accepted);
-            app.world_mut().spawn((
-                CubeRealization {
-                    id: item.id,
-                    phenomenon: item.phenomenon,
-                    scale: scale.scale,
-                    procedure_id: item.procedure.id.clone(),
-                },
-                name,
-                mesh,
-            ));
+            app.world_mut().spawn((realization, name, mesh));
             app.world_mut().spawn((
                 RealizationSubject(item.id),
                 AcceptedSemanticState::new(state),
@@ -70,8 +59,4 @@ pub(super) fn install(definition: &CubeUniverseDefinition, seed: u64) -> App {
         ));
     }
     app
-}
-
-pub(super) fn classify(procedure: &BoxProcedure) -> SolidGeometry {
-    BoxClassifier.classify(procedure)
 }
