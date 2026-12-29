@@ -208,9 +208,12 @@ universal policies imposed by USF Core or USF ECS.
   before publishing another demand; it must not reinterpret stale planes in a
   different chart. Composite chart anchors are only published for All scales.
 - Every generated realization is exactly one authored adjacent-scale step
-  below its parent and carries a mapping into that parent's local chart.
-  Pass-through root realizations keep the full declared ancestry present even
-  when recursive generation starts at a middle scale.
+  below its parent and carries a mapping into that parent's local chart. In
+  Ordinary Fractal, S+35…S+1 currently provide chart/mapping ancestry above
+  the S0 generation root; they do not have pass-through Phenomenon, Field,
+  Semantic-State, or generation steps. Recursive generation proceeds from S0
+  toward finer scales. Chart ancestry is therefore present, but a top-down
+  pass-through world-generation chain is not yet demonstrated.
 - Canonical generated-world identity/history and view-specific service/cache
   state are separate ECS resources. The former owns accepted generated paths,
   suppression, and edits; the latter owns the visible-set projection, pending
