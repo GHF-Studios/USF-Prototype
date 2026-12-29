@@ -150,8 +150,10 @@ universal policies imposed by USF Core or USF ECS.
   runtime selection or an authority to publish. Runtime observations expose
   the selected evolution Kernel definition ID separately from that inventory.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
-  workbench consumes Core observations and commands without authoring or
-  advancing simulation state.
+  workbench does not author POC definitions or advance the physics tick, but
+  its view demand may request POC-owned materialization of accepted Phenomena,
+  Semantic State, Field procedures, relationships, and mappings. Observation
+  itself is read-only; view servicing is a separate state-changing request.
 
 ## Geometry generation and presentation in the POC Universe
 
@@ -321,11 +323,15 @@ universal policies imposed by USF Core or USF ECS.
   bootstrap recognition is deferred across ticks. An invalid required scene
   fails installation, and an invalid scheduled transition panics rather than
   leaving a silently stalled simulation.
-- POC Universe installation prepares every scale's classifications and Field
-  instances, including related-scale gravity, before inserting resources or
-  spawning entities into the target World. An installation error therefore
-  leaves the World untouched; parent-scale lookup reads authored procedures,
-  not partially installed ECS state.
+- Gravity Universe installation prepares every scale's classifications and
+  Field instances, including related-scale gravity, before inserting resources
+  or spawning entities. Geometry installation is not yet covered by that
+  guarantee: `host_install::install` registers resources, spawns logical
+  Phenomena, then classifies realizations and installs each Box Field while
+  mutating the fresh private App. Its current classifier is infallible, and a
+  failed `create_runtime` does not return the App, but this is not a
+  prepare-all-domains-before-publish contract. Parent-scale gravity lookup
+  reads authored procedures, not partially installed ECS state.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.
