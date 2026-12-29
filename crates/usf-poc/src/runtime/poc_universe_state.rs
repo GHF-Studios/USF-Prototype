@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
@@ -9,7 +10,6 @@ use usf_core::{
         RuntimeError, ScaleSelection, UniverseSnapshot,
     },
 };
-use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
@@ -25,7 +25,7 @@ use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{PocScale, PocUniverseDefinition, POC_SCALE},
+    usf_content::universes::poc::{POC_SCALE, PocScale, PocUniverseDefinition},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
@@ -96,48 +96,8 @@ impl PocUniverseState {
         scale: &str,
         location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError> {
-        if location.len() != 3 || !location.iter().all(|coordinate| coordinate.is_finite()) {
-            return Err(RuntimeError(
-                "Field address must be a finite 3D position.".into(),
-            ));
-        }
-        let scale = scale
-            .parse::<i32>()
-            .map(PocScale::new)
-            .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
-        if self.definition.scale_content(scale).is_none() {
-            return Err(RuntimeError(format!(
-                "No fields are installed at POC scale `{}`.",
-                scale.label()
-            )));
-        }
-        let position = crate::math::Vec3([location[0], location[1], location[2]]);
-        match field_id {
-            crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
-                crate::ecs_integration::sample_field::<crate::usf_content::fields::mass::MassField>(
-                    &self.runtime.world(),
-                    field_id,
-                    &position,
-                    scale,
-                )
-                .ok_or_else(|| {
-                    RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
-                })?
-                .map_err(|error| RuntimeError(format!("Mass Field sampling failed: {error:?}")))
-                .map(|value| value.map(InspectableValue::Scalar))
-            }
-            crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
-                crate::ecs_integration::sample_field::<
-                    crate::usf_content::fields::gravity::GravitationalField,
-                >(&self.runtime.world(), field_id, &position, scale)
-                .ok_or_else(|| {
-                    RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
-                })?
-                .map_err(|error| RuntimeError(format!("Gravity Field sampling failed: {error:?}")))
-                .map(|value| value.map(|vector| InspectableValue::Vector(vector.0.to_vec())))
-            }
-            _ => Ok(None),
-        }
+        let mut values = self.sample_field_batch(field_id, scale, &[location])?;
+        Ok(values.pop().expect("one address produces one Field sample"))
     }
 
     fn sample_field_batch(
@@ -146,16 +106,6 @@ impl PocUniverseState {
         scale: &str,
         locations: &[&[f64]],
     ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
-        let scale = scale
-            .parse::<i32>()
-            .map(PocScale::new)
-            .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
-        if self.definition.scale_content(scale).is_none() {
-            return Err(RuntimeError(format!(
-                "No fields are installed at POC scale `{}`.",
-                scale.label()
-            )));
-        }
         let positions = locations
             .iter()
             .map(|location| {
@@ -168,6 +118,16 @@ impl PocUniverseState {
                 Ok(crate::math::Vec3([location[0], location[1], location[2]]))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let scale = scale
+            .parse::<i32>()
+            .map(PocScale::new)
+            .map_err(|_| RuntimeError(format!("Invalid spatial scale `{scale}`.")))?;
+        if self.definition.scale_content(scale).is_none() {
+            return Err(RuntimeError(format!(
+                "No fields are installed at POC scale `{}`.",
+                scale.label()
+            )));
+        }
         let world = self.runtime.world();
         match field_id {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {

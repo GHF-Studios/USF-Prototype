@@ -146,15 +146,19 @@ impl CubeUniverseState {
         scale: PocScale,
         address: [f64; 3],
     ) -> Result<Option<bool>, RuntimeError> {
-        let field = field_instance(self.app.world(), scale).ok_or_else(|| {
+        crate::ecs_integration::sample_field::<BoxField>(
+            &self.app.world(),
+            BoxField::DEFINITION_ID,
+            &address,
+            scale,
+        )
+        .ok_or_else(|| {
             RuntimeError(format!(
                 "Box Field is unavailable at scale {}",
                 scale.label()
             ))
-        })?;
-        field
-            .sample(&address)
-            .map_err(|error| RuntimeError(format!("Box Field sampling failed: {error:?}")))
+        })?
+        .map_err(|error| RuntimeError(format!("Box Field sampling failed: {error:?}")))
     }
 }
 
