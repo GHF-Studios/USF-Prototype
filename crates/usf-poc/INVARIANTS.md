@@ -153,11 +153,14 @@ universal policies imposed by USF Core or USF ECS.
   expandable parents a turn on a subsequent service pass.
 - Expandable parents are durable work inventory, not queue entries competing
   with their child tasks for a fixed number of frontier slots. The content's
-  resident-realization limit bounds materialized generated state; the per-pass
-  work budget bounds how many parents are considered. If residency is full,
-  demanded children remain eligible for a later pass. The unchanged view may
-  cache that no-op result because accepted state/residency mutations invalidate
-  the key; off-view eviction or a later edit therefore causes reconsideration.
+  resident-realization limit bounds generated resident realizations. Candidate
+  discovery and planning still scan the expandable inventory before the
+  schedule applies its per-pass parent-selection budget; that budget bounds
+  selected/expanded candidates, not how many parents are considered. If
+  residency is full, demanded children remain eligible for a later pass. The
+  unchanged view may cache that no-op result because accepted state/residency
+  mutations invalidate the key; off-view eviction or a later edit therefore
+  causes reconsideration.
   A saturated unchanged view must be cached even when undispatched candidate
   parents remain; only work deferred by the per-pass budget should schedule
   another identical-demand pass.
@@ -235,6 +238,11 @@ universal policies imposed by USF Core or USF ECS.
   bootstrap recognition is deferred across ticks. An invalid required scene
   fails installation, and an invalid scheduled transition panics rather than
   leaving a silently stalled simulation.
+- POC Universe installation prepares every scale's classifications and Field
+  instances, including related-scale gravity, before inserting resources or
+  spawning entities into the target World. An installation error therefore
+  leaves the World untouched; parent-scale lookup reads authored procedures,
+  not partially installed ECS state.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.

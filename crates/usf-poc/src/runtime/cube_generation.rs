@@ -267,39 +267,75 @@ impl CubeUniverseState {
         if !demand.is_valid() {
             return Ok(false);
         }
-        // The view names the finest chart it is currently asking content to
-        // realize. A single-scale view must not quietly generate detail below
-        // that chart; `All` can request the complete content floor explicitly.
-        let requested_floor = match demand.scale_floor.as_deref() {
-            Some(label) => {
+        // Match the exact scale set returned by observe(): Specific is exact,
+        // Default is the content's default (first declared) scale, and All
+        // uses the view's active composite floor or the full content floor.
+        let requested_scale = match &context.scale {
+            ScaleSelection::Specific(label) => {
                 let Ok(label) = label.parse::<i32>() else {
                     return Ok(false);
                 };
-                if !self
-                    .definition
-                    .scales
-                    .iter()
-                    .any(|scale| scale.scale.label() == label)
-                {
-                    return Ok(false);
-                }
-                label.max(self.definition.generation.generation_floor.label())
+                Some(label)
             }
-            None => self.definition.generation.generation_floor.label(),
+            ScaleSelection::Default => self
+                .definition
+                .scales
+                .first()
+                .map(|entry| entry.scale.label()),
+            ScaleSelection::All => match demand.scale_floor.as_deref() {
+                Some(label) => {
+                    let Ok(label) = label.parse::<i32>() else {
+                        return Ok(false);
+                    };
+                    Some(label)
+                }
+                None => None,
+            },
         };
-        let requested_scale = context
-            .scale
-            .specific()
-            .and_then(|label| label.parse::<i32>().ok());
+        if requested_scale.is_some_and(|requested| {
+            !self
+                .definition
+                .scales
+                .iter()
+                .any(|scale| scale.scale.label() == requested)
+        }) {
+            return Ok(false);
+        }
+        let requested_floor = requested_scale
+            .unwrap_or(self.definition.generation.generation_floor.label())
+            .max(self.definition.generation.generation_floor.label());
         // A tab can retain an anchor after an explicit removal. Its planes are
         // still expressed in that chart, so reinterpreting them in a fallback
         // chart would silently stream the wrong region. Normal eviction pins
         // this anchor; external removal waits for the workbench to publish a
         // fresh demand in a live chart.
+        let streaming = self.streaming_state();
+        let selected_realization = context.selected_realization.filter(|id| {
+            let selected_scale = self
+                .definition
+                .realizations
+                .iter()
+                .find(|realization| realization.id == *id)
+                .map(|realization| realization.scale.label())
+                .or_else(|| {
+                    streaming
+                        .generated_realization_paths
+                        .get(id)
+                        .map(|path| path.parent_scale - 1)
+                });
+            let resident = self
+                .definition
+                .realizations
+                .iter()
+                .any(|realization| realization.id == *id)
+                || streaming.generated_parent.contains_key(id);
+            resident
+                && selected_scale
+                    .is_some_and(|scale| requested_scale.is_none_or(|requested| requested == scale))
+        });
         let anchor = match demand.chart_anchor {
             Some(id) => Some(id),
-            None => context
-                .selected_realization
+            None => selected_realization
                 .or_else(|| {
                     self.definition
                         .realizations
@@ -318,6 +354,7 @@ impl CubeUniverseState {
                         .map(|item| item.id)
                 }),
         };
+        drop(streaming);
         let Some(anchor) = anchor else {
             return Ok(false);
         };

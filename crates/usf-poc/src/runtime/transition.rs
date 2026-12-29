@@ -16,12 +16,12 @@ use crate::{
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
-use usf_core::{classifier::Classifier, field::FieldId};
+use usf_core::{classifier::Classifier, field::FieldId, phenomenon::PhenomenonId};
 
 #[path = "transition_fields.rs"]
 mod fields;
 
-pub(crate) use fields::{prepare_field_instances, PreparedFieldInstances};
+pub(crate) use fields::{PreparedFieldInstances, prepare_field_instances};
 
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]
@@ -159,16 +159,14 @@ impl PocTransitionState {
     pub(crate) fn classify_initial_procedures(
         &mut self,
         procedures: &[MassContribution],
-    ) -> Result<Vec<SphericalMassSemanticState>, OrbitalTransitionError> {
+    ) -> Result<Vec<SphericalMassSemanticState>, PhenomenonId> {
         procedures
             .iter()
             .map(|procedure| {
                 self.mass_classifier
                     .classify(procedure)
                     .map(|state| spherical_mass::instance(procedure.identity, state))
-                    .ok_or(OrbitalTransitionError::Gravity(
-                        crate::usf_content::kernels::gravity::GravityError::InvalidMassContribution,
-                    ))
+                    .ok_or(procedure.identity)
             })
             .collect()
     }

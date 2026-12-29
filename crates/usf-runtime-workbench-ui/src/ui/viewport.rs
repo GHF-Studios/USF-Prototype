@@ -111,7 +111,7 @@ impl ViewState {
     /// Describe the visible volume in the current scale-local chart. The near
     /// and far limits are world-space presentation limits; they never change
     /// simulation time or the authored scale hierarchy.
-    pub fn view_demand(&self, aspect: f64) -> ViewDemand {
+    pub fn view_demand(&self, aspect: f64, selection: &ScaleSelection) -> ViewDemand {
         let aspect = if aspect.is_finite() {
             aspect.max(1.0e-6)
         } else {
@@ -158,7 +158,11 @@ impl ViewState {
         };
         ViewDemand {
             chart_anchor: self.composite_chart_anchor,
-            scale_floor: self.composite_scale_floor.clone(),
+            scale_floor: match selection {
+                ScaleSelection::All => self.composite_scale_floor.clone(),
+                ScaleSelection::Specific(scale) => Some(scale.clone()),
+                ScaleSelection::Default => None,
+            },
             planes,
         }
     }
@@ -302,7 +306,7 @@ pub fn publish_view_demand(
         .any(|layer| layer.visible)
         .then(|| {
             let aspect = f64::from(rect.width() / rect.height().max(1.0));
-            view.view_demand(aspect)
+            view.view_demand(aspect, &context.scale)
         });
 }
 
