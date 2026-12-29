@@ -120,7 +120,9 @@ impl SemanticStatePage {
                                 let matches = snapshot
                                     .semantic_states
                                     .iter()
-                                    .filter(|state| subject_contains(state, phenomenon_id))
+                                    .filter(|state| {
+                                        subject_contains(snapshot, state, phenomenon_id)
+                                    })
                                     .map(|state| state.id.clone())
                                     .collect::<Vec<_>>();
                                 match matches.as_slice() {
@@ -240,9 +242,20 @@ fn draw_state_list(
     });
 }
 
-fn subject_contains(state: &SemanticStateSnapshot, id: usf_core::PhenomenonId) -> bool {
+fn subject_contains(
+    snapshot: &UniverseSnapshot,
+    state: &SemanticStateSnapshot,
+    id: usf_core::PhenomenonId,
+) -> bool {
     match &state.subject {
         SemanticSubjectSnapshot::Phenomenon(subject) => *subject == id,
+        SemanticSubjectSnapshot::FieldProcedure { .. } => state
+            .realization_id
+            .is_some_and(|realization_id| {
+                snapshot.phenomena.iter().any(|phenomenon| {
+                    phenomenon.id == id && phenomenon.realization_id == Some(realization_id)
+                })
+            }),
         SemanticSubjectSnapshot::Relationship { participants, .. } => participants
             .iter()
             .any(|participant| matches!(participant, SemanticSubjectParticipant::Phenomenon(found) if *found == id)),
@@ -254,6 +267,10 @@ fn subject_label(subject: &SemanticSubjectSnapshot) -> String {
     match subject {
         SemanticSubjectSnapshot::Universe => "Universe".into(),
         SemanticSubjectSnapshot::Phenomenon(id) => format!("Phenomenon #{}", id.get()),
+        SemanticSubjectSnapshot::FieldProcedure {
+            field_id,
+            procedure_id,
+        } => format!("Field procedure · {field_id} / {procedure_id}"),
         SemanticSubjectSnapshot::Relationship { kind, participants } => {
             format!("{kind} · {} participants", participants.len())
         }
@@ -362,6 +379,13 @@ fn draw_state_details(
         }
         SemanticSubjectSnapshot::Phenomenon(id) => {
             ui.label(phenomenon_subject_label(snapshot, *id));
+        }
+        SemanticSubjectSnapshot::FieldProcedure {
+            field_id,
+            procedure_id,
+        } => {
+            ui.label(format!("Field · {field_id}"));
+            ui.label(format!("Procedure · {procedure_id}"));
         }
         SemanticSubjectSnapshot::Relationship { kind, participants } => {
             ui.weak(kind);

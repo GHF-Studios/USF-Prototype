@@ -84,6 +84,7 @@ impl CubeContent {
         }
         let mut realization_keys = std::collections::BTreeSet::new();
         let mut realization_ids = std::collections::BTreeSet::new();
+        let mut procedure_ids = std::collections::BTreeSet::new();
         let charts = self
             .charts
             .iter()
@@ -103,6 +104,7 @@ impl CubeContent {
                 || item.scale.label() < self.generation.generation_floor.label()
                 || charts.get(&item.chart_id) != Some(&item.scale)
                 || !item.procedure.is_valid()
+                || !procedure_ids.insert(item.procedure.id.clone())
                 || !realization_ids.insert(item.id)
                 || !realization_keys.insert(item.id)
             {

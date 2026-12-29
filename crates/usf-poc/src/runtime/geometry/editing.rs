@@ -179,7 +179,8 @@ impl PocUniverseState {
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic = classify_box_procedure(&changed_procedure);
-        let (vertices, triangles) = changed_procedure.mesh();
+        let (vertices, triangles) =
+            BoxProcedure::mesh_for(changed_procedure.center, changed_procedure.half_extent);
         {
             let world = self.app.world();
             let field_ready = world
@@ -192,7 +193,7 @@ impl PocUniverseState {
                 .is_some();
             let semantic_ready = world
                 .entity(semantic_entity)
-                .get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()
+                .get::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
                 .is_some();
             if !(field_ready && mesh_ready && semantic_ready) {
                 return Err(RuntimeError(
@@ -219,10 +220,9 @@ impl PocUniverseState {
         };
         *world
             .entity_mut(semantic_entity)
-            .get_mut::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()
-            .expect("preflight found accepted geometry Semantic State")
-            .state_mut()
-            .state_mut() = next_semantic;
+            .get_mut::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
+            .expect("preflight found accepted geometry Semantic State") =
+            AcceptedSemanticState::new(next_semantic);
         drop(world);
         if let Some(mut streaming) = self
             .app

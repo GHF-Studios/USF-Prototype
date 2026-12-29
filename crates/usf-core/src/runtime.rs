@@ -340,7 +340,7 @@ pub struct MechanismStateSnapshot {
     pub value: InspectableValue,
 }
 
-/// A content-defined semantic value concerning zero or more Phenomena.
+/// A content-defined semantic value concerning any content-defined subject.
 /// `id` identifies this instance; `definition_id` identifies its authored
 /// value schema. Subject association is observational and implies no ownership
 /// or authority.
@@ -368,6 +368,11 @@ pub struct SemanticStateSnapshot {
 pub enum SemanticSubjectSnapshot {
     Universe,
     Phenomenon(PhenomenonId),
+    /// One Field procedure can be classified before it is represented by a Phenomenon.
+    FieldProcedure {
+        field_id: String,
+        procedure_id: String,
+    },
     Relationship {
         kind: String,
         participants: Vec<SemanticSubjectParticipant>,

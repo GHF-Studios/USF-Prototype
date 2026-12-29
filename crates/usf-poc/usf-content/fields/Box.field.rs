@@ -28,9 +28,9 @@ impl BoxProcedure {
         })
     }
 
-    pub fn mesh(&self) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
-        let [x, y, z] = self.half_extent;
-        let [cx, cy, cz] = self.center;
+    pub fn mesh_for(center: [f64; 3], half_extent: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
+        let [x, y, z] = half_extent;
+        let [cx, cy, cz] = center;
         let vertices = vec![
             [cx - x, cy - y, cz - z],
             [cx + x, cy - y, cz - z],

@@ -50,7 +50,7 @@ pub(crate) fn owns_semantic_state(
     world.entities().any(|entity| {
         world
             .entity(entity)
-            .get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()
+            .get::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
             .is_some_and(|state| state.state().id() == id)
     })
 }
@@ -132,7 +132,7 @@ fn observation_projection(
         }
         if let (Some(subject), Some(accepted)) = (
             reference.get::<RealizationSubject, TableStorage>(),
-            reference.get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>(),
+            reference.get::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>(),
         ) {
             let state = accepted.state();
             let value = state.state();
@@ -143,7 +143,10 @@ fn observation_projection(
                     definition_id: solid_geometry::DEFINITION_ID.into(),
                     scale: String::new(),
                     realization_id: Some(subject.0),
-                    subject: SemanticSubjectSnapshot::Phenomenon(*state.subject()),
+                    subject: SemanticSubjectSnapshot::FieldProcedure {
+                        field_id: BoxField::DEFINITION_ID.into(),
+                        procedure_id: state.subject().clone(),
+                    },
                     spatial_extent: Some(SpatialExtent {
                         center: value.center,
                         radius: value.half_extent[0]
@@ -153,10 +156,6 @@ fn observation_projection(
                     value: InspectableValue::Record {
                         type_name: std::any::type_name::<SolidGeometry>().into(),
                         fields: vec![
-                            (
-                                "procedure_id".into(),
-                                InspectableValue::Text(value.procedure_id.clone()),
-                            ),
                             ("center".into(), vector(value.center)),
                             ("half_extent".into(), vector(value.half_extent)),
                         ],
