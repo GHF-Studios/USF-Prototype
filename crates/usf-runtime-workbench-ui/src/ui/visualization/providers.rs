@@ -570,6 +570,87 @@ pub fn geometry_projection(
     scale_projection_from_root(snapshot, &geometry.scale, composite, root_realization)
 }
 
+/// Index the small set of stable relationships once per observation. Composite
+/// views otherwise search the full mapping and geometry arrays for every mesh
+/// at every step up its scale ancestry.
+struct SpatialChartIndex<'a> {
+    mappings_by_source: std::collections::BTreeMap<
+        usf_core::phenomenon::RealizationId,
+        &'a usf_core::runtime::SpatialChartMappingSnapshot,
+    >,
+    geometry_by_realization: std::collections::BTreeMap<
+        usf_core::phenomenon::RealizationId,
+        &'a SpatialGeometrySnapshot,
+    >,
+}
+
+impl<'a> SpatialChartIndex<'a> {
+    fn new(snapshot: &'a UniverseSnapshot) -> Self {
+        Self {
+            mappings_by_source: snapshot
+                .spatial_chart_mappings
+                .iter()
+                .map(|mapping| (mapping.source, mapping))
+                .collect(),
+            geometry_by_realization: snapshot
+                .spatial_geometry
+                .iter()
+                .filter_map(|geometry| geometry.realization_id.map(|id| (id, geometry)))
+                .collect(),
+        }
+    }
+
+    /// Preserve every authored adjacent-scale mapping as a render-time path.
+    /// Vertices remain in their realization chart; the surface renderer applies
+    /// these steps one at a time for projection and stencil nesting.
+    fn realization_path(&self, geometry: &SpatialGeometrySnapshot) -> Vec<GeometryRenderMapping> {
+        let Some(mut current) = geometry.realization_id else {
+            return Vec::new();
+        };
+        let mut path = Vec::new();
+        let mut visited = std::collections::BTreeSet::new();
+        while visited.insert(current) {
+            let Some(relation) = self.mappings_by_source.get(&current) else {
+                break;
+            };
+            let Some(source_geometry) = self.geometry_by_realization.get(&current) else {
+                break;
+            };
+            let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
+                break;
+            };
+            let (Some(target_center), Some(target_half_extent), Some(source_basis_in_target)) = (
+                relation.source_region_center,
+                relation.source_region_half_extent,
+                relation.source_basis_in_target,
+            ) else {
+                break;
+            };
+            if target_half_extent
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+                || source_basis_in_target
+                    .iter()
+                    .flatten()
+                    .any(|value| !value.is_finite())
+            {
+                break;
+            }
+            path.push(GeometryRenderMapping {
+                source: relation.source,
+                target: relation.target,
+                source_center,
+                source_half_extent,
+                target_center,
+                target_half_extent,
+                source_basis_in_target,
+            });
+            current = relation.target;
+        }
+        path
+    }
+}
+
 fn phenomenon_projection(
     snapshot: &UniverseSnapshot,
     phenomenon_id: PhenomenonId,
@@ -656,7 +737,7 @@ fn scale_projection_from_root(
     };
 
     let connected = snapshot
-        .realization_relations
+        .spatial_chart_mappings
         .iter()
         .any(|mapping| mapping.source == root || mapping.target == root);
     if !connected && snapshot.scale_contexts.len() > 1 {
@@ -672,7 +753,7 @@ fn scale_projection_from_root(
     let mut current = root;
     let mut visited = std::collections::BTreeSet::new();
     while let Some(mapping) = snapshot
-        .realization_relations
+        .spatial_chart_mappings
         .iter()
         .find(|mapping| mapping.source == current)
     {
@@ -1251,22 +1332,40 @@ fn provide_with_camera(
         }
         ProviderRequest::SpatialGeometry => {
             let all_scales = context.scale.is_all();
+            let chart_index = all_scales.then(|| SpatialChartIndex::new(snapshot));
             if all_scales {
-                description = "Composite realization view. Authored mappings position scale-local geometry; unmapped charts remain separate.".into();
+                description = "Nested realization view. Direct authored regions open apertures into child-local geometry charts.".into();
             }
             let mut geometry = snapshot
                 .spatial_geometry
                 .iter()
-                .cloned()
                 .filter(|mesh| {
                     context
                         .scale
                         .specific()
                         .is_none_or(|scale| mesh.scale == scale)
                 })
-                .map(|geometry_snapshot| SpatialGeometry {
-                    projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),
-                    snapshot: geometry_snapshot,
+                .map(|geometry_snapshot| {
+                    let render_path = chart_index
+                        .as_ref()
+                        .map(|index| index.realization_path(geometry_snapshot))
+                        .unwrap_or_default();
+                    let projection = if all_scales && !render_path.is_empty() {
+                        GeometryViewProjection {
+                            linear: identity_basis(),
+                            translation: [0.0; 3],
+                            draw_order: render_path.len() as i32,
+                            visible: true,
+                            omission_reason: None,
+                        }
+                    } else {
+                        geometry_projection(snapshot, geometry_snapshot, all_scales)
+                    };
+                    SpatialGeometry {
+                        projection,
+                        render_path,
+                        snapshot: geometry_snapshot.clone(),
+                    }
                 })
                 .collect::<Vec<_>>();
             geometry.sort_by_key(|item| item.projection.draw_order);

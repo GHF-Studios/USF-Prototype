@@ -492,6 +492,7 @@ impl FieldsPage {
             ui,
             view,
             crate::ui::viewport_canvas::Interaction::Camera,
+            &snapshot.scales,
         );
         view.update_tracking(snapshot, frame.rect.width() / frame.rect.height().max(1.0));
         let response = &frame.response;

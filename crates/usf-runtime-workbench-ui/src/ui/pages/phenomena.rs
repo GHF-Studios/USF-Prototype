@@ -242,6 +242,7 @@ impl PhenomenaPage {
                 ui,
                 view,
                 crate::ui::viewport_canvas::Interaction::Camera,
+                &snapshot.scales,
             );
             let rect = frame.rect;
             view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));

@@ -7,6 +7,7 @@ pub mod magnitudes;
 pub mod paths;
 pub mod points;
 pub mod scalars;
+mod screen_space_detail;
 pub mod surfaces;
 pub mod vectors;
 

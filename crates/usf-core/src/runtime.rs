@@ -206,7 +206,9 @@ pub struct UniverseSnapshot {
     pub phenomenon_relations: Vec<PhenomenonRelationSnapshot>,
     /// Content-authored relations between scale-local realizations. These
     /// mappings are not view transforms and do not imply shared coordinates.
-    pub realization_relations: Vec<RealizationRelationSnapshot>,
+    /// Explicit mappings between local spatial charts. These are geometry
+    /// composition data, not Phenomenon ownership or semantic relations.
+    pub spatial_chart_mappings: Vec<SpatialChartMappingSnapshot>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
     pub trajectories: Vec<TrajectorySnapshot>,
@@ -239,12 +241,12 @@ pub struct PhenomenonRelationSnapshot {
     pub source_region_half_extent: Option<[f64; 3]>,
 }
 
-/// Content-authored relation between two local realizations. Geometry values
-/// remain in their own charts; an optional bounded source region is described
-/// in the target realization's chart.
+/// Content-authored spatial mapping between two local realizations. Geometry
+/// values remain in their own charts; the bounded source region is described
+/// in the target realization's chart. This mapping says nothing about whether
+/// the Phenomena are the same object or whether one is part of the other.
 #[derive(Clone, Debug, PartialEq)]
-pub struct RealizationRelationSnapshot {
-    pub kind: String,
+pub struct SpatialChartMappingSnapshot {
     pub source: RealizationId,
     pub target: RealizationId,
     pub source_region_center: Option<[f64; 3]>,

@@ -157,6 +157,7 @@ pub fn run_native(
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         depth_buffer: 24,
+        stencil_buffer: 8,
         multisampling: 4,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1440.0, 900.0])

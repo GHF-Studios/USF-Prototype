@@ -2,6 +2,12 @@
 //!
 //! This path deliberately uses the same USF App, ECS, and observation
 //! contracts as the gravity content, while installing no gravity machinery.
+use std::collections::{BTreeSet, VecDeque};
+
+#[path = "cube_generation.rs"]
+mod generation;
+use generation::{initial_generation_frontier, GenerationTask};
+
 use usf_app::App;
 use usf_core::{
     definition::DefinitionInventory,
@@ -10,10 +16,9 @@ use usf_core::{
     runtime::{
         FieldContributionSnapshot, FieldProcedureSnapshot, FieldSnapshot, InspectableValue,
         ObservationContext, PhenomenonPropertySnapshot, PhenomenonRelationSnapshot,
-        PhenomenonSnapshot, RealizationRelationSnapshot, RuntimeAccess, RuntimeCommand,
-        RuntimeCommandOutcome, RuntimeError, ScaleObservationContext, ScaleSelection,
-        SemanticStateSnapshot, SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot,
-        UniverseSnapshot,
+        PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
+        ScaleObservationContext, ScaleSelection, SemanticStateSnapshot, SemanticSubjectSnapshot,
+        SpatialChartMappingSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
     Classifier, UniverseState,
 };
@@ -31,10 +36,7 @@ use crate::usf_content::{
     },
     semantic_states::solid_geometry::{self, SolidGeometry},
     universes::{
-        cubes::{
-            CubePhenomenonRelation, CubeRealizationMapping, CubeRelationKind,
-            CubeUniverseDefinition,
-        },
+        cubes::{CubePartOfRelation, CubeSpatialChartMapping, CubeUniverseDefinition},
         poc::{PocScale, PocScaleMembership},
     },
 };
@@ -43,11 +45,14 @@ pub struct CubeUniverseState {
     seed: u64,
     definition: CubeUniverseDefinition,
     app: App,
-    relations: Vec<CubePhenomenonRelation>,
-    realization_mappings: Vec<CubeRealizationMapping>,
+    part_of: Vec<CubePartOfRelation>,
+    spatial_chart_mappings: Vec<CubeSpatialChartMapping>,
     update_count: u64,
     next_phenomenon_id: u64,
     next_realization_id: u64,
+    generation_frontier: VecDeque<GenerationTask>,
+    generation_expandable: BTreeSet<RealizationId>,
+    generated_realizations: BTreeSet<RealizationId>,
 }
 
 impl CubeUniverseState {
@@ -62,8 +67,8 @@ impl CubeUniverseState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
-        let relations = definition.relations.clone();
-        let realization_mappings = definition.realization_mappings.clone();
+        let part_of = definition.part_of.clone();
+        let spatial_chart_mappings = definition.spatial_chart_mappings.clone();
         let next_realization_id = definition
             .realizations
             .iter()
@@ -71,24 +76,29 @@ impl CubeUniverseState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
+        let generation_frontier = initial_generation_frontier(&definition);
+        let generation_expandable = generation_frontier.iter().map(|task| task.parent).collect();
         let app = install(&definition, seed);
         Self {
             seed,
             definition,
             app,
-            relations,
-            realization_mappings,
+            part_of,
+            spatial_chart_mappings,
             update_count: 0,
             next_phenomenon_id,
             next_realization_id,
+            generation_frontier,
+            generation_expandable,
+            generated_realizations: BTreeSet::new(),
         }
     }
 
     fn restart(&mut self) {
         self.app = install(&self.definition, self.seed);
-        self.relations.clone_from(&self.definition.relations);
-        self.realization_mappings
-            .clone_from(&self.definition.realization_mappings);
+        self.part_of.clone_from(&self.definition.part_of);
+        self.spatial_chart_mappings
+            .clone_from(&self.definition.spatial_chart_mappings);
         self.update_count = 0;
         self.next_phenomenon_id = self
             .definition
@@ -106,6 +116,13 @@ impl CubeUniverseState {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
+        self.generation_frontier = initial_generation_frontier(&self.definition);
+        self.generation_expandable = self
+            .generation_frontier
+            .iter()
+            .map(|task| task.parent)
+            .collect();
+        self.generated_realizations.clear();
     }
 
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
@@ -269,6 +286,7 @@ impl CubeUniverseState {
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic = classify(&changed_procedure);
         let (vertices, triangles) = changed_procedure.mesh();
+        self.invalidate_generated_descendants(realization_id)?;
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?;
         let semantic_entity =
@@ -479,7 +497,7 @@ fn states_for_scale(world: WorldRef<'_>, scale: PocScale) -> Vec<SemanticStateSn
 fn phenomena_for_scale(
     world: WorldRef<'_>,
     scale: PocScale,
-    relations: &[CubePhenomenonRelation],
+    part_of: &[CubePartOfRelation],
 ) -> Vec<PhenomenonSnapshot> {
     let mut result = world
         .entities()
@@ -515,12 +533,10 @@ fn phenomena_for_scale(
                 ],
                 name: name.0.clone(),
                 kind: "Cube region".into(),
-                parent_id: relations
+                parent_id: part_of
                     .iter()
                     .find(|relation| {
-                        relation.kind == CubeRelationKind::PartOf
-                            && relation.source == realization.phenomenon
-                            && relation.source_scale == scale
+                        relation.source == realization.phenomenon && relation.source_scale == scale
                     })
                     .map(|relation| relation.target),
                 spatial_extent: Some(SpatialExtent {
@@ -598,14 +614,11 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
     }
 }
 
-fn relation_snapshots(relations: &[CubePhenomenonRelation]) -> Vec<PhenomenonRelationSnapshot> {
-    relations
+fn relation_snapshots(part_of: &[CubePartOfRelation]) -> Vec<PhenomenonRelationSnapshot> {
+    part_of
         .iter()
         .map(|relation| PhenomenonRelationSnapshot {
-            kind: match relation.kind {
-                CubeRelationKind::PartOf => "part-of",
-            }
-            .into(),
+            kind: "part-of".into(),
             source: relation.source,
             target: relation.target,
             source_scale: relation.source_scale.label().to_string(),
@@ -616,13 +629,12 @@ fn relation_snapshots(relations: &[CubePhenomenonRelation]) -> Vec<PhenomenonRel
         .collect()
 }
 
-fn realization_relation_snapshots(
-    mappings: &[CubeRealizationMapping],
-) -> Vec<RealizationRelationSnapshot> {
+fn spatial_chart_mapping_snapshots(
+    mappings: &[CubeSpatialChartMapping],
+) -> Vec<SpatialChartMappingSnapshot> {
     mappings
         .iter()
-        .map(|mapping| RealizationRelationSnapshot {
-            kind: "refines".into(),
+        .map(|mapping| SpatialChartMappingSnapshot {
             source: mapping.source,
             target: mapping.target,
             source_region_center: Some(mapping.source_region_in_target.center_in_target),
@@ -648,7 +660,7 @@ impl RuntimeAccess for CubeUniverseState {
         let scale = self.selected_scale(context);
         let phenomena = selected_scales
             .iter()
-            .flat_map(|&scale| phenomena_for_scale(self.app.world(), scale, &self.relations))
+            .flat_map(|&scale| phenomena_for_scale(self.app.world(), scale, &self.part_of))
             .collect::<Vec<_>>();
         let geometry = selected_scales
             .iter()
@@ -714,8 +726,8 @@ impl RuntimeAccess for CubeUniverseState {
             mechanism_states: Vec::new(),
             phenomena,
             spatial_geometry: geometry,
-            phenomenon_relations: relation_snapshots(&self.relations),
-            realization_relations: realization_relation_snapshots(&self.realization_mappings),
+            phenomenon_relations: relation_snapshots(&self.part_of),
+            spatial_chart_mappings: spatial_chart_mapping_snapshots(&self.spatial_chart_mappings),
             trajectories: Vec::new(),
         }
     }
@@ -760,7 +772,7 @@ impl RuntimeAccess for CubeUniverseState {
             }
             RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
                 self.remove_phenomenon(phenomenon_id)?;
-                self.relations.retain(|relation| relation.source != phenomenon_id && relation.target != phenomenon_id);
+                self.part_of.retain(|relation| relation.source != phenomenon_id && relation.target != phenomenon_id);
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::RemoveFieldContribution { field_id, scale, procedure_id } => {
@@ -807,6 +819,29 @@ impl RuntimeAccess for CubeUniverseState {
 
 impl CubeUniverseState {
     fn remove_realization(&mut self, id: RealizationId) -> Result<(), RuntimeError> {
+        let generated_children = self
+            .spatial_chart_mappings
+            .iter()
+            .filter(|mapping| {
+                mapping.target == id && self.generated_realizations.contains(&mapping.source)
+            })
+            .filter_map(|mapping| {
+                realization_entity(&self.app.world(), mapping.source).and_then(|entity| {
+                    self.app
+                        .world()
+                        .entity(entity)
+                        .get::<CubeRealization, TableStorage>()
+                        .map(|child| (child.id, child.phenomenon))
+                })
+            })
+            .collect::<Vec<_>>();
+        for (child_id, child_phenomenon) in generated_children {
+            self.remove_realization(child_id)?;
+            self.part_of.retain(|relation| {
+                relation.source != child_phenomenon && relation.target != child_phenomenon
+            });
+            self.remove_logical_phenomenon_if_unrealized(child_phenomenon);
+        }
         let entity = realization_entity(&self.app.world(), id)
             .ok_or_else(|| RuntimeError(format!("unknown realization {}", id.get())))?;
         let realization = self
@@ -842,9 +877,87 @@ impl CubeUniverseState {
             world.despawn(semantic);
         }
         drop(world);
-        self.realization_mappings
+        self.spatial_chart_mappings
             .retain(|mapping| mapping.source != id && mapping.target != id);
+        self.part_of.retain(|relation| {
+            !(relation.source == realization.phenomenon
+                && relation.source_scale == realization.scale)
+                && !(relation.target == realization.phenomenon
+                    && relation.target_scale == realization.scale)
+        });
+        self.generated_realizations.remove(&id);
+        self.generation_expandable.remove(&id);
+        self.generation_frontier.retain(|task| task.parent != id);
         Ok(())
+    }
+
+    fn invalidate_generated_descendants(
+        &mut self,
+        parent: RealizationId,
+    ) -> Result<(), RuntimeError> {
+        let children = self
+            .spatial_chart_mappings
+            .iter()
+            .filter(|mapping| {
+                mapping.target == parent && self.generated_realizations.contains(&mapping.source)
+            })
+            .filter_map(|mapping| {
+                realization_entity(&self.app.world(), mapping.source).and_then(|entity| {
+                    self.app
+                        .world()
+                        .entity(entity)
+                        .get::<CubeRealization, TableStorage>()
+                        .map(|child| (child.id, child.phenomenon))
+                })
+            })
+            .collect::<Vec<_>>();
+        for (child_id, child_phenomenon) in children {
+            self.remove_realization(child_id)?;
+            self.part_of.retain(|relation| {
+                relation.source != child_phenomenon && relation.target != child_phenomenon
+            });
+            self.remove_logical_phenomenon_if_unrealized(child_phenomenon);
+        }
+        if self.generation_expandable.contains(&parent) {
+            let start_scale = self.definition.generation.current_scale.label()
+                + self.definition.generation.generation_depth as i32;
+            let parent_entity = realization_entity(&self.app.world(), parent)
+                .ok_or_else(|| RuntimeError("generation parent disappeared".into()))?;
+            let parent_scale = self
+                .app
+                .world()
+                .entity(parent_entity)
+                .get::<CubeRealization, TableStorage>()
+                .expect("resolved realization entity has its component")
+                .scale
+                .label();
+            let depth = usize::try_from(start_scale - parent_scale)
+                .map_err(|_| RuntimeError("generation parent is finer than its root".into()))?;
+            self.generation_frontier
+                .retain(|task| task.parent != parent);
+            if depth < self.definition.generation.generation_depth
+                && self.generation_frontier.len() < self.definition.generation.max_frontier
+            {
+                self.generation_frontier
+                    .push_front(GenerationTask { parent, depth });
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_logical_phenomenon_if_unrealized(&mut self, id: PhenomenonId) {
+        let still_realized = self.app.world().entities().any(|entity| {
+            self.app
+                .world()
+                .entity(entity)
+                .get::<CubeRealization, TableStorage>()
+                .is_some_and(|realization| realization.phenomenon == id)
+        });
+        if !still_realized {
+            if let Some(entity) = logical_phenomenon_entity(&self.app.world(), id) {
+                self.app.world_mut().despawn(entity);
+            }
+        }
     }
 
     fn remove_phenomenon(&mut self, id: PhenomenonId) -> Result<(), RuntimeError> {
@@ -878,15 +991,27 @@ impl CubeUniverseState {
         center: [f64; 3],
         half_extent: [f64; 3],
     ) -> Result<(), RuntimeError> {
-        let field_entity = field_entity(&self.app.world(), scale)
-            .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let field = field_instance(self.app.world(), scale).expect("field entity resolved");
-        let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
         let realization_id = RealizationId::new(self.next_realization_id);
         self.next_realization_id = self
             .next_realization_id
             .checked_add(1)
             .ok_or_else(|| RuntimeError("realization ID space exhausted".into()))?;
+        self.add_realization_with_id(id, realization_id, scale, name, center, half_extent)
+    }
+
+    fn add_realization_with_id(
+        &mut self,
+        id: PhenomenonId,
+        realization_id: RealizationId,
+        scale: PocScale,
+        name: String,
+        center: [f64; 3],
+        half_extent: [f64; 3],
+    ) -> Result<(), RuntimeError> {
+        let field_entity = field_entity(&self.app.world(), scale)
+            .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
+        let field = field_instance(self.app.world(), scale).expect("field entity resolved");
+        let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
         let procedure = BoxProcedure {
             id: format!("cube-realization-{}", realization_id.get()),
             phenomenon_id: id,
@@ -924,7 +1049,7 @@ impl CubeUniverseState {
             AcceptedSemanticState::new(state),
         ));
         drop(world);
-        self.realization_mappings
+        self.spatial_chart_mappings
             .retain(|mapping| mapping.source != realization_id && mapping.target != realization_id);
         Ok(())
     }
@@ -935,6 +1060,12 @@ fn parse_scale(definition: &CubeUniverseDefinition, label: &str) -> Result<PocSc
         .parse::<i32>()
         .map(PocScale::new)
         .map_err(|_| RuntimeError(format!("invalid scale `{label}`")))?;
+    if scale.label() < definition.generation.current_scale.label() {
+        return Err(RuntimeError(format!(
+            "scale `{label}` is finer than the configured current-scale floor {}",
+            definition.generation.current_scale.label()
+        )));
+    }
     definition
         .scales
         .iter()
@@ -968,6 +1099,7 @@ impl UniverseState for CubeUniverseState {
 
     fn step(&mut self) -> Result<(), Self::Error> {
         self.app.update();
+        self.advance_generation()?;
         self.update_count = self.update_count.saturating_add(1);
         Ok(())
     }

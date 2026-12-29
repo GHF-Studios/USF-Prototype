@@ -94,8 +94,12 @@ pub fn draw(
     ui.set_min_size(ui.available_size());
     ui.add_space(5.0);
 
-    let frame =
-        crate::ui::viewport_canvas::begin(ui, view, crate::ui::viewport_canvas::Interaction::Tools);
+    let frame = crate::ui::viewport_canvas::begin(
+        ui,
+        view,
+        crate::ui::viewport_canvas::Interaction::Tools,
+        &snapshot.scales,
+    );
     let rect = frame.rect;
     view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
     let response = &frame.response;
@@ -229,7 +233,7 @@ pub fn draw(
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
-    draw_scale_context_hud(&painter, rect, snapshot, observation);
+    draw_scale_context_hud(&painter, rect, snapshot, observation, view);
     if !canvas.errors.is_empty() {
         let text = painter.layout(
             canvas.errors.join(" · "),
@@ -261,15 +265,21 @@ fn draw_scale_context_hud(
     rect: Rect,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    view: &ViewState,
 ) {
     if observation.scale.is_all() {
+        let detail_floor = view
+            .composite_scale_floor
+            .as_deref()
+            .or_else(|| snapshot.scales.first().map(String::as_str));
+        let label = detail_floor.map_or_else(
+            || "All scales".to_owned(),
+            |scale| format!("All scales · detail through {scale}"),
+        );
         painter.text(
             rect.left_top() + Vec2::new(12.0, 28.0),
             egui::Align2::LEFT_TOP,
-            format!(
-                "All scales · {} domains · local chart atlas",
-                snapshot.scale_contexts.len()
-            ),
+            label,
             egui::FontId::proportional(11.0),
             Color32::from_rgb(154, 177, 198),
         );

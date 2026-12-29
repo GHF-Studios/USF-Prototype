@@ -1,15 +1,33 @@
 //! One depth-tested GPU pass shared by all spatial surface layers in a viewport.
+use super::screen_space_detail::{ScreenFootprint, ScreenSpaceDetailPolicy};
 use crate::ui::viewport::{self, ViewMode, ViewState};
+use crate::ui::visualization::GeometryRenderMapping;
 use eframe::{egui, egui_glow as egui_gl, glow};
 use egui::{Color32, Painter, Rect, Shape};
 use glow::HasContext as _;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
+use usf_core::phenomenon::RealizationId;
 
 #[derive(Default)]
 pub(crate) struct SurfaceBatch {
-    triangles: Vec<SurfaceTriangle>,
-    edges: Vec<SurfaceEdge>,
-    labels: Vec<SurfaceLabel>,
+    groups: Vec<SurfaceGroup>,
+    group_indices: BTreeMap<
+        (
+            Option<RealizationId>,
+            Option<(RealizationId, RealizationId)>,
+        ),
+        usize,
+    >,
+}
+
+#[derive(Default)]
+pub(crate) struct SurfaceGroup {
+    pub(super) realization_id: Option<RealizationId>,
+    pub(super) mapping: Option<GeometryRenderMapping>,
+    pub(super) triangles: Vec<SurfaceTriangle>,
+    pub(super) edges: Vec<SurfaceEdge>,
+    pub(super) labels: Vec<SurfaceLabel>,
 }
 
 pub(super) struct SurfaceTriangle {
@@ -30,6 +48,38 @@ pub(super) struct SurfaceLabel {
 }
 
 impl SurfaceBatch {
+    pub fn is_empty(&self) -> bool {
+        self.groups.iter().all(|group| {
+            group.triangles.is_empty() && group.edges.is_empty() && group.labels.is_empty()
+        })
+    }
+
+    pub fn group(
+        &mut self,
+        realization_id: Option<RealizationId>,
+        mapping: Option<GeometryRenderMapping>,
+    ) -> &mut SurfaceGroup {
+        let key = (
+            realization_id,
+            mapping
+                .as_ref()
+                .map(|mapping| (mapping.source, mapping.target)),
+        );
+        if let Some(index) = self.group_indices.get(&key).copied() {
+            return &mut self.groups[index];
+        }
+        let index = self.groups.len();
+        self.groups.push(SurfaceGroup {
+            realization_id,
+            mapping,
+            ..SurfaceGroup::default()
+        });
+        self.group_indices.insert(key, index);
+        &mut self.groups[index]
+    }
+}
+
+impl SurfaceGroup {
     pub fn triangle(&mut self, points: [[f64; 3]; 3], color: Color32) {
         self.triangles.push(SurfaceTriangle { points, color });
     }
@@ -46,10 +96,6 @@ impl SurfaceBatch {
     pub fn label(&mut self, position: [f64; 3], text: String) {
         self.labels.push(SurfaceLabel { position, text });
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.triangles.is_empty() && self.edges.is_empty() && self.labels.is_empty()
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -59,18 +105,689 @@ struct Vertex {
     depth: f32,
 }
 
-/// Adds all collected surface triangles and feature edges as one GPU callback.
-/// A shared pass makes depth values comparable across different meshes/layers.
+/// Draw realization-local groups recursively. Each child is projected with a
+/// camera fitted to its own chart, then restricted to its direct parent
+/// region by stencil. No realization chain is collapsed into a world matrix.
 pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: SurfaceBatch) {
     if batch.is_empty() {
         return;
     }
-    let perspective = view.mode == ViewMode::Perspective;
-    let depths = batch
+    let renderer = renderer_for(painter);
+    let Ok(mut renderer_state) = renderer.lock() else {
+        return;
+    };
+    let live_lod_relations = batch
+        .groups
+        .iter()
+        .filter_map(|group| group.mapping.as_ref())
+        .map(|mapping| (mapping.source.get(), mapping.target.get()))
+        .collect::<BTreeSet<_>>();
+    let group_tree = SurfaceGroupTree::build(&batch.groups);
+    let mut prepared = Vec::new();
+    let viewport_region = vec![[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+    for root in &group_tree.roots {
+        prepared.push(prepare_group(
+            &batch.groups,
+            *root,
+            &group_tree,
+            None,
+            None,
+            view,
+            rect,
+            &viewport_region,
+            &mut Vec::new(),
+            &mut renderer_state.lod_detail_visible,
+        ));
+    }
+    let background = rgba(
+        painter
+            .ctx()
+            .style_of(painter.ctx().theme())
+            .visuals
+            .panel_fill,
+    );
+    let mut packed_vertices = Vec::new();
+    let prepared = prepared
+        .into_iter()
+        .map(|group| pack_group(group, &mut packed_vertices, background))
+        .collect::<Vec<_>>();
+    renderer_state
+        .lod_detail_visible
+        .retain(|relation, _| live_lod_relations.contains(relation));
+    drop(renderer_state);
+    let labels = batch
+        .groups
+        .iter()
+        .filter(|group| group.mapping.is_none())
+        .flat_map(|group| group.labels.iter())
+        .collect::<Vec<_>>();
+
+    let callback = egui_gl::CallbackFn::new(move |info, gl_painter| {
+        if let Ok(mut renderer) = renderer.lock() {
+            renderer.paint(gl_painter.gl(), info, &prepared, &packed_vertices);
+        }
+    });
+    painter.add(Shape::Callback(egui::PaintCallback {
+        rect,
+        callback: Arc::new(callback),
+    }));
+
+    for label in labels {
+        if let Some(position) = viewport::project_world(label.position, view, rect) {
+            painter.text(
+                position,
+                egui::Align2::CENTER_BOTTOM,
+                label.text.clone(),
+                egui::FontId::proportional(11.0),
+                Color32::WHITE,
+            );
+        }
+    }
+}
+
+fn pack_group(group: PreparedGroup, packed: &mut Vec<f32>, background: [f32; 4]) -> PackedGroup {
+    let vertices_start = (packed.len() / 9) as i32;
+    packed.extend_from_slice(&group.vertices);
+
+    let aperture_start = (packed.len() / 9) as i32;
+    let aperture_count = (group.aperture.len() / 9) as i32;
+    packed.extend_from_slice(&group.aperture);
+
+    let aperture_fill_start = (packed.len() / 9) as i32;
+    for vertex in group.aperture.chunks_exact(9) {
+        packed.extend_from_slice(&vertex[..4]);
+        packed.extend_from_slice(&background);
+        packed.push(1.0);
+    }
+
+    let aperture_far_start = (packed.len() / 9) as i32;
+    for vertex in group.aperture.chunks_exact(9) {
+        packed.extend_from_slice(&vertex[..8]);
+        packed.push(1.0);
+    }
+
+    let children = group
+        .children
+        .into_iter()
+        .map(|child| pack_group(child, packed, background))
+        .collect();
+    PackedGroup {
+        vertices_start,
+        triangle_count: group.triangle_count,
+        line_start: group.line_start,
+        line_count: group.line_count,
+        selected_line_start: group.selected_line_start,
+        selected_line_count: group.selected_line_count,
+        depth: group.depth,
+        aperture_start,
+        aperture_count,
+        aperture_fill_start,
+        aperture_far_start,
+        children,
+    }
+}
+
+struct PreparedGroup {
+    vertices: Vec<f32>,
+    triangle_count: i32,
+    line_start: i32,
+    line_count: i32,
+    selected_line_start: i32,
+    selected_line_count: i32,
+    depth: DepthEncoding,
+    aperture: Vec<f32>,
+    children: Vec<PreparedGroup>,
+}
+
+struct PackedGroup {
+    vertices_start: i32,
+    triangle_count: i32,
+    line_start: i32,
+    line_count: i32,
+    selected_line_start: i32,
+    selected_line_count: i32,
+    depth: DepthEncoding,
+    aperture_start: i32,
+    aperture_count: i32,
+    aperture_fill_start: i32,
+    aperture_far_start: i32,
+    children: Vec<PackedGroup>,
+}
+
+#[derive(Clone, Copy)]
+struct DepthEncoding {
+    perspective: bool,
+    max_depth: f32,
+    ortho_min: f64,
+    ortho_span: f64,
+}
+
+struct SurfaceGroupTree {
+    roots: Vec<usize>,
+    children_by_parent: BTreeMap<RealizationId, Vec<usize>>,
+}
+
+impl SurfaceGroupTree {
+    fn build(groups: &[SurfaceGroup]) -> Self {
+        let realization_groups = groups
+            .iter()
+            .enumerate()
+            .filter_map(|(index, group)| group.realization_id.map(|id| (id, index)))
+            .collect::<BTreeMap<_, _>>();
+        let mut roots = Vec::new();
+        let mut children_by_parent = BTreeMap::<RealizationId, Vec<usize>>::new();
+        for (index, group) in groups.iter().enumerate() {
+            let parent = group.mapping.as_ref().and_then(|mapping| {
+                realization_groups
+                    .contains_key(&mapping.target)
+                    .then_some(mapping.target)
+            });
+            if let Some(parent) = parent {
+                children_by_parent.entry(parent).or_default().push(index);
+            } else {
+                roots.push(index);
+            }
+        }
+        if roots.is_empty() {
+            roots.extend(0..groups.len());
+        }
+        Self {
+            roots,
+            children_by_parent,
+        }
+    }
+}
+
+fn prepare_group(
+    groups: &[SurfaceGroup],
+    index: usize,
+    group_tree: &SurfaceGroupTree,
+    parent_view: Option<&ViewState>,
+    parent_depth: Option<DepthEncoding>,
+    view: &ViewState,
+    rect: Rect,
+    inherited_screen_region: &[[f64; 2]],
+    ancestors: &mut Vec<RealizationId>,
+    lod_detail_visible: &mut BTreeMap<(u64, u64), bool>,
+) -> PreparedGroup {
+    let group = &groups[index];
+    let mut local_view = parent_view.cloned().unwrap_or_else(|| view.clone());
+    if parent_view.is_some() {
+        if let (Some(parent_view), Some(mapping)) = (parent_view, group.mapping.as_ref()) {
+            map_camera_orientation_into_child(parent_view, mapping, &mut local_view);
+        }
+        if let Some((center, half)) = group_bounds(group) {
+            let radius = half.iter().map(|value| value * value).sum::<f64>().sqrt();
+            local_view.focus_extent(center, radius, rect.width() / rect.height().max(1.0));
+        }
+    }
+    let (
+        vertices,
+        triangle_count,
+        line_start,
+        line_count,
+        selected_line_start,
+        selected_line_count,
+        max_depth,
+        ortho_min_depth,
+        ortho_depth_span,
+    ) = prepare_vertices(group, &local_view, rect);
+    let own_depth = DepthEncoding {
+        perspective: local_view.mode == ViewMode::Perspective,
+        max_depth,
+        ortho_min: ortho_min_depth,
+        ortho_span: ortho_depth_span,
+    };
+    if let Some(id) = group.realization_id {
+        ancestors.push(id);
+    }
+    let mut direct_children = group
+        .realization_id
+        .and_then(|id| group_tree.children_by_parent.get(&id))
+        .into_iter()
+        .flatten()
+        .filter_map(|child_index| {
+            let child = &groups[*child_index];
+            let mapping = child.mapping.as_ref()?;
+            if child
+                .realization_id
+                .is_some_and(|id| ancestors.contains(&id))
+            {
+                return None;
+            }
+            let relation = (mapping.source.get(), mapping.target.get());
+            let child_screen_region = child_detail_region(
+                mapping,
+                &local_view,
+                rect,
+                inherited_screen_region,
+                relation,
+                lod_detail_visible,
+            )?;
+            Some((*child_index, child_screen_region))
+        })
+        .collect::<Vec<_>>();
+    direct_children.sort_by(|left, right| {
+        let left_depth = groups[left.0]
+            .mapping
+            .as_ref()
+            .map(|mapping| view_depth(mapping.target_center, &local_view))
+            .unwrap_or_default();
+        let right_depth = groups[right.0]
+            .mapping
+            .as_ref()
+            .map(|mapping| view_depth(mapping.target_center, &local_view))
+            .unwrap_or_default();
+        match local_view.mode {
+            ViewMode::Perspective => right_depth.total_cmp(&left_depth),
+            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => left_depth.total_cmp(&right_depth),
+        }
+    });
+    let children = direct_children
+        .iter()
+        .map(|(child_index, child_screen_region)| {
+            prepare_group(
+                groups,
+                *child_index,
+                group_tree,
+                Some(&local_view),
+                Some(own_depth),
+                view,
+                rect,
+                child_screen_region,
+                ancestors,
+                lod_detail_visible,
+            )
+        })
+        .collect();
+    if group.realization_id.is_some() {
+        ancestors.pop();
+    }
+    let aperture = group
+        .mapping
+        .as_ref()
+        .and_then(|mapping| {
+            aperture_vertices(
+                mapping,
+                parent_view.unwrap_or(view),
+                rect,
+                parent_depth.unwrap_or(own_depth),
+            )
+        })
+        .unwrap_or_default();
+    PreparedGroup {
+        vertices,
+        triangle_count,
+        line_start,
+        line_count,
+        selected_line_start,
+        selected_line_count,
+        depth: own_depth,
+        aperture,
+        children,
+    }
+}
+
+fn map_camera_orientation_into_child(
+    parent: &ViewState,
+    mapping: &GeometryRenderMapping,
+    child: &mut ViewState,
+) {
+    if parent.mode != ViewMode::Perspective || child.mode != ViewMode::Perspective {
+        return;
+    }
+    let parent_forward = viewport::camera_basis(parent).2;
+    let Some(target_to_source_basis) = inverse_3x3(mapping.source_basis_in_target) else {
+        return;
+    };
+    let mut child_forward: [f64; 3] = std::array::from_fn(|child_axis| {
+        let basis_local = (0..3)
+            .map(|parent_axis| {
+                target_to_source_basis[child_axis][parent_axis] * parent_forward[parent_axis]
+            })
+            .sum::<f64>();
+        basis_local * mapping.source_half_extent[child_axis]
+            / mapping.target_half_extent[child_axis]
+    });
+    let norm = child_forward
+        .iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt();
+    if !norm.is_finite() || norm <= f64::EPSILON {
+        return;
+    }
+    child_forward.iter_mut().for_each(|value| *value /= norm);
+    child.yaw = (-child_forward[1]).atan2(-child_forward[0]);
+    child.pitch = (-child_forward[2]).asin().clamp(-1.55, 1.55);
+}
+
+fn inverse_3x3(matrix: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let [[a, b, c], [d, e, f], [g, h, i]] = matrix;
+    let cofactors = [
+        [e * i - f * h, c * h - b * i, b * f - c * e],
+        [f * g - d * i, a * i - c * g, c * d - a * f],
+        [d * h - e * g, b * g - a * h, a * e - b * d],
+    ];
+    let determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if !determinant.is_finite() || determinant.abs() <= f64::MIN_POSITIVE {
+        return None;
+    }
+    Some(cofactors.map(|row| row.map(|value| value / determinant)))
+}
+
+/// A nested scale chart is presentation detail: only open it when the mapped
+/// region can occupy enough *visible* pixels to show that detail. The region
+/// is intersected with every ancestor aperture before measuring it, and the
+/// distinct enter and exit thresholds keep it from flickering at the boundary.
+fn child_detail_region(
+    mapping: &GeometryRenderMapping,
+    view: &ViewState,
+    rect: Rect,
+    inherited_screen_region: &[[f64; 2]],
+    relation: (u64, u64),
+    state: &mut BTreeMap<(u64, u64), bool>,
+) -> Option<Vec<[f64; 2]>> {
+    let corners = (0..8)
+        .map(|bits| {
+            std::array::from_fn(|row| {
+                mapping.target_center[row]
+                    + (0..3)
+                        .map(|column| {
+                            let sign = if bits & (1 << column) == 0 { -1.0 } else { 1.0 };
+                            mapping.source_basis_in_target[row][column]
+                                * mapping.target_half_extent[column]
+                                * sign
+                        })
+                        .sum::<f64>()
+            })
+        })
+        .collect::<Vec<[f64; 3]>>();
+    let candidate = projected_box_polygon(&corners, view, rect);
+    let visible = clip_polygon_to_convex_polygon(candidate, inherited_screen_region);
+    let Some(footprint) = polygon_footprint(&visible, rect) else {
+        state.insert(relation, false);
+        return None;
+    };
+    let was_visible = state.get(&relation).copied().unwrap_or(false);
+    let is_visible = ScreenSpaceDetailPolicy::WORKBENCH_DEFAULT.resolves(footprint, was_visible);
+    state.insert(relation, is_visible);
+    is_visible.then_some(visible)
+}
+
+/// Measure the visible screen silhouette rather than its axis-aligned bounds.
+/// The latter overstates detail demand for a narrow or edge-on region.
+fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> Vec<[f64; 2]> {
+    const NEAR: f64 = 0.01;
+    const EDGES: [[usize; 2]; 12] = [
+        [0, 1],
+        [0, 2],
+        [0, 4],
+        [1, 3],
+        [1, 5],
+        [2, 3],
+        [2, 6],
+        [3, 7],
+        [4, 5],
+        [4, 6],
+        [5, 7],
+        [6, 7],
+    ];
+
+    let mut projected = corners
+        .iter()
+        .filter(|point| view.mode != ViewMode::Perspective || view_depth(**point, view) >= NEAR)
+        .filter_map(|point| projected_xy(*point, view, rect))
+        .collect::<Vec<_>>();
+
+    // Include the box edges crossing the perspective near plane; otherwise a
+    // close region can disappear from the estimate while most of it is visible.
+    if view.mode == ViewMode::Perspective {
+        for [start, end] in EDGES {
+            let a = corners[start];
+            let b = corners[end];
+            let depth_a = view_depth(a, view);
+            let depth_b = view_depth(b, view);
+            if (depth_a < NEAR && depth_b > NEAR) || (depth_b < NEAR && depth_a > NEAR) {
+                let t = (NEAR - depth_a) / (depth_b - depth_a);
+                let point = std::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * t);
+                if let Some(point) = projected_xy(point, view, rect) {
+                    projected.push(point);
+                }
+            }
+        }
+    }
+
+    let hull = convex_hull(projected);
+    if hull.len() < 3 {
+        return Vec::new();
+    }
+    clip_polygon_to_viewport(hull)
+}
+
+fn polygon_footprint(polygon: &[[f64; 2]], rect: Rect) -> Option<ScreenFootprint> {
+    if polygon.len() < 3 {
+        return None;
+    }
+    let visible = polygon;
+    if visible.len() < 3 {
+        return None;
+    }
+    let min_x = visible
+        .iter()
+        .map(|point| point[0])
+        .fold(f64::INFINITY, f64::min);
+    let max_x = visible
+        .iter()
+        .map(|point| point[0])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let min_y = visible
+        .iter()
+        .map(|point| point[1])
+        .fold(f64::INFINITY, f64::min);
+    let max_y = visible
+        .iter()
+        .map(|point| point[1])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let width = (max_x - min_x) * 0.5 * f64::from(rect.width());
+    let height = (max_y - min_y) * 0.5 * f64::from(rect.height());
+    let twice_area = visible
+        .iter()
+        .zip(visible.iter().cycle().skip(1))
+        .take(visible.len())
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum::<f64>()
+        .abs();
+    let area = twice_area * 0.125 * f64::from(rect.width()) * f64::from(rect.height());
+    (width.is_finite() && height.is_finite() && area.is_finite()).then_some(ScreenFootprint {
+        width,
+        height,
+        area,
+    })
+}
+
+/// Intersect two convex polygons in normalized viewport coordinates. Both
+/// inputs are convex screen-space silhouettes, so Sutherland–Hodgman clipping
+/// gives the exact aperture overlap needed by the LOD estimate.
+fn clip_polygon_to_convex_polygon(mut subject: Vec<[f64; 2]>, clip: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    if subject.len() < 3 || clip.len() < 3 {
+        return Vec::new();
+    }
+    let signed_area = clip
+        .iter()
+        .zip(clip.iter().cycle().skip(1))
+        .take(clip.len())
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum::<f64>();
+    let orientation = if signed_area >= 0.0 { 1.0 } else { -1.0 };
+    for (a, b) in clip
+        .iter()
+        .copied()
+        .zip(clip.iter().copied().cycle().skip(1))
+        .take(clip.len())
+    {
+        if subject.is_empty() {
+            break;
+        }
+        let input = std::mem::take(&mut subject);
+        let signed_distance = |point: [f64; 2]| {
+            orientation * ((b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]))
+        };
+        let mut previous = *input.last().expect("non-empty subject checked");
+        let mut previous_distance = signed_distance(previous);
+        for current in input {
+            let current_distance = signed_distance(current);
+            let previous_inside = previous_distance >= -1.0e-12;
+            let current_inside = current_distance >= -1.0e-12;
+            if previous_inside != current_inside {
+                let denominator = previous_distance - current_distance;
+                if denominator.abs() > f64::EPSILON {
+                    let t = (previous_distance / denominator).clamp(0.0, 1.0);
+                    subject.push([
+                        previous[0] + (current[0] - previous[0]) * t,
+                        previous[1] + (current[1] - previous[1]) * t,
+                    ]);
+                }
+            }
+            if current_inside {
+                subject.push(current);
+            }
+            previous = current;
+            previous_distance = current_distance;
+        }
+    }
+    subject
+}
+
+fn projected_xy(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<[f64; 2]> {
+    let clip = world_to_clip(point, view, rect, 0.01, 1.0e12)?;
+    if !clip.iter().all(|coordinate| coordinate.is_finite()) || clip[3] <= 0.0 {
+        return None;
+    }
+    let point = [f64::from(clip[0] / clip[3]), f64::from(clip[1] / clip[3])];
+    point
+        .iter()
+        .all(|coordinate| coordinate.is_finite())
+        .then_some(point)
+}
+
+fn convex_hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])));
+    points.dedup_by(|a, b| (a[0] - b[0]).abs() <= 1.0e-12 && (a[1] - b[1]).abs() <= 1.0e-12);
+    if points.len() <= 2 {
+        return points;
+    }
+    let cross = |origin: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - origin[0]) * (b[1] - origin[1]) - (a[1] - origin[1]) * (b[0] - origin[0])
+    };
+    let mut lower = Vec::new();
+    for point in points.iter().copied() {
+        while lower.len() >= 2
+            && cross(lower[lower.len() - 2], lower[lower.len() - 1], point) <= 0.0
+        {
+            lower.pop();
+        }
+        lower.push(point);
+    }
+    let mut upper = Vec::new();
+    for point in points.iter().copied().rev() {
+        while upper.len() >= 2
+            && cross(upper[upper.len() - 2], upper[upper.len() - 1], point) <= 0.0
+        {
+            upper.pop();
+        }
+        upper.push(point);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+fn clip_polygon_to_viewport(mut polygon: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    for (axis, bound, keep_greater) in [
+        (0, -1.0, true),
+        (0, 1.0, false),
+        (1, -1.0, true),
+        (1, 1.0, false),
+    ] {
+        if polygon.is_empty() {
+            return polygon;
+        }
+        let input = std::mem::take(&mut polygon);
+        let mut previous = *input.last().expect("non-empty polygon checked");
+        let mut previous_inside = if keep_greater {
+            previous[axis] >= bound
+        } else {
+            previous[axis] <= bound
+        };
+        for current in input {
+            let current_inside = if keep_greater {
+                current[axis] >= bound
+            } else {
+                current[axis] <= bound
+            };
+            if current_inside != previous_inside {
+                let delta = current[axis] - previous[axis];
+                if delta.abs() > f64::EPSILON {
+                    let t = (bound - previous[axis]) / delta;
+                    polygon.push([
+                        previous[0] + (current[0] - previous[0]) * t,
+                        previous[1] + (current[1] - previous[1]) * t,
+                    ]);
+                }
+            }
+            if current_inside {
+                polygon.push(current);
+            }
+            previous = current;
+            previous_inside = current_inside;
+        }
+    }
+    polygon
+}
+
+fn group_bounds(group: &SurfaceGroup) -> Option<([f64; 3], [f64; 3])> {
+    let points = group
         .triangles
         .iter()
         .flat_map(|triangle| triangle.points)
-        .chain(batch.edges.iter().flat_map(|edge| [edge.start, edge.end]))
+        .chain(group.edges.iter().flat_map(|edge| [edge.start, edge.end]))
+        .collect::<Vec<_>>();
+    if points.is_empty() {
+        return group
+            .mapping
+            .as_ref()
+            .map(|mapping| (mapping.source_center, mapping.source_half_extent));
+    }
+    let min: [f64; 3] = std::array::from_fn(|axis| {
+        points
+            .iter()
+            .map(|point| point[axis])
+            .fold(f64::INFINITY, f64::min)
+    });
+    let max: [f64; 3] = std::array::from_fn(|axis| {
+        points
+            .iter()
+            .map(|point| point[axis])
+            .fold(f64::NEG_INFINITY, f64::max)
+    });
+    let center = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+    let half = std::array::from_fn(|axis| ((max[axis] - min[axis]) * 0.5).max(1.0e-6));
+    Some((center, half))
+}
+
+fn prepare_vertices(
+    group: &SurfaceGroup,
+    view: &ViewState,
+    rect: Rect,
+) -> (Vec<f32>, i32, i32, i32, i32, i32, f32, f64, f64) {
+    let perspective = view.mode == ViewMode::Perspective;
+    let depths = group
+        .triangles
+        .iter()
+        .flat_map(|triangle| triangle.points)
+        .chain(group.edges.iter().flat_map(|edge| [edge.start, edge.end]))
         .map(|point| view_depth(point, view))
         .filter(|depth| depth.is_finite() && (!perspective || *depth > 0.0))
         .collect::<Vec<_>>();
@@ -90,112 +807,140 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         .fold(near + 1.0, f64::max)
         .mul_add(1.01, 0.0)
         .max(near + 1.0);
-    let max_depth = far.max(1.0);
     let ortho_min = depths.iter().copied().fold(f64::INFINITY, f64::min);
     let ortho_max = depths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let ortho_span = (ortho_max - ortho_min).max(f64::EPSILON);
-
-    let mut vertices = Vec::with_capacity(batch.triangles.len() * 3 + batch.edges.len() * 2);
-    for triangle in &batch.triangles {
-        let mut triangle_vertices = Vec::with_capacity(3);
-        for point in triangle.points {
-            if let Some(clip) = world_to_clip(point, view, rect, near, far) {
-                triangle_vertices.push(Vertex {
+    let depth_for = |point: [f64; 3]| {
+        if perspective {
+            view_depth(point, view).max(0.0) as f32
+        } else {
+            ((ortho_max - view_depth(point, view)) / ortho_span) as f32
+        }
+    };
+    let mut vertices = Vec::new();
+    for triangle in &group.triangles {
+        let projected = triangle
+            .points
+            .into_iter()
+            .filter_map(|point| {
+                world_to_clip(point, view, rect, near, far).map(|clip| Vertex {
                     clip,
                     color: rgba(triangle.color),
-                    depth: if perspective {
-                        view_depth(point, view).max(0.0) as f32
-                    } else {
-                        ((ortho_max - view_depth(point, view)) / ortho_span) as f32
-                    },
-                });
-            }
-        }
-        if triangle_vertices.len() == 3 {
-            vertices.extend(triangle_vertices);
+                    depth: depth_for(point),
+                })
+            })
+            .collect::<Vec<_>>();
+        if projected.len() == 3 {
+            vertices.extend(projected);
         }
     }
-    let triangle_vertex_count = vertices.len();
-    let mut ordinary_lines = Vec::new();
-    let mut selected_lines = Vec::new();
-    for edge in &batch.edges {
-        let Some(start) = world_to_clip(edge.start, view, rect, near, far) else {
+    let triangle_count = vertices.len() as i32;
+    let mut ordinary = Vec::new();
+    let mut selected = Vec::new();
+    for edge in &group.edges {
+        let (Some(start), Some(end)) = (
+            world_to_clip(edge.start, view, rect, near, far),
+            world_to_clip(edge.end, view, rect, near, far),
+        ) else {
             continue;
         };
-        let Some(end) = world_to_clip(edge.end, view, rect, near, far) else {
-            continue;
-        };
-        let edge_depth = |point| {
-            if perspective {
-                view_depth(point, view).max(0.0) as f32
-            } else {
-                ((ortho_max - view_depth(point, view)) / ortho_span) as f32
-            }
-        };
-        let line = if edge.width > 1.0 {
-            &mut selected_lines
+        let lines = if edge.width > 1.0 {
+            &mut selected
         } else {
-            &mut ordinary_lines
+            &mut ordinary
         };
-        line.push(Vertex {
-            clip: start,
-            color: rgba(edge.color),
-            depth: edge_depth(edge.start),
-        });
-        line.push(Vertex {
-            clip: end,
-            color: rgba(edge.color),
-            depth: edge_depth(edge.end),
-        });
+        lines.extend([
+            Vertex {
+                clip: start,
+                color: rgba(edge.color),
+                depth: depth_for(edge.start),
+            },
+            Vertex {
+                clip: end,
+                color: rgba(edge.color),
+                depth: depth_for(edge.end),
+            },
+        ]);
     }
-    let line_vertex_start = triangle_vertex_count as i32;
-    let line_vertex_count = ordinary_lines.len() as i32;
-    let selected_line_start = line_vertex_start + line_vertex_count;
-    let selected_line_count = selected_lines.len() as i32;
-    vertices.extend(ordinary_lines);
-    vertices.extend(selected_lines);
-    let mut packed = Vec::<f32>::with_capacity(vertices.len() * 9);
+    let line_start = triangle_count;
+    let line_count = ordinary.len() as i32;
+    let selected_line_start = line_start + line_count;
+    let selected_line_count = selected.len() as i32;
+    vertices.extend(ordinary);
+    vertices.extend(selected);
+    let mut packed = Vec::with_capacity(vertices.len() * 9);
     for vertex in vertices {
         packed.extend_from_slice(&vertex.clip);
         packed.extend_from_slice(&vertex.color);
         packed.push(vertex.depth);
     }
+    (
+        packed,
+        triangle_count,
+        line_start,
+        line_count,
+        selected_line_start,
+        selected_line_count,
+        far.max(1.0) as f32,
+        ortho_min,
+        ortho_span,
+    )
+}
 
-    if triangle_vertex_count > 0 || line_vertex_count > 0 || selected_line_count > 0 {
-        let renderer = renderer_for(painter);
-        let callback = egui_gl::CallbackFn::new(move |info, gl_painter| {
-            if let Ok(mut renderer) = renderer.lock() {
-                renderer.paint(
-                    gl_painter.gl(),
-                    info,
-                    &packed,
-                    triangle_vertex_count as i32,
-                    line_vertex_start,
-                    line_vertex_count,
-                    selected_line_start,
-                    selected_line_count,
-                    perspective,
-                    max_depth as f32,
-                );
-            }
-        });
-        painter.add(Shape::Callback(egui::PaintCallback {
-            rect,
-            callback: Arc::new(callback),
-        }));
-    }
-
-    for label in batch.labels {
-        if let Some(position) = viewport::project_world(label.position, view, rect) {
-            painter.text(
-                position,
-                egui::Align2::CENTER_BOTTOM,
-                label.text,
-                egui::FontId::proportional(11.0),
-                Color32::WHITE,
-            );
+fn aperture_vertices(
+    mapping: &GeometryRenderMapping,
+    view: &ViewState,
+    rect: Rect,
+    depth: DepthEncoding,
+) -> Option<Vec<f32>> {
+    let (near, far) = (0.01, 1.0e12);
+    let corners = (0..8)
+        .map(|bits| {
+            std::array::from_fn(|row| {
+                mapping.target_center[row]
+                    + (0..3)
+                        .map(|column| {
+                            let sign = if bits & (1 << column) == 0 { -1.0 } else { 1.0 };
+                            mapping.source_basis_in_target[row][column]
+                                * mapping.target_half_extent[column]
+                                * sign
+                        })
+                        .sum::<f64>()
+            })
+        })
+        .collect::<Vec<[f64; 3]>>();
+    const TRIANGLES: [[usize; 3]; 12] = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    let color = [1.0, 1.0, 1.0, 1.0];
+    let mut packed = Vec::with_capacity(TRIANGLES.len() * 27);
+    for triangle in TRIANGLES {
+        for corner in triangle {
+            let point = corners[corner];
+            let clip = world_to_clip(point, view, rect, near, far)?;
+            packed.extend_from_slice(&clip);
+            packed.extend_from_slice(&color);
+            let point_depth = view_depth(point, view);
+            let encoded_depth = if depth.perspective {
+                point_depth.max(0.0) as f32
+            } else {
+                ((depth.ortho_min + depth.ortho_span - point_depth) / depth.ortho_span) as f32
+            };
+            packed.push(encoded_depth);
         }
     }
+    Some(packed)
 }
 
 fn renderer_for(painter: &Painter) -> Arc<Mutex<GlRenderer>> {
@@ -284,6 +1029,7 @@ fn world_to_clip(
 #[derive(Default)]
 struct GlRenderer {
     objects: Option<GlObjects>,
+    lod_detail_visible: BTreeMap<(u64, u64), bool>,
 }
 
 struct GlObjects {
@@ -291,6 +1037,9 @@ struct GlObjects {
     program: glow::Program,
     vertex_array: glow::VertexArray,
     buffer: glow::Buffer,
+    buffer_capacity: std::cell::Cell<usize>,
+    perspective_uniform: Option<glow::UniformLocation>,
+    log_far_uniform: Option<glow::UniformLocation>,
 }
 
 impl Drop for GlObjects {
@@ -308,14 +1057,8 @@ impl GlRenderer {
         &mut self,
         gl: &Arc<glow::Context>,
         info: egui::PaintCallbackInfo,
+        groups: &[PackedGroup],
         vertices: &[f32],
-        triangle_count: i32,
-        line_start: i32,
-        line_count: i32,
-        selected_line_start: i32,
-        selected_line_count: i32,
-        perspective: bool,
-        max_depth: f32,
     ) {
         if self.objects.is_none() {
             self.objects = create_objects(gl.clone()).ok();
@@ -323,10 +1066,6 @@ impl GlRenderer {
         let Some(objects) = self.objects.as_ref() else {
             return;
         };
-        let bytes = vertices
-            .iter()
-            .flat_map(|value| value.to_ne_bytes())
-            .collect::<Vec<_>>();
         let viewport = info.viewport_in_pixels();
         let clip = info.clip_rect_in_pixels();
         let left = viewport.left_px.max(clip.left_px);
@@ -338,81 +1077,232 @@ impl GlRenderer {
             return;
         }
 
+        upload_vertices(objects, vertices);
         unsafe {
             objects.gl.enable(glow::SCISSOR_TEST);
             objects.gl.scissor(left, bottom, right - left, top - bottom);
-            objects.gl.clear_depth_f32(1.0);
+            objects.gl.enable(glow::STENCIL_TEST);
+            objects.gl.stencil_mask(0xff);
+            objects.gl.clear_stencil(0);
+            objects.gl.clear(glow::STENCIL_BUFFER_BIT);
             objects.gl.depth_mask(true);
+            objects.gl.clear_depth_f32(1.0);
             objects.gl.clear(glow::DEPTH_BUFFER_BIT);
             objects.gl.enable(glow::DEPTH_TEST);
             objects.gl.disable(glow::CULL_FACE);
             objects.gl.bind_vertex_array(Some(objects.vertex_array));
-            objects
-                .gl
-                .bind_buffer(glow::ARRAY_BUFFER, Some(objects.buffer));
-            objects
-                .gl
-                .buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::DYNAMIC_DRAW);
             objects.gl.use_program(Some(objects.program));
-            if let Some(location) = objects
-                .gl
-                .get_uniform_location(objects.program, "u_perspective")
-            {
-                objects
-                    .gl
-                    .uniform_1_i32(Some(&location), i32::from(perspective));
-            }
-            if let Some(location) = objects
-                .gl
-                .get_uniform_location(objects.program, "u_log_far")
-            {
-                objects
-                    .gl
-                    .uniform_1_f32(Some(&location), (1.0 + max_depth.max(1.0)).log2());
-            }
-            if triangle_count > 0 {
-                objects.gl.disable(glow::BLEND);
-                objects.gl.color_mask(false, false, false, false);
+            for group in groups {
+                // Root groups without a relation live in independent charts;
+                // their depth values cannot be compared with the prior root.
                 objects.gl.depth_mask(true);
-                objects.gl.depth_func(glow::LESS);
-                objects.gl.draw_arrays(glow::TRIANGLES, 0, triangle_count);
-                objects.gl.color_mask(true, true, true, true);
-                objects.gl.enable(glow::BLEND);
-                objects
-                    .gl
-                    .blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-                objects.gl.depth_mask(false);
-                objects.gl.depth_func(glow::EQUAL);
-                objects.gl.draw_arrays(glow::TRIANGLES, 0, triangle_count);
+                objects.gl.clear_depth_f32(1.0);
+                objects.gl.clear(glow::DEPTH_BUFFER_BIT);
+                draw_group(objects, group, 0);
             }
-            if triangle_count == 0 {
-                objects.gl.depth_mask(false);
-                objects.gl.depth_func(glow::LEQUAL);
-            }
-            if line_count > 0 {
-                objects.gl.enable(glow::BLEND);
-                objects
-                    .gl
-                    .blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-                objects.gl.depth_mask(false);
-                objects.gl.depth_func(glow::LEQUAL);
-                objects.gl.line_width(1.0);
-                objects.gl.draw_arrays(glow::LINES, line_start, line_count);
-            }
-            if selected_line_count > 0 {
-                objects.gl.enable(glow::BLEND);
-                objects
-                    .gl
-                    .blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-                objects.gl.depth_mask(false);
-                objects.gl.depth_func(glow::LEQUAL);
-                objects.gl.line_width(2.0);
-                objects
-                    .gl
-                    .draw_arrays(glow::LINES, selected_line_start, selected_line_count);
-            }
+            objects.gl.disable(glow::STENCIL_TEST);
+            objects.gl.disable(glow::DEPTH_TEST);
+            objects.gl.disable(glow::SCISSOR_TEST);
+            objects.gl.enable(glow::BLEND);
+            objects
+                .gl
+                .blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            objects.gl.depth_func(glow::LESS);
+            objects.gl.stencil_mask(0xff);
+            objects.gl.color_mask(true, true, true, true);
+            objects.gl.depth_mask(true);
+            objects.gl.use_program(None);
             objects.gl.bind_vertex_array(None);
         }
+    }
+}
+
+fn draw_group(objects: &GlObjects, group: &PackedGroup, stencil_ref: u8) {
+    let gl = &objects.gl;
+    unsafe {
+        gl.stencil_func(glow::EQUAL, i32::from(stencil_ref), 0xff);
+        gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+        draw_geometry(objects, group);
+        if stencil_ref >= 254 {
+            return;
+        }
+        let child_ref = stencil_ref + 1;
+        for child in &group.children {
+            if child.aperture_count == 0 {
+                continue;
+            }
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_mask(false);
+            gl.depth_func(glow::LEQUAL);
+            gl.color_mask(false, false, false, false);
+            gl.stencil_mask(0xff);
+            gl.stencil_func(glow::EQUAL, i32::from(stencil_ref), 0xff);
+            gl.stencil_op(glow::KEEP, glow::KEEP, glow::INCR);
+            gl.uniform_1_i32(
+                objects.perspective_uniform.as_ref(),
+                i32::from(group.depth.perspective),
+            );
+            if let Some(location) = objects.log_far_uniform.as_ref() {
+                gl.uniform_1_f32(
+                    Some(location),
+                    (1.0 + group.depth.max_depth.max(1.0)).log2(),
+                );
+            }
+            gl.draw_arrays(glow::TRIANGLES, child.aperture_start, child.aperture_count);
+
+            gl.color_mask(true, true, true, true);
+            gl.stencil_func(glow::EQUAL, i32::from(child_ref), 0xff);
+            gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+            gl.disable(glow::BLEND);
+            gl.depth_mask(true);
+            gl.depth_func(glow::ALWAYS);
+            gl.uniform_1_i32(objects.perspective_uniform.as_ref(), 0);
+            gl.draw_arrays(
+                glow::TRIANGLES,
+                child.aperture_fill_start,
+                child.aperture_count,
+            );
+            gl.enable(glow::DEPTH_TEST);
+            draw_group(objects, child, child_ref);
+            restore_parent_depth(objects, group, child, child_ref);
+
+            // Stencil IDs are depth-scoped, so siblings can share the next
+            // value. Restore this aperture to its parent after its subtree is
+            // finished; color remains composited while stencil state is freed.
+            gl.disable(glow::DEPTH_TEST);
+            gl.depth_mask(false);
+            gl.color_mask(false, false, false, false);
+            gl.stencil_mask(0xff);
+            gl.stencil_func(glow::ALWAYS, i32::from(stencil_ref), 0xff);
+            gl.stencil_op(glow::REPLACE, glow::REPLACE, glow::REPLACE);
+            gl.draw_arrays(glow::TRIANGLES, child.aperture_start, child.aperture_count);
+            gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+            gl.color_mask(true, true, true, true);
+        }
+    }
+}
+
+fn restore_parent_depth(
+    objects: &GlObjects,
+    parent: &PackedGroup,
+    child: &PackedGroup,
+    child_ref: u8,
+) {
+    let gl = &objects.gl;
+    if parent.triangle_count == 0 || child.aperture_count == 0 {
+        return;
+    }
+    unsafe {
+        gl.enable(glow::DEPTH_TEST);
+        gl.disable(glow::BLEND);
+        gl.color_mask(false, false, false, false);
+        gl.depth_mask(true);
+        gl.depth_func(glow::ALWAYS);
+        gl.stencil_func(glow::EQUAL, i32::from(child_ref), 0xff);
+        gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+
+        // Reset just this aperture's depth to far, then replay parent faces.
+        // The stencil confines both draws to the aperture, so unrelated parent
+        // pixels and neighboring sibling charts keep their own depth values.
+        gl.uniform_1_i32(objects.perspective_uniform.as_ref(), 0);
+        gl.draw_arrays(
+            glow::TRIANGLES,
+            child.aperture_far_start,
+            child.aperture_count,
+        );
+
+        gl.uniform_1_i32(
+            objects.perspective_uniform.as_ref(),
+            i32::from(parent.depth.perspective),
+        );
+        if let Some(location) = objects.log_far_uniform.as_ref() {
+            gl.uniform_1_f32(
+                Some(location),
+                (1.0 + parent.depth.max_depth.max(1.0)).log2(),
+            );
+        }
+        gl.depth_func(glow::LESS);
+        gl.draw_arrays(
+            glow::TRIANGLES,
+            parent.vertices_start,
+            parent.triangle_count,
+        );
+        gl.color_mask(true, true, true, true);
+        gl.enable(glow::BLEND);
+        gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+        gl.depth_mask(false);
+        gl.depth_func(glow::LEQUAL);
+    }
+}
+
+fn draw_geometry(objects: &GlObjects, group: &PackedGroup) {
+    let gl = &objects.gl;
+    unsafe {
+        if group.triangle_count == 0 && group.line_count == 0 && group.selected_line_count == 0 {
+            return;
+        }
+        gl.uniform_1_i32(
+            objects.perspective_uniform.as_ref(),
+            i32::from(group.depth.perspective),
+        );
+        if let Some(location) = objects.log_far_uniform.as_ref() {
+            gl.uniform_1_f32(
+                Some(location),
+                (1.0 + group.depth.max_depth.max(1.0)).log2(),
+            );
+        }
+        if group.triangle_count > 0 {
+            gl.disable(glow::BLEND);
+            gl.color_mask(false, false, false, false);
+            gl.depth_mask(true);
+            gl.depth_func(glow::LESS);
+            gl.draw_arrays(glow::TRIANGLES, group.vertices_start, group.triangle_count);
+            gl.color_mask(true, true, true, true);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.depth_mask(false);
+            gl.depth_func(glow::EQUAL);
+            gl.draw_arrays(glow::TRIANGLES, group.vertices_start, group.triangle_count);
+        }
+        gl.enable(glow::BLEND);
+        gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+        gl.depth_mask(false);
+        gl.depth_func(glow::LEQUAL);
+        if group.line_count > 0 {
+            gl.line_width(1.0);
+            gl.draw_arrays(
+                glow::LINES,
+                group.vertices_start + group.line_start,
+                group.line_count,
+            );
+        }
+        if group.selected_line_count > 0 {
+            gl.line_width(2.0);
+            gl.draw_arrays(
+                glow::LINES,
+                group.vertices_start + group.selected_line_start,
+                group.selected_line_count,
+            );
+        }
+    }
+}
+
+fn upload_vertices(objects: &GlObjects, vertices: &[f32]) {
+    let bytes = bytemuck::cast_slice(vertices);
+    unsafe {
+        objects
+            .gl
+            .bind_buffer(glow::ARRAY_BUFFER, Some(objects.buffer));
+        if bytes.len() > objects.buffer_capacity.get() {
+            let capacity = bytes.len().next_power_of_two().max(4096);
+            objects
+                .gl
+                .buffer_data_size(glow::ARRAY_BUFFER, capacity as i32, glow::DYNAMIC_DRAW);
+            objects.buffer_capacity.set(capacity);
+        }
+        objects
+            .gl
+            .buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
     }
 }
 
@@ -462,6 +1352,7 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         let buffer = gl.create_buffer().map_err(|error| error.to_string())?;
         gl.bind_vertex_array(Some(vertex_array));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+        gl.buffer_data_size(glow::ARRAY_BUFFER, 4096, glow::DYNAMIC_DRAW);
         let stride = 9 * std::mem::size_of::<f32>() as i32;
         gl.enable_vertex_attrib_array(0);
         gl.vertex_attrib_pointer_f32(0, 4, glow::FLOAT, false, stride, 0);
@@ -470,11 +1361,16 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         gl.enable_vertex_attrib_array(2);
         gl.vertex_attrib_pointer_f32(2, 1, glow::FLOAT, false, stride, 8 * 4);
         gl.bind_vertex_array(None);
+        let perspective_uniform = gl.get_uniform_location(program, "u_perspective");
+        let log_far_uniform = gl.get_uniform_location(program, "u_log_far");
         Ok(GlObjects {
             gl,
             program,
             vertex_array,
             buffer,
+            buffer_capacity: std::cell::Cell::new(4096),
+            perspective_uniform,
+            log_far_uniform,
         })
     }
 }

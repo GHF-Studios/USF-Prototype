@@ -28,6 +28,10 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         if !mesh.projection.visible {
             continue;
         }
+        let group = context.surfaces.group(
+            mesh.snapshot.realization_id,
+            mesh.render_path.first().cloned(),
+        );
         let selected = context.selected == Some(mesh.snapshot.phenomenon_id)
             && context
                 .selected_realization
@@ -64,7 +68,7 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             if normal.iter().all(|value| *value == 0.0) {
                 continue;
             }
-            context.surfaces.triangle(points, fill);
+            group.triangle(points, fill);
             for (index_a, index_b, start, end) in [
                 (ia, ib, points[0], points[1]),
                 (ib, ic, points[1], points[2]),
@@ -90,9 +94,7 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                         .any(|other| dot(*normal, *other).abs() < 0.999)
                 });
             if is_feature_edge {
-                context
-                    .surfaces
-                    .edge(start, end, edge, if selected { 2.0 } else { 1.0 });
+                group.edge(start, end, edge, if selected { 2.0 } else { 1.0 });
             }
         }
 
@@ -108,7 +110,7 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                     sum
                 });
             if let Some(center) = mesh.projection.point(center) {
-                context.surfaces.label(
+                group.label(
                     center,
                     format!("{} · S{}", mesh.snapshot.name, mesh.snapshot.scale),
                 );

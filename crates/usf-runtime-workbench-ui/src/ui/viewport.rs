@@ -45,6 +45,13 @@ pub struct ViewState {
     pub mode: ViewMode,
     /// Scale presentation currently framed by this viewport.
     pub observed_scale: ScaleSelection,
+    /// Finest scale currently included by the all-scales composite. Wheel
+    /// zoom can move this floor through the authored scales without changing
+    /// the simulation clock or scale definitions.
+    pub composite_scale_floor: Option<String>,
+    /// Smooth-scroll remainder used to move the composite view's detail floor
+    /// one authored scale at a time.
+    pub composite_scale_scroll: f64,
     pub cursor_locked: bool,
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
@@ -72,6 +79,8 @@ impl Default for ViewState {
         Self {
             mode: ViewMode::Perspective,
             observed_scale: ScaleSelection::Default,
+            composite_scale_floor: None,
+            composite_scale_scroll: 0.0,
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,

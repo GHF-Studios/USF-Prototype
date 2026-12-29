@@ -34,13 +34,19 @@ pub fn apply_camera_input(view: &mut ViewState, rect: Rect, drag: Vec2, operatio
 
 /// Bind the same gestures in every projection: left-drag orbits, secondary or
 /// middle-drag pans, and wheel zooms. Navigating from a plane first enters 3D.
-pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
+pub fn handle_canvas(
+    ui: &Ui,
+    response: &Response,
+    rect: Rect,
+    view: &mut ViewState,
+    scales: &[String],
+) {
     handle_cursor_navigation(ui, response, view);
     if view.cursor_locked {
         return;
     }
     response.clone().on_hover_text(
-        "Left drag orbits · right/middle drag pans · wheel zooms · Z flies (2D switches to 3D)",
+        "Left drag orbits · right/middle drag pans · wheel zooms and reveals scale detail · Z flies (2D switches to 3D)",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
@@ -55,18 +61,21 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         enter_perspective(view);
     }
     apply_camera_input(view, rect, drag, operation);
-    handle_wheel_zoom(ui, response, view);
+    handle_wheel_zoom(ui, response, view, scales);
 }
 
-/// Apply the same exponential wheel zoom to every viewport, including canvases
-/// whose pointer gestures are owned by selection or translation tools.
-pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState) {
+/// Apply camera zoom to every viewport and semantic scale steps while viewing
+/// a composite, including canvases owned by selection or translation tools.
+pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState, scales: &[String]) {
     if !response.hovered() || view.cursor_locked {
         return;
     }
     let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
     if !scroll_y.is_finite() || scroll_y == 0.0 {
         return;
+    }
+    if scroll_y.is_finite() {
+        advance_composite_detail(view, scales, f64::from(scroll_y));
     }
     let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
         .exp()
@@ -80,6 +89,40 @@ pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState) {
             view.range = (view.range * factor).clamp(MIN_ZOOM, MAX_ZOOM)
         }
     }
+}
+
+fn advance_composite_detail(view: &mut ViewState, scales: &[String], scroll: f64) {
+    const SCALE_SCROLL_STEP: f64 = 80.0;
+    if !view.observed_scale.is_all() || scales.is_empty() {
+        view.composite_scale_scroll = 0.0;
+        return;
+    }
+
+    let mut index = view
+        .composite_scale_floor
+        .as_ref()
+        .and_then(|floor| scales.iter().position(|scale| scale == floor))
+        .unwrap_or(0);
+    view.composite_scale_scroll += scroll;
+    while view.composite_scale_scroll.abs() >= SCALE_SCROLL_STEP {
+        let toward_finer = view.composite_scale_scroll > 0.0;
+        let next = if toward_finer {
+            index.saturating_add(1).min(scales.len() - 1)
+        } else {
+            index.saturating_sub(1)
+        };
+        if next == index {
+            view.composite_scale_scroll = 0.0;
+            break;
+        }
+        index = next;
+        view.composite_scale_scroll += if toward_finer {
+            -SCALE_SCROLL_STEP
+        } else {
+            SCALE_SCROLL_STEP
+        };
+    }
+    view.composite_scale_floor = Some(scales[index].clone());
 }
 
 /// Z over a viewport toggles native cursor lock and fly navigation. Escape or

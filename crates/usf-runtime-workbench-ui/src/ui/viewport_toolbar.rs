@@ -16,7 +16,17 @@ pub fn draw_controls(
     observation: &mut ObservationContext,
     providers: &ProviderRegistry,
 ) {
+    if let ScaleSelection::Specific(scale) = &observation.scale {
+        view.composite_scale_floor = Some(scale.clone());
+    }
     if view.observed_scale != observation.scale {
+        view.composite_scale_scroll = 0.0;
+        if observation.scale.is_all() && view.composite_scale_floor.is_none() {
+            view.composite_scale_floor = snapshot
+                .selected_scale
+                .clone()
+                .or_else(|| snapshot.scales.first().cloned());
+        }
         view.observed_scale.clone_from(&observation.scale);
         let extent = if observation.scale.is_all() {
             crate::ui::visualization::providers::scale_composite_extent(snapshot)

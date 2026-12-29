@@ -19,16 +19,21 @@ pub struct Frame {
 
 /// Begin the same world viewport on every page, with interaction selected by
 /// the page's tools rather than a separate canvas implementation.
-pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) -> Frame {
+pub fn begin(
+    ui: &mut egui::Ui,
+    view: &mut ViewState,
+    interaction: Interaction,
+    scales: &[String],
+) -> Frame {
     let available = ui.available_size().max(Vec2::splat(1.0));
     let (response, painter) =
         ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
     let rect = response.rect;
     match interaction {
-        Interaction::Camera => canvas_navigation::handle_canvas(ui, &response, rect, view),
+        Interaction::Camera => canvas_navigation::handle_canvas(ui, &response, rect, view, scales),
         Interaction::Tools => {
             canvas_navigation::handle_cursor_navigation(ui, &response, view);
-            canvas_navigation::handle_wheel_zoom(ui, &response, view);
+            canvas_navigation::handle_wheel_zoom(ui, &response, view, scales);
         }
     }
     painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));

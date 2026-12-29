@@ -7,7 +7,7 @@ pub mod representations;
 use crate::runtime::{
     InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
 };
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 /// Workbench-selected world locations at which a computed Field is sampled.
 /// This query config belongs to the provider request, not the renderer.
@@ -189,6 +189,21 @@ pub struct SpatialGeometry {
     /// Per-view projection. It does not alter content's local coordinates or
     /// accepted simulation state.
     pub projection: GeometryViewProjection,
+    /// Direct child-to-parent chart mappings, ordered from this realization
+    /// toward its coarser ancestors. They stay separate until each vertex is
+    /// projected for drawing.
+    pub render_path: Vec<GeometryRenderMapping>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GeometryRenderMapping {
+    pub source: RealizationId,
+    pub target: RealizationId,
+    pub source_center: [f64; 3],
+    pub source_half_extent: [f64; 3],
+    pub target_center: [f64; 3],
+    pub target_half_extent: [f64; 3],
+    pub source_basis_in_target: [[f64; 3]; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -3218,6 +3218,7 @@ dependencies = [
 name = "usf-runtime-workbench-ui"
 version = "0.0.1"
 dependencies = [
+ "bytemuck",
  "eframe",
  "usf-core",
 ]

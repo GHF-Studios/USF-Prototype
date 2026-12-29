@@ -70,7 +70,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         phenomena,
         spatial_geometry: Vec::new(),
         phenomenon_relations: Vec::new(),
-        realization_relations: Vec::new(),
+        spatial_chart_mappings: Vec::new(),
         trajectories: super::trajectory_observation::snapshots(
             history,
             scale.label().to_string(),
