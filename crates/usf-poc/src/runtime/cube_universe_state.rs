@@ -130,12 +130,35 @@ impl CubeUniverseState {
 
     fn selected_scales(&self, context: &ObservationContext) -> Vec<PocScale> {
         match &context.scale {
-            ScaleSelection::All => self
-                .definition
-                .scales
-                .iter()
-                .map(|entry| entry.scale)
-                .collect(),
+            ScaleSelection::All => {
+                let floor = context
+                    .view_demand
+                    .as_ref()
+                    .and_then(|demand| demand.scale_floor.as_deref());
+                let floor = match floor {
+                    Some(label) => {
+                        let Ok(floor) = label.parse::<i32>() else {
+                            return Vec::new();
+                        };
+                        if !self
+                            .definition
+                            .scales
+                            .iter()
+                            .any(|entry| entry.scale.label() == floor)
+                        {
+                            return Vec::new();
+                        }
+                        Some(floor)
+                    }
+                    None => None,
+                };
+                self.definition
+                    .scales
+                    .iter()
+                    .filter(|entry| floor.is_none_or(|floor| entry.scale.label() >= floor))
+                    .map(|entry| entry.scale)
+                    .collect()
+            }
             ScaleSelection::Default | ScaleSelection::Specific(_) => {
                 self.selected_scale(context).into_iter().collect()
             }

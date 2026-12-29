@@ -24,6 +24,7 @@ struct CachedObservation {
 #[derive(Clone, Debug, PartialEq)]
 struct ObservationProjection {
     scale: ScaleSelection,
+    composite_scale_floor: Option<String>,
     selected_phenomenon: Option<PhenomenonId>,
     selected_realization: Option<RealizationId>,
 }
@@ -36,6 +37,16 @@ impl From<&ObservationContext> for ObservationProjection {
         // POC's UniverseSnapshot.
         Self {
             scale: context.scale.clone(),
+            composite_scale_floor: context
+                .scale
+                .is_all()
+                .then(|| {
+                    context
+                        .view_demand
+                        .as_ref()
+                        .and_then(|demand| demand.scale_floor.clone())
+                })
+                .flatten(),
             selected_phenomenon: context.selected_phenomenon,
             selected_realization: context.selected_realization,
         }
