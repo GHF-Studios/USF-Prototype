@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
-use usf_app::{exclusive_system, App, Schedule};
+use usf_app::{App, Schedule, exclusive_system};
 use usf_core::runtime::ViewDemand;
-use usf_ecs::{ScheduleLabel, WorldMut};
+use usf_ecs::{Entity, ScheduleLabel, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GenerationTask {
@@ -15,10 +15,20 @@ pub(super) struct GenerationTask {
 /// View demand can rebuild this state after reset; it is not simulation time.
 #[derive(Clone, Debug, Default)]
 pub(super) struct CubeStreamingState {
-    pub frontier: VecDeque<GenerationTask>,
-    pub expandable: BTreeSet<RealizationId>,
+    /// Resident realizations that still have a content-authored refinement rule.
+    /// This is durable work inventory, not a bounded queue: the per-pass schedule
+    /// budget bounds how many parents are serviced at once.
+    pub expandable: BTreeMap<RealizationId, usize>,
     /// Generated resident child → owning generation parent.
     pub generated_parent: BTreeMap<RealizationId, RealizationId>,
+    /// Generated identities retain their content paths across eviction. This
+    /// detects a hash collision even when the previous path is not resident.
+    pub generated_realization_paths: BTreeMap<RealizationId, GeneratedPath>,
+    pub generated_phenomenon_paths: BTreeMap<PhenomenonId, GeneratedPath>,
+    /// Generated identities explicitly removed by runtime commands. This is
+    /// distinct from eviction: an evicted realization may return when demanded,
+    /// while an explicitly removed one stays absent for the current run.
+    pub suppressed: BTreeSet<RealizationId>,
     /// Runtime-edited generated realizations stay resident so moving the view
     /// cannot silently discard accepted edits.
     pub pinned: BTreeSet<RealizationId>,
@@ -37,12 +47,13 @@ pub(super) struct ViewServiceKey {
 
 impl CubeStreamingState {
     pub fn from_definition(definition: &CubeUniverseDefinition) -> Self {
-        let frontier = initial_generation_frontier(definition);
-        let expandable = frontier.iter().map(|task| task.parent).collect();
+        let expandable = initial_expandable_parents(definition);
         Self {
-            frontier,
             expandable,
             generated_parent: BTreeMap::new(),
+            generated_realization_paths: BTreeMap::new(),
+            generated_phenomenon_paths: BTreeMap::new(),
+            suppressed: BTreeSet::new(),
             pinned: BTreeSet::new(),
             last_scheduled_parent: None,
             last_view_service: None,
@@ -53,12 +64,14 @@ impl CubeStreamingState {
 #[derive(Clone, Debug)]
 struct StreamCandidate {
     task: GenerationTask,
+    planned_children: Vec<PlannedChild>,
     demanded_child_keys: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
 struct PlannedChild {
     key: u8,
+    identity: GeneratedPath,
     scale: PocScale,
     phenomenon: PhenomenonId,
     realization: RealizationId,
@@ -66,6 +79,88 @@ struct PlannedChild {
     local_half_extent: [f64; 3],
     region_in_parent: crate::usf_content::universes::cubes::ScaleRegion,
     relation: CubePhenomenonRelationKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct GeneratedPath {
+    parent: RealizationId,
+    parent_scale: i32,
+    face: u8,
+}
+
+/// One ECS walk supplies the lookups used while servicing a view. Without this
+/// index, each expandable parent repeatedly rescans every entity and Field.
+struct CubeViewIndex {
+    realizations: BTreeMap<RealizationId, CubeRealization>,
+    realization_entities: BTreeMap<RealizationId, Entity>,
+    logical_phenomena: BTreeSet<PhenomenonId>,
+    generated_realizations: BTreeSet<RealizationId>,
+    fields: BTreeMap<PocScale, Entity>,
+    procedures: BTreeMap<RealizationId, BoxProcedure>,
+    mappings: BTreeMap<RealizationId, CubeSpatialChartMapping>,
+}
+
+impl CubeViewIndex {
+    fn new(state: &CubeUniverseState) -> Self {
+        let world = state.app.world();
+        let mut realizations = BTreeMap::new();
+        let mut realization_entities = BTreeMap::new();
+        let mut logical_phenomena = BTreeSet::new();
+        let mut fields = BTreeMap::new();
+        let mut field_procedures = BTreeMap::new();
+
+        for entity in world.entities() {
+            let reference = world.entity(entity);
+            if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
+                realizations.insert(realization.id, realization.clone());
+                realization_entities.insert(realization.id, entity);
+            }
+            if let Some(phenomenon) = reference.get::<Phenomenon<Cube>, TableStorage>() {
+                logical_phenomena.insert(phenomenon.id());
+            }
+            let (Some(membership), Some(field)) = (
+                reference.get::<PocScaleMembership, TableStorage>(),
+                reference.get::<FieldRepresentation<BoxField>, TableStorage>(),
+            ) else {
+                continue;
+            };
+            // Match the POC's existing scale lookup contract: the first Field
+            // attached to a scale is its canonical Field. A future composition
+            // with multiple same-scale Fields needs explicit ownership IDs.
+            if fields.contains_key(&membership.0) {
+                continue;
+            }
+            fields.insert(membership.0, entity);
+            for procedure in field.representation().procedures() {
+                field_procedures.insert((membership.0, procedure.id.clone()), procedure.clone());
+            }
+        }
+
+        let procedures = realizations
+            .iter()
+            .filter_map(|(id, realization)| {
+                field_procedures
+                    .get(&(realization.scale, realization.procedure_id.clone()))
+                    .cloned()
+                    .map(|procedure| (*id, procedure))
+            })
+            .collect();
+
+        Self {
+            realizations,
+            realization_entities,
+            logical_phenomena,
+            generated_realizations: BTreeSet::new(),
+            fields,
+            procedures,
+            mappings: state
+                .spatial_chart_mappings
+                .iter()
+                .cloned()
+                .map(|mapping| (mapping.source, mapping))
+                .collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -203,24 +298,21 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
     left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
-pub(super) fn initial_generation_frontier(
+pub(super) fn initial_expandable_parents(
     definition: &CubeUniverseDefinition,
-) -> VecDeque<GenerationTask> {
-    let mut frontier = VecDeque::new();
+) -> BTreeMap<RealizationId, usize> {
+    let mut expandable = BTreeMap::new();
     if definition.generation.generation_depth == 0 {
-        return frontier;
+        return expandable;
     }
     if definition
         .realizations
         .iter()
         .any(|item| item.id == definition.generation.root_realization)
     {
-        frontier.push_back(GenerationTask {
-            parent: definition.generation.root_realization,
-            depth: 0,
-        });
+        expandable.insert(definition.generation.root_realization, 0);
     }
-    frontier
+    expandable
 }
 
 fn generated_path_id(
@@ -284,11 +376,9 @@ impl CubeUniverseState {
         // this anchor; external removal waits for the workbench to publish a
         // fresh demand in a live chart.
         let anchor = match demand.chart_anchor {
-            Some(id) if realization_entity(&self.app.world(), id).is_some() => Some(id),
-            Some(_) => return Ok(false),
+            Some(id) => Some(id),
             None => context
                 .selected_realization
-                .filter(|id| realization_entity(&self.app.world(), *id).is_some())
                 .or_else(|| {
                     self.definition
                         .realizations
@@ -298,7 +388,6 @@ impl CubeUniverseState {
                         })
                         .max_by_key(|item| item.scale)
                         .map(|item| item.id)
-                        .filter(|id| realization_entity(&self.app.world(), *id).is_some())
                 })
                 .or_else(|| {
                     self.definition
@@ -306,7 +395,6 @@ impl CubeUniverseState {
                         .iter()
                         .max_by_key(|item| item.scale)
                         .map(|item| item.id)
-                        .filter(|id| realization_entity(&self.app.world(), *id).is_some())
                 }),
         };
         let Some(anchor) = anchor else {
@@ -325,14 +413,22 @@ impl CubeUniverseState {
         {
             return Ok(false);
         }
+        // Build the temporary lookups only when this view needs servicing.
+        // The settled-view fast path above must stay cheaper than a full ECS walk.
+        let mut index = CubeViewIndex::new(self);
+        if !index.realization_entities.contains_key(&anchor) {
+            return Ok(false);
+        }
         let streaming = self.streaming_state();
         let mut candidates = Vec::new();
-        for task in streaming.frontier.iter().copied() {
-            if let Some(task_demand) = self.demand_in_realization_chart(demand, anchor, task.parent)
+        for (&parent, &depth) in &streaming.expandable {
+            let task = GenerationTask { parent, depth };
+            if let Some(task_demand) =
+                self.demand_in_realization_chart(&index, demand, anchor, task.parent)
             {
-                let demanded_child_keys = self
-                    .planned_children(task)?
-                    .into_iter()
+                let planned_children = self.planned_children(&index, task)?;
+                let demanded_child_keys = planned_children
+                    .iter()
                     .filter(|child| {
                         child.scale.label() >= requested_floor
                             && !self.generated_child_exists(
@@ -340,6 +436,7 @@ impl CubeUniverseState {
                                 task.parent,
                                 child.realization,
                             )
+                            && !streaming.suppressed.contains(&child.realization)
                             && self.definition.region_is_demanded(
                                 &task_demand,
                                 child.region_in_parent.center_in_target,
@@ -353,6 +450,7 @@ impl CubeUniverseState {
                 }
                 candidates.push(StreamCandidate {
                     task,
+                    planned_children,
                     demanded_child_keys,
                 });
             }
@@ -389,7 +487,7 @@ impl CubeUniverseState {
             }
         }
         if selected.is_empty() {
-            let changed = self.unload_outside_view(demand, anchor, requested_floor)?;
+            let changed = self.unload_outside_view(&index, demand, anchor, requested_floor)?;
             if !changed && candidate_count == 0 {
                 self.record_view_service(service_key);
             }
@@ -397,18 +495,18 @@ impl CubeUniverseState {
         }
         let mut changed = false;
         for candidate in &selected {
-            let (expanded, has_unseen_children) =
-                self.expand_generation_task(candidate.task, &candidate.demanded_child_keys)?;
+            let expanded = self.expand_generation_task(
+                &mut index,
+                candidate.task,
+                &candidate.planned_children,
+                &candidate.demanded_child_keys,
+            )?;
             changed |= expanded;
-            if !has_unseen_children {
-                self.remove_generation_task(candidate.task.parent);
-            }
         }
-        changed |= self.unload_outside_view(demand, anchor, requested_floor)?;
-        // A selected task can be blocked by frontier capacity while later
-        // visible candidates in the queue could still complete and free it.
-        // Do not cache that view as settled until every current candidate got
-        // a turn; otherwise the same demand would permanently strand work.
+        changed |= self.unload_outside_view(&index, demand, anchor, requested_floor)?;
+        // Cache any fully serviced no-op result, including residency-cap
+        // deferral. Every accepted state/residency mutation invalidates this
+        // key, so deferred branches are reconsidered when capacity can change.
         if !changed && candidate_count <= selected.len() {
             self.record_view_service(service_key);
         }
@@ -427,6 +525,7 @@ impl CubeUniverseState {
 
     fn unload_outside_view(
         &mut self,
+        index: &CubeViewIndex,
         demand: &ViewDemand,
         anchor: RealizationId,
         requested_floor: i32,
@@ -444,11 +543,7 @@ impl CubeUniverseState {
         let mut visited = BTreeSet::new();
         while visited.insert(pinned) {
             keep.insert(pinned);
-            let Some(mapping) = self
-                .spatial_chart_mappings
-                .iter()
-                .find(|item| item.source == pinned)
-            else {
+            let Some(mapping) = index.mappings.get(&pinned) else {
                 break;
             };
             pinned = mapping.target;
@@ -458,11 +553,7 @@ impl CubeUniverseState {
                 let mut cursor = *id;
                 keep.insert(cursor);
                 while cursor != anchor {
-                    let Some(mapping) = self
-                        .spatial_chart_mappings
-                        .iter()
-                        .find(|mapping| mapping.source == cursor)
-                    else {
+                    let Some(mapping) = index.mappings.get(&cursor) else {
                         break;
                     };
                     cursor = mapping.target;
@@ -471,19 +562,15 @@ impl CubeUniverseState {
                 continue;
             }
             let (Some(local_demand), Some((center, half_extent))) = (
-                self.demand_in_realization_chart(demand, anchor, *id),
-                self.local_bounds(*id),
+                self.demand_in_realization_chart(index, demand, anchor, *id),
+                self.local_bounds(index, *id),
             ) else {
                 continue;
             };
-            let is_at_or_above_floor = realization_entity(&self.app.world(), *id)
-                .and_then(|entity| {
-                    self.app
-                        .world()
-                        .entity(entity)
-                        .get::<CubeRealization, TableStorage>()
-                        .map(|realization| realization.scale.label() >= requested_floor)
-                })
+            let is_at_or_above_floor = index
+                .realizations
+                .get(id)
+                .map(|realization| realization.scale.label() >= requested_floor)
                 .unwrap_or(false);
             if is_at_or_above_floor
                 && self
@@ -493,11 +580,7 @@ impl CubeUniverseState {
                 let mut cursor = *id;
                 keep.insert(cursor);
                 while cursor != anchor {
-                    let Some(mapping) = self
-                        .spatial_chart_mappings
-                        .iter()
-                        .find(|item| item.source == cursor)
-                    else {
+                    let Some(mapping) = index.mappings.get(&cursor) else {
                         break;
                     };
                     cursor = mapping.target;
@@ -510,7 +593,7 @@ impl CubeUniverseState {
             .filter(|id| {
                 !keep.contains(id)
                     && self
-                        .demand_in_realization_chart(demand, anchor, *id)
+                        .demand_in_realization_chart(index, demand, anchor, *id)
                         .is_some()
             })
             .collect::<BTreeSet<_>>();
@@ -518,73 +601,20 @@ impl CubeUniverseState {
             .iter()
             .copied()
             .filter(|id| {
-                self.spatial_chart_mappings
-                    .iter()
-                    .find(|mapping| mapping.source == *id)
+                index
+                    .mappings
+                    .get(id)
                     .is_none_or(|mapping| !stale.contains(&mapping.target))
             })
             .collect::<Vec<_>>();
         let mut removed_any = false;
-        for id in roots {
-            let parent = self
-                .spatial_chart_mappings
-                .iter()
-                .find(|mapping| mapping.source == id)
-                .map(|mapping| mapping.target);
-            if let Some(parent) = parent {
-                if !self.requeue_expandable_parent(parent)? {
-                    // Keep the resident subtree until its owner can be put
-                    // back on the bounded work frontier.
-                    continue;
-                }
-            }
-            self.remove_realization(id)?;
+        if !roots.is_empty() {
+            // The parent's refinement eligibility remains in the durable
+            // expandable inventory even while generated children are evicted.
+            self.remove_realizations(&roots, false)?;
             removed_any = true;
         }
         Ok(removed_any)
-    }
-
-    pub(super) fn requeue_expandable_parent(
-        &mut self,
-        parent: RealizationId,
-    ) -> Result<bool, RuntimeError> {
-        let mut streaming = self.streaming_state();
-        if !streaming.expandable.contains(&parent)
-            || streaming.frontier.iter().any(|task| task.parent == parent)
-        {
-            return Ok(true);
-        }
-        let entity = realization_entity(&self.app.world(), parent)
-            .ok_or_else(|| RuntimeError("streaming parent disappeared during eviction".into()))?;
-        let scale = self
-            .app
-            .world()
-            .entity(entity)
-            .get::<CubeRealization, TableStorage>()
-            .expect("resolved realization entity has its component")
-            .scale
-            .label();
-        let start_scale = self.definition.generation.generation_floor.label()
-            + self.definition.generation.generation_depth as i32;
-        let depth = usize::try_from(start_scale - scale)
-            .map_err(|_| RuntimeError("streaming parent is finer than its root".into()))?;
-        if depth >= self.definition.generation.generation_depth {
-            return Ok(true);
-        }
-        if streaming.frontier.len() >= self.definition.generation.max_frontier {
-            return Ok(false);
-        }
-        streaming
-            .frontier
-            .push_front(GenerationTask { parent, depth });
-        self.set_streaming_state(streaming);
-        Ok(true)
-    }
-
-    fn remove_generation_task(&mut self, parent: RealizationId) {
-        let mut streaming = self.streaming_state();
-        streaming.frontier.retain(|task| task.parent != parent);
-        self.set_streaming_state(streaming);
     }
 
     fn generated_child_exists(
@@ -596,23 +626,18 @@ impl CubeUniverseState {
         streaming.generated_parent.get(&child) == Some(&parent)
     }
 
-    fn local_bounds(&self, id: RealizationId) -> Option<([f64; 3], [f64; 3])> {
-        let entity = realization_entity(&self.app.world(), id)?;
-        let realization = self
-            .app
-            .world()
-            .entity(entity)
-            .get::<CubeRealization, TableStorage>()?
-            .clone();
-        let field = field_instance(self.app.world(), realization.scale)?;
-        let procedure = field
-            .procedures()
-            .find(|procedure| procedure.id == realization.procedure_id)?;
+    fn local_bounds(
+        &self,
+        index: &CubeViewIndex,
+        id: RealizationId,
+    ) -> Option<([f64; 3], [f64; 3])> {
+        let procedure = index.procedures.get(&id)?;
         Some((procedure.center, procedure.half_extent))
     }
 
     fn demand_in_realization_chart(
         &self,
+        index: &CubeViewIndex,
         demand: &ViewDemand,
         anchor: RealizationId,
         target: RealizationId,
@@ -623,8 +648,8 @@ impl CubeUniverseState {
                 ..demand.clone()
             });
         }
-        let anchor_path = self.ancestor_mappings(anchor);
-        let target_path = self.ancestor_mappings(target);
+        let anchor_path = Self::ancestor_mappings(index, anchor);
+        let target_path = Self::ancestor_mappings(index, target);
         let anchor_ancestors = std::iter::once(anchor)
             .chain(anchor_path.iter().map(|mapping| mapping.target))
             .collect::<Vec<_>>();
@@ -643,11 +668,11 @@ impl CubeUniverseState {
                 })?;
         let mut planes = demand.planes;
         for mapping in anchor_path.iter().take(anchor_to_common) {
-            let procedure = self.procedure(mapping.source)?;
+            let procedure = index.procedures.get(&mapping.source)?;
             planes = transform_planes_to_parent(planes, mapping, &procedure)?;
         }
         for mapping in target_path.iter().take(target_to_common).rev() {
-            let procedure = self.procedure(mapping.source)?;
+            let procedure = index.procedures.get(&mapping.source)?;
             planes = transform_planes_to_child(planes, &mapping, &procedure)?;
         }
         Some(ViewDemand {
@@ -657,17 +682,15 @@ impl CubeUniverseState {
         })
     }
 
-    fn ancestor_mappings(&self, from: RealizationId) -> Vec<CubeSpatialChartMapping> {
+    fn ancestor_mappings(
+        index: &CubeViewIndex,
+        from: RealizationId,
+    ) -> Vec<CubeSpatialChartMapping> {
         let mut path = Vec::new();
         let mut current = from;
         let mut visited = BTreeSet::new();
         while visited.insert(current) {
-            let Some(mapping) = self
-                .spatial_chart_mappings
-                .iter()
-                .find(|mapping| mapping.source == current)
-                .cloned()
-            else {
+            let Some(mapping) = index.mappings.get(&current).cloned() else {
                 break;
             };
             current = mapping.target;
@@ -676,33 +699,18 @@ impl CubeUniverseState {
         path
     }
 
-    fn procedure(&self, id: RealizationId) -> Option<BoxProcedure> {
-        let entity = realization_entity(&self.app.world(), id)?;
-        let realization = self
-            .app
-            .world()
-            .entity(entity)
-            .get::<CubeRealization, TableStorage>()?
-            .clone();
-        field_instance(self.app.world(), realization.scale)?
-            .procedures()
-            .find(|procedure| procedure.id == realization.procedure_id)
-            .cloned()
-    }
-
-    fn planned_children(&self, task: GenerationTask) -> Result<Vec<PlannedChild>, RuntimeError> {
+    fn planned_children(
+        &self,
+        index: &CubeViewIndex,
+        task: GenerationTask,
+    ) -> Result<Vec<PlannedChild>, RuntimeError> {
         if task.depth >= self.definition.generation.generation_depth {
             return Ok(Vec::new());
         }
-        let parent_entity = realization_entity(&self.app.world(), task.parent)
-            .ok_or_else(|| RuntimeError("generation frontier parent disappeared".into()))?;
-        let parent = self
-            .app
-            .world()
-            .entity(parent_entity)
-            .get::<CubeRealization, TableStorage>()
-            .expect("parent realization was resolved")
-            .clone();
+        let parent = index
+            .realizations
+            .get(&task.parent)
+            .ok_or_else(|| RuntimeError("expandable realization disappeared".into()))?;
         let child_scale = PocScale::new(parent.scale.label() - 1);
         if child_scale.label() < self.definition.generation.generation_floor.label() {
             return Ok(Vec::new());
@@ -715,11 +723,9 @@ impl CubeUniverseState {
         {
             return Ok(Vec::new());
         }
-        let parent_field = field_instance(self.app.world(), parent.scale)
-            .ok_or_else(|| RuntimeError("generation parent Field is unavailable".into()))?;
-        let parent_procedure = parent_field
-            .procedures()
-            .find(|procedure| procedure.id == parent.procedure_id)
+        let parent_procedure = index
+            .procedures
+            .get(&parent.id)
             .ok_or_else(|| RuntimeError("generation parent procedure disappeared".into()))?
             .clone();
         let scale_ratio = 10_f64.powi(child_scale.label() - parent.scale.label());
@@ -743,6 +749,11 @@ impl CubeUniverseState {
                 let child_key = u64::from(child.key);
                 PlannedChild {
                     key: child.key,
+                    identity: GeneratedPath {
+                        parent: parent.id,
+                        parent_scale: parent.scale.label(),
+                        face: child.key,
+                    },
                     scale: child_scale,
                     phenomenon: PhenomenonId::new(generated_path_id(
                         self.seed,
@@ -769,19 +780,16 @@ impl CubeUniverseState {
 
     fn expand_generation_task(
         &mut self,
+        index: &mut CubeViewIndex,
         task: GenerationTask,
+        children: &[PlannedChild],
         demanded_child_keys: &[u8],
-    ) -> Result<(bool, bool), RuntimeError> {
-        let parent_entity = realization_entity(&self.app.world(), task.parent)
-            .ok_or_else(|| RuntimeError("generation frontier parent disappeared".into()))?;
-        let parent = self
-            .app
-            .world()
-            .entity(parent_entity)
-            .get::<CubeRealization, TableStorage>()
-            .expect("parent realization was resolved")
-            .clone();
-        let children = self.planned_children(task)?;
+    ) -> Result<bool, RuntimeError> {
+        let parent = index
+            .realizations
+            .get(&task.parent)
+            .ok_or_else(|| RuntimeError("expandable realization disappeared".into()))?;
+        let parent = parent.clone();
         let child_depth = task.depth + 1;
         let existing_streaming = self.streaming_state();
         let visible_children = children
@@ -791,43 +799,49 @@ impl CubeUniverseState {
                     && demanded_child_keys.contains(&child.key)
             })
             .collect::<Vec<_>>();
-        let mut has_unseen_children = children.iter().any(|child| {
-            !self.generated_child_exists(&existing_streaming, task.parent, child.realization)
-                && !demanded_child_keys.contains(&child.key)
-        });
         let mut streaming = existing_streaming;
-        // The currently selected parent still occupies a frontier slot while
-        // children are admitted. It may be removed after expansion, but
-        // reserving its slot here keeps partial expansions within the bound.
-        let child_task_capacity = self
+        let mut remaining_residency = self
             .definition
             .generation
-            .max_frontier
-            .saturating_sub(streaming.frontier.len());
-        let mut remaining_child_tasks = child_task_capacity;
+            .max_generated_realizations
+            .saturating_sub(streaming.generated_parent.len());
         let mut admitted_children = Vec::with_capacity(visible_children.len());
         for child in visible_children {
-            if child_depth < self.definition.generation.generation_depth {
-                if remaining_child_tasks == 0 {
-                    has_unseen_children = true;
-                    continue;
-                }
-                remaining_child_tasks -= 1;
+            if remaining_residency == 0 {
+                continue;
             }
+            remaining_residency -= 1;
             admitted_children.push(child);
         }
         let visible_children = admitted_children;
         let expanded_any = !visible_children.is_empty();
-        if !visible_children.is_empty()
-            && field_entity(&self.app.world(), PocScale::new(parent.scale.label() - 1)).is_none()
-        {
-            return Err(RuntimeError("child-scale Box Field is unavailable".into()));
-        }
+        let child_scale = PocScale::new(parent.scale.label() - 1);
+        let child_field_entity = if visible_children.is_empty() {
+            None
+        } else {
+            Some(
+                *index
+                    .fields
+                    .get(&child_scale)
+                    .ok_or_else(|| RuntimeError("child-scale Box Field is unavailable".into()))?,
+            )
+        };
         let mut planned_phenomena = BTreeSet::new();
         let mut planned_realizations = BTreeSet::new();
         for child in &visible_children {
-            if logical_phenomenon_entity(&self.app.world(), child.phenomenon).is_some()
-                || realization_entity(&self.app.world(), child.realization).is_some()
+            let realization_path_matches = streaming
+                .generated_realization_paths
+                .get(&child.realization)
+                .is_none_or(|path| *path == child.identity);
+            let phenomenon_path_matches = streaming
+                .generated_phenomenon_paths
+                .get(&child.phenomenon)
+                .is_none_or(|path| *path == child.identity);
+            if index.logical_phenomena.contains(&child.phenomenon)
+                || index.realizations.contains_key(&child.realization)
+                || index.generated_realizations.contains(&child.realization)
+                || !realization_path_matches
+                || !phenomenon_path_matches
                 || !planned_phenomena.insert(child.phenomenon)
                 || !planned_realizations.insert(child.realization)
                 || !(BoxProcedure {
@@ -843,21 +857,32 @@ impl CubeUniverseState {
                 ));
             }
         }
-        for child in visible_children {
-            self.add_realization_with_id(
-                child.phenomenon,
-                child.realization,
-                PocScale::new(parent.scale.label() - 1),
-                format!(
-                    "S{} generated cube {} from {}",
-                    parent.scale.label() - 1,
-                    u64::from(child.key) + 1,
-                    parent.phenomenon.get()
-                ),
-                child.local_center,
-                child.local_half_extent,
+        if !visible_children.is_empty() {
+            let additions = visible_children
+                .iter()
+                .map(|child| RealizationAddition {
+                    phenomenon: child.phenomenon,
+                    realization: child.realization,
+                    scale: child_scale,
+                    name: format!(
+                        "S{} generated cube {} from {}",
+                        child_scale.label(),
+                        u64::from(child.key) + 1,
+                        parent.phenomenon.get()
+                    ),
+                    center: child.local_center,
+                    half_extent: child.local_half_extent,
+                    spawn_logical: true,
+                })
+                .collect();
+            self.add_realizations_with_field_entity(
+                child_field_entity.expect("visible children require their Field entity"),
+                additions,
             )?;
-            let child_scale = PocScale::new(parent.scale.label() - 1);
+        }
+        for child in visible_children {
+            index.logical_phenomena.insert(child.phenomenon);
+            index.generated_realizations.insert(child.realization);
             self.phenomenon_relations.push(CubePhenomenonRelation {
                 kind: child.relation,
                 source: child.phenomenon,
@@ -875,33 +900,19 @@ impl CubeUniverseState {
             streaming
                 .generated_parent
                 .insert(child.realization, task.parent);
+            streaming
+                .generated_realization_paths
+                .insert(child.realization, child.identity);
+            streaming
+                .generated_phenomenon_paths
+                .insert(child.phenomenon, child.identity);
             if child_depth < self.definition.generation.generation_depth {
-                streaming.expandable.insert(child.realization);
-                if !streaming
-                    .frontier
-                    .iter()
-                    .any(|queued| queued.parent == child.realization)
-                {
-                    streaming.frontier.push_back(GenerationTask {
-                        parent: child.realization,
-                        depth: child_depth,
-                    });
-                }
+                streaming.expandable.insert(child.realization, child_depth);
             }
         }
-        if has_unseen_children {
-            if !streaming
-                .frontier
-                .iter()
-                .any(|queued| queued.parent == task.parent)
-            {
-                streaming.frontier.push_front(task);
-            }
-        }
-        let changed = expanded_any || !has_unseen_children;
-        if expanded_any || !has_unseen_children {
+        if expanded_any {
             self.set_streaming_state(streaming);
         }
-        Ok((changed, has_unseen_children))
+        Ok(expanded_any)
     }
 }

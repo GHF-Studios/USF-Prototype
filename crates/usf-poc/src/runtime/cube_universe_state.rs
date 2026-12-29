@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "cube_generation.rs"]
 mod generation;
-use generation::{register_streaming_schedule, CubeStreamingState};
+use generation::{CubeStreamingState, register_streaming_schedule};
 
 #[path = "cube_universe_state/commands.rs"]
 mod commands;
@@ -19,6 +19,7 @@ use observation::{
 
 use usf_app::App;
 use usf_core::{
+    Classifier, UniverseState,
     definition::DefinitionInventory,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId},
@@ -29,11 +30,10 @@ use usf_core::{
         ScaleObservationContext, ScaleSelection, SemanticStateSnapshot, SemanticSubjectSnapshot,
         SpatialChartMappingSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
-    Classifier, UniverseState,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::usf_content::{
@@ -46,8 +46,8 @@ use crate::usf_content::{
     semantic_states::solid_geometry::{self, SolidGeometry},
     universes::{
         cubes::{
-            region_is_contained_in_box, CubePhenomenonRelation, CubePhenomenonRelationKind,
-            CubeSpatialChartMapping, CubeUniverseDefinition,
+            CubePhenomenonRelation, CubePhenomenonRelationKind, CubeSpatialChartMapping,
+            CubeUniverseDefinition, region_is_contained_in_box,
         },
         poc::{PocScale, PocScaleMembership},
     },
@@ -62,6 +62,16 @@ pub struct CubeUniverseState {
     update_count: u64,
     next_phenomenon_id: u64,
     next_realization_id: u64,
+}
+
+struct RealizationAddition {
+    phenomenon: PhenomenonId,
+    realization: RealizationId,
+    scale: PocScale,
+    name: String,
+    center: [f64; 3],
+    half_extent: [f64; 3],
+    spawn_logical: bool,
 }
 
 impl CubeUniverseState {
@@ -213,14 +223,14 @@ impl CubeUniverseState {
                 return Err(RuntimeError(format!(
                     "unknown geometry Phenomenon {}",
                     id.get()
-                )))
+                )));
             }
             _ => {
                 return Err(RuntimeError(format!(
-                "Phenomenon {} has multiple realizations at scale {}; target one by realization ID",
-                id.get(),
-                scale.label()
-            )))
+                    "Phenomenon {} has multiple realizations at scale {}; target one by realization ID",
+                    id.get(),
+                    scale.label()
+                )));
             }
         };
         self.set_geometry_property_for_realization(realization_id, id, scale, property_id, value)
@@ -279,7 +289,7 @@ impl CubeUniverseState {
             _ => {
                 return Err(RuntimeError(
                     "geometry properties require a finite 3D vector".into(),
-                ))
+                ));
             }
         };
         match property_id {
@@ -291,10 +301,13 @@ impl CubeUniverseState {
             _ => {
                 return Err(RuntimeError(format!(
                     "unsupported geometry property `{property_id}`"
-                )))
+                )));
             }
         }
         let changed_procedure = procedure.clone();
+        if !changed_procedure.is_valid() {
+            return Err(RuntimeError("box edit rejected: invalid geometry".into()));
+        }
         for relation in self.phenomenon_relations.iter().filter(|relation| {
             relation.kind == CubePhenomenonRelationKind::PartOf
                 && relation.target_realization == realization_id
@@ -319,13 +332,25 @@ impl CubeUniverseState {
                 ));
             }
         }
-        let next_field = BoxField::new(procedures.clone())
+        BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic = classify(&changed_procedure);
         let (vertices, triangles) = changed_procedure.mesh();
         self.invalidate_generated_descendants(realization_id)?;
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?;
+        let mut current_procedures = field_instance(self.app.world(), scale)
+            .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?
+            .procedures()
+            .cloned()
+            .collect::<Vec<_>>();
+        let current_procedure = current_procedures
+            .iter_mut()
+            .find(|procedure| procedure.id == changed_procedure.id)
+            .ok_or_else(|| RuntimeError("edited Box procedure disappeared".into()))?;
+        *current_procedure = changed_procedure;
+        let next_field = BoxField::new(current_procedures)
+            .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let semantic_entity =
             semantic_entity(&self.app.world(), realization_id).ok_or_else(|| {
                 RuntimeError(format!(
@@ -440,78 +465,167 @@ pub(super) fn classify(procedure: &BoxProcedure) -> SolidGeometry {
 }
 
 impl CubeUniverseState {
+    /// Apply an explicit runtime removal. Generated content needs a tombstone,
+    /// otherwise its still-active parent recipe would recreate it immediately.
     fn remove_realization(&mut self, id: RealizationId) -> Result<(), RuntimeError> {
-        let streaming = self.streaming_state();
-        let generated_children = streaming
-            .generated_parent
-            .iter()
-            .filter(|(_, parent)| **parent == id)
-            .filter_map(|(child_id, _)| {
-                realization_entity(&self.app.world(), *child_id).and_then(|entity| {
-                    self.app
-                        .world()
-                        .entity(entity)
-                        .get::<CubeRealization, TableStorage>()
-                        .map(|child| (*child_id, child.phenomenon))
-                })
-            })
-            .collect::<Vec<_>>();
-        for (child_id, child_phenomenon) in generated_children {
-            self.remove_realization(child_id)?;
-            self.phenomenon_relations.retain(|relation| {
-                relation.source != child_phenomenon && relation.target != child_phenomenon
-            });
-            self.remove_logical_phenomenon_if_unrealized(child_phenomenon);
+        self.remove_realizations(&[id], true)
+    }
+
+    fn remove_realizations(
+        &mut self,
+        roots: &[RealizationId],
+        suppress_roots: bool,
+    ) -> Result<(), RuntimeError> {
+        if roots.is_empty() {
+            return Ok(());
         }
-        let entity = realization_entity(&self.app.world(), id)
-            .ok_or_else(|| RuntimeError(format!("unknown realization {}", id.get())))?;
-        let realization = self
-            .app
-            .world()
-            .entity(entity)
-            .get::<CubeRealization, TableStorage>()
-            .expect("realization entity was resolved")
-            .clone();
-        let field_entity = field_entity(&self.app.world(), realization.scale)
-            .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let field =
-            field_instance(self.app.world(), realization.scale).expect("field entity resolved");
-        let procedure_id = realization.procedure_id;
-        let procedures = field
-            .procedures()
-            .filter(|procedure| procedure.id != procedure_id)
-            .cloned()
-            .collect::<Vec<_>>();
-        let next_field = BoxField::new(procedures)
-            .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
-        let semantic = semantic_entity(&self.app.world(), id);
+        let streaming = self.streaming_state();
+        let mut children_by_parent = BTreeMap::<RealizationId, Vec<RealizationId>>::new();
+        for (&child, &parent) in &streaming.generated_parent {
+            children_by_parent.entry(parent).or_default().push(child);
+        }
+        let mut removed = BTreeSet::new();
+        let mut pending = roots.to_vec();
+        while let Some(id) = pending.pop() {
+            if !removed.insert(id) {
+                continue;
+            }
+            if let Some(children) = children_by_parent.get(&id) {
+                pending.extend(children.iter().copied());
+            }
+        }
+
+        let mut entities = BTreeMap::new();
+        let mut realizations = BTreeMap::new();
+        let mut semantic_entities = BTreeMap::new();
+        let mut logical_entities = BTreeMap::new();
+        let mut remaining_phenomena = BTreeSet::new();
+        let mut fields = BTreeMap::<PocScale, (usf_ecs::Entity, BoxField)>::new();
+        let world = self.app.world();
+        for entity in world.entities() {
+            let reference = world.entity(entity);
+            if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
+                if removed.contains(&realization.id) {
+                    entities.insert(realization.id, entity);
+                    realizations.insert(realization.id, realization.clone());
+                } else {
+                    remaining_phenomena.insert(realization.phenomenon);
+                }
+            }
+            if let Some(subject) = reference.get::<RealizationSubject, TableStorage>() {
+                if removed.contains(&subject.0) {
+                    semantic_entities.insert(subject.0, entity);
+                }
+            }
+            if let Some(phenomenon) = reference.get::<Phenomenon<Cube>, TableStorage>() {
+                logical_entities.insert(phenomenon.id(), entity);
+            }
+            if let Some(field) = reference.get::<FieldRepresentation<BoxField>, TableStorage>() {
+                let scale = reference
+                    .get::<PocScaleMembership, TableStorage>()
+                    .map(|membership| membership.0)
+                    .or_else(|| {
+                        reference
+                            .get::<CubeRealization, TableStorage>()
+                            .map(|realization| realization.scale)
+                    });
+                if let Some(scale) = scale {
+                    fields
+                        .entry(scale)
+                        .or_insert_with(|| (entity, field.representation().clone()));
+                }
+            }
+        }
+        for id in roots {
+            if !realizations.contains_key(id) {
+                return Err(RuntimeError(format!("unknown realization {}", id.get())));
+            }
+        }
+
+        let mut procedures_by_scale = BTreeMap::<PocScale, BTreeSet<String>>::new();
+        let mut removed_phenomena = BTreeSet::new();
+        for realization in realizations.values() {
+            procedures_by_scale
+                .entry(realization.scale)
+                .or_default()
+                .insert(realization.procedure_id.clone());
+            removed_phenomena.insert(realization.phenomenon);
+        }
+        let mut field_updates = Vec::with_capacity(procedures_by_scale.len());
+        for (scale, procedure_ids) in procedures_by_scale {
+            let (entity, field) = fields.get(&scale).ok_or_else(|| {
+                RuntimeError(format!(
+                    "Box Field is unavailable at scale {}",
+                    scale.label()
+                ))
+            })?;
+            let procedures = field
+                .procedures()
+                .filter(|procedure| !procedure_ids.contains(&procedure.id))
+                .cloned()
+                .collect();
+            let next_field = BoxField::new(procedures)
+                .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
+            field_updates.push((*entity, next_field));
+        }
+        let removed_logical = removed_phenomena
+            .into_iter()
+            .filter(|phenomenon| !remaining_phenomena.contains(phenomenon))
+            .collect::<BTreeSet<_>>();
+        let mut entity_removals = entities.values().copied().collect::<Vec<_>>();
+        entity_removals.extend(semantic_entities.values().copied());
+        entity_removals.extend(
+            removed_logical
+                .iter()
+                .filter_map(|id| logical_entities.get(id).copied()),
+        );
+        entity_removals.sort_unstable_by_key(|entity| entity.to_bits());
+        entity_removals.dedup();
+
+        let mut next_streaming = streaming;
+        if suppress_roots {
+            next_streaming.suppressed.extend(
+                roots
+                    .iter()
+                    .filter(|id| next_streaming.generated_parent.contains_key(id))
+                    .copied(),
+            );
+        }
+        next_streaming
+            .generated_parent
+            .retain(|child, parent| !removed.contains(child) && !removed.contains(parent));
+        next_streaming
+            .expandable
+            .retain(|id, _| !removed.contains(id));
+        next_streaming.pinned.retain(|id| !removed.contains(id));
+
+        // All fallible field reconstruction and identity resolution is complete
+        // before any accepted ECS or relationship state is changed.
         let mut world = self.app.world_mut();
-        *world
-            .entity_mut(field_entity)
-            .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
-            .expect("preflight found Box Field") = FieldRepresentation::new(FieldInstance::new(
-            FieldId::new(BoxField::DEFINITION_ID),
-            next_field,
-        ));
-        world.despawn(entity);
-        if let Some(semantic) = semantic {
-            world.despawn(semantic);
+        for (entity, field) in field_updates {
+            *world
+                .entity_mut(entity)
+                .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
+                .expect("preflight found Box Field") = FieldRepresentation::new(
+                FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), field),
+            );
+        }
+        for entity in entity_removals {
+            world.despawn(entity);
         }
         drop(world);
-        self.spatial_chart_mappings
-            .retain(|mapping| mapping.source != id && mapping.target != id);
-        self.phenomenon_relations.retain(|relation| {
-            !(relation.source == realization.phenomenon
-                && relation.source_scale == realization.scale)
-                && !(relation.target == realization.phenomenon
-                    && relation.target_scale == realization.scale)
+
+        self.spatial_chart_mappings.retain(|mapping| {
+            !removed.contains(&mapping.source) && !removed.contains(&mapping.target)
         });
-        let mut streaming = self.streaming_state();
-        streaming.generated_parent.remove(&id);
-        streaming.pinned.remove(&id);
-        streaming.expandable.remove(&id);
-        streaming.frontier.retain(|task| task.parent != id);
-        self.set_streaming_state(streaming);
+        self.phenomenon_relations.retain(|relation| {
+            !removed.contains(&relation.source_realization)
+                && !removed.contains(&relation.target_realization)
+                && !removed_logical.contains(&relation.source)
+                && !removed_logical.contains(&relation.target)
+        });
+        next_streaming.last_view_service = None;
+        self.app.world_mut().insert_resource(next_streaming);
         Ok(())
     }
 
@@ -520,70 +634,29 @@ impl CubeUniverseState {
         parent: RealizationId,
     ) -> Result<(), RuntimeError> {
         let streaming = self.streaming_state();
+        let mut children_by_parent = BTreeMap::<RealizationId, Vec<RealizationId>>::new();
+        for (&child, &owner) in &streaming.generated_parent {
+            children_by_parent.entry(owner).or_default().push(child);
+        }
         let mut pending = vec![parent];
         let mut visited = BTreeSet::new();
         while let Some(owner) = pending.pop() {
             if !visited.insert(owner) {
                 continue;
             }
-            for (child, generated_parent) in &streaming.generated_parent {
-                if *generated_parent != owner {
-                    continue;
+            if let Some(children) = children_by_parent.get(&owner) {
+                for child in children {
+                    if streaming.pinned.contains(child) {
+                        return Err(RuntimeError(
+                            "cannot revise generated parent geometry while a descendant has an accepted runtime edit".into(),
+                        ));
+                    }
+                    pending.push(*child);
                 }
-                if streaming.pinned.contains(child) {
-                    return Err(RuntimeError(
-                        "cannot revise generated parent geometry while a descendant has an accepted runtime edit".into(),
-                    ));
-                }
-                pending.push(*child);
             }
         }
-        if streaming.expandable.contains(&parent) {
-            // Reserve regeneration before deleting children. If the bounded
-            // queue cannot accept the parent, preserve the current world.
-            if !self.requeue_expandable_parent(parent)? {
-                return Err(RuntimeError(
-                    "cannot revise generated geometry while its parent is outside the bounded streaming frontier".into(),
-                ));
-            }
-        }
-        let children = streaming
-            .generated_parent
-            .iter()
-            .filter(|(_, generated_parent)| **generated_parent == parent)
-            .filter_map(|(child_id, _)| {
-                realization_entity(&self.app.world(), *child_id).and_then(|entity| {
-                    self.app
-                        .world()
-                        .entity(entity)
-                        .get::<CubeRealization, TableStorage>()
-                        .map(|child| (*child_id, child.phenomenon))
-                })
-            })
-            .collect::<Vec<_>>();
-        for (child_id, child_phenomenon) in children {
-            self.remove_realization(child_id)?;
-            self.phenomenon_relations.retain(|relation| {
-                relation.source != child_phenomenon && relation.target != child_phenomenon
-            });
-            self.remove_logical_phenomenon_if_unrealized(child_phenomenon);
-        }
-        Ok(())
-    }
-
-    fn remove_logical_phenomenon_if_unrealized(&mut self, id: PhenomenonId) {
-        let still_realized = self.app.world().entities().any(|entity| {
-            self.app
-                .world()
-                .entity(entity)
-                .get::<CubeRealization, TableStorage>()
-                .is_some_and(|realization| realization.phenomenon == id)
-        });
-        if !still_realized {
-            if let Some(entity) = logical_phenomenon_entity(&self.app.world(), id) {
-                self.app.world_mut().despawn(entity);
-            }
-        }
+        let children = children_by_parent.get(&parent).cloned().unwrap_or_default();
+        self.remove_realizations(&children, false)
     }
 
     fn remove_phenomenon(&mut self, id: PhenomenonId) -> Result<(), RuntimeError> {
@@ -600,13 +673,10 @@ impl CubeUniverseState {
                     .map(|realization| realization.id)
             })
             .collect::<Vec<_>>();
-        for realization_id in realization_ids {
-            self.remove_realization(realization_id)?;
+        if realization_ids.is_empty() {
+            return Ok(());
         }
-        if let Some(entity) = logical_phenomenon_entity(&self.app.world(), id) {
-            self.app.world_mut().despawn(entity);
-        }
-        Ok(())
+        self.remove_realizations(&realization_ids, true)
     }
 
     fn add_realization(
@@ -636,28 +706,99 @@ impl CubeUniverseState {
     ) -> Result<(), RuntimeError> {
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let field = field_instance(self.app.world(), scale).expect("field entity resolved");
-        let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
-        let procedure = BoxProcedure {
-            id: format!("cube-realization-{}", realization_id.get()),
-            phenomenon_id: id,
+        let spawn_logical = logical_phenomenon_entity(&self.app.world(), id).is_none();
+        self.add_realization_with_field_entity(
+            id,
+            realization_id,
+            scale,
+            name,
             center,
             half_extent,
-        };
-        let procedure_id = procedure.id.clone();
-        let next_state = classify(&procedure);
-        procedures.push(procedure);
+            field_entity,
+            spawn_logical,
+        )
+    }
+
+    fn add_realization_with_field_entity(
+        &mut self,
+        id: PhenomenonId,
+        realization_id: RealizationId,
+        scale: PocScale,
+        name: String,
+        center: [f64; 3],
+        half_extent: [f64; 3],
+        field_entity: usf_ecs::Entity,
+        spawn_logical: bool,
+    ) -> Result<(), RuntimeError> {
+        self.add_realizations_with_field_entity(
+            field_entity,
+            vec![RealizationAddition {
+                phenomenon: id,
+                realization: realization_id,
+                scale,
+                name,
+                center,
+                half_extent,
+                spawn_logical,
+            }],
+        )
+    }
+
+    fn add_realizations_with_field_entity(
+        &mut self,
+        field_entity: usf_ecs::Entity,
+        additions: Vec<RealizationAddition>,
+    ) -> Result<(), RuntimeError> {
+        if additions.is_empty() {
+            return Ok(());
+        }
+        let field = self
+            .app
+            .world()
+            .entity(field_entity)
+            .get::<FieldRepresentation<BoxField>, TableStorage>()
+            .map(|field| field.representation().clone())
+            .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
+        let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
+        let added_realizations = additions
+            .iter()
+            .map(|addition| addition.realization)
+            .collect::<BTreeSet<_>>();
+        let mut staged = Vec::with_capacity(additions.len());
+        for addition in additions {
+            let procedure = BoxProcedure {
+                id: format!("cube-realization-{}", addition.realization.get()),
+                phenomenon_id: addition.phenomenon,
+                center: addition.center,
+                half_extent: addition.half_extent,
+            };
+            let procedure_id = procedure.id.clone();
+            let next_state = classify(&procedure);
+            procedures.push(procedure);
+            staged.push((addition, procedure_id, next_state));
+        }
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
-        let state = solid_geometry::instance(id, realization_id, scale.label(), next_state.clone());
-        let (geometry_name, mesh) = cube::manifestation(id, name.clone(), &next_state);
-        let realization = CubeRealization {
-            id: realization_id,
-            phenomenon: id,
-            scale,
-            procedure_id,
-        };
-        let spawn_logical = logical_phenomenon_entity(&self.app.world(), id).is_none();
+        let staged = staged
+            .into_iter()
+            .map(|(addition, procedure_id, state)| {
+                let accepted = solid_geometry::instance(
+                    addition.phenomenon,
+                    addition.realization,
+                    addition.scale.label(),
+                    state.clone(),
+                );
+                let (name, mesh) =
+                    cube::manifestation(addition.phenomenon, addition.name.clone(), &state);
+                let realization = CubeRealization {
+                    id: addition.realization,
+                    phenomenon: addition.phenomenon,
+                    scale: addition.scale,
+                    procedure_id,
+                };
+                (addition, accepted, name, mesh, realization)
+            })
+            .collect::<Vec<_>>();
         let mut world = self.app.world_mut();
         *world
             .entity_mut(field_entity)
@@ -666,14 +807,19 @@ impl CubeUniverseState {
             FieldId::new(BoxField::DEFINITION_ID),
             next_field,
         ));
-        if spawn_logical {
-            world.spawn((Phenomenon::<Cube>::new(id), CubeName(name)));
+        for (addition, accepted, name, mesh, realization) in staged {
+            if addition.spawn_logical {
+                world.spawn((
+                    Phenomenon::<Cube>::new(addition.phenomenon),
+                    CubeName(addition.name),
+                ));
+            }
+            world.spawn((realization, name, mesh));
+            world.spawn((
+                RealizationSubject(addition.realization),
+                AcceptedSemanticState::new(accepted),
+            ));
         }
-        world.spawn((realization, geometry_name, mesh));
-        world.spawn((
-            RealizationSubject(realization_id),
-            AcceptedSemanticState::new(state),
-        ));
         drop(world);
         // Explicit runtime creation changes the observed field and geometry.
         // It is not a recursive-generation root, but the current view must be
@@ -685,8 +831,10 @@ impl CubeUniverseState {
         {
             streaming.last_view_service = None;
         }
-        self.spatial_chart_mappings
-            .retain(|mapping| mapping.source != realization_id && mapping.target != realization_id);
+        self.spatial_chart_mappings.retain(|mapping| {
+            !added_realizations.contains(&mapping.source)
+                && !added_realizations.contains(&mapping.target)
+        });
         Ok(())
     }
 }

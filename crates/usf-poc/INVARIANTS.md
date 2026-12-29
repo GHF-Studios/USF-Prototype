@@ -147,14 +147,33 @@ universal policies imposed by USF Core or USF ECS.
 - A repeated, identical view demand with unchanged POC residency state is a
   no-op after its visible generation and eviction work settles. Accepted edits
   and residency changes invalidate that no-op condition. This avoids rebuilding
-  the observation and rescanning a settled view on every repaint; it does not
-  bound the one-time discovery cost for a large frontier. When a pass budget
-  truncates visible work, the next pass resumes after the last scheduled parent
-  so a blocked early task cannot starve later visible parents.
-- If the bounded frontier is full and eviction cannot free a slot, the same
-  demand has no available expansion transition. The host may mark that demand
-  settled until the view or accepted state changes; it must not report a
-  snapshot change for a skipped expansion. A later view demand retries.
+  the observation and rescanning a settled view on every repaint. The service
+  cache check precedes construction of its temporary ECS lookup index. When a
+  pass budget truncates visible work, round-robin scheduling gives later
+  expandable parents a turn on a subsequent service pass.
+- Expandable parents are durable work inventory, not queue entries competing
+  with their child tasks for a fixed number of frontier slots. The content's
+  resident-realization limit bounds materialized generated state; the per-pass
+  work budget bounds how many parents are considered. If residency is full,
+  demanded children remain eligible for a later pass. The unchanged view may
+  cache that no-op result because accepted state/residency mutations invalidate
+  the key; off-view eviction or a later edit therefore causes reconsideration.
+- View eviction removes only residency, so deterministic content recipes may
+  recreate those realizations when demanded again. An explicit runtime removal
+  of generated content records a run-local suppression so the parent recipe
+  does not silently undo the user's command. Reset rebuilds streaming state and
+  clears these runtime suppressions along with other run-local mutations.
+- Seed-derived generated IDs remain associated with their parent/scale/face
+  path across eviction. If another path hashes to an identity already issued in
+  the current run, materialization fails instead of silently reusing identity.
+- Evicting a generated subtree stages all removals first, rebuilds each affected
+  scale's Box Field once, then removes its realization, semantic-state, and
+  logical Phenomenon entities together. An invalid edit or missing Field is
+  rejected before this accepted state is changed.
+- One parent expansion stages all admitted child procedures and rebuilds its
+  scale's Box Field once before publishing the matching Phenomena, realizations,
+  and accepted geometry Semantic States. Child relationships and chart mappings
+  are added in the same exclusive POC transition.
 - A runtime-created cube is an independent authored placement for the active
   run. It does not silently become a recursive-generation root; recursive
   expansion is rooted in the content-declared `CubeGenerationConfig` entry.

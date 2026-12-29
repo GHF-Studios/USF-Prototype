@@ -102,7 +102,7 @@ pub fn draw(
     );
     let rect = frame.rect;
     view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-    publish_view_demand(observation, view, rect);
+    publish_view_demand(observation, view, snapshot, rect);
     let response = &frame.response;
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();

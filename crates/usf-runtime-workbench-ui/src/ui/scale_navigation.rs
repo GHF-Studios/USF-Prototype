@@ -1,7 +1,7 @@
 //! Observer navigation through adjacent, content-authored spatial charts.
 use crate::runtime::{SpatialGeometrySnapshot, UniverseSnapshot};
-use crate::ui::chart_transform::{apply_linear, geometry_bounds, inverse_linear, ChartTransform};
-use crate::ui::viewport::{camera_basis, ViewMode, ViewState};
+use crate::ui::chart_transform::{ChartTransform, apply_linear, geometry_bounds, inverse_linear};
+use crate::ui::viewport::{ViewMode, ViewState, camera_basis};
 use usf_core::phenomenon::RealizationId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -23,6 +23,40 @@ pub fn anchor_for_scale(
         })
         .min_by(|left, right| left.1.total_cmp(&right.1))
         .map(|(id, _)| id)
+}
+
+/// Recover a composite observer after its active realization was removed.
+/// Camera coordinates belonged to that realization's local chart, so they
+/// cannot be copied into an unrelated surviving chart.
+pub fn reconcile_anchor(view: &mut ViewState, snapshot: &UniverseSnapshot, aspect: f32) {
+    if view
+        .composite_chart_anchor
+        .is_some_and(|anchor| geometry_for(snapshot, anchor).is_some())
+    {
+        return;
+    }
+    let floor = view
+        .composite_scale_floor
+        .as_deref()
+        .and_then(parse_scale_label)
+        .unwrap_or(i32::MIN);
+    let replacement = snapshot
+        .spatial_geometry
+        .iter()
+        .filter_map(|geometry| {
+            let id = geometry.realization_id?;
+            let scale = parse_scale_label(&geometry.scale)?;
+            (scale >= floor).then_some((scale, id, geometry))
+        })
+        .max_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)));
+    let Some((_, id, geometry)) = replacement else {
+        view.composite_chart_anchor = None;
+        return;
+    };
+    view.composite_chart_anchor = Some(id);
+    if let Some((center, half_extent)) = geometry_bounds(geometry) {
+        view.focus_extent(center, length(half_extent).max(0.01), aspect.max(0.01));
+    }
 }
 
 /// Move the observer through exactly one authored chart mapping.

@@ -1,12 +1,12 @@
 use crate::runtime::{ScaleSelection, UniverseSnapshot};
-use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewportComposition;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 use usf_core::{
+    SemanticStateId,
     phenomenon::{PhenomenonId, RealizationId},
     runtime::{ObservationContext, ViewDemand},
-    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
@@ -282,7 +282,19 @@ impl ViewState {
 
 /// Publish view demand only while at least one representation is enabled. A
 /// blank viewport must not keep advancing content-owned residency work.
-pub fn publish_view_demand(context: &mut ObservationContext, view: &ViewState, rect: Rect) {
+pub fn publish_view_demand(
+    context: &mut ObservationContext,
+    view: &mut ViewState,
+    snapshot: &UniverseSnapshot,
+    rect: Rect,
+) {
+    if context.scale.is_all() {
+        crate::ui::scale_navigation::reconcile_anchor(
+            view,
+            snapshot,
+            rect.width() / rect.height().max(1.0),
+        );
+    }
     context.view_demand = view
         .composition
         .layers

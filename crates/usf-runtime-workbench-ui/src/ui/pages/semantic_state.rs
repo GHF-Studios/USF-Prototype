@@ -90,7 +90,7 @@ impl SemanticStatePage {
                 );
                 let rect = frame.rect;
                 view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-                crate::ui::viewport::publish_view_demand(observation, view, rect);
+                crate::ui::viewport::publish_view_demand(observation, view, snapshot, rect);
                 let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
                 view_observation.location = observation.location.clone();

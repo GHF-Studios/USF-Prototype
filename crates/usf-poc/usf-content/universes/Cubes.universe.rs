@@ -102,8 +102,9 @@ pub struct CubeGenerationConfig {
     /// Parent chunks considered during one view-service pass. This does not
     /// participate in or alter the simulation step schedule.
     pub work_budget_per_view_pass: usize,
-    /// Maximum pending parent nodes awaiting expansion.
-    pub max_frontier: usize,
+    /// Maximum generated realizations held resident at once. Unloaded branches
+    /// remain eligible and may be reconstructed from their parent recipe.
+    pub max_generated_realizations: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -170,7 +171,7 @@ impl CubeUniverseDefinition {
         let mut next_realization_id = 1;
         // The root has one scale-local manifestation along the complete
         // coarser-to-current ancestry. These links carry pass-through context;
-        // recursive detail is generated separately from a bounded frontier.
+        // recursive detail is generated separately from the authored scales.
         let active_scales = scales
             .iter()
             .filter(|entry| entry.scale.label() >= detail_scale.label())
@@ -243,7 +244,7 @@ impl CubeUniverseDefinition {
             },
             child_half_extent_ratio: 0.2,
             work_budget_per_view_pass: 4,
-            max_frontier: 4096,
+            max_generated_realizations: 4096,
         };
 
         // The ordinary solid proof is a genuine eight-piece partition. Each
@@ -406,7 +407,7 @@ impl CubeUniverseDefinition {
         }
         if self.generation.generation_depth > 0 {
             if self.generation.work_budget_per_view_pass == 0
-                || self.generation.max_frontier < 2
+                || self.generation.max_generated_realizations == 0
                 || !self.generation.child_half_extent_ratio.is_finite()
                 || self.generation.child_half_extent_ratio <= 0.0
                 || self.generation.child_half_extent_ratio >= 1.0
