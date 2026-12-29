@@ -9,12 +9,13 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    Entity, EntityRef, TableStorage, WorldRef,
 };
 
 use crate::{
     runtime::transition::PocTransitionState,
+    runtime::transition_tick::PocScaleSnapshot,
     transition_error::OrbitalTransitionError,
     usf_content::{
         fields::mass::{MassContribution, MassField},
@@ -52,15 +53,6 @@ pub(crate) fn point_masses_from_semantics(
         .collect::<Vec<_>>();
     masses.sort_by_key(PointMassBody::id);
     masses
-}
-
-/// Accepted inputs for one POC transition, gathered in a single ECS read pass.
-/// These are snapshots of accepted state; the transition coordinator remains
-/// the only authority that prepares and publishes their next state.
-pub(crate) struct PocScaleSnapshot {
-    pub(crate) masses: Vec<PointMassBody>,
-    pub(crate) orbital_semantic: Option<OrbitalSemanticStateInstance>,
-    pub(crate) mass_procedures: Option<Vec<MassContribution>>,
 }
 
 /// Gather all declared scales together so the tick pays for one world walk,

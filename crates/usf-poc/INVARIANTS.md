@@ -288,11 +288,14 @@ universal policies imposed by USF Core or USF ECS.
   projection, not a second authoritative collection.
 - At tick start, accepted mass Semantic State, orbital Semantic State, and
   Mass Field procedures are gathered in one read-only ECS pass. The transition
-  may prepare candidates from those snapshots, but it does not publish any of
-  them until the existing POC publication path has validated the complete
+  passes those snapshots to `runtime::transition_tick::prepare`, which works
+  only with POC data and prepares the complete cross-scale candidate set
+  without access to the ECS World. The schedule adapter publishes none of the
+  candidates until the existing POC publication path has validated the whole
   transition. The ECS composition resource stores only scale topology and
   spacetime metadata needed by execution; it does not retain a second clone of
-  the authored per-scale content.
+  the authored per-scale content. Command-driven edits still have a separate
+  preparation path and must preserve the same cross-scale invariants.
 - One POC transition prepares per-identity mass Upsert/Remove changes. Each
   Upsert carries its accepted Semantic-State value and matching Field
   procedure; the Phenomenon bundle is derived from that accepted value. The
