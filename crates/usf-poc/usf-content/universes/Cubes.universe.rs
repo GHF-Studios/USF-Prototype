@@ -1,5 +1,5 @@
 use crate::usf_content::fields::boxes::BoxProcedure;
-use crate::usf_content::universes::poc::PocScale;
+use crate::usf_content::universes::poc::{PocScale, PocScaleDomain, ScaleSpacetime};
 use usf_core::{runtime::ViewDemand, PhenomenonId, RealizationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,12 +41,6 @@ impl CubeSceneKind {
             Self::OrdinarySolid | Self::OrdinaryFractal => None,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct CubeScaleDefinition {
-    pub scale: PocScale,
-    pub parent: Option<PocScale>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -114,7 +108,7 @@ pub struct CubePhenomenonRelation {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CubeUniverseDefinition {
     pub kind: CubeSceneKind,
-    pub scales: Vec<CubeScaleDefinition>,
+    pub scales: Vec<PocScaleDomain>,
     pub realizations: Vec<CubeRealizationDefinition>,
     pub phenomenon_relations: Vec<CubePhenomenonRelation>,
     pub spatial_chart_mappings: Vec<CubeSpatialChartMapping>,
@@ -193,9 +187,15 @@ impl CubeUniverseDefinition {
         let root_id = PhenomenonId::new(1);
         let scales = (detail_scale.label()..=coarsest_scale.label())
             .rev()
-            .map(|label| CubeScaleDefinition {
+            .map(|label| PocScaleDomain {
                 scale: PocScale::new(label),
                 parent: (label < coarsest_scale.label()).then(|| PocScale::new(label + 1)),
+                spacetime: ScaleSpacetime {
+                    spatial_unit: 10.0_f64.powi(label),
+                    spatial_unit_name: "m",
+                    time_unit_name: "s",
+                    ..ScaleSpacetime::IDENTITY
+                },
             })
             .collect::<Vec<_>>();
         let mut realizations = Vec::new();
@@ -503,8 +503,8 @@ impl CubeUniverseDefinition {
         }
         let mut keys = std::collections::BTreeSet::new();
         for scale in &self.scales {
-            if !keys.insert(scale.scale) {
-                return Err("duplicate scale domain");
+            if !keys.insert(scale.scale) || !scale.spacetime.is_valid() {
+                return Err("duplicate or invalid scale domain");
             }
             if let Some(parent) = scale.parent {
                 if parent.label() <= scale.scale.label() {

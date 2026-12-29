@@ -356,21 +356,21 @@ impl RuntimeAccess for CubeUniverseState {
                 .scales
                 .iter()
                 .map(|item| {
-                    let spatial_unit = 10_f64.powi(item.scale.label());
+                    let mapping = item.spacetime;
                     ScaleObservationContext {
                         scale: item.scale.label().to_string(),
                         parent_scale: item.parent.map(|parent| parent.label().to_string()),
-                        canonical_epoch: 0.0,
-                        local_epoch: 0.0,
-                        local_time_rate: 1.0,
-                        local_time_rate_acceleration: 0.0,
-                        clock_unit_scale: 1.0,
-                        semantic_time_rate: 1.0,
-                        canonical_length_per_local_unit: spatial_unit,
+                        canonical_epoch: mapping.canonical_epoch,
+                        local_epoch: mapping.local_time(mapping.canonical_epoch).unwrap_or(0.0),
+                        local_time_rate: mapping.local_time_rate_at(mapping.canonical_epoch),
+                        local_time_rate_acceleration: mapping.local_time_rate_acceleration,
+                        clock_unit_scale: mapping.clock_unit_scale,
+                        semantic_time_rate: mapping.semantic_time_rate,
+                        canonical_length_per_local_unit: mapping.spatial_unit,
                         coordinate_origin: None,
                         coordinate_frame: format!("scale-{}", item.scale.label()),
                         spatial_unit: format!("10^{} m", item.scale.label()),
-                        time_unit: "s".into(),
+                        time_unit: mapping.time_unit_name.into(),
                         canonical_spatial_unit: "m".into(),
                         canonical_time_unit: "s".into(),
                     }

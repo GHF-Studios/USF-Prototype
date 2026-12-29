@@ -34,7 +34,11 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     }
     let scale = state
         .selected_scale(context)
+        .or_else(|| state.definition.gravity_scale_domains().next())
         .unwrap_or_else(|| state.definition.scale_domains()[0]);
+    if state.definition.scale_content(scale).is_none() {
+        return empty_scale_snapshot(state, scale);
+    }
     let transition = state.transition_state_at(scale);
     let semantic = transition.coordinator();
     let semantic_state = state
@@ -83,16 +87,45 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     }
 }
 
+fn empty_scale_snapshot(state: &PocUniverseState, scale: PocScale) -> UniverseSnapshot {
+    UniverseSnapshot {
+        seed: state.seed,
+        update_count: state.update_count,
+        status: format!("No gravity-authored content at POC scale {}", scale.label()),
+        scales: state
+            .definition
+            .scale_domains()
+            .iter()
+            .map(|scale| scale.label().to_string())
+            .collect(),
+        scale_contexts: scale_contexts(state),
+        selected_scale: Some(scale.label().to_string()),
+        spatial_extent: None,
+        fields: Vec::new(),
+        field_contributions: Vec::new(),
+        semantic_states: Vec::new(),
+        mechanism_states: Vec::new(),
+        phenomena: Vec::new(),
+        spatial_geometry: Vec::new(),
+        phenomenon_relations: Vec::new(),
+        spatial_chart_mappings: Vec::new(),
+        trajectories: Vec::new(),
+    }
+}
+
 fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
     let scales = state.definition.scale_domains();
-    let first = *scales
-        .first()
+    let first = state
+        .definition
+        .gravity_scale_domains()
+        .next()
+        .or_else(|| scales.first().copied())
         .expect("a running POC Universe has at least one scale");
     let mut context = ObservationContext::default();
     context.scale = ScaleSelection::Specific(first.label().to_string());
     let mut combined = snapshot(state, &context);
 
-    for scale in scales.iter().copied().skip(1) {
+    for scale in scales.iter().copied().filter(|scale| *scale != first) {
         context.scale = ScaleSelection::Specific(scale.label().to_string());
         let next = snapshot(state, &context);
         combined.fields.extend(next.fields);
@@ -120,8 +153,8 @@ fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
         .definition
         .scale_domains()
         .iter()
-        .filter_map(|&scale| state.definition.scale_content(scale))
-        .find(|content| content.parent.is_none())
+        .filter_map(|&scale| state.definition.scale_domain(scale))
+        .find(|domain| domain.parent.is_none())
         .map(|content| content.spacetime.spatial_unit_name)
         .unwrap_or("canonical length");
     state
@@ -129,8 +162,8 @@ fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
         .scale_domains()
         .iter()
         .filter_map(|&scale| {
-            let content = state.definition.scale_content(scale)?;
-            let mapping = content.spacetime;
+            let domain = state.definition.scale_domain(scale)?;
+            let mapping = domain.spacetime;
             let coordinate_origin = state
                 .definition
                 .scale_relations()
@@ -139,7 +172,7 @@ fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
                 .map(|relation| relation.aggregate);
             Some(ScaleObservationContext {
                 scale: scale.label().to_string(),
-                parent_scale: content.parent.map(|parent| parent.label().to_string()),
+                parent_scale: domain.parent.map(|parent| parent.label().to_string()),
                 canonical_epoch: epoch,
                 local_epoch: mapping.local_time(epoch)?,
                 local_time_rate: mapping.local_time_rate_at(epoch),

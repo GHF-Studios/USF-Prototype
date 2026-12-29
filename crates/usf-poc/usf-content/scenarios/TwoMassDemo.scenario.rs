@@ -7,9 +7,9 @@ use crate::{
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocPhenomena, PocScaleContent,
-            PocScaleRelation, PocSemanticStates, PocUniverseDefinition, PocUniverseError,
-            ScaleSpacetime, SphericalMassCreation, POC_SCALE,
+            PocClassifiers, PocContent, PocFields, PocGravityScaleContent, PocPhenomena,
+            PocScaleDomain, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
+            PocUniverseError, ScaleSpacetime, SphericalMassCreation, POC_SCALE,
         },
     },
 };
@@ -24,10 +24,13 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     PocUniverseDefinition::from_content(PocContent {
         canonical_step: GravitySettings::default().dt,
         canonical_time_unit: "simulation time unit",
-        scales: vec![PocScaleContent {
+        scale_domains: vec![PocScaleDomain {
             scale: POC_SCALE,
             parent: None,
             spacetime: ScaleSpacetime::IDENTITY,
+        }],
+        gravity_scales: vec![PocGravityScaleContent {
+            scale: POC_SCALE,
             fields: PocFields {
                 mass_baseline_density: 0.0,
                 gravity_baseline_acceleration: Vec3([0.0; 3]),

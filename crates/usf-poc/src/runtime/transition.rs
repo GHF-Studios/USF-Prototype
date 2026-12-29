@@ -131,11 +131,10 @@ impl PocTransitionState {
         definition: &PocUniverseDefinition,
         scale: crate::usf_content::universes::poc::PocScale,
     ) -> Self {
-        let scale_content = definition
-            .scale_content(scale)
-            .expect("POC scale domain exists");
         let mut coordinator = OrbitalCoordinator::new(definition.orbital_classifier_at(scale));
-        coordinator.provenance.simulation_time = scale_content
+        coordinator.provenance.simulation_time = definition
+            .scale_domain(scale)
+            .expect("gravity content has a shared scale domain")
             .spacetime
             .local_time(0.0)
             .expect("validated POC clock maps canonical epoch zero");

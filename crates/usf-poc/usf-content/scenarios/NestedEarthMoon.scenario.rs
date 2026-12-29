@@ -7,8 +7,8 @@ use crate::{
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocPhenomena, PocScale,
-            PocScaleContent, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
+            PocClassifiers, PocContent, PocFields, PocGravityScaleContent, PocPhenomena, PocScale,
+            PocScaleDomain, PocScaleRelation, PocSemanticStates, PocUniverseDefinition,
             PocUniverseError, ScaleSpacetime, SphericalMassCreation,
         },
     },
@@ -83,20 +83,8 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     // twice as far per canonical interval, so it must not be folded into G.
     let child_gravitational_constant =
         SOLAR_G_AU3_PER_DAY2 / (child_scale_spatial_unit.powi(3) * SECONDS_PER_DAY.powi(2));
-    let child = PocScaleContent {
+    let child = PocGravityScaleContent {
         scale: EARTH_MOON,
-        parent: Some(PARENT),
-        spacetime: ScaleSpacetime {
-            canonical_epoch: 0.0,
-            local_epoch: 0.0,
-            clock_unit_scale: child_clock_unit_scale,
-            semantic_time_rate: CHILD_TIME_MULTIPLIER,
-            local_time_rate_acceleration: CHILD_CLOCK_RATE_ACCELERATION,
-            spatial_unit: child_scale_spatial_unit,
-            spatial_unit_name: "km",
-            time_unit_name: "s",
-            solver_substeps: 2,
-        },
         fields: PocFields {
             mass_baseline_density: 0.0,
             gravity_baseline_acceleration: Vec3([0.0; 3]),
@@ -136,21 +124,36 @@ pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     PocUniverseDefinition::from_content(PocContent {
         canonical_step: CANONICAL_STEP_DAYS,
         canonical_time_unit: "day",
-        scales: vec![
-            PocScaleContent {
+        scale_domains: vec![
+            PocScaleDomain {
                 scale: PARENT,
                 parent: None,
                 spacetime: ScaleSpacetime {
-                    canonical_epoch: 0.0,
-                    local_epoch: 0.0,
-                    clock_unit_scale: 1.0,
-                    semantic_time_rate: 1.0,
-                    local_time_rate_acceleration: 0.0,
                     spatial_unit: 1.0,
                     spatial_unit_name: "AU",
                     time_unit_name: "day",
-                    solver_substeps: 1,
+                    ..ScaleSpacetime::IDENTITY
                 },
+            },
+            PocScaleDomain {
+                scale: EARTH_MOON,
+                parent: Some(PARENT),
+                spacetime: ScaleSpacetime {
+                    canonical_epoch: 0.0,
+                    local_epoch: 0.0,
+                    clock_unit_scale: child_clock_unit_scale,
+                    semantic_time_rate: CHILD_TIME_MULTIPLIER,
+                    local_time_rate_acceleration: CHILD_CLOCK_RATE_ACCELERATION,
+                    spatial_unit: child_scale_spatial_unit,
+                    spatial_unit_name: "km",
+                    time_unit_name: "s",
+                    solver_substeps: 2,
+                },
+            },
+        ],
+        gravity_scales: vec![
+            PocGravityScaleContent {
+                scale: PARENT,
                 fields: PocFields {
                     mass_baseline_density: 0.0,
                     gravity_baseline_acceleration: Vec3([0.0; 3]),

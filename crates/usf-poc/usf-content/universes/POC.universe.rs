@@ -41,6 +41,16 @@ pub const POC_SCALE: PocScale = PocScale::new(0);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PocScaleMembership(pub PocScale);
 
+/// Shared identity and coordinate context for one authored POC scale domain.
+/// Domain ancestry and spacetime mapping are independent of the content hosted
+/// there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PocScaleDomain {
+    pub scale: PocScale,
+    pub parent: Option<PocScale>,
+    pub spacetime: ScaleSpacetime,
+}
+
 /// Homogeneous authored categories for the POC Universe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PocContent {
@@ -50,18 +60,18 @@ pub struct PocContent {
     pub canonical_step: f64,
     /// Unit used by the canonical host clock and `canonical_step`.
     pub canonical_time_unit: &'static str,
-    /// One homogeneous authored content bucket per scale domain.
-    pub scales: Vec<PocScaleContent>,
+    /// Shared scale topology, independent of domain-specific content.
+    pub scale_domains: Vec<PocScaleDomain>,
+    /// Optional gravity-authored content buckets, keyed by their shared scale domain.
+    pub gravity_scales: Vec<PocGravityScaleContent>,
     /// Explicit aggregate-to-detail representation links across domains.
     pub scale_relations: Vec<PocScaleRelation>,
 }
 
 /// Authored participants and mechanisms interpreted within one scale domain.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PocScaleContent {
+pub struct PocGravityScaleContent {
     pub scale: PocScale,
-    pub parent: Option<PocScale>,
-    pub spacetime: ScaleSpacetime,
     pub fields: PocFields,
     pub phenomena: PocPhenomena,
     pub gravity: GravitySettings,
@@ -346,6 +356,8 @@ pub enum PocUniverseError {
     MissingParentScale(PocScale),
     CyclicScaleHierarchy(PocScale),
     InvalidScaleSpacetime(PocScale),
+    UndeclaredGravityScale(PocScale),
+    DuplicateGravityScale(PocScale),
     InvalidScaleRelation,
 }
 
@@ -399,6 +411,16 @@ impl std::fmt::Display for PocUniverseError {
                     scale.label()
                 )
             }
+            Self::UndeclaredGravityScale(scale) => write!(
+                formatter,
+                "gravity content refers to undeclared POC scale {}",
+                scale.label()
+            ),
+            Self::DuplicateGravityScale(scale) => write!(
+                formatter,
+                "gravity content is duplicated for POC scale {}",
+                scale.label()
+            ),
             Self::InvalidScaleRelation => {
                 formatter.write_str("invalid aggregate-to-detail scale relation")
             }
@@ -412,9 +434,9 @@ impl PocUniverseDefinition {
     pub fn from_content(content: PocContent) -> Result<Self, PocUniverseError> {
         validate_initial_configuration(&content)?;
         let mut scale_domains = content
-            .scales
+            .scale_domains
             .iter()
-            .map(|scale| scale.scale)
+            .map(|domain| domain.scale)
             .collect::<Vec<_>>();
         scale_domains.sort_by_key(|scale| scale_depth(&content, *scale));
         Ok(Self {
@@ -431,13 +453,29 @@ impl PocUniverseDefinition {
         &self.scale_domains
     }
 
+    pub fn scale_domain(&self, scale: PocScale) -> Option<&PocScaleDomain> {
+        self.content
+            .scale_domains
+            .iter()
+            .find(|domain| domain.scale == scale)
+    }
+
+    /// Scale domains with authored gravity content, in the same validated
+    /// parent-before-child order used by the shared topology.
+    pub fn gravity_scale_domains(&self) -> impl Iterator<Item = PocScale> + '_ {
+        self.scale_domains
+            .iter()
+            .copied()
+            .filter(|scale| self.scale_content(*scale).is_some())
+    }
+
     pub fn scale_relations(&self) -> &[PocScaleRelation] {
         &self.content.scale_relations
     }
 
-    pub fn scale_content(&self, scale: PocScale) -> Option<&PocScaleContent> {
+    pub fn scale_content(&self, scale: PocScale) -> Option<&PocGravityScaleContent> {
         self.content
-            .scales
+            .gravity_scales
             .iter()
             .find(|content| content.scale == scale)
     }
@@ -462,7 +500,7 @@ impl PocUniverseDefinition {
     }
 
     pub fn initial_phenomenon_name(&self, id: PhenomenonId) -> Option<&str> {
-        self.content.scales.iter().find_map(|content| {
+        self.content.gravity_scales.iter().find_map(|content| {
             content
                 .phenomena
                 .spherical_mass_creations
@@ -548,7 +586,7 @@ impl PocUniverseDefinition {
 }
 
 fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUniverseError> {
-    if content.scales.is_empty() {
+    if content.scale_domains.is_empty() {
         return Err(PocUniverseError::EmptyScaleDomains);
     }
     if !content.canonical_step.is_finite() || content.canonical_step <= 0.0 {
@@ -559,7 +597,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
     }
     let mut scales = BTreeSet::new();
     let mut identities = BTreeSet::new();
-    for domain in &content.scales {
+    for domain in &content.scale_domains {
         if !scales.insert(domain.scale) {
             return Err(PocUniverseError::DuplicateScaleDomain(domain.scale));
         }
@@ -568,7 +606,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         }
         if domain.parent.is_some_and(|parent| {
             !content
-                .scales
+                .scale_domains
                 .iter()
                 .any(|candidate| candidate.scale == parent)
         }) {
@@ -577,14 +615,24 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         if domain.parent.is_some_and(|parent| parent == domain.scale) {
             return Err(PocUniverseError::CyclicScaleHierarchy(domain.scale));
         }
-        validate_scale_content(domain)?;
-        for identity in domain
+    }
+
+    let mut gravity_scales = BTreeSet::new();
+    for gravity in &content.gravity_scales {
+        if !scales.contains(&gravity.scale) {
+            return Err(PocUniverseError::UndeclaredGravityScale(gravity.scale));
+        }
+        if !gravity_scales.insert(gravity.scale) {
+            return Err(PocUniverseError::DuplicateGravityScale(gravity.scale));
+        }
+        validate_scale_content(gravity)?;
+        for identity in gravity
             .fields
             .mass
             .iter()
             .map(|procedure| procedure.identity)
             .chain(
-                domain
+                gravity
                     .phenomena
                     .spherical_mass_creations
                     .iter()
@@ -596,7 +644,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             }
         }
     }
-    for domain in &content.scales {
+    for domain in &content.scale_domains {
         let mut ancestors = BTreeSet::new();
         ancestors.insert(domain.scale);
         let mut ancestor = domain.parent;
@@ -605,7 +653,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
                 return Err(PocUniverseError::CyclicScaleHierarchy(domain.scale));
             }
             ancestor = content
-                .scales
+                .scale_domains
                 .iter()
                 .find(|candidate| candidate.scale == scale)
                 .and_then(|candidate| candidate.parent);
@@ -627,25 +675,27 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             || relation.aggregate_scale == relation.detail_scale
             || !relation.has_valid_detail_basis()
             || !content
-                .scales
+                .scale_domains
                 .iter()
                 .any(|scale| scale.scale == relation.aggregate_scale)
             || !content
-                .scales
+                .scale_domains
                 .iter()
                 .any(|scale| scale.scale == relation.detail_scale)
-            || !content.scales.iter().any(|scale| {
+            || !content
+                .scale_domains
+                .iter()
+                .any(|domain| domain.scale == relation.aggregate_scale && domain.parent.is_none())
+            || !content.gravity_scales.iter().any(|scale| {
                 scale.scale == relation.aggregate_scale
-                    && scale.parent.is_none()
                     && scale
                         .phenomena
                         .spherical_mass_creations
                         .iter()
                         .any(|creation| creation.procedure.identity == relation.aggregate)
             })
-            || !content.scales.iter().any(|scale| {
+            || !content.gravity_scales.iter().any(|scale| {
                 scale.scale == relation.detail_scale
-                    && scale.parent == Some(relation.aggregate_scale)
                     && relation.members.iter().all(|member| {
                         scale
                             .phenomena
@@ -654,6 +704,10 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
                             .any(|creation| creation.procedure.identity == *member)
                     })
             })
+            || !content.scale_domains.iter().any(|domain| {
+                domain.scale == relation.detail_scale
+                    && domain.parent == Some(relation.aggregate_scale)
+            })
         {
             return Err(PocUniverseError::InvalidScaleRelation);
         }
@@ -661,7 +715,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
 
     for relation in &content.scale_relations {
         let aggregate = content
-            .scales
+            .gravity_scales
             .iter()
             .find(|scale| scale.scale == relation.aggregate_scale)
             .and_then(|scale| {
@@ -673,7 +727,7 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
             })
             .expect("structural scale relation validation found aggregate");
         let detail = content
-            .scales
+            .gravity_scales
             .iter()
             .find(|scale| scale.scale == relation.detail_scale)
             .expect("structural scale relation validation found detail domain");
@@ -727,17 +781,22 @@ fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUnivers
         }
     }
 
-    for domain in &content.scales {
-        let local_elapsed = domain.gravity.dt * f64::from(domain.spacetime.solver_substeps);
+    for gravity in &content.gravity_scales {
+        let domain = content
+            .scale_domains
+            .iter()
+            .find(|domain| domain.scale == gravity.scale)
+            .expect("gravity content scale was validated against shared domains");
+        let local_elapsed = gravity.gravity.dt * f64::from(domain.spacetime.solver_substeps);
         let expected_local_elapsed = domain
             .spacetime
             .local_duration(0.0, content.canonical_step)
-            .ok_or(PocUniverseError::InvalidScaleSpacetime(domain.scale))?;
+            .ok_or(PocUniverseError::InvalidScaleSpacetime(gravity.scale))?;
         if !local_elapsed.is_finite()
             || (local_elapsed - expected_local_elapsed).abs()
                 > expected_local_elapsed.abs().max(1.0) * 1.0e-12
         {
-            return Err(PocUniverseError::InvalidScaleSpacetime(domain.scale));
+            return Err(PocUniverseError::InvalidScaleSpacetime(gravity.scale));
         }
     }
     Ok(())
@@ -766,14 +825,14 @@ pub(crate) fn relative_balance_error(weighted_sum: Vec3, moment: f64) -> f64 {
 fn scale_depth(content: &PocContent, scale: PocScale) -> usize {
     let mut depth = 0;
     let mut cursor = content
-        .scales
+        .scale_domains
         .iter()
         .find(|domain| domain.scale == scale)
         .and_then(|domain| domain.parent);
     while let Some(parent) = cursor {
         depth += 1;
         cursor = content
-            .scales
+            .scale_domains
             .iter()
             .find(|domain| domain.scale == parent)
             .and_then(|domain| domain.parent);
@@ -781,7 +840,7 @@ fn scale_depth(content: &PocContent, scale: PocScale) -> usize {
     depth
 }
 
-fn validate_scale_content(content: &PocScaleContent) -> Result<(), PocUniverseError> {
+fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUniverseError> {
     let settings = content.gravity;
     if !settings.is_valid() {
         return Err(PocUniverseError::InvalidGravitySettings);

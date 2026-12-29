@@ -2,13 +2,13 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    WorldMut,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    WorldMut,
 };
 
 use crate::{
     runtime::transition::{
-        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
+        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
     },
     usf_content::{
         phenomena::point_mass::PointMass,
@@ -39,17 +39,17 @@ pub(crate) fn install(
     // Prepare every fallible transition and Field before touching the world.
     // Related-scale gravity reads authored parent procedures directly;
     // installation order must not become an accidental dependency.
-    let procedures_by_scale = definition
-        .scale_domains()
+    let gravity_scales = definition.gravity_scale_domains().collect::<Vec<_>>();
+    let procedures_by_scale = gravity_scales
         .iter()
         .map(|&scale| (scale, definition.initial_mass_procedures_at(scale)))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let mut prepared_scales = Vec::with_capacity(definition.scale_domains().len());
+    let mut prepared_scales = Vec::with_capacity(gravity_scales.len());
     let mut transitions = std::collections::BTreeMap::new();
-    for &scale in definition.scale_domains() {
+    for &scale in &gravity_scales {
         let content = definition
             .scale_content(scale)
-            .expect("validated scale domain has content");
+            .expect("gravity scale domain has authored gravity content");
         let procedures = procedures_by_scale
             .get(&scale)
             .expect("every declared scale has an authored procedure set");
@@ -67,14 +67,17 @@ pub(crate) fn install(
                     .get(&relation.aggregate_scale)
                     .expect("validated aggregate scale has authored procedures");
                 let parent_mapping = definition
-                    .scale_content(relation.aggregate_scale)
+                    .scale_domain(relation.aggregate_scale)
                     .expect("validated aggregate scale exists")
                     .spacetime;
                 RelatedScaleGravityInput {
                     relation,
                     parent_procedures: parent,
                     parent_mapping,
-                    detail_mapping: content.spacetime,
+                    detail_mapping: definition
+                        .scale_domain(scale)
+                        .expect("gravity content has a shared scale domain")
+                        .spacetime,
                     canonical_epoch: 0.0,
                 }
             });
@@ -98,7 +101,7 @@ pub(crate) fn install(
     world.insert_resource(seed);
     world.insert_resource(PocScaleComposition {
         canonical_step: definition.content().canonical_step,
-        scales: definition.scale_domains().to_vec(),
+        scales: gravity_scales,
         relations: definition.scale_relations().to_vec(),
         parents: definition
             .scale_domains()
@@ -107,7 +110,7 @@ pub(crate) fn install(
                 (
                     scale,
                     definition
-                        .scale_content(scale)
+                        .scale_domain(scale)
                         .expect("validated scale domain has content")
                         .parent,
                 )
@@ -120,7 +123,7 @@ pub(crate) fn install(
                 (
                     scale,
                     definition
-                        .scale_content(scale)
+                        .scale_domain(scale)
                         .expect("validated scale domain has content")
                         .spacetime,
                 )

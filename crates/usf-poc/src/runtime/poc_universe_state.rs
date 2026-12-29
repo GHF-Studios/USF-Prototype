@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
-use usf_core::{UniverseDefinition, UniverseState};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
@@ -10,6 +9,7 @@ use usf_core::{
         RuntimeError, ScaleSelection, UniverseSnapshot,
     },
 };
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]
@@ -25,7 +25,7 @@ use crate::usf_content::semantic_states::orbit::OrbitalSemanticStateInstance;
 use crate::{
     runtime::transition::PocTransitionState,
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::universes::poc::{POC_SCALE, PocScale, PocUniverseDefinition},
+    usf_content::universes::poc::{PocScale, PocUniverseDefinition, POC_SCALE},
 };
 
 fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
@@ -87,7 +87,7 @@ impl PocUniverseState {
             ScaleSelection::All => return None,
         };
         let scale = PocScale::new(label);
-        self.definition.scale_content(scale).map(|_| scale)
+        self.definition.scale_domain(scale).map(|_| scale)
     }
 
     fn sample_field(
@@ -187,7 +187,7 @@ impl PocUniverseState {
         &self,
         id: &usf_core::semantic_state::SemanticStateId,
     ) -> Option<PocScale> {
-        self.scale_domains().iter().copied().find(|&scale| {
+        self.definition.gravity_scale_domains().find(|&scale| {
             self.semantic_state_at(scale)
                 .is_some_and(|state| state.id() == id)
         })
