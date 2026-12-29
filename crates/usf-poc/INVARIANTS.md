@@ -163,6 +163,11 @@ universal policies imposed by USF Core or USF ECS.
   its optional `geometry: CubeContent` bucket owns cube realizations, geometry
   relations, chart mappings, and recursive generation rules. Geometry-only
   scales do not install gravity transition resources or gravity schedules.
+  This composition is closed and POC-specific: `PocContent` has concrete
+  gravity and geometry fields, and validation/runtime installation branch on
+  them. Adding another independent domain currently requires changing the
+  composition and its POC integration paths; the module layout alone does not
+  provide open-ended content registration.
 - A view demand supplies a local chart anchor and frustum planes. The POC host
   maps those planes into each parent realization's chart; the authored
   `CubeFaceGenerationKernel` first defines the complete six-face candidate set,
@@ -259,6 +264,9 @@ universal policies imposed by USF Core or USF ECS.
   ECS `CubeRuntimeTopology` resource. Logical Phenomenon identity allocation
   belongs to the single `PocUniverseState` and starts after all authored POC
   Phenomena; realization identity allocation remains in geometry topology.
+  These records are POC data in a resource, not `usf_ecs::Relationship`
+  components between their participating entities; consistency and cleanup
+  are performed by POC transition code.
   Authored `CubeContent` is startup/reset input; runtime edits do not mutate
   that content. Initial installation and live realization creation share
   one preparation path for classification, accepted geometry Semantic State,
