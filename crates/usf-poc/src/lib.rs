@@ -1,8 +1,8 @@
 mod ecs_integration;
-mod fields;
 pub mod geometry;
 mod math;
 mod orbit;
+mod poc_mass_field_bridge;
 mod runtime;
 pub mod spacetime;
 pub use runtime::{CubeUniverseState, PocUniverseState};

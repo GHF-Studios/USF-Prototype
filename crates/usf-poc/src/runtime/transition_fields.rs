@@ -1,9 +1,9 @@
 use usf_core::{field::FieldInstance, kernel::Kernel};
 
 use crate::{
-    fields::integration::mass_field_from_procedures,
     math::Vec3,
     orbit::model_selection::ActiveModel,
+    poc_mass_field_bridge::mass_field_from_procedures,
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},

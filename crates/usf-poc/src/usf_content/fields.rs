@@ -6,3 +6,6 @@ pub mod gravity;
 pub mod hyperbolic_gravity;
 #[path = "../../usf-content/fields/Mass.field.rs"]
 pub mod mass;
+
+#[path = "../../usf-content/fields/SphericalMassProcedures.field.rs"]
+pub(crate) mod spherical_mass_procedures;

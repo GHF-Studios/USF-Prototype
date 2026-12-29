@@ -117,7 +117,7 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
                 let parent_contributions = interpolate_scale_contributions(before, after, fraction)
                     .map_err(OrbitalTransitionError::Gravity)?;
                 let detail_contributions =
-                    crate::fields::integration::mass_procedures_from_bodies(&masses);
+                    crate::poc_mass_field_bridge::mass_procedures_from_bodies(&masses);
                 let parent_mapping = *spacetime
                     .get(&relation.aggregate_scale)
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;

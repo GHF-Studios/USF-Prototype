@@ -1,10 +1,10 @@
 use crate::{
-    fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
-    fields::spatial_index::{
-        direct_acceleration_samples, direct_pair_accelerations, SphericalMassIndex,
-        SphericalMassSource, DIRECT_SOURCE_LIMIT,
-    },
     math::Vec3,
+    poc_mass_field_bridge::{mass_field_from_procedures, mass_procedures_from_bodies},
+    usf_content::fields::spherical_mass_procedures::{
+        DIRECT_SOURCE_LIMIT, SphericalMassIndex, SphericalMassSource, direct_acceleration_samples,
+        direct_pair_accelerations,
+    },
     usf_content::fields::{
         gravity::GravitationalField,
         gravity::GravityFieldProcedure,

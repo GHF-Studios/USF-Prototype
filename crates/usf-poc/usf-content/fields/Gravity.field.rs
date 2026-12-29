@@ -1,6 +1,6 @@
 use crate::{
-    fields::spatial_index::{SphericalMassIndex, SphericalMassSource},
     math::Vec3,
+    usf_content::fields::spherical_mass_procedures::{SphericalMassIndex, SphericalMassSource},
     usf_content::{kernels::gravity::GravityError, universes::poc::PocScale},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
