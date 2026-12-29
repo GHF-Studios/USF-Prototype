@@ -135,6 +135,11 @@ universal policies imposed by USF Core or USF ECS.
   A view demand supplies a local chart anchor and six frustum planes; the cube
   POC decides whether one of its authored child regions intersects that view.
   The frustum does not define placement, relation kind, or geometry.
+- A supplied chart anchor must still identify a resident realization. A stale
+  anchor is rejected before scheduling generation work because the frustum
+  planes belong to that removed chart; the workbench must reframe before
+  publishing another demand. Composite chart anchors are only published for
+  the all-scales view.
 - Every generated realization is exactly one authored adjacent-scale step
   below its parent and carries a mapping into that parent's local chart.
   Pass-through root realizations keep the full declared ancestry present even

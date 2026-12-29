@@ -157,7 +157,11 @@ impl ViewState {
             }
         };
         ViewDemand {
-            chart_anchor: self.composite_chart_anchor,
+            chart_anchor: if selection.is_all() {
+                self.composite_chart_anchor
+            } else {
+                None
+            },
             scale_floor: match selection {
                 ScaleSelection::All => self.composite_scale_floor.clone(),
                 ScaleSelection::Specific(scale) => Some(scale.clone()),
@@ -284,8 +288,8 @@ impl ViewState {
     }
 }
 
-/// Publish view demand only while at least one representation is enabled. A
-/// blank viewport must not keep advancing content-owned residency work.
+/// Publish view demand only when a visible provider needs spatial realization.
+/// Rendering-only overlays must not drive POC-owned residency work.
 pub fn publish_view_demand(
     context: &mut ObservationContext,
     view: &mut ViewState,

@@ -2582,6 +2582,10 @@ Two additional boundary corrections came from the branch review. View demand now
 
 Camera pose and view demand are no longer part of the stable workbench snapshot cache key. The session still services view demand first and invalidates the snapshot when residency changes; when service reports no accepted change, changing the camera does not rebuild and deep-copy the same all-scales observation. Candidate discovery and eviction still scale with resident/frontier size, so this is not a full frame-time or whole-loader bound.
 
+#### View-chart anchor validity — 29 December 2026
+
+An independent branch review found that a composite chart anchor could survive a scale-mode transition or explicit realization removal and still be copied into a non-composite `ViewDemand`. The cube host accepted any supplied ID, so a removed anchor could fail its later resident-index check after task scheduling on every repaint. The viewport now includes chart anchors only for `All` scale mode; the POC rejects a nonresident explicit anchor before scheduling. This keeps the local-chart frustum from being silently reinterpreted. The UI remains responsible for reframing into a live chart before publishing another demand. Core's six-plane contract is unchanged. No tests were added or run; workspace compilation is the mechanical check, and the workbench still needs interactive verification for removal while streaming in both composite and specific-scale modes.
+
 
 #### Multiscale POC responsibility and transaction audit — 29 December 2026
 

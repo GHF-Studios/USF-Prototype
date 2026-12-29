@@ -322,12 +322,20 @@ impl CubeUniverseState {
         let requested_floor = requested_scale
             .unwrap_or(self.definition.generation.generation_floor.label())
             .max(self.definition.generation.generation_floor.label());
-        // A tab can retain an anchor after an explicit removal. Its planes are
-        // still expressed in that chart, so reinterpreting them in a fallback
-        // chart would silently stream the wrong region. Normal eviction pins
-        // this anchor; external removal waits for the workbench to publish a
-        // fresh demand in a live chart.
         let streaming = self.streaming_state();
+        // A stale explicit chart anchor cannot be replaced here: its planes
+        // belong to the removed chart and would be misread in another one.
+        // The workbench must reframe before it can publish a fresh demand.
+        let demand_anchor_is_resident = demand.chart_anchor.is_none_or(|id| {
+            self.definition
+                .realizations
+                .iter()
+                .any(|realization| realization.id == id)
+                || streaming.generated_parent.contains_key(&id)
+        });
+        if !demand_anchor_is_resident {
+            return Ok(false);
+        }
         let selected_realization = context.selected_realization.filter(|id| {
             let selected_scale = self
                 .definition
