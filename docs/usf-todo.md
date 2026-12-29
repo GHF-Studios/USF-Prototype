@@ -106,6 +106,7 @@
 - [x] Add four selectable scenarios: cosmic solid cube, cosmic fractal cube, ordinary solid cube, and ordinary fractal cube.
 - [ ] Keep cube geometry non-physical unless content explicitly adds mass or other physical meaning.
 - [x] Author box procedures, classification-shaped geometry Semantic State, Phenomena, and scale/containment links as focused Rust content modules.
+- [x] Compose the Box Classifier as part of `CubeContent`; derive its inventory declaration from that authored member and use it for initial, edited, and generated realization classification. This concrete classifier is stateless; persistent classifier working memory remains open.
 - [x] Carry a finite parent-chart region through each refinement; use pass-through ancestry rather than bypassing parent scales. Ordinary Fractal now declares all S+35…S-35 ancestors but starts recursive generation at its S0 realization.
 - [x] Let one logical Phenomenon have more than one scale-local manifestation without confusing manifestation entities with distinct Phenomena.
 - [x] Render content-described geometry with a reusable workbench provider/representation; do not make a cube-specific renderer or authoritative UI sample grid.

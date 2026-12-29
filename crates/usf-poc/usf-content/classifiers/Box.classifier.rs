@@ -5,13 +5,13 @@ use usf_core::{classifier::Classifier, definition::ClassifierDefinition};
 /// Recognizes the authored analytical box procedure as accepted geometry.
 /// This first classifier is exact by construction, not a reconstruction from
 /// sampled points.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BoxClassifier;
 
 impl BoxClassifier {
     pub const DEFINITION_ID: &'static str = "geometry.box-classifier";
 
-    pub fn definition() -> ClassifierDefinition {
+    pub fn definition(&self) -> ClassifierDefinition {
         ClassifierDefinition {
             id: Self::DEFINITION_ID.into(),
             name: "Box procedure classifier".into(),

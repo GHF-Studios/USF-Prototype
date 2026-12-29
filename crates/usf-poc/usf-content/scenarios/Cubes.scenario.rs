@@ -1,3 +1,4 @@
+use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::geometry::cube_relations::{
     CubeChartDefinition, CubePhenomenonRelation, CubePhenomenonRelationKind,
@@ -68,6 +69,7 @@ pub struct CubeRealizationDefinition {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CubeContent {
     pub kind: CubeSceneKind,
+    pub classifier: BoxClassifier,
     pub charts: Vec<CubeChartDefinition>,
     pub realizations: Vec<CubeRealizationDefinition>,
     pub phenomenon_relations: Vec<CubePhenomenonRelation>,
@@ -106,7 +108,7 @@ impl CubeContent {
                 .map(|_| CubeFaceGenerationKernel::definition())
                 .into_iter()
                 .collect(),
-            classifiers: vec![crate::usf_content::classifiers::boxes::BoxClassifier::definition()],
+            classifiers: vec![self.classifier.definition()],
             semantic_states: vec![
                 crate::usf_content::semantic_states::solid_geometry::definition(),
             ],
@@ -303,6 +305,7 @@ impl CubeContent {
             scales,
             Self {
                 kind,
+                classifier: BoxClassifier,
                 charts,
                 realizations,
                 phenomenon_relations,

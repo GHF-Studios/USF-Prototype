@@ -120,6 +120,7 @@ impl PocUniverseState {
                 addition.scale,
                 addition.name.clone(),
                 addition.phenomenon,
+                self.geometry_content().classifier,
                 &procedure,
             );
             procedures.push(procedure);

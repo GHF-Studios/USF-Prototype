@@ -148,6 +148,7 @@ fn prepare_cube_realization(
     scale: PocScale,
     name: String,
     phenomenon: PhenomenonId,
+    mut classifier: BoxClassifier,
     procedure: &BoxProcedure,
 ) -> (
     CubeRealization,
@@ -155,7 +156,7 @@ fn prepare_cube_realization(
     CubeRealizationName,
     GeometryMesh,
 ) {
-    let accepted = classify_box_procedure(procedure);
+    let accepted = classifier.classify(procedure);
     let (name, mesh) = cube::manifestation(name, accepted.state());
     let realization = CubeRealization {
         id: realization,
@@ -167,6 +168,9 @@ fn prepare_cube_realization(
     (realization, accepted, name, mesh)
 }
 
-fn classify_box_procedure(procedure: &BoxProcedure) -> SolidGeometryState {
-    BoxClassifier.classify(procedure)
+fn classify_box_procedure(
+    mut classifier: BoxClassifier,
+    procedure: &BoxProcedure,
+) -> SolidGeometryState {
+    classifier.classify(procedure)
 }

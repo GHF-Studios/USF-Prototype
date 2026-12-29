@@ -178,7 +178,8 @@ impl PocUniverseState {
         }
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
-        let next_semantic = classify_box_procedure(&changed_procedure);
+        let next_semantic =
+            classify_box_procedure(self.geometry_content().classifier, &changed_procedure);
         let (vertices, triangles) =
             BoxProcedure::mesh_for(changed_procedure.center, changed_procedure.half_extent);
         {

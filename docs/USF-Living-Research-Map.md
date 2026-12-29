@@ -2779,3 +2779,9 @@ Generated descendants previously stored an immediate edge `(parent realization, 
 The POC now defines `CubeRecipePath` as a root Box procedure identity, local Scale, and ordered face-key sequence. A child path can be composed before it has an ECS entity. Generated Phenomenon/realization/chart IDs are derived from the complete path with separate domains, not from an immediate parent ECS ID. Historical path maps remain separate from active generated-parent relationships because removals and regeneration have different lifecycle semantics.
 
 This establishes content identity only. `BoxAddress` and the Core erased Field sampling exchange still accept chart identity, and `BoxField` remains a finite set of materialized procedures. The next architectural decision is how the POC Field resolves a `CubeRecipePath` into its authored procedural geometry, and whether that typed address needs any generic transport in Core. Locked offline workspace `cargo check` passes; no tests were added or run.
+
+## Geometry Classifier is part of authored CubeContent — 29 December 2026
+
+The Box Classifier was declared in `CubeContent::inventory()` and invoked by a free runtime helper, but the `CubeContent` value did not own a classifier instance. This was the same “inventory says it exists; runtime silently constructs it” split already found in gravity composition. `CubeContent` now contains `BoxClassifier`; inventory asks that instance for its definition, and initial installation, edits, and generated realization materialization pass the composed classifier into the classification path.
+
+`BoxClassifier` is presently a stateless, copyable type. This corrects composition/inventory drift for the actual POC but does not establish how a stateful Classifier's working memory is retained and atomically published with its classification result. That remains an explicit open requirement in the checklist. Workspace compilation passes; no tests were added or run.

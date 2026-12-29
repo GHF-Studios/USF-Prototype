@@ -39,6 +39,7 @@ pub(crate) fn install(app: &mut App, definition: &CubeContent, scales: &[PocScal
                 scale.scale,
                 item.name.clone(),
                 item.phenomenon,
+                definition.classifier,
                 &item.procedure,
             );
             world.spawn((realization, name, mesh));
