@@ -135,6 +135,7 @@
 ## 4. Mechanisms, relationships, and authority
 
 - [ ] Keep Classifier process/working memory distinct from accepted classification-shaped Semantic State.
+  - The orbital POC already stages its stateful `OrbitalClassifier` inside the candidate `OrbitalCoordinator` and the `MassClassifier` inside `PreparedPocTransition`; `publish_dependent_state` commits them only after publication preflight. This is concrete POC evidence, not yet a shared Classifier lifecycle/authority contract or proof for multiple concurrent classifications.
 - [x] Keep orbital transition diagnostics and trajectory provenance with the POC coordinator rather than in the accepted orbital Semantic-State definition.
 - [x] Keep POC solver/coordinator modules crate-private; expose the mathematical values needed to author accepted orbital Semantic State through the POC content module.
 - [ ] Keep Classifier, Kernel, Field, Phenomenon, and Semantic-State types content-authored and inspectable as focused Rust units; avoid implying that a name/descriptor is executable behavior.
