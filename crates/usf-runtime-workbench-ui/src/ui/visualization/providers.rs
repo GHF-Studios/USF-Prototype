@@ -524,6 +524,7 @@ fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoi
                     property_id: property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
+                realization_id: item.realization_id,
                 scale: item.scale.clone(),
                 position,
                 radius: item.spatial_extent.map(|extent| extent.radius),
@@ -552,6 +553,292 @@ pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTr
         cursor = offset + radius;
     }
     offsets
+}
+
+/// Build a view-only projection for one scale-local geometry snapshot. In a
+/// composite observation, authored realization mappings are followed toward
+/// their coarser target charts. Unmapped chart groups retain an inspection
+/// offset rather than being presented as physically connected.
+pub fn geometry_projection(
+    snapshot: &UniverseSnapshot,
+    geometry: &SpatialGeometrySnapshot,
+    composite: bool,
+) -> GeometryViewProjection {
+    let root_realization = geometry
+        .realization_id
+        .and_then(|id| root_realization(snapshot, id, &geometry.scale));
+    scale_projection_from_root(snapshot, &geometry.scale, composite, root_realization)
+}
+
+fn phenomenon_projection(
+    snapshot: &UniverseSnapshot,
+    phenomenon_id: PhenomenonId,
+    realization_id: Option<usf_core::phenomenon::RealizationId>,
+    scale: &str,
+    composite: bool,
+) -> GeometryViewProjection {
+    let realization_id = realization_id.or_else(|| {
+        snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.id == phenomenon_id && item.scale == scale)
+            .and_then(|item| item.realization_id)
+    });
+    let root = realization_id.and_then(|id| root_realization(snapshot, id, scale));
+    scale_projection_from_root(snapshot, scale, composite, root)
+}
+
+pub fn scale_projection(
+    snapshot: &UniverseSnapshot,
+    scale: &str,
+    composite: bool,
+) -> GeometryViewProjection {
+    let root = snapshot
+        .phenomena
+        .iter()
+        .find(|item| item.scale == scale && item.parent_id.is_none())
+        .and_then(|item| item.realization_id);
+    scale_projection_from_root(snapshot, scale, composite, root)
+}
+
+fn root_realization(
+    snapshot: &UniverseSnapshot,
+    realization_id: usf_core::phenomenon::RealizationId,
+    scale: &str,
+) -> Option<usf_core::phenomenon::RealizationId> {
+    let mut current = snapshot
+        .phenomena
+        .iter()
+        .find(|item| item.scale == scale && item.realization_id == Some(realization_id))?;
+    let mut visited = std::collections::BTreeSet::new();
+    loop {
+        if !visited.insert(current.realization_id?) {
+            return None;
+        }
+        let Some(parent_id) = current.parent_id else {
+            return current.realization_id;
+        };
+        current = snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.scale == scale && item.id == parent_id)?;
+    }
+}
+
+fn scale_projection_from_root(
+    snapshot: &UniverseSnapshot,
+    scale: &str,
+    composite: bool,
+    root: Option<usf_core::phenomenon::RealizationId>,
+) -> GeometryViewProjection {
+    let mut projection = GeometryViewProjection {
+        linear: identity_basis(),
+        translation: [0.0; 3],
+        draw_order: 0,
+        visible: true,
+        omission_reason: None,
+    };
+    if !composite {
+        return projection;
+    }
+    let Some(root) = root else {
+        if let Some(offset) = scale_chart_offsets(snapshot).get(scale).copied() {
+            projection.translation[0] = offset;
+            projection.omission_reason = Some(
+                "No realization mapping is exposed; shown in local-chart inspection layout.".into(),
+            );
+        } else {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("This scale has no observed spatial realization.".into());
+        }
+        return projection;
+    };
+
+    let connected = snapshot
+        .realization_relations
+        .iter()
+        .any(|mapping| mapping.source == root || mapping.target == root);
+    if !connected && snapshot.scale_contexts.len() > 1 {
+        projection.translation[0] = scale_chart_offsets(snapshot)
+            .get(scale)
+            .copied()
+            .unwrap_or(0.0);
+        projection.omission_reason =
+            Some("This chart has no authored realization mapping; shown separately.".into());
+        return projection;
+    }
+
+    let mut current = root;
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some(mapping) = snapshot
+        .realization_relations
+        .iter()
+        .find(|mapping| mapping.source == current)
+    {
+        if !visited.insert(current) {
+            projection.visible = false;
+            projection.omission_reason = Some("Realization mapping contains a cycle.".into());
+            return projection;
+        }
+        let Some(source_root) = snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.realization_id == Some(mapping.source))
+        else {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("Mapped source realization is absent from the observation.".into());
+            return projection;
+        };
+        let Some(source_geometry) = snapshot.spatial_geometry.iter().find(|item| {
+            item.realization_id == Some(mapping.source) && item.phenomenon_id == source_root.id
+        }) else {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("Mapped source geometry is absent from the observation.".into());
+            return projection;
+        };
+        let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
+            projection.visible = false;
+            projection.omission_reason = Some("Mapped source geometry has invalid bounds.".into());
+            return projection;
+        };
+        let (Some(target_center), Some(target_half_extent), Some(basis)) = (
+            mapping.source_region_center,
+            mapping.source_region_half_extent,
+            mapping.source_basis_in_target,
+        ) else {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("Realization mapping has no bounded target region.".into());
+            return projection;
+        };
+        if target_half_extent
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
+            || basis.iter().flatten().any(|value| !value.is_finite())
+        {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("Realization mapping cannot be represented finitely.".into());
+            return projection;
+        }
+        let step_linear: [[f64; 3]; 3] = std::array::from_fn(|row| {
+            std::array::from_fn(|column| {
+                basis[row][column] * target_half_extent[column] / source_half_extent[column]
+            })
+        });
+        let transformed_source_center = apply_linear(step_linear, source_center);
+        let step_translation: [f64; 3] =
+            std::array::from_fn(|axis| target_center[axis] - transformed_source_center[axis]);
+        let transformed_translation = apply_linear(step_linear, projection.translation);
+        projection.translation =
+            std::array::from_fn(|axis| transformed_translation[axis] + step_translation[axis]);
+        projection.linear = multiply_linear(step_linear, projection.linear);
+        if projection
+            .linear
+            .iter()
+            .flatten()
+            .any(|value| !value.is_finite())
+            || projection
+                .translation
+                .iter()
+                .any(|value| !value.is_finite())
+        {
+            projection.visible = false;
+            projection.omission_reason =
+                Some("Projected geometry is outside finite view coordinates.".into());
+            return projection;
+        }
+        projection.draw_order += 1;
+        current = mapping.target;
+    }
+
+    // A realization can be attached to a non-root identity. The root chart
+    // mapping applies equally to every participant in that scale-local chart.
+    if projection
+        .linear
+        .iter()
+        .flatten()
+        .any(|value| !value.is_finite())
+        || projection
+            .translation
+            .iter()
+            .any(|value| !value.is_finite())
+    {
+        projection.visible = false;
+        projection.omission_reason =
+            Some("Projected geometry is outside finite view coordinates.".into());
+    }
+    projection
+}
+
+fn identity_basis() -> [[f64; 3]; 3] {
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+}
+
+fn apply_linear(linear: [[f64; 3]; 3], point: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|row| {
+        (0..3)
+            .map(|column| linear[row][column] * point[column])
+            .sum()
+    })
+}
+
+fn multiply_linear(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| (0..3).map(|inner| a[row][inner] * b[inner][column]).sum())
+    })
+}
+
+fn inverse_linear(linear: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let [[a, b, c], [d, e, f], [g, h, i]] = linear;
+    let determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if !determinant.is_finite() || determinant.abs() <= f64::MIN_POSITIVE {
+        return None;
+    }
+    let inverse = [
+        [e * i - f * h, c * h - b * i, b * f - c * e],
+        [f * g - d * i, a * i - c * g, c * d - a * f],
+        [d * h - e * g, b * g - a * h, a * e - b * d],
+    ]
+    .map(|row| row.map(|value| value / determinant));
+    inverse
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite())
+        .then_some(inverse)
+}
+
+fn unproject_point(projection: &GeometryViewProjection, point: [f64; 3]) -> Option<[f64; 3]> {
+    let inverse = inverse_linear(projection.linear)?;
+    let local = std::array::from_fn(|axis| point[axis] - projection.translation[axis]);
+    let result = apply_linear(inverse, local);
+    result
+        .iter()
+        .all(|value| value.is_finite())
+        .then_some(result)
+}
+
+fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
+    if geometry.vertices.is_empty() {
+        return None;
+    }
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    for point in &geometry.vertices {
+        for axis in 0..3 {
+            minimum[axis] = minimum[axis].min(point[axis]);
+            maximum[axis] = maximum[axis].max(point[axis]);
+        }
+    }
+    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+    let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
+    half_extent
+        .iter()
+        .all(|extent| extent.is_finite() && *extent > 0.0)
+        .then_some((center, half_extent))
 }
 
 fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
@@ -596,21 +883,27 @@ pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialE
     Some(SpatialExtent { center, radius })
 }
 
-pub fn scale_atlas_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
-    let offsets = scale_chart_offsets(snapshot);
+pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     let mut found = false;
-    for (scale, offset) in offsets {
-        let Some((mut center, radius)) = scale_region(snapshot, &scale) else {
+    for geometry in &snapshot.spatial_geometry {
+        let projection = geometry_projection(snapshot, geometry, true);
+        if !projection.visible {
             continue;
-        };
-        center[0] += offset;
-        for axis in 0..3 {
-            min[axis] = min[axis].min(center[axis] - radius);
-            max[axis] = max[axis].max(center[axis] + radius);
         }
-        found = true;
+        let mut projected_any = false;
+        for point in &geometry.vertices {
+            let Some(point) = projection.point(*point) else {
+                continue;
+            };
+            projected_any = true;
+            for axis in 0..3 {
+                min[axis] = min[axis].min(point[axis]);
+                max[axis] = max[axis].max(point[axis]);
+            }
+        }
+        found |= projected_any;
     }
     if !found {
         return None;
@@ -652,6 +945,7 @@ fn vectors(
                     property_id: value_property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
+                realization_id: item.realization_id,
                 scale: Some(item.scale.clone()),
                 position,
                 value,
@@ -721,19 +1015,22 @@ fn provide_with_camera(
             });
             let camera = camera_position.unwrap_or(boom_origin);
             if context.scale.is_all() {
-                let offsets = scale_chart_offsets(snapshot);
                 let mut lines = Vec::new();
-                for (scale, offset) in offsets {
-                    let local_origin =
-                        scale_region(snapshot, &scale).map_or(boom_origin, |(center, _)| center);
-                    let local_camera = [camera[0] - offset, camera[1], camera[2]];
+                for scale in &snapshot.scale_contexts {
+                    let projection = scale_projection(snapshot, &scale.scale, true);
+                    if !projection.visible {
+                        continue;
+                    }
+                    let local_origin = scale_region(snapshot, &scale.scale)
+                        .map_or(boom_origin, |(center, _)| center);
+                    let local_camera = unproject_point(&projection, camera).unwrap_or(local_origin);
                     lines.extend(
                         crate::ui::viewport::world_grid_lines(local_origin, local_camera)
                             .into_iter()
-                            .map(|mut line| {
-                                line.start[0] += offset;
-                                line.end[0] += offset;
-                                line
+                            .filter_map(|mut line| {
+                                line.start = projection.point(line.start)?;
+                                line.end = projection.point(line.end)?;
+                                Some(line)
                             }),
                     );
                 }
@@ -759,19 +1056,39 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let offsets = context
-                .scale
-                .is_all()
-                .then(|| scale_chart_offsets(snapshot));
+            let composite = context.scale.is_all();
             Dataset::WorldPoints(
                 points(snapshot, property_id)?
                     .into_iter()
                     .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
-                    .map(|mut point| {
-                        if let Some(offsets) = &offsets {
-                            point.position[0] += offsets.get(&point.scale).copied().unwrap_or(0.0);
+                    .filter_map(|mut point| {
+                        if composite {
+                            let projection = point
+                                .phenomenon_id
+                                .map(|id| {
+                                    phenomenon_projection(
+                                        snapshot,
+                                        id,
+                                        point.realization_id,
+                                        &point.scale,
+                                        true,
+                                    )
+                                })
+                                .unwrap_or_else(|| scale_projection(snapshot, &point.scale, true));
+                            point.position = projection.point(point.position)?;
+                            if let Some(radius) = point.radius {
+                                let largest_axis = (0..3)
+                                    .map(|column| {
+                                        (0..3)
+                                            .map(|row| projection.linear[row][column].powi(2))
+                                            .sum::<f64>()
+                                            .sqrt()
+                                    })
+                                    .fold(0.0_f64, f64::max);
+                                point.radius = Some(radius * largest_axis);
+                            }
                         }
-                        point
+                        Some(point)
                     })
                     .collect(),
             )
@@ -781,21 +1098,30 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let offsets = context
-                .scale
-                .is_all()
-                .then(|| scale_chart_offsets(snapshot));
+            let composite = context.scale.is_all();
             let mut samples = vectors(snapshot, position_property_id, property_id)?;
             samples
                 .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
-            if let Some(offsets) = offsets {
+            if composite {
                 for sample in &mut samples {
-                    sample.position[0] += sample
-                        .scale
-                        .as_deref()
-                        .and_then(|scale| offsets.get(scale))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let Some(scale) = sample.scale.as_deref() else {
+                        continue;
+                    };
+                    let projection = sample
+                        .phenomenon_id
+                        .map(|id| {
+                            phenomenon_projection(snapshot, id, sample.realization_id, scale, true)
+                        })
+                        .unwrap_or_else(|| scale_projection(snapshot, scale, true));
+                    if let Some(position) = projection.point(sample.position) {
+                        sample.position = position;
+                    }
+                    let value = std::mem::replace(&mut sample.value, Ok([0.0; 3]));
+                    sample.value = value.and_then(|value| {
+                        projection
+                            .vector(value)
+                            .ok_or_else(|| "Vector projection is not finite.".to_owned())
+                    });
                 }
             }
             Dataset::WorldVectors(samples)
@@ -841,7 +1167,6 @@ fn provide_with_camera(
                     .or(context.scale.specific())
                     .unwrap_or("0")]
             };
-            let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
                 let region = scale_region(snapshot, scale);
@@ -855,13 +1180,11 @@ fn provide_with_camera(
                 let sampled = state
                     .sample_field_batch(field_id, scale, &addresses)
                     .map_err(|error| error.to_string())?;
-                let offset = offsets
-                    .as_ref()
-                    .and_then(|offsets| offsets.get(scale))
-                    .copied()
-                    .unwrap_or(0.0);
-                for (mut location, sample) in locations.into_iter().zip(sampled) {
-                    location[0] += offset;
+                let projection = scale_projection(snapshot, scale, all_scales);
+                for (location, sample) in locations.into_iter().zip(sampled) {
+                    let Some(location) = projection.point(location) else {
+                        continue;
+                    };
                     let result = sample.ok_or_else(|| {
                         format!("Field `{field_id}` has no representation at `{scale}`.")
                     });
@@ -873,14 +1196,24 @@ fn provide_with_camera(
                         vectors.push(WorldSample {
                             source,
                             phenomenon_id: None,
+                            realization_id: None,
                             scale: Some(scale.into()),
                             position: location,
-                            value: result.as_ref().map_err(Clone::clone).and_then(vec3),
+                            value: result
+                                .as_ref()
+                                .map_err(Clone::clone)
+                                .and_then(vec3)
+                                .and_then(|vector| {
+                                    projection
+                                        .vector(vector)
+                                        .ok_or_else(|| "Vector projection is not finite.".into())
+                                }),
                         });
                     } else {
                         scalars.push(WorldSample {
                             source,
                             phenomenon_id: None,
+                            realization_id: None,
                             scale: Some(scale.into()),
                             position: location,
                             value: result.as_ref().map_err(Clone::clone).and_then(number),
@@ -897,12 +1230,19 @@ fn provide_with_camera(
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
             if context.scale.is_all() {
-                let offsets = scale_chart_offsets(snapshot);
                 for path in &mut paths {
-                    let offset = offsets.get(&path.snapshot.scale).copied().unwrap_or(0.0);
+                    let projection = phenomenon_projection(
+                        snapshot,
+                        path.snapshot.phenomenon_id,
+                        None,
+                        &path.snapshot.scale,
+                        true,
+                    );
                     for point in &mut path.snapshot.points {
-                        if let Some(x) = point.position.first_mut() {
-                            *x += offset;
+                        if let Ok(position) = vector(&point.position) {
+                            if let Some(projected) = projection.point(position) {
+                                point.position = projected.to_vec();
+                            }
                         }
                     }
                 }
@@ -911,35 +1251,33 @@ fn provide_with_camera(
         }
         ProviderRequest::SpatialGeometry => {
             let all_scales = context.scale.is_all();
-            let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
             if all_scales {
-                description = "All-scale atlas. Each scale-local chart is spaced apart for inspection; the spacing is display-only.".into();
+                description = "Composite realization view. Authored mappings position scale-local geometry; unmapped charts remain separate.".into();
             }
-            Dataset::SpatialGeometry(
-                snapshot
-                    .spatial_geometry
-                    .iter()
-                    .cloned()
-                    .filter(|mesh| {
-                        context
-                            .scale
-                            .specific()
-                            .is_none_or(|scale| mesh.scale == scale)
-                    })
-                    .map(|snapshot| SpatialGeometry {
-                        display_offset: [
-                            offsets
-                                .as_ref()
-                                .and_then(|offsets| offsets.get(&snapshot.scale))
-                                .copied()
-                                .unwrap_or(0.0),
-                            0.0,
-                            0.0,
-                        ],
-                        snapshot,
-                    })
-                    .collect(),
-            )
+            let mut geometry = snapshot
+                .spatial_geometry
+                .iter()
+                .cloned()
+                .filter(|mesh| {
+                    context
+                        .scale
+                        .specific()
+                        .is_none_or(|scale| mesh.scale == scale)
+                })
+                .map(|geometry_snapshot| SpatialGeometry {
+                    projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),
+                    snapshot: geometry_snapshot,
+                })
+                .collect::<Vec<_>>();
+            geometry.sort_by_key(|item| item.projection.draw_order);
+            if let Some(reason) = geometry
+                .iter()
+                .find(|item| !item.projection.visible)
+                .and_then(|item| item.projection.omission_reason.as_deref())
+            {
+                description = format!("{description} Omitted geometry: {reason}");
+            }
+            Dataset::SpatialGeometry(geometry)
         }
         ProviderRequest::Custom { .. } => {
             return Err(

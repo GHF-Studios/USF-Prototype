@@ -1,11 +1,9 @@
+use crate::usf_content::universes::poc::PocScale;
 use usf_core::{
     definition::{DefinitionProperty, PhenomenonTypeDefinition},
-    PhenomenonId,
+    PhenomenonId, RealizationId,
 };
-use usf_ecs::{
-    semantic::{Phenomenon, PhenomenonKind},
-    Component,
-};
+use usf_ecs::{semantic::PhenomenonKind, Component};
 
 pub const TYPE_ID: &str = "geometry.cube";
 
@@ -15,7 +13,10 @@ pub struct Cube;
 impl PhenomenonKind for Cube {}
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct GeometryName(pub String);
+pub struct CubeName(pub String);
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct CubeRealizationName(pub String);
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct GeometryMesh {
@@ -23,11 +24,26 @@ pub struct GeometryMesh {
     pub triangles: Vec<[u32; 3]>,
 }
 
+/// A computational instance of a logical Cube in one scale-local chart.
+/// Geometry and accepted semantic state belong to this realization, not to
+/// the logical Phenomenon entity.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct CubeRealization {
+    pub id: RealizationId,
+    pub phenomenon: PhenomenonId,
+    pub scale: PocScale,
+    pub procedure_id: String,
+}
+
+/// Associates accepted scale-local semantic state with its realization.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RealizationSubject(pub RealizationId);
+
 pub fn manifestation(
     id: PhenomenonId,
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
-) -> (Phenomenon<Cube>, GeometryName, GeometryMesh) {
+) -> (CubeRealizationName, GeometryMesh) {
     let procedure = crate::usf_content::fields::boxes::BoxProcedure {
         id: geometry.procedure_id.clone(),
         phenomenon_id: id,
@@ -36,8 +52,7 @@ pub fn manifestation(
     };
     let (vertices, triangles) = procedure.mesh();
     (
-        Phenomenon::new(id),
-        GeometryName(name),
+        CubeRealizationName(name),
         GeometryMesh {
             vertices,
             triangles,

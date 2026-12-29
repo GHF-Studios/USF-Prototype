@@ -17,7 +17,7 @@ use super::{
 use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MethodId {
@@ -100,6 +100,7 @@ pub struct DrawContext<'a> {
     pub view: &'a ViewState,
     pub data: &'a VisualizationData,
     pub selected: Option<PhenomenonId>,
+    pub selected_realization: Option<RealizationId>,
     pub points: &'a mut Vec<InteractivePoint>,
     pub(super) surfaces: &'a mut depth_surface::SurfaceBatch,
 }
@@ -260,6 +261,7 @@ pub(super) fn draw_single(
     data: &VisualizationData,
     settings: MethodSettings,
     selected: Option<PhenomenonId>,
+    selected_realization: Option<RealizationId>,
     points: &mut Vec<InteractivePoint>,
     surfaces: &mut depth_surface::SurfaceBatch,
 ) -> Result<(), String> {
@@ -277,6 +279,7 @@ pub(super) fn draw_single(
         view,
         data,
         selected,
+        selected_realization,
         points,
         surfaces,
     };

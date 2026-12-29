@@ -1,7 +1,11 @@
 //! Runtime interaction contract for hosted Universe content.
 
 use crate::definition::DefinitionInventory;
-use crate::{phenomenon::PhenomenonId, semantic_state::SemanticStateId, UniverseState};
+use crate::{
+    phenomenon::{PhenomenonId, RealizationId},
+    semantic_state::SemanticStateId,
+    UniverseState,
+};
 
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -11,6 +15,8 @@ pub struct ObservationContext {
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
+    /// Optional exact local realization selected within that Phenomenon.
+    pub selected_realization: Option<RealizationId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -81,6 +87,9 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
 pub enum RuntimeCommand {
     SetPhenomenonProperty {
         phenomenon_id: PhenomenonId,
+        /// Select an exact scale-local realization when the content exposes
+        /// more than one realization for a logical Phenomenon.
+        realization_id: Option<RealizationId>,
         /// Target one scale-local manifestation of the logical Phenomenon.
         scale: String,
         property_id: String,
@@ -195,6 +204,9 @@ pub struct UniverseSnapshot {
     /// carry no Core policy; `refines` and `part-of` may have different
     /// semantics and must not be collapsed into one parent pointer.
     pub phenomenon_relations: Vec<PhenomenonRelationSnapshot>,
+    /// Content-authored relations between scale-local realizations. These
+    /// mappings are not view transforms and do not imply shared coordinates.
+    pub realization_relations: Vec<RealizationRelationSnapshot>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
     pub trajectories: Vec<TrajectorySnapshot>,
@@ -204,6 +216,8 @@ pub struct UniverseSnapshot {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialGeometrySnapshot {
     pub phenomenon_id: PhenomenonId,
+    /// Identity of this local realization when the content exposes one.
+    pub realization_id: Option<RealizationId>,
     pub scale: String,
     pub name: String,
     pub vertices: Vec<[f64; 3]>,
@@ -225,6 +239,20 @@ pub struct PhenomenonRelationSnapshot {
     pub source_region_half_extent: Option<[f64; 3]>,
 }
 
+/// Content-authored relation between two local realizations. Geometry values
+/// remain in their own charts; an optional bounded source region is described
+/// in the target realization's chart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RealizationRelationSnapshot {
+    pub kind: String,
+    pub source: RealizationId,
+    pub target: RealizationId,
+    pub source_region_center: Option<[f64; 3]>,
+    pub source_region_half_extent: Option<[f64; 3]>,
+    /// Orientation basis of the source chart expressed in the target chart.
+    pub source_basis_in_target: Option<[[f64; 3]; 3]>,
+}
+
 /// Persistent, content-authored state held by a mechanism instance.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MechanismStateSnapshot {
@@ -244,6 +272,8 @@ pub struct SemanticStateSnapshot {
     /// ID of the authored semantic-state definition describing this value.
     pub definition_id: String,
     pub scale: String,
+    /// Local realization described by this state, when content distinguishes it.
+    pub realization_id: Option<RealizationId>,
     pub subject: SemanticSubjectSnapshot,
     /// Content-derived world-space bound when this semantic value describes
     /// a spatial region, such as a recognized orbit.
@@ -370,6 +400,8 @@ pub enum InspectableValue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhenomenonSnapshot {
     pub id: PhenomenonId,
+    /// Local realization represented by this row, when content distinguishes it.
+    pub realization_id: Option<RealizationId>,
     /// Scale-local coordinates and state ownership for this manifestation.
     pub scale: String,
     /// Optional authored type identity; no Core validation is implied.

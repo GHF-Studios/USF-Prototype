@@ -6,13 +6,14 @@ use usf_app::App;
 use usf_core::{
     definition::DefinitionInventory,
     field::{Field, FieldId, FieldInstance},
-    phenomenon::PhenomenonId,
+    phenomenon::{PhenomenonId, RealizationId},
     runtime::{
         FieldContributionSnapshot, FieldProcedureSnapshot, FieldSnapshot, InspectableValue,
         ObservationContext, PhenomenonPropertySnapshot, PhenomenonRelationSnapshot,
-        PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, RuntimeError,
-        ScaleObservationContext, ScaleSelection, SemanticStateSnapshot, SemanticSubjectSnapshot,
-        SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
+        PhenomenonSnapshot, RealizationRelationSnapshot, RuntimeAccess, RuntimeCommand,
+        RuntimeCommandOutcome, RuntimeError, ScaleObservationContext, ScaleSelection,
+        SemanticStateSnapshot, SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot,
+        UniverseSnapshot,
     },
     Classifier, UniverseState,
 };
@@ -24,10 +25,16 @@ use usf_ecs::{
 use crate::usf_content::{
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxField, BoxProcedure},
-    phenomena::cube::{self, Cube, GeometryMesh, GeometryName},
+    phenomena::cube::{
+        self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
+        RealizationSubject,
+    },
     semantic_states::solid_geometry::{self, SolidGeometry},
     universes::{
-        cubes::{CubePhenomenonRelation, CubeRelationKind, CubeUniverseDefinition},
+        cubes::{
+            CubePhenomenonRelation, CubeRealizationMapping, CubeRelationKind,
+            CubeUniverseDefinition,
+        },
         poc::{PocScale, PocScaleMembership},
     },
 };
@@ -37,8 +44,10 @@ pub struct CubeUniverseState {
     definition: CubeUniverseDefinition,
     app: App,
     relations: Vec<CubePhenomenonRelation>,
+    realization_mappings: Vec<CubeRealizationMapping>,
     update_count: u64,
     next_phenomenon_id: u64,
+    next_realization_id: u64,
 }
 
 impl CubeUniverseState {
@@ -47,33 +56,53 @@ impl CubeUniverseState {
             .validate()
             .expect("authored cube composition is valid");
         let next_phenomenon_id = definition
-            .manifestations
+            .realizations
             .iter()
-            .map(|item| item.procedure.phenomenon_id.get())
+            .map(|item| item.phenomenon.get())
             .max()
             .unwrap_or(0)
             .saturating_add(1);
         let relations = definition.relations.clone();
+        let realization_mappings = definition.realization_mappings.clone();
+        let next_realization_id = definition
+            .realizations
+            .iter()
+            .map(|item| item.id.get())
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
         let app = install(&definition, seed);
         Self {
             seed,
             definition,
             app,
             relations,
+            realization_mappings,
             update_count: 0,
             next_phenomenon_id,
+            next_realization_id,
         }
     }
 
     fn restart(&mut self) {
         self.app = install(&self.definition, self.seed);
         self.relations.clone_from(&self.definition.relations);
+        self.realization_mappings
+            .clone_from(&self.definition.realization_mappings);
         self.update_count = 0;
         self.next_phenomenon_id = self
             .definition
-            .manifestations
+            .realizations
             .iter()
-            .map(|item| item.procedure.phenomenon_id.get())
+            .map(|item| item.phenomenon.get())
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        self.next_realization_id = self
+            .definition
+            .realizations
+            .iter()
+            .map(|item| item.id.get())
             .max()
             .unwrap_or(0)
             .saturating_add(1);
@@ -134,16 +163,76 @@ impl CubeUniverseState {
         property_id: &str,
         value: InspectableValue,
     ) -> Result<(), RuntimeError> {
+        let matches = self
+            .app
+            .world()
+            .entities()
+            .filter_map(|entity| {
+                self.app
+                    .world()
+                    .entity(entity)
+                    .get::<CubeRealization, TableStorage>()
+                    .filter(|item| item.phenomenon == id && item.scale == scale)
+                    .map(|item| item.id)
+            })
+            .take(2)
+            .collect::<Vec<_>>();
+        let realization_id = match matches.as_slice() {
+            [id] => *id,
+            [] => {
+                return Err(RuntimeError(format!(
+                    "unknown geometry Phenomenon {}",
+                    id.get()
+                )))
+            }
+            _ => {
+                return Err(RuntimeError(format!(
+                "Phenomenon {} has multiple realizations at scale {}; target one by realization ID",
+                id.get(),
+                scale.label()
+            )))
+            }
+        };
+        self.set_geometry_property_for_realization(realization_id, id, scale, property_id, value)
+    }
+
+    fn set_geometry_property_for_realization(
+        &mut self,
+        realization_id: RealizationId,
+        id: PhenomenonId,
+        scale: PocScale,
+        property_id: &str,
+        value: InspectableValue,
+    ) -> Result<(), RuntimeError> {
         let field = field_instance(self.app.world(), scale).ok_or_else(|| {
             RuntimeError(format!(
                 "Box Field is unavailable at scale {}",
                 scale.label()
             ))
         })?;
+        let realization_entity =
+            realization_entity(&self.app.world(), realization_id).ok_or_else(|| {
+                RuntimeError(format!(
+                    "unknown geometry realization {}",
+                    realization_id.get()
+                ))
+            })?;
+        let realization = self
+            .app
+            .world()
+            .entity(realization_entity)
+            .get::<CubeRealization, TableStorage>()
+            .expect("realization entity was resolved")
+            .clone();
+        if realization.phenomenon != id || realization.scale != scale {
+            return Err(RuntimeError(
+                "geometry realization identity mismatch".into(),
+            ));
+        }
         let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
         let procedure = procedures
             .iter_mut()
-            .find(|procedure| procedure.phenomenon_id == id)
+            .find(|procedure| procedure.id == realization.procedure_id)
             .ok_or_else(|| {
                 RuntimeError(format!(
                     "unknown geometry Phenomenon {} at scale {}",
@@ -182,11 +271,13 @@ impl CubeUniverseState {
         let (vertices, triangles) = changed_procedure.mesh();
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?;
-        let phenomenon_entity = phenomenon_entity(self.app.world(), id, scale)
-            .ok_or_else(|| RuntimeError(format!("geometry Phenomenon {} disappeared", id.get())))?;
-        let semantic_entity = semantic_entity(self.app.world(), id, scale).ok_or_else(|| {
-            RuntimeError(format!("geometry Semantic State {} disappeared", id.get()))
-        })?;
+        let semantic_entity =
+            semantic_entity(&self.app.world(), realization_id).ok_or_else(|| {
+                RuntimeError(format!(
+                    "geometry Semantic State for realization {} disappeared",
+                    realization_id.get()
+                ))
+            })?;
 
         let mut world = self.app.world_mut();
         *world
@@ -197,7 +288,7 @@ impl CubeUniverseState {
             next_field,
         ));
         *world
-            .entity_mut(phenomenon_entity)
+            .entity_mut(realization_entity)
             .get_mut::<GeometryMesh, TableStorage>()
             .expect("preflight found geometry mesh") = GeometryMesh {
             vertices,
@@ -216,31 +307,55 @@ impl CubeUniverseState {
 fn install(definition: &CubeUniverseDefinition, seed: u64) -> App {
     let mut app = App::new();
     app.world_mut().insert_resource(seed);
+    let mut logical_phenomena = definition
+        .realizations
+        .iter()
+        .map(|item| item.phenomenon)
+        .collect::<Vec<_>>();
+    logical_phenomena.sort_unstable();
+    logical_phenomena.dedup();
+    for id in logical_phenomena {
+        let name = definition
+            .realizations
+            .iter()
+            .find(|realization| realization.phenomenon == id)
+            .map(|realization| realization.name.clone())
+            .unwrap_or_else(|| format!("Cube {}", id.get()));
+        app.world_mut()
+            .spawn((Phenomenon::<Cube>::new(id), CubeName(name)));
+    }
     for scale in &definition.scales {
         let procedures = definition
-            .manifestations
+            .realizations
             .iter()
             .filter(|item| item.scale == scale.scale)
             .map(|item| item.procedure.clone())
             .collect::<Vec<_>>();
         for item in definition
-            .manifestations
+            .realizations
             .iter()
             .filter(|item| item.scale == scale.scale)
         {
             let accepted = classify(&item.procedure);
             let state = solid_geometry::instance(
-                item.procedure.phenomenon_id,
+                item.phenomenon,
+                item.id,
                 scale.scale.label(),
                 accepted.clone(),
             );
-            let (phenomenon, name, mesh) =
-                cube::manifestation(item.procedure.phenomenon_id, item.name.clone(), &accepted);
+            let (name, mesh) = cube::manifestation(item.phenomenon, item.name.clone(), &accepted);
             app.world_mut().spawn((
-                PocScaleMembership(scale.scale),
-                phenomenon,
+                CubeRealization {
+                    id: item.id,
+                    phenomenon: item.phenomenon,
+                    scale: scale.scale,
+                    procedure_id: item.procedure.id.clone(),
+                },
                 name,
                 mesh,
+            ));
+            app.world_mut().spawn((
+                RealizationSubject(item.id),
                 AcceptedSemanticState::new(state),
             ));
         }
@@ -262,8 +377,11 @@ fn classify(procedure: &BoxProcedure) -> SolidGeometry {
 
 fn belongs_to_scale(entity: &usf_ecs::EntityRef<'_>, scale: PocScale) -> bool {
     entity
-        .get::<PocScaleMembership, TableStorage>()
-        .is_some_and(|membership| membership.0 == scale)
+        .get::<CubeRealization, TableStorage>()
+        .is_some_and(|realization| realization.scale == scale)
+        || entity
+            .get::<PocScaleMembership, TableStorage>()
+            .is_some_and(|membership| membership.0 == scale)
 }
 
 fn field_entity(world: &WorldRef<'_>, scale: PocScale) -> Option<usf_ecs::Entity> {
@@ -284,31 +402,30 @@ fn field_instance(world: WorldRef<'_>, scale: PocScale) -> Option<BoxField> {
         .map(|field| field.representation().clone())
 }
 
-fn phenomenon_entity(
-    world: WorldRef<'_>,
-    id: PhenomenonId,
-    scale: PocScale,
-) -> Option<usf_ecs::Entity> {
+fn realization_entity(world: &WorldRef<'_>, id: RealizationId) -> Option<usf_ecs::Entity> {
     world.entities().find(|entity| {
-        let reference = world.entity(*entity);
-        belongs_to_scale(&reference, scale)
-            && reference
-                .get::<Phenomenon<Cube>, TableStorage>()
-                .is_some_and(|item| item.id() == id)
+        world
+            .entity(*entity)
+            .get::<CubeRealization, TableStorage>()
+            .is_some_and(|realization| realization.id == id)
     })
 }
 
-fn semantic_entity(
-    world: WorldRef<'_>,
-    id: PhenomenonId,
-    scale: PocScale,
-) -> Option<usf_ecs::Entity> {
+fn logical_phenomenon_entity(world: &WorldRef<'_>, id: PhenomenonId) -> Option<usf_ecs::Entity> {
     world.entities().find(|entity| {
-        let reference = world.entity(*entity);
-        belongs_to_scale(&reference, scale)
-            && reference
-                .get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()
-                .is_some_and(|item| *item.state().subject() == id)
+        world
+            .entity(*entity)
+            .get::<Phenomenon<Cube>, TableStorage>()
+            .is_some_and(|phenomenon| phenomenon.id() == id)
+    })
+}
+
+fn semantic_entity(world: &WorldRef<'_>, id: RealizationId) -> Option<usf_ecs::Entity> {
+    world.entities().find(|entity| {
+        world
+            .entity(*entity)
+            .get::<RealizationSubject, TableStorage>()
+            .is_some_and(|subject| subject.0 == id)
     })
 }
 
@@ -321,7 +438,9 @@ fn states_for_scale(world: WorldRef<'_>, scale: PocScale) -> Vec<SemanticStateSn
         .entities()
         .filter_map(|entity| {
             let reference = world.entity(entity);
-            if !belongs_to_scale(&reference, scale) {
+            let realization_id = reference.get::<RealizationSubject, TableStorage>()?.0;
+            let realization = realization_entity(&world, realization_id)?;
+            if !belongs_to_scale(&world.entity(realization), scale) {
                 return None;
             }
             let accepted = reference
@@ -332,6 +451,7 @@ fn states_for_scale(world: WorldRef<'_>, scale: PocScale) -> Vec<SemanticStateSn
                 id: state.id().clone(),
                 definition_id: solid_geometry::DEFINITION_ID.into(),
                 scale: scale.label().to_string(),
+                realization_id: Some(realization_id),
                 subject: SemanticSubjectSnapshot::Phenomenon(*state.subject()),
                 spatial_extent: Some(SpatialExtent {
                     center: value.center,
@@ -365,16 +485,22 @@ fn phenomena_for_scale(
         .entities()
         .filter_map(|entity| {
             let reference = world.entity(entity);
-            if !belongs_to_scale(&reference, scale) {
+            let realization = reference.get::<CubeRealization, TableStorage>()?;
+            if realization.scale != scale {
                 return None;
             }
-            let phenomenon = reference.get::<Phenomenon<Cube>, TableStorage>()?;
-            let name = reference.get::<GeometryName, TableStorage>()?;
-            let accepted = reference
+            let logical_entity = logical_phenomenon_entity(&world, realization.phenomenon)?;
+            let logical = world.entity(logical_entity);
+            let name = logical.get::<CubeName, TableStorage>()?;
+            let semantic_entity_id = semantic_entity(&world, realization.id)?;
+            let semantic_ref = world.entity(semantic_entity_id);
+            let semantic = semantic_ref
                 .get::<AcceptedSemanticState<SolidGeometry, PhenomenonId>, TableStorage>()?;
+            let accepted = semantic;
             let state = accepted.state().state();
             Some(PhenomenonSnapshot {
-                id: phenomenon.id(),
+                id: realization.phenomenon,
+                realization_id: Some(realization.id),
                 scale: scale.label().to_string(),
                 type_id: Some(cube::TYPE_ID.into()),
                 properties: vec![
@@ -393,7 +519,7 @@ fn phenomena_for_scale(
                     .iter()
                     .find(|relation| {
                         relation.kind == CubeRelationKind::PartOf
-                            && relation.source == phenomenon.id()
+                            && relation.source == realization.phenomenon
                             && relation.source_scale == scale
                     })
                     .map(|relation| relation.target),
@@ -407,7 +533,7 @@ fn phenomena_for_scale(
             })
         })
         .collect::<Vec<_>>();
-    result.sort_by_key(|item| item.id);
+    result.sort_by_key(|item| item.realization_id);
     result
 }
 
@@ -416,14 +542,15 @@ fn geometry_for_scale(world: WorldRef<'_>, scale: PocScale) -> Vec<SpatialGeomet
         .entities()
         .filter_map(|entity| {
             let reference = world.entity(entity);
-            if !belongs_to_scale(&reference, scale) {
+            let realization = reference.get::<CubeRealization, TableStorage>()?;
+            if realization.scale != scale {
                 return None;
             }
-            let phenomenon = reference.get::<Phenomenon<Cube>, TableStorage>()?;
-            let name = reference.get::<GeometryName, TableStorage>()?;
+            let name = reference.get::<CubeRealizationName, TableStorage>()?;
             let mesh = reference.get::<GeometryMesh, TableStorage>()?;
             Some(SpatialGeometrySnapshot {
-                phenomenon_id: phenomenon.id(),
+                phenomenon_id: realization.phenomenon,
+                realization_id: Some(realization.id),
                 scale: scale.label().to_string(),
                 name: name.0.clone(),
                 vertices: mesh.vertices.clone(),
@@ -431,7 +558,7 @@ fn geometry_for_scale(world: WorldRef<'_>, scale: PocScale) -> Vec<SpatialGeomet
             })
         })
         .collect::<Vec<_>>();
-    result.sort_by_key(|mesh| mesh.phenomenon_id);
+    result.sort_by_key(|mesh| mesh.realization_id);
     result
 }
 
@@ -476,7 +603,6 @@ fn relation_snapshots(relations: &[CubePhenomenonRelation]) -> Vec<PhenomenonRel
         .iter()
         .map(|relation| PhenomenonRelationSnapshot {
             kind: match relation.kind {
-                CubeRelationKind::Refines => "refines",
                 CubeRelationKind::PartOf => "part-of",
             }
             .into(),
@@ -484,12 +610,24 @@ fn relation_snapshots(relations: &[CubePhenomenonRelation]) -> Vec<PhenomenonRel
             target: relation.target,
             source_scale: relation.source_scale.label().to_string(),
             target_scale: relation.target_scale.label().to_string(),
-            source_region_center: relation
-                .source_region_in_target
-                .map(|region| region.center_in_target),
-            source_region_half_extent: relation
-                .source_region_in_target
-                .map(|region| region.half_extent_in_target),
+            source_region_center: None,
+            source_region_half_extent: None,
+        })
+        .collect()
+}
+
+fn realization_relation_snapshots(
+    mappings: &[CubeRealizationMapping],
+) -> Vec<RealizationRelationSnapshot> {
+    mappings
+        .iter()
+        .map(|mapping| RealizationRelationSnapshot {
+            kind: "refines".into(),
+            source: mapping.source,
+            target: mapping.target,
+            source_region_center: Some(mapping.source_region_in_target.center_in_target),
+            source_region_half_extent: Some(mapping.source_region_in_target.half_extent_in_target),
+            source_basis_in_target: Some(mapping.source_region_in_target.basis_in_target),
         })
         .collect()
 }
@@ -577,6 +715,7 @@ impl RuntimeAccess for CubeUniverseState {
             phenomena,
             spatial_geometry: geometry,
             phenomenon_relations: relation_snapshots(&self.relations),
+            realization_relations: realization_relation_snapshots(&self.realization_mappings),
             trajectories: Vec::new(),
         }
     }
@@ -604,16 +743,23 @@ impl RuntimeAccess for CubeUniverseState {
 
     fn apply(&mut self, command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {
         match command {
-            RuntimeCommand::SetPhenomenonProperty { phenomenon_id, scale, property_id, value } => {
+            RuntimeCommand::SetPhenomenonProperty { phenomenon_id, realization_id, scale, property_id, value } => {
                 let scale = parse_scale(&self.definition, &scale)?;
-                self.set_geometry_property(phenomenon_id, scale, &property_id, value)?;
+                if let Some(realization_id) = realization_id {
+                    self.set_geometry_property_for_realization(
+                        realization_id,
+                        phenomenon_id,
+                        scale,
+                        &property_id,
+                        value,
+                    )?;
+                } else {
+                    self.set_geometry_property(phenomenon_id, scale, &property_id, value)?;
+                }
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::RemovePhenomenon { phenomenon_id } => {
-                let scales = self.definition.scales.iter().map(|entry| entry.scale).collect::<Vec<_>>();
-                for scale in scales {
-                    self.remove_manifestation(phenomenon_id, scale)?;
-                }
+                self.remove_phenomenon(phenomenon_id)?;
                 self.relations.retain(|relation| relation.source != phenomenon_id && relation.target != phenomenon_id);
                 Ok(RuntimeCommandOutcome::Applied)
             }
@@ -622,11 +768,14 @@ impl RuntimeAccess for CubeUniverseState {
                 let scale = parse_scale(&self.definition, &scale)?;
                 let field = field_instance(self.app.world(), scale).ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
                 let id = field.procedures().find(|procedure| procedure.id == procedure_id)
-                    .map(|procedure| procedure.phenomenon_id)
+                    .and_then(|_| self.app.world().entities().find_map(|entity| {
+                        self.app.world().entity(entity)
+                            .get::<CubeRealization, TableStorage>()
+                            .filter(|item| item.scale == scale && item.procedure_id == procedure_id)
+                            .map(|item| item.id)
+                    }))
                     .ok_or_else(|| RuntimeError(format!("unknown Box procedure `{procedure_id}`")))?;
-                self.remove_manifestation(id, scale)?;
-                self.relations.retain(|relation| !(relation.source == id && relation.source_scale == scale)
-                    && !(relation.target == id && relation.target_scale == scale));
+                self.remove_realization(id)?;
                 Ok(RuntimeCommandOutcome::Applied)
             }
             RuntimeCommand::CreatePhenomenon { type_id, scale, properties } => {
@@ -646,7 +795,7 @@ impl RuntimeAccess for CubeUniverseState {
                 let id = PhenomenonId::new(self.next_phenomenon_id);
                 self.next_phenomenon_id = self.next_phenomenon_id.checked_add(1)
                     .ok_or_else(|| RuntimeError("Phenomenon ID space exhausted".into()))?;
-                self.add_manifestation(id, scale, name, center, half_extent)?;
+                self.add_realization(id, scale, name, center, half_extent)?;
                 Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
             }
             RuntimeCommand::SetSemanticStateValue { .. } => Err(RuntimeError("edit the scale-local geometry properties; accepted Semantic State is derived from the Box Field procedure".into())),
@@ -657,23 +806,29 @@ impl RuntimeAccess for CubeUniverseState {
 }
 
 impl CubeUniverseState {
-    fn remove_manifestation(
-        &mut self,
-        id: PhenomenonId,
-        scale: PocScale,
-    ) -> Result<(), RuntimeError> {
-        let field_entity = field_entity(&self.app.world(), scale)
+    fn remove_realization(&mut self, id: RealizationId) -> Result<(), RuntimeError> {
+        let entity = realization_entity(&self.app.world(), id)
+            .ok_or_else(|| RuntimeError(format!("unknown realization {}", id.get())))?;
+        let realization = self
+            .app
+            .world()
+            .entity(entity)
+            .get::<CubeRealization, TableStorage>()
+            .expect("realization entity was resolved")
+            .clone();
+        let field_entity = field_entity(&self.app.world(), realization.scale)
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let field = field_instance(self.app.world(), scale).expect("field entity resolved");
+        let field =
+            field_instance(self.app.world(), realization.scale).expect("field entity resolved");
+        let procedure_id = realization.procedure_id;
         let procedures = field
             .procedures()
-            .filter(|procedure| procedure.phenomenon_id != id)
+            .filter(|procedure| procedure.id != procedure_id)
             .cloned()
             .collect::<Vec<_>>();
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
-        let phenomenon_entity = phenomenon_entity(self.app.world(), id, scale);
-        let semantic_entity = semantic_entity(self.app.world(), id, scale);
+        let semantic = semantic_entity(&self.app.world(), id);
         let mut world = self.app.world_mut();
         *world
             .entity_mut(field_entity)
@@ -682,16 +837,40 @@ impl CubeUniverseState {
             FieldId::new(BoxField::DEFINITION_ID),
             next_field,
         ));
-        if let Some(entity) = phenomenon_entity {
-            world.despawn(entity);
+        world.despawn(entity);
+        if let Some(semantic) = semantic {
+            world.despawn(semantic);
         }
-        if let Some(entity) = semantic_entity {
-            world.despawn(entity);
+        drop(world);
+        self.realization_mappings
+            .retain(|mapping| mapping.source != id && mapping.target != id);
+        Ok(())
+    }
+
+    fn remove_phenomenon(&mut self, id: PhenomenonId) -> Result<(), RuntimeError> {
+        let realization_ids = self
+            .app
+            .world()
+            .entities()
+            .filter_map(|entity| {
+                self.app
+                    .world()
+                    .entity(entity)
+                    .get::<CubeRealization, TableStorage>()
+                    .filter(|realization| realization.phenomenon == id)
+                    .map(|realization| realization.id)
+            })
+            .collect::<Vec<_>>();
+        for realization_id in realization_ids {
+            self.remove_realization(realization_id)?;
+        }
+        if let Some(entity) = logical_phenomenon_entity(&self.app.world(), id) {
+            self.app.world_mut().despawn(entity);
         }
         Ok(())
     }
 
-    fn add_manifestation(
+    fn add_realization(
         &mut self,
         id: PhenomenonId,
         scale: PocScale,
@@ -703,28 +882,31 @@ impl CubeUniverseState {
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
         let field = field_instance(self.app.world(), scale).expect("field entity resolved");
         let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
-        if procedures
-            .iter()
-            .any(|procedure| procedure.phenomenon_id == id)
-        {
-            return Err(RuntimeError(format!(
-                "Phenomenon {} already has a manifestation at scale {}",
-                id.get(),
-                scale.label()
-            )));
-        }
+        let realization_id = RealizationId::new(self.next_realization_id);
+        self.next_realization_id = self
+            .next_realization_id
+            .checked_add(1)
+            .ok_or_else(|| RuntimeError("realization ID space exhausted".into()))?;
         let procedure = BoxProcedure {
-            id: format!("cube-{}-{}", id.get(), scale.label()),
+            id: format!("cube-realization-{}", realization_id.get()),
             phenomenon_id: id,
             center,
             half_extent,
         };
+        let procedure_id = procedure.id.clone();
         let next_state = classify(&procedure);
         procedures.push(procedure);
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
-        let state = solid_geometry::instance(id, scale.label(), next_state.clone());
-        let (phenomenon, name, mesh) = cube::manifestation(id, name, &next_state);
+        let state = solid_geometry::instance(id, realization_id, scale.label(), next_state.clone());
+        let (geometry_name, mesh) = cube::manifestation(id, name.clone(), &next_state);
+        let realization = CubeRealization {
+            id: realization_id,
+            phenomenon: id,
+            scale,
+            procedure_id,
+        };
+        let spawn_logical = logical_phenomenon_entity(&self.app.world(), id).is_none();
         let mut world = self.app.world_mut();
         *world
             .entity_mut(field_entity)
@@ -733,13 +915,17 @@ impl CubeUniverseState {
             FieldId::new(BoxField::DEFINITION_ID),
             next_field,
         ));
+        if spawn_logical {
+            world.spawn((Phenomenon::<Cube>::new(id), CubeName(name)));
+        }
+        world.spawn((realization, geometry_name, mesh));
         world.spawn((
-            PocScaleMembership(scale),
-            phenomenon,
-            name,
-            mesh,
+            RealizationSubject(realization_id),
             AcceptedSemanticState::new(state),
         ));
+        drop(world);
+        self.realization_mappings
+            .retain(|mapping| mapping.source != realization_id && mapping.target != realization_id);
         Ok(())
     }
 }

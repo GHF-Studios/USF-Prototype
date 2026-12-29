@@ -3,7 +3,7 @@ use crate::runtime::{
     SpatialGeometrySnapshot, UniverseSnapshot,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 use crate::ui::{
     canvas_navigation,
@@ -29,6 +29,7 @@ use crate::ui::visualization::{providers::ProviderId, representations::canvas, S
 #[derive(Clone, Debug)]
 struct PointView {
     id: PhenomenonId,
+    realization_id: Option<RealizationId>,
     scale: String,
     position: [f64; 3],
     source: SourceIdentity,
@@ -38,6 +39,7 @@ struct PointView {
 #[derive(Clone, Debug)]
 struct TranslationDrag {
     id: PhenomenonId,
+    realization_id: Option<RealizationId>,
     scale: String,
     property_id: String,
     axis: usize,
@@ -109,6 +111,7 @@ pub fn draw(
             let id = item.point.phenomenon_id?;
             Some(PointView {
                 id,
+                realization_id: item.point.realization_id,
                 scale: snapshot
                     .phenomena
                     .iter()
@@ -201,7 +204,11 @@ pub fn draw(
 
     if let Some(selected) = observation.selected_phenomenon {
         if let Some(point) = points.iter().find(|point| {
-            point.id == selected && scale_selection_matches(&observation.scale, &point.scale)
+            point.id == selected
+                && scale_selection_matches(&observation.scale, &point.scale)
+                && observation
+                    .selected_realization
+                    .is_none_or(|id| point.realization_id == Some(id))
         }) {
             draw_gizmo(&painter, rect, view, point.position);
         }
@@ -323,17 +330,20 @@ fn handle_input(
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
-            if let Some((id, scale)) =
+            if let Some((id, realization_id, scale)) =
                 hit_geometry(pointer, geometry, &observation.scale, snapshot, view, rect)
             {
                 observation.selected_phenomenon = Some(id);
+                observation.selected_realization = realization_id;
                 observation.scale = ScaleSelection::Specific(scale);
             } else {
                 if let Some(point) = hit_point(pointer, points, view, rect) {
                     observation.selected_phenomenon = Some(point.id);
+                    observation.selected_realization = point.realization_id;
                     observation.scale = ScaleSelection::Specific(point.scale.clone());
                 } else {
                     observation.selected_phenomenon = None;
+                    observation.selected_realization = None;
                 }
             }
         }
@@ -343,7 +353,11 @@ fn handle_input(
         if let Some(pointer) = pointer {
             let selected_mass = observation.selected_phenomenon.and_then(|id| {
                 points.iter().find(|mass| {
-                    mass.id == id && scale_selection_matches(&observation.scale, &mass.scale)
+                    mass.id == id
+                        && scale_selection_matches(&observation.scale, &mass.scale)
+                        && observation
+                            .selected_realization
+                            .is_none_or(|realization| mass.realization_id == Some(realization))
                 })
             });
             if let Some(mass) = selected_mass {
@@ -353,6 +367,7 @@ fn handle_input(
                     {
                         interaction.active = Some(ActiveGesture::Translate(TranslationDrag {
                             id: mass.id,
+                            realization_id: mass.realization_id,
                             scale: mass.scale.clone(),
                             property_id: point_property
                                 .clone()
@@ -418,6 +433,7 @@ fn handle_input(
                             pending_edit = Some(PendingEdit {
                                 command: RuntimeCommand::SetPhenomenonProperty {
                                     phenomenon_id: drag.id,
+                                    realization_id: drag.realization_id,
                                     scale: drag.scale.clone(),
                                     property_id: drag.property_id,
                                     value: InspectableValue::Vector(candidate.to_vec()),
@@ -515,10 +531,7 @@ fn hit_geometry(
     snapshot: &UniverseSnapshot,
     view: &ViewState,
     rect: Rect,
-) -> Option<(PhenomenonId, String)> {
-    let offsets = scale_selection
-        .is_all()
-        .then(|| crate::ui::visualization::providers::scale_chart_offsets(snapshot));
+) -> Option<(PhenomenonId, Option<RealizationId>, String)> {
     geometry
         .iter()
         .filter(|mesh| {
@@ -538,12 +551,14 @@ fn hit_geometry(
                 let Some([a, b, c]) = points
                     .into_iter()
                     .map(|point| {
-                        let offset = offsets
-                            .as_ref()
-                            .and_then(|offsets| offsets.get(&mesh.scale))
-                            .copied()
-                            .unwrap_or(0.0);
-                        project_world([point[0] + offset, point[1], point[2]], view, rect)
+                        let projection = crate::ui::visualization::providers::geometry_projection(
+                            snapshot,
+                            mesh,
+                            scale_selection.is_all(),
+                        );
+                        projection
+                            .point(*point)
+                            .and_then(|point| project_world(point, view, rect))
                     })
                     .collect::<Option<Vec<_>>>()
                     .and_then(|points| <[Pos2; 3]>::try_from(points).ok())
@@ -553,7 +568,7 @@ fn hit_geometry(
                 point_in_triangle(pointer, a, b, c)
             })
         })
-        .map(|mesh| (mesh.phenomenon_id, mesh.scale.clone()))
+        .map(|mesh| (mesh.phenomenon_id, mesh.realization_id, mesh.scale.clone()))
         .next_back()
 }
 

@@ -1,6 +1,6 @@
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::universes::poc::PocScale;
-use usf_core::PhenomenonId;
+use usf_core::{PhenomenonId, RealizationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CubeSceneKind {
@@ -12,7 +12,6 @@ pub enum CubeSceneKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CubeRelationKind {
-    Refines,
     PartOf,
 }
 
@@ -23,10 +22,21 @@ pub struct CubeScaleDefinition {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct CubeManifestationDefinition {
+pub struct CubeRealizationDefinition {
+    pub id: RealizationId,
+    pub phenomenon: PhenomenonId,
     pub scale: PocScale,
     pub name: String,
     pub procedure: BoxProcedure,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CubeRealizationMapping {
+    pub source: RealizationId,
+    pub target: RealizationId,
+    /// The complete source realization occupies this bounded region in the
+    /// target realization's local chart.
+    pub source_region_in_target: ScaleRegion,
 }
 
 /// A bounded region is expressed in the target (coarser) chart. This remains
@@ -35,6 +45,8 @@ pub struct CubeManifestationDefinition {
 pub struct ScaleRegion {
     pub center_in_target: [f64; 3],
     pub half_extent_in_target: [f64; 3],
+    /// Orientation basis of the source chart expressed in the target chart.
+    pub basis_in_target: [[f64; 3]; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,17 +56,17 @@ pub struct CubePhenomenonRelation {
     pub target: PhenomenonId,
     pub source_scale: PocScale,
     pub target_scale: PocScale,
-    pub source_region_in_target: Option<ScaleRegion>,
 }
 
 /// One small geometric Universe Definition. Content chooses identities,
-/// scale ancestry, local manifestations, and relation meanings.
+/// scale ancestry, local realizations, and relation meanings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CubeUniverseDefinition {
     pub kind: CubeSceneKind,
     pub scales: Vec<CubeScaleDefinition>,
-    pub manifestations: Vec<CubeManifestationDefinition>,
+    pub realizations: Vec<CubeRealizationDefinition>,
     pub relations: Vec<CubePhenomenonRelation>,
+    pub realization_mappings: Vec<CubeRealizationMapping>,
 }
 
 impl CubeUniverseDefinition {
@@ -83,10 +95,12 @@ impl CubeUniverseDefinition {
                 parent: (label < root_scale.label()).then(|| PocScale::new(label + 1)),
             })
             .collect::<Vec<_>>();
-        let mut manifestations = Vec::new();
+        let mut realizations = Vec::new();
         let mut relations = Vec::new();
+        let mut realization_mappings = Vec::new();
+        let mut next_realization_id = 1;
 
-        if fractal {
+        if fractal || cosmic {
             let child_half_extent = 0.1;
             let mut next_child_id = 2;
 
@@ -99,8 +113,11 @@ impl CubeUniverseDefinition {
                 } else {
                     1.0
                 };
-                let child_center = root_half_extent + child_half_extent;
-                manifestations.push(CubeManifestationDefinition {
+                let root_realization = RealizationId::new(next_realization_id);
+                next_realization_id += 1;
+                realizations.push(CubeRealizationDefinition {
+                    id: root_realization,
+                    phenomenon: root_id,
                     scale: scale.scale,
                     name: if scale.scale == root_scale {
                         if cosmic { "Cosmic cube" } else { "Cube" }.into()
@@ -115,90 +132,88 @@ impl CubeUniverseDefinition {
                     ),
                 });
 
-                for (index, offset) in [
-                    [child_center, 0.0, 0.0],
-                    [-child_center, 0.0, 0.0],
-                    [0.0, child_center, 0.0],
-                    [0.0, -child_center, 0.0],
-                    [0.0, 0.0, child_center],
-                    [0.0, 0.0, -child_center],
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let id = PhenomenonId::new(next_child_id);
-                    next_child_id += 1;
-                    manifestations.push(CubeManifestationDefinition {
-                        scale: scale.scale,
-                        name: format!("S{label} attached cube {}", index + 1),
-                        procedure: procedure(
-                            id,
-                            format!("attached-s{label}-{index}"),
-                            offset,
-                            [child_half_extent; 3],
-                        ),
-                    });
-                    relations.push(CubePhenomenonRelation {
-                        kind: CubeRelationKind::PartOf,
-                        source: id,
-                        target: root_id,
-                        source_scale: scale.scale,
-                        target_scale: scale.scale,
-                        source_region_in_target: None,
-                    });
+                if fractal {
+                    let child_center = root_half_extent + child_half_extent;
+                    for (index, offset) in [
+                        [child_center, 0.0, 0.0],
+                        [-child_center, 0.0, 0.0],
+                        [0.0, child_center, 0.0],
+                        [0.0, -child_center, 0.0],
+                        [0.0, 0.0, child_center],
+                        [0.0, 0.0, -child_center],
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let id = PhenomenonId::new(next_child_id);
+                        next_child_id += 1;
+                        let realization = RealizationId::new(next_realization_id);
+                        next_realization_id += 1;
+                        realizations.push(CubeRealizationDefinition {
+                            id: realization,
+                            phenomenon: id,
+                            scale: scale.scale,
+                            name: format!("S{label} attached cube {}", index + 1),
+                            procedure: procedure(
+                                id,
+                                format!("attached-s{label}-{index}"),
+                                offset,
+                                [child_half_extent; 3],
+                            ),
+                        });
+                        relations.push(CubePhenomenonRelation {
+                            kind: CubeRelationKind::PartOf,
+                            source: id,
+                            target: root_id,
+                            source_scale: scale.scale,
+                            target_scale: scale.scale,
+                        });
+                    }
                 }
             }
 
             for pair in scales.windows(2) {
                 let finer = pair[1].scale;
                 let coarser = pair[0].scale;
+                let source = realizations
+                    .iter()
+                    .find(|item| item.phenomenon == root_id && item.scale == finer)
+                    .expect("root realization exists at each finer scale")
+                    .id;
+                let target = realizations
+                    .iter()
+                    .find(|item| item.phenomenon == root_id && item.scale == coarser)
+                    .expect("root realization exists at each coarser scale")
+                    .id;
                 let finer_half_extent = if cosmic { 0.5 } else { 1.0 };
                 let local_to_parent =
                     10_f64.powi(finer.label() - coarser.label()) * finer_half_extent;
-                relations.push(CubePhenomenonRelation {
-                    kind: CubeRelationKind::Refines,
-                    source: root_id,
-                    target: root_id,
-                    source_scale: finer,
-                    target_scale: coarser,
-                    source_region_in_target: Some(ScaleRegion {
+                realization_mappings.push(CubeRealizationMapping {
+                    source,
+                    target,
+                    source_region_in_target: ScaleRegion {
                         center_in_target: [0.0; 3],
                         half_extent_in_target: [local_to_parent; 3],
-                    }),
+                        basis_in_target: identity_basis(),
+                    },
                 });
             }
         } else {
-            manifestations.push(CubeManifestationDefinition {
+            realizations.push(CubeRealizationDefinition {
+                id: RealizationId::new(next_realization_id),
+                phenomenon: root_id,
                 scale: root_scale,
                 name: if cosmic { "Cosmic cube" } else { "Cube" }.into(),
                 procedure: procedure(root_id, "root-coarse", [0.0; 3], [1.0; 3]),
             });
         }
 
-        if cosmic && !fractal {
-            manifestations.push(CubeManifestationDefinition {
-                scale: detail_scale,
-                name: "Bounded S0 region".into(),
-                procedure: procedure(root_id, "root-detail", [0.0; 3], [0.5; 3]),
-            });
-            relations.push(CubePhenomenonRelation {
-                kind: CubeRelationKind::Refines,
-                source: root_id,
-                target: root_id,
-                source_scale: detail_scale,
-                target_scale: root_scale,
-                source_region_in_target: Some(ScaleRegion {
-                    center_in_target: [0.0; 3],
-                    half_extent_in_target: [5.0e-36; 3],
-                }),
-            });
-        }
-
         Self {
             kind,
             scales,
-            manifestations,
+            realizations,
             relations,
+            realization_mappings,
         }
     }
 
@@ -245,29 +260,80 @@ impl CubeUniverseDefinition {
                 }
             }
         }
-        let mut manifestation_keys = std::collections::BTreeSet::new();
-        for item in &self.manifestations {
+        let mut realization_keys = std::collections::BTreeSet::new();
+        let mut realization_ids = std::collections::BTreeSet::new();
+        for item in &self.realizations {
             if !self.scales.iter().any(|scale| scale.scale == item.scale)
                 || !item.procedure.is_valid()
-                || !manifestation_keys.insert((item.procedure.phenomenon_id, item.scale))
+                || item.procedure.phenomenon_id != item.phenomenon
+                || !realization_ids.insert(item.id)
+                || !realization_keys.insert(item.id)
             {
                 return Err("invalid or duplicate scale-local manifestation");
             }
         }
         for relation in &self.relations {
-            if !manifestation_keys.contains(&(relation.source, relation.source_scale))
-                || !manifestation_keys.contains(&(relation.target, relation.target_scale))
-            {
-                return Err("relation refers to a missing scale-local manifestation");
+            if !self.realizations.iter().any(|item| {
+                item.phenomenon == relation.source && item.scale == relation.source_scale
+            }) || !self.realizations.iter().any(|item| {
+                item.phenomenon == relation.target && item.scale == relation.target_scale
+            }) {
+                return Err("logical relation refers to a missing realization");
             }
-            if relation.kind == CubeRelationKind::Refines
-                && relation.source_region_in_target.is_none()
+        }
+        for mapping in &self.realization_mappings {
+            let source = self
+                .realizations
+                .iter()
+                .find(|realization| realization.id == mapping.source);
+            let target = self
+                .realizations
+                .iter()
+                .find(|realization| realization.id == mapping.target);
+            if mapping.source == mapping.target
+                || !realization_ids.contains(&mapping.source)
+                || !realization_ids.contains(&mapping.target)
+                || source.zip(target).is_none_or(|(source, target)| {
+                    source.phenomenon != target.phenomenon
+                        || self
+                            .scales
+                            .iter()
+                            .find(|scale| scale.scale == source.scale)
+                            .and_then(|scale| scale.parent)
+                            != Some(target.scale)
+                })
+                || mapping
+                    .source_region_in_target
+                    .center_in_target
+                    .iter()
+                    .any(|value| !value.is_finite())
+                || mapping
+                    .source_region_in_target
+                    .half_extent_in_target
+                    .iter()
+                    .any(|value| !value.is_finite() || *value <= 0.0)
+                || mapping
+                    .source_region_in_target
+                    .basis_in_target
+                    .iter()
+                    .flatten()
+                    .any(|value| !value.is_finite())
+                || basis_determinant(mapping.source_region_in_target.basis_in_target).abs()
+                    <= f64::MIN_POSITIVE
             {
-                return Err("a scale refinement requires a bounded target-chart region");
+                return Err("invalid scale-local realization mapping");
             }
         }
         Ok(())
     }
+}
+
+fn basis_determinant([[a, b, c], [d, e, f], [g, h, i]]: [[f64; 3]; 3]) -> f64 {
+    a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+}
+
+const fn identity_basis() -> [[f64; 3]; 3] {
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 }
 
 fn procedure(

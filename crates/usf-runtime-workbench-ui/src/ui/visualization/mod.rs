@@ -149,6 +149,7 @@ pub struct StoredValue {
 pub struct WorldPoint {
     pub source: SourceIdentity,
     pub phenomenon_id: Option<PhenomenonId>,
+    pub realization_id: Option<usf_core::phenomenon::RealizationId>,
     pub scale: String,
     pub position: [f64; 3],
     /// Physical sphere radius, when supplied by the source Phenomenon.
@@ -167,6 +168,7 @@ pub struct WorldPoint {
 pub struct WorldSample<T> {
     pub source: SourceIdentity,
     pub phenomenon_id: Option<PhenomenonId>,
+    pub realization_id: Option<usf_core::phenomenon::RealizationId>,
     pub scale: Option<String>,
     pub position: [f64; 3],
     pub value: Result<T, String>,
@@ -184,9 +186,52 @@ pub struct Trajectory {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialGeometry {
     pub snapshot: SpatialGeometrySnapshot,
-    /// Workbench-only offset used by the all-scale atlas. It does not alter
-    /// the content's scale-local coordinates.
-    pub display_offset: [f64; 3],
+    /// Per-view projection. It does not alter content's local coordinates or
+    /// accepted simulation state.
+    pub projection: GeometryViewProjection,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GeometryViewProjection {
+    /// Row-major affine linear component from local chart to view chart.
+    pub linear: [[f64; 3]; 3],
+    pub translation: [f64; 3],
+    pub draw_order: i32,
+    pub visible: bool,
+    pub omission_reason: Option<String>,
+}
+
+impl GeometryViewProjection {
+    pub fn point(&self, point: [f64; 3]) -> Option<[f64; 3]> {
+        if !self.visible {
+            return None;
+        }
+        let projected = std::array::from_fn(|row| {
+            (0..3)
+                .map(|column| self.linear[row][column] * point[column])
+                .sum::<f64>()
+                + self.translation[row]
+        });
+        projected
+            .iter()
+            .all(|coordinate| coordinate.is_finite())
+            .then_some(projected)
+    }
+
+    pub fn vector(&self, vector: [f64; 3]) -> Option<[f64; 3]> {
+        if !self.visible {
+            return None;
+        }
+        let projected = std::array::from_fn(|row| {
+            (0..3)
+                .map(|column| self.linear[row][column] * vector[column])
+                .sum::<f64>()
+        });
+        projected
+            .iter()
+            .all(|coordinate| coordinate.is_finite())
+            .then_some(projected)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

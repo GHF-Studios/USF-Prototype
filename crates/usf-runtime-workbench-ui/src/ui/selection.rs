@@ -62,6 +62,7 @@ pub fn draw_menu(
                 .clicked()
             {
                 observation.selected_phenomenon = None;
+                observation.selected_realization = None;
                 selection.clear();
             }
         },

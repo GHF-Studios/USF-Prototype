@@ -70,6 +70,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         phenomena,
         spatial_geometry: Vec::new(),
         phenomenon_relations: Vec::new(),
+        realization_relations: Vec::new(),
         trajectories: super::trajectory_observation::snapshots(
             history,
             scale.label().to_string(),
@@ -394,6 +395,7 @@ fn semantic_state_snapshots(
             SemanticStateSnapshot {
                 id: semantic.id().clone(),
                 scale: scale.label().to_string(),
+                realization_id: None,
                 definition_id: crate::usf_content::semantic_states::spherical_mass::DEFINITION_ID
                     .into(),
                 subject: SemanticSubjectSnapshot::Phenomenon(body.id()),
@@ -433,6 +435,7 @@ fn semantic_state_snapshots(
     snapshots.push(SemanticStateSnapshot {
         id: state.id().clone(),
         scale: scale.label().to_string(),
+        realization_id: None,
         definition_id: ORBITAL_CLASSIFICATION_DEFINITION_ID.into(),
         subject: semantic_subject_snapshot(state.subject()),
         spatial_extent: orbital_spatial_extent(state, masses),
@@ -540,6 +543,7 @@ pub(super) fn phenomenon_snapshots(
         .iter()
         .map(|body| PhenomenonSnapshot {
             id: body.id(),
+            realization_id: None,
             scale: scale.label().to_string(),
             type_id: Some(POINT_MASS_TYPE_ID.into()),
             properties: point_mass_properties(body),

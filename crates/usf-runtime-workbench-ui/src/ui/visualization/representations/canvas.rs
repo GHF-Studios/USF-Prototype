@@ -32,6 +32,7 @@ pub fn draw_composition(
         observation,
         state,
         observation.selected_phenomenon,
+        observation.selected_realization,
         providers,
     )
 }
@@ -46,6 +47,7 @@ pub fn draw_composition_with_selection(
     observation: &ObservationContext,
     state: &dyn RuntimeAccess,
     selected_phenomenon: Option<PhenomenonId>,
+    selected_realization: Option<usf_core::phenomenon::RealizationId>,
     providers: &ProviderRegistry,
 ) -> CanvasOutput {
     let mut output = CanvasOutput::default();
@@ -71,6 +73,7 @@ pub fn draw_composition_with_selection(
                 &data,
                 layer.representation,
                 selected_phenomenon,
+                selected_realization,
                 &mut output.points,
                 &mut surfaces,
             )

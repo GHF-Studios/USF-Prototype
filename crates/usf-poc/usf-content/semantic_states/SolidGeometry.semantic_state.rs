@@ -1,6 +1,6 @@
 use usf_core::{
     definition::{DefinitionProperty, SemanticStateDefinition},
-    phenomenon::PhenomenonId,
+    phenomenon::{PhenomenonId, RealizationId},
     semantic_state::{SemanticState, SemanticStateId},
 };
 
@@ -16,9 +16,18 @@ pub struct SolidGeometry {
 
 pub type SolidGeometryState = SemanticState<SolidGeometry, PhenomenonId>;
 
-pub fn instance(id: PhenomenonId, scale: i32, state: SolidGeometry) -> SolidGeometryState {
+pub fn instance(
+    id: PhenomenonId,
+    realization: RealizationId,
+    scale: i32,
+    state: SolidGeometry,
+) -> SolidGeometryState {
     SemanticState::new(
-        SemanticStateId::new(format!("solid-geometry:{}@{scale}", id.get())),
+        SemanticStateId::new(format!(
+            "solid-geometry:{}@{scale}:r{}",
+            id.get(),
+            realization.get()
+        )),
         id,
         state,
     )

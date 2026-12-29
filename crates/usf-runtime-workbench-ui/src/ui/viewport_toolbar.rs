@@ -19,7 +19,7 @@ pub fn draw_controls(
     if view.observed_scale != observation.scale {
         view.observed_scale.clone_from(&observation.scale);
         let extent = if observation.scale.is_all() {
-            crate::ui::visualization::providers::scale_atlas_extent(snapshot)
+            crate::ui::visualization::providers::scale_composite_extent(snapshot)
         } else {
             observation
                 .scale

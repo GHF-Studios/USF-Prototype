@@ -741,6 +741,7 @@ pub(crate) fn draw_property_controls(
                 if changed {
                     pending.push(RuntimeCommand::SetPhenomenonProperty {
                         phenomenon_id: item.id,
+                        realization_id: item.realization_id,
                         scale: item.scale.clone(),
                         property_id: property.id.clone(),
                         value,

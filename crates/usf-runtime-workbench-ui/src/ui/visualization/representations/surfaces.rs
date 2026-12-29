@@ -25,7 +25,13 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
     };
 
     for mesh in meshes {
-        let selected = context.selected == Some(mesh.snapshot.phenomenon_id);
+        if !mesh.projection.visible {
+            continue;
+        }
+        let selected = context.selected == Some(mesh.snapshot.phenomenon_id)
+            && context
+                .selected_realization
+                .is_none_or(|id| mesh.snapshot.realization_id == Some(id));
         let fill = if selected {
             Color32::from_rgba_unmultiplied(255, 195, 86, 145)
         } else {
@@ -40,17 +46,20 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         let mut edges = BTreeMap::<(u32, u32), ([f64; 3], [f64; 3], Vec<[f64; 3]>)>::new();
         for indices in &mesh.snapshot.triangles {
             let [ia, ib, ic] = *indices;
-            let (Some(a), Some(b), Some(c)) = (
-                mesh.snapshot.vertices.get(ia as usize),
-                mesh.snapshot.vertices.get(ib as usize),
-                mesh.snapshot.vertices.get(ic as usize),
-            ) else {
+            let Some(points) = [ia, ib, ic]
+                .into_iter()
+                .map(|index| {
+                    mesh.snapshot
+                        .vertices
+                        .get(index as usize)
+                        .and_then(|point| mesh.projection.point(*point))
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
                 continue;
             };
-            let offset = |point: &[f64; 3]| {
-                std::array::from_fn(|axis| point[axis] + mesh.display_offset[axis])
-            };
-            let points = [offset(a), offset(b), offset(c)];
+            let [a, b, c] = <[[f64; 3]; 3]>::try_from(points).expect("three projected vertices");
+            let points = [a, b, c];
             let normal = face_normal(&points);
             if normal.iter().all(|value| *value == 0.0) {
                 continue;
@@ -98,11 +107,12 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                     }
                     sum
                 });
-            let center = std::array::from_fn(|axis| center[axis] + mesh.display_offset[axis]);
-            context.surfaces.label(
-                center,
-                format!("{} · S{}", mesh.snapshot.name, mesh.snapshot.scale),
-            );
+            if let Some(center) = mesh.projection.point(center) {
+                context.surfaces.label(
+                    center,
+                    format!("{} · S{}", mesh.snapshot.name, mesh.snapshot.scale),
+                );
+            }
         }
     }
     Ok(())

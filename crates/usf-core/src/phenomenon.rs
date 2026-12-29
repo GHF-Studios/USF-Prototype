@@ -17,6 +17,22 @@ impl PhenomenonId {
     }
 }
 
+/// Content-assigned stable identity of one scale-local realization of a
+/// logical Phenomenon. A realization ID is not a second Phenomenon identity:
+/// several realization IDs may refer to the same `PhenomenonId`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RealizationId(u64);
+
+impl RealizationId {
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 /// A logical Phenomenon identity paired with one content-defined typed state.
 ///
 /// This value does not prescribe where the state is stored or how this typed

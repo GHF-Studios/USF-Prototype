@@ -23,6 +23,7 @@ impl WorkbenchSession {
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
+                selected_realization: None,
             },
             last_error: None,
         }
@@ -92,6 +93,7 @@ impl WorkbenchSession {
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
             selected_phenomenon: None,
+            selected_realization: None,
         };
         self.last_error = None;
     }

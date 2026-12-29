@@ -26,6 +26,7 @@ pub(super) fn apply(
     match command {
         RuntimeCommand::SetPhenomenonProperty {
             phenomenon_id,
+            realization_id: _,
             scale: scale_label,
             property_id,
             value,
