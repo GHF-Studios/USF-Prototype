@@ -1,5 +1,6 @@
 use crate::runtime::{
-    InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, UniverseSnapshot,
+    InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, SpatialGeometrySnapshot,
+    UniverseSnapshot,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::phenomenon::PhenomenonId;
@@ -22,6 +23,7 @@ use crate::ui::visualization::{providers::ProviderId, representations::canvas, S
 #[derive(Clone, Debug)]
 struct PointView {
     id: PhenomenonId,
+    scale: String,
     position: [f64; 3],
     source: SourceIdentity,
     radius_pixels: f32,
@@ -30,6 +32,7 @@ struct PointView {
 #[derive(Clone, Debug)]
 struct TranslationDrag {
     id: PhenomenonId,
+    scale: String,
     property_id: String,
     axis: usize,
     origin: [f64; 3],
@@ -95,8 +98,23 @@ pub fn draw(
         .points
         .into_iter()
         .filter_map(|item| {
+            let id = item.point.phenomenon_id?;
             Some(PointView {
-                id: item.point.phenomenon_id?,
+                id,
+                scale: snapshot
+                    .phenomena
+                    .iter()
+                    .find(|phenomenon| {
+                        phenomenon.id == id
+                            && phenomenon.properties.iter().any(|property| {
+                                matches!(&property.value, InspectableValue::Vector(values)
+                                    if values.as_slice() == item.point.position)
+                            })
+                    })
+                    .map(|phenomenon| phenomenon.scale.clone())
+                    .or_else(|| Some(item.point.scale.clone()))
+                    .or_else(|| observation.scale.clone())
+                    .unwrap_or_else(|| "0".into()),
                 position: item.point.position,
                 source: item.point.source,
                 radius_pixels: item.radius_pixels,
@@ -131,6 +149,17 @@ pub fn draw(
         interaction,
         running,
         &points,
+        if view
+            .composition
+            .layers
+            .iter()
+            .any(|layer| layer.visible && layer.source.id() == ProviderId::SpatialGeometry)
+        {
+            &snapshot.spatial_geometry
+        } else {
+            &[]
+        },
+        snapshot,
     );
     observation.location = view.observation_origin().to_vec();
 
@@ -163,7 +192,9 @@ pub fn draw(
     }
 
     if let Some(selected) = observation.selected_phenomenon {
-        if let Some(point) = points.iter().find(|point| point.id == selected) {
+        if let Some(point) = points.iter().find(|point| {
+            point.id == selected && observation.scale.as_deref() == Some(point.scale.as_str())
+        }) {
             draw_gizmo(&painter, rect, view, point.position);
         }
     }
@@ -261,6 +292,8 @@ fn handle_input(
     interaction: &mut ViewportUiState,
     running: &mut bool,
     points: &[PointView],
+    geometry: &[SpatialGeometrySnapshot],
+    snapshot: &UniverseSnapshot,
 ) -> Option<PendingEdit> {
     if view.cursor_locked {
         return None;
@@ -275,16 +308,34 @@ fn handle_input(
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
-            observation.selected_phenomenon =
-                hit_point(pointer, points, view, rect).map(|mass| mass.id);
+            if let Some((id, scale)) = hit_geometry(
+                pointer,
+                geometry,
+                observation.scale.as_deref(),
+                snapshot,
+                view,
+                rect,
+            ) {
+                observation.selected_phenomenon = Some(id);
+                observation.scale = Some(scale);
+            } else {
+                if let Some(point) = hit_point(pointer, points, view, rect) {
+                    observation.selected_phenomenon = Some(point.id);
+                    observation.scale = Some(point.scale.clone());
+                } else {
+                    observation.selected_phenomenon = None;
+                }
+            }
         }
     }
 
     if response.drag_started_by(egui::PointerButton::Primary) {
         if let Some(pointer) = pointer {
-            let selected_mass = observation
-                .selected_phenomenon
-                .and_then(|id| points.iter().find(|mass| mass.id == id));
+            let selected_mass = observation.selected_phenomenon.and_then(|id| {
+                points.iter().find(|mass| {
+                    mass.id == id && observation.scale.as_deref() == Some(mass.scale.as_str())
+                })
+            });
             if let Some(mass) = selected_mass {
                 if let Some(axis) = hit_gizmo(pointer, mass.position, view, rect) {
                     if matches!(&mass.source, SourceIdentity::PhenomenonProperty { phenomenon_id, property_id }
@@ -292,6 +343,7 @@ fn handle_input(
                     {
                         interaction.active = Some(ActiveGesture::Translate(TranslationDrag {
                             id: mass.id,
+                            scale: mass.scale.clone(),
                             property_id: point_property
                                 .clone()
                                 .expect("a matching point source has a configured property"),
@@ -356,6 +408,7 @@ fn handle_input(
                             pending_edit = Some(PendingEdit {
                                 command: RuntimeCommand::SetPhenomenonProperty {
                                     phenomenon_id: drag.id,
+                                    scale: drag.scale.clone(),
                                     property_id: drag.property_id,
                                     value: InspectableValue::Vector(candidate.to_vec()),
                                 },
@@ -443,6 +496,65 @@ fn handle_input(
     }
 
     pending_edit
+}
+
+fn hit_geometry(
+    pointer: Pos2,
+    geometry: &[SpatialGeometrySnapshot],
+    selected_scale: Option<&str>,
+    snapshot: &UniverseSnapshot,
+    view: &ViewState,
+    rect: Rect,
+) -> Option<(PhenomenonId, String)> {
+    let offsets = (selected_scale == Some("all"))
+        .then(|| crate::ui::visualization::providers::scale_chart_offsets(snapshot));
+    geometry
+        .iter()
+        .filter(|mesh| selected_scale.is_none_or(|scale| scale == "all" || mesh.scale == scale))
+        .filter(|mesh| {
+            mesh.triangles.iter().any(|triangle| {
+                let Some(points) = triangle
+                    .iter()
+                    .map(|&index| mesh.vertices.get(index as usize))
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    return false;
+                };
+                let Some([a, b, c]) = points
+                    .into_iter()
+                    .map(|point| {
+                        let offset = offsets
+                            .as_ref()
+                            .and_then(|offsets| offsets.get(&mesh.scale))
+                            .copied()
+                            .unwrap_or(0.0);
+                        project_world([point[0] + offset, point[1], point[2]], view, rect)
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .and_then(|points| <[Pos2; 3]>::try_from(points).ok())
+                else {
+                    return false;
+                };
+                point_in_triangle(pointer, a, b, c)
+            })
+        })
+        .map(|mesh| (mesh.phenomenon_id, mesh.scale.clone()))
+        .next_back()
+}
+
+fn point_in_triangle(point: Pos2, a: Pos2, b: Pos2, c: Pos2) -> bool {
+    let cross = |left: Vec2, right: Vec2| left.x * right.y - left.y * right.x;
+    let ab = b - a;
+    let bc = c - b;
+    let ca = a - c;
+    let ap = point - a;
+    let bp = point - b;
+    let cp = point - c;
+    let first = cross(ab, ap);
+    let second = cross(bc, bp);
+    let third = cross(ca, cp);
+    (first >= 0.0 && second >= 0.0 && third >= 0.0)
+        || (first <= 0.0 && second <= 0.0 && third <= 0.0)
 }
 
 fn hit_point<'a>(

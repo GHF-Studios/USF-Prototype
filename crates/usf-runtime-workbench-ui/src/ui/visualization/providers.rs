@@ -11,6 +11,7 @@ pub enum ProviderId {
     ComputedVectors,
     ComputedScalars,
     Trajectories,
+    SpatialGeometry,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderDescriptor {
@@ -47,6 +48,10 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         id: ProviderId::Trajectories,
         label: "Trajectories",
     },
+    ProviderDescriptor {
+        id: ProviderId::SpatialGeometry,
+        label: "Spatial geometry",
+    },
 ];
 impl ProviderId {
     pub fn kind(self) -> DatasetKind {
@@ -58,6 +63,7 @@ impl ProviderId {
             Self::ComputedVectors => DatasetKind::WorldVectors,
             Self::ComputedScalars => DatasetKind::WorldScalars,
             Self::Trajectories => DatasetKind::Trajectories,
+            Self::SpatialGeometry => DatasetKind::SpatialGeometry,
         }
     }
 }
@@ -95,6 +101,7 @@ pub enum ProviderRequest {
     Trajectories {
         phenomenon_id: Option<PhenomenonId>,
     },
+    SpatialGeometry,
 }
 impl ProviderRequest {
     pub fn id(&self) -> ProviderId {
@@ -106,6 +113,7 @@ impl ProviderRequest {
             Self::ComputedVectors { .. } => ProviderId::ComputedVectors,
             Self::ComputedScalars { .. } => ProviderId::ComputedScalars,
             Self::Trajectories { .. } => ProviderId::Trajectories,
+            Self::SpatialGeometry => ProviderId::SpatialGeometry,
         }
     }
     pub fn kind(&self) -> DatasetKind {
@@ -177,6 +185,7 @@ fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoi
                     property_id: property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
+                scale: item.scale.clone(),
                 position,
                 radius: item.spatial_extent.map(|extent| extent.radius),
                 weight: None,
@@ -184,6 +193,36 @@ fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoi
             })
         })
         .collect())
+}
+
+/// Lay out the distinct local charts side by side for an all-scale overview.
+/// This is only an inspection layout; it does not claim a shared physical chart.
+pub fn scale_chart_offsets(snapshot: &UniverseSnapshot) -> std::collections::BTreeMap<String, f64> {
+    let mut offsets = std::collections::BTreeMap::new();
+    let mut cursor = 0.0;
+    for context in &snapshot.scale_contexts {
+        let meshes = snapshot
+            .spatial_geometry
+            .iter()
+            .filter(|mesh| mesh.scale == context.scale)
+            .collect::<Vec<_>>();
+        if meshes.is_empty() {
+            continue;
+        }
+        let radius = meshes
+            .iter()
+            .flat_map(|mesh| &mesh.vertices)
+            .map(|point| point[0].hypot(point[1]).hypot(point[2]))
+            .fold(1.0_f64, f64::max);
+        let offset = if offsets.is_empty() {
+            0.0
+        } else {
+            cursor + radius + 2.0
+        };
+        offsets.insert(context.scale.clone(), offset);
+        cursor = offset + radius;
+    }
+    offsets
 }
 
 fn vectors(
@@ -305,12 +344,22 @@ fn provide_with_camera(
         ProviderRequest::PhenomenonPoints {
             property_id,
             phenomenon_id,
-        } => Dataset::WorldPoints(
-            points(snapshot, property_id)?
-                .into_iter()
-                .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
-                .collect(),
-        ),
+        } => {
+            let offsets =
+                (context.scale.as_deref() == Some("all")).then(|| scale_chart_offsets(snapshot));
+            Dataset::WorldPoints(
+                points(snapshot, property_id)?
+                    .into_iter()
+                    .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
+                    .map(|mut point| {
+                        if let Some(offsets) = &offsets {
+                            point.position[0] += offsets.get(&point.scale).copied().unwrap_or(0.0);
+                        }
+                        point
+                    })
+                    .collect(),
+            )
+        }
         ProviderRequest::PhenomenonVectors {
             position_property_id,
             property_id,
@@ -392,6 +441,38 @@ fn provide_with_camera(
             snapshot,
             phenomenon_id.or(context.selected_phenomenon),
         )),
+        ProviderRequest::SpatialGeometry => {
+            let all_scales = context.scale.as_deref() == Some("all");
+            let offsets = all_scales.then(|| scale_chart_offsets(snapshot));
+            if all_scales {
+                description = "All-scale atlas. Each scale-local chart is spaced apart for inspection; the spacing is display-only.".into();
+            }
+            Dataset::SpatialGeometry(
+                snapshot
+                    .spatial_geometry
+                    .iter()
+                    .cloned()
+                    .filter(|mesh| {
+                        context
+                            .scale
+                            .as_deref()
+                            .is_none_or(|scale| scale == "all" || mesh.scale == scale)
+                    })
+                    .map(|snapshot| SpatialGeometry {
+                        display_offset: [
+                            offsets
+                                .as_ref()
+                                .and_then(|offsets| offsets.get(&snapshot.scale))
+                                .copied()
+                                .unwrap_or(0.0),
+                            0.0,
+                            0.0,
+                        ],
+                        snapshot,
+                    })
+                    .collect(),
+            )
+        }
     };
     Ok(VisualizationData {
         source: request.clone(),

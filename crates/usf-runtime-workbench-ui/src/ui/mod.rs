@@ -86,3 +86,13 @@ where
         scenarios,
     )
 }
+
+/// Launches with an application-selected runtime implementation behind the
+/// same observation/command contract used by scenario switching.
+pub fn run_native_with_boxed_state(
+    title: &'static str,
+    state: Box<dyn RuntimeAccess>,
+    scenarios: Vec<WorkbenchScenario>,
+) -> eframe::Result {
+    runtime::run_native(title, WorkbenchSession::from_state(state), scenarios)
+}

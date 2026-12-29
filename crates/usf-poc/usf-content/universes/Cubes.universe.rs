@@ -1,0 +1,243 @@
+use crate::usf_content::fields::boxes::BoxProcedure;
+use crate::usf_content::universes::poc::PocScale;
+use usf_core::PhenomenonId;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CubeSceneKind {
+    CosmicSolid,
+    CosmicFractal,
+    OrdinarySolid,
+    OrdinaryFractal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CubeRelationKind {
+    Refines,
+    PartOf,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CubeScaleDefinition {
+    pub scale: PocScale,
+    pub parent: Option<PocScale>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CubeManifestationDefinition {
+    pub scale: PocScale,
+    pub name: String,
+    pub procedure: BoxProcedure,
+}
+
+/// A bounded region is expressed in the target (coarser) chart. This remains
+/// a content mapping; it is not a global coordinate conversion or mesh LOD.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScaleRegion {
+    pub center_in_target: [f64; 3],
+    pub half_extent_in_target: [f64; 3],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CubePhenomenonRelation {
+    pub kind: CubeRelationKind,
+    pub source: PhenomenonId,
+    pub target: PhenomenonId,
+    pub source_scale: PocScale,
+    pub target_scale: PocScale,
+    pub source_region_in_target: Option<ScaleRegion>,
+}
+
+/// One small geometric Universe Definition. Content chooses identities,
+/// scale ancestry, local manifestations, and relation meanings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CubeUniverseDefinition {
+    pub kind: CubeSceneKind,
+    pub scales: Vec<CubeScaleDefinition>,
+    pub manifestations: Vec<CubeManifestationDefinition>,
+    pub relations: Vec<CubePhenomenonRelation>,
+}
+
+impl CubeUniverseDefinition {
+    pub fn scenario(kind: CubeSceneKind) -> Self {
+        let cosmic = matches!(
+            kind,
+            CubeSceneKind::CosmicSolid | CubeSceneKind::CosmicFractal
+        );
+        let fractal = matches!(
+            kind,
+            CubeSceneKind::CosmicFractal | CubeSceneKind::OrdinaryFractal
+        );
+        let root_scale = PocScale::new(if cosmic { 35 } else { 0 });
+        let detail_scale = PocScale::new(if cosmic {
+            0
+        } else if fractal {
+            -1
+        } else {
+            0
+        });
+        let root_id = PhenomenonId::new(1);
+        let scales = (detail_scale.label()..=root_scale.label())
+            .rev()
+            .map(|label| CubeScaleDefinition {
+                scale: PocScale::new(label),
+                parent: (label < root_scale.label()).then(|| PocScale::new(label + 1)),
+            })
+            .collect::<Vec<_>>();
+        let mut manifestations = vec![CubeManifestationDefinition {
+            scale: root_scale,
+            name: if cosmic { "Cosmic cube" } else { "Cube" }.into(),
+            procedure: procedure(root_id, "root-coarse", [0.0; 3], [1.0; 3]),
+        }];
+        let mut relations = Vec::new();
+
+        if cosmic || fractal {
+            let detail_half_extent = if cosmic { [0.5; 3] } else { [10.0; 3] };
+            manifestations.push(CubeManifestationDefinition {
+                scale: detail_scale,
+                name: if cosmic {
+                    "Bounded S0 region"
+                } else {
+                    "Finer cube representation"
+                }
+                .into(),
+                procedure: procedure(root_id, "root-detail", [0.0; 3], detail_half_extent),
+            });
+            let parent_half_extent = if cosmic { [5.0e-36; 3] } else { [1.0; 3] };
+            relations.push(CubePhenomenonRelation {
+                kind: CubeRelationKind::Refines,
+                source: root_id,
+                target: root_id,
+                source_scale: detail_scale,
+                target_scale: root_scale,
+                source_region_in_target: Some(ScaleRegion {
+                    center_in_target: [0.0; 3],
+                    half_extent_in_target: parent_half_extent,
+                }),
+            });
+        }
+
+        if fractal {
+            let child_half_extent = if cosmic { 0.1 } else { 1.0 };
+            let center = if cosmic { 0.6 } else { 11.0 };
+            for (index, offset) in [
+                [center, 0.0, 0.0],
+                [-center, 0.0, 0.0],
+                [0.0, center, 0.0],
+                [0.0, -center, 0.0],
+                [0.0, 0.0, center],
+                [0.0, 0.0, -center],
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let id = PhenomenonId::new(index as u64 + 2);
+                manifestations.push(CubeManifestationDefinition {
+                    scale: detail_scale,
+                    name: format!("Attached cube {}", index + 1),
+                    procedure: procedure(
+                        id,
+                        format!("attached-{index}"),
+                        offset,
+                        [child_half_extent; 3],
+                    ),
+                });
+                relations.push(CubePhenomenonRelation {
+                    kind: CubeRelationKind::PartOf,
+                    source: id,
+                    target: root_id,
+                    source_scale: detail_scale,
+                    target_scale: detail_scale,
+                    source_region_in_target: None,
+                });
+            }
+        }
+
+        Self {
+            kind,
+            scales,
+            manifestations,
+            relations,
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            CubeSceneKind::CosmicSolid => "Cosmic solid cube",
+            CubeSceneKind::CosmicFractal => "Cosmic fractal cube",
+            CubeSceneKind::OrdinarySolid => "Ordinary solid cube",
+            CubeSceneKind::OrdinaryFractal => "Ordinary fractal cube",
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self.kind {
+            CubeSceneKind::CosmicSolid => {
+                "A coarse cosmic cube with one bounded, scale-linked S0 region."
+            }
+            CubeSceneKind::CosmicFractal => {
+                "A bounded S0 refinement plus six separately identified attached cubes."
+            }
+            CubeSceneKind::OrdinarySolid => "One metre-scale cube with no dynamics.",
+            CubeSceneKind::OrdinaryFractal => {
+                "A cube with a finer same-identity representation and six attached Phenomena."
+            }
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let mut keys = std::collections::BTreeSet::new();
+        for scale in &self.scales {
+            if !keys.insert(scale.scale) {
+                return Err("duplicate scale domain");
+            }
+            if let Some(parent) = scale.parent {
+                if parent.label() <= scale.scale.label() {
+                    return Err("a scale parent must be coarser than its child");
+                }
+                if !self
+                    .scales
+                    .iter()
+                    .any(|candidate| candidate.scale == parent)
+                {
+                    return Err("missing scale ancestor");
+                }
+            }
+        }
+        let mut manifestation_keys = std::collections::BTreeSet::new();
+        for item in &self.manifestations {
+            if !self.scales.iter().any(|scale| scale.scale == item.scale)
+                || !item.procedure.is_valid()
+                || !manifestation_keys.insert((item.procedure.phenomenon_id, item.scale))
+            {
+                return Err("invalid or duplicate scale-local manifestation");
+            }
+        }
+        for relation in &self.relations {
+            if !manifestation_keys.contains(&(relation.source, relation.source_scale))
+                || !manifestation_keys.contains(&(relation.target, relation.target_scale))
+            {
+                return Err("relation refers to a missing scale-local manifestation");
+            }
+            if relation.kind == CubeRelationKind::Refines
+                && relation.source_region_in_target.is_none()
+            {
+                return Err("a scale refinement requires a bounded target-chart region");
+            }
+        }
+        Ok(())
+    }
+}
+
+fn procedure(
+    phenomenon_id: PhenomenonId,
+    id: impl Into<String>,
+    center: [f64; 3],
+    half_extent: [f64; 3],
+) -> BoxProcedure {
+    BoxProcedure {
+        id: id.into(),
+        phenomenon_id,
+        center,
+        half_extent,
+    }
+}

@@ -9,8 +9,8 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    Entity, EntityRef, TableStorage, WorldRef,
 };
 
 use crate::{

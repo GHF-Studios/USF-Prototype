@@ -2,13 +2,13 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    WorldMut,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    WorldMut,
 };
 
 use crate::{
     orbit::model_selection::ActiveModel,
-    runtime::transition::{PocTransitionState, prepare_field_instances},
+    runtime::transition::{prepare_field_instances, PocTransitionState},
     usf_content::{
         phenomena::point_mass::PointMass,
         universes::poc::{PocScale, PocScaleMembership, PocUniverseDefinition, PocUniverseError},
@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    PocScaleComposition, PocSimulationClock, PocTransitionResource, current_mass_procedures,
+    current_mass_procedures, PocScaleComposition, PocSimulationClock, PocTransitionResource,
 };
 
 impl UniverseComposition for PocUniverseDefinition {

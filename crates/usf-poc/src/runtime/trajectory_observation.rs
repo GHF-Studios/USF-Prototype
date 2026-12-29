@@ -11,8 +11,9 @@ use usf_core::runtime::{TrajectoryKind, TrajectoryPoint, TrajectorySnapshot};
 
 use crate::{
     orbit::{
-        OrbitalCoordinator, mechanics,
+        mechanics,
         model_selection::{self, ActiveModel},
+        OrbitalCoordinator,
     },
     usf_content::{
         kernels::gravity::GravitySettings, phenomena::point_mass::PointMassBody,

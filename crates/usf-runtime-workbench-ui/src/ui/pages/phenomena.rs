@@ -128,10 +128,12 @@ impl PhenomenaPage {
                     ui.text_edit_singleline(&mut self.filter);
                 });
                 browser.scroll(ui, |ui| {
-            let mut duplicate_ids = BTreeMap::<PhenomenonId, usize>::new();
+            let mut duplicate_manifestations = BTreeMap::<(PhenomenonId, String), usize>::new();
             let mut showed_unattached_group = false;
             for item in &snapshot.phenomena {
-                *duplicate_ids.entry(item.id).or_default() += 1;
+                *duplicate_manifestations
+                    .entry((item.id, item.scale.clone()))
+                    .or_default() += 1;
             }
             let mut displayed = Vec::new();
             for row in &rows {
@@ -151,18 +153,26 @@ impl PhenomenaPage {
                     showed_unattached_group = true;
                     ui.strong("Unattached / cyclic associations");
                 }
-                let duplicate = duplicate_ids.get(&item.id).copied().unwrap_or_default() > 1;
+                let duplicate = duplicate_manifestations
+                    .get(&(item.id, item.scale.clone()))
+                    .copied()
+                    .unwrap_or_default()
+                    > 1;
                 let kind = item
                     .type_id
                     .as_deref()
                     .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
                     .map_or(item.kind.as_str(), |ty| ty.name.as_str());
+                let scale_label = (observation.scale.as_deref() == Some("all"))
+                    .then(|| format!(" · S{}", item.scale))
+                    .unwrap_or_default();
                 let label = format!(
-                    "{} · {} · #{}{}{}",
+                    "{}{} · {} · #{}{}{}",
                     item.name,
+                    scale_label,
                     kind,
                     item.id.get(),
-                    if duplicate { " ⚠ duplicate ID" } else { "" },
+                    if duplicate { " ⚠ duplicate manifestation" } else { "" },
                     row.diagnostic
                         .as_deref()
                         .map_or_else(String::new, |reason| format!(" · {reason}"))
@@ -180,6 +190,7 @@ impl PhenomenaPage {
                             selection.select_only(item.id);
                         }
                         observation.selected_phenomenon = selection.focused();
+                        observation.scale = Some(item.scale.clone());
                     }
                 });
             }
@@ -534,22 +545,64 @@ fn draw_details(
             }
         }
         crate::ui::inspector::section(ui, "Relationships", false, |ui| {
-            ui.weak(match item.parent_id {
-                Some(parent) => format!(
-                    "Displayed parent association: #{}{}",
-                    parent.get(),
-                    snapshot
-                        .phenomena
-                        .iter()
-                        .find(|candidate| candidate.id == parent)
-                        .map_or_else(
-                            || " (missing)".into(),
-                            |candidate| format!(" · {}", candidate.name)
-                        )
-                ),
-                None => "No parent association supplied".into(),
-            });
+            let relations = snapshot
+                .phenomenon_relations
+                .iter()
+                .filter(|relation| {
+                    (relation.source == id && relation.source_scale == item.scale)
+                        || (relation.target == id && relation.target_scale == item.scale)
+                })
+                .collect::<Vec<_>>();
+            if relations.is_empty() {
+                ui.weak("No authored relationships at this scale.");
+            }
+            for relation in relations {
+                let source = snapshot.phenomena.iter().find(|candidate| {
+                    candidate.id == relation.source && candidate.scale == relation.source_scale
+                });
+                let target = snapshot.phenomena.iter().find(|candidate| {
+                    candidate.id == relation.target && candidate.scale == relation.target_scale
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(&relation.kind);
+                    ui.label(format!(
+                        "{}@S{} → {}@S{}",
+                        source.map_or_else(
+                            || format!("#{}", relation.source.get()),
+                            |item| item.name.clone()
+                        ),
+                        relation.source_scale,
+                        target.map_or_else(
+                            || format!("#{}", relation.target.get()),
+                            |item| item.name.clone()
+                        ),
+                        relation.target_scale,
+                    ));
+                });
+                if let Some(region) = relation.source_region_half_extent {
+                    let center = relation.source_region_center.unwrap_or([0.0; 3]);
+                    ui.weak(format!(
+                        "Mapped region in target chart: center [{:.3e}, {:.3e}, {:.3e}], half-size [{:.3e}, {:.3e}, {:.3e}]",
+                        center[0], center[1], center[2], region[0], region[1], region[2]
+                    ));
+                }
+            }
         });
+        if let Some(mesh) = snapshot
+            .spatial_geometry
+            .iter()
+            .find(|mesh| mesh.phenomenon_id == id && mesh.scale == item.scale)
+        {
+            crate::ui::inspector::section(ui, "Geometry", false, |ui| {
+                ui.label(format!(
+                    "{} vertices · {} triangles · scale-local chart S{}",
+                    mesh.vertices.len(),
+                    mesh.triangles.len(),
+                    mesh.scale
+                ));
+                ui.weak("Shape edits below update the authored Field procedure and its accepted Semantic State.");
+            });
+        }
         if let Some(extent) = item.spatial_extent {
             crate::ui::inspector::section(ui, "Spatial extent", false, |ui| {
                 ui.label(format!(
@@ -644,11 +697,14 @@ pub(crate) fn draw_property_controls(
                         .iter()
                         .find(|candidate| candidate.name == property.id)
                 });
+                let display_name = humanize_property_name(
+                    descriptor.map_or(property.id.as_str(), |item| item.name.as_str()),
+                );
                 let mut value = property.value.clone();
                 let mut changed = false;
                 crate::ui::inspector::property(
                     ui,
-                    descriptor.map_or(property.id.as_str(), |item| item.name.as_str()),
+                    &display_name,
                     descriptor.map(|item| item.rust_type.as_str()),
                     descriptor.map(|item| item.description.as_str()),
                     |ui| match &mut value {
@@ -681,6 +737,7 @@ pub(crate) fn draw_property_controls(
                 if changed {
                     pending.push(RuntimeCommand::SetPhenomenonProperty {
                         phenomenon_id: item.id,
+                        scale: item.scale.clone(),
                         property_id: property.id.clone(),
                         value,
                     });
@@ -709,6 +766,20 @@ pub(crate) fn draw_property_controls(
         }
     });
     pending
+}
+
+fn humanize_property_name(name: &str) -> String {
+    let words = name
+        .split(['_', '-', ' '])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().collect::<String>() + chars.as_str()
+            })
+        })
+        .collect::<Vec<_>>();
+    words.join(" ")
 }
 
 fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
@@ -771,18 +842,22 @@ fn matches_filter(item: &PhenomenonSnapshot, filter: &str) -> bool {
 /// A finite display projection: all source rows are emitted once, even with
 /// duplicate IDs, missing parents, self-links, or association cycles.
 fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
-    let known: BTreeSet<_> = items.iter().map(|item| item.id).collect();
-    let counts = items
+    let known: BTreeSet<_> = items
         .iter()
-        .fold(BTreeMap::<PhenomenonId, usize>::new(), |mut acc, item| {
-            *acc.entry(item.id).or_default() += 1;
+        .map(|item| (item.id, item.scale.clone()))
+        .collect();
+    let counts = items.iter().fold(
+        BTreeMap::<(PhenomenonId, String), usize>::new(),
+        |mut acc, item| {
+            *acc.entry((item.id, item.scale.clone())).or_default() += 1;
             acc
-        });
-    let children = |parent: PhenomenonId| {
+        },
+    );
+    let children = |parent: (PhenomenonId, String)| {
         items
             .iter()
             .enumerate()
-            .filter(|(_, item)| item.parent_id == Some(parent))
+            .filter(|(_, item)| item.parent_id == Some(parent.0) && item.scale == parent.1)
             .map(|(index, _)| index)
             .collect::<Vec<_>>()
     };
@@ -793,8 +868,8 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
         depth: usize,
         diagnostic: Option<String>,
         items: &[PhenomenonSnapshot],
-        children: &impl Fn(PhenomenonId) -> Vec<usize>,
-        counts: &BTreeMap<PhenomenonId, usize>,
+        children: &impl Fn((PhenomenonId, String)) -> Vec<usize>,
+        counts: &BTreeMap<(PhenomenonId, String), usize>,
         emitted: &mut BTreeSet<usize>,
         rows: &mut Vec<DisplayRow>,
     ) {
@@ -802,17 +877,25 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
             return;
         }
         let item = &items[index];
-        let duplicate = counts.get(&item.id).copied().unwrap_or_default() > 1;
+        let duplicate = counts
+            .get(&(item.id, item.scale.clone()))
+            .copied()
+            .unwrap_or_default()
+            > 1;
         rows.push(DisplayRow {
             index,
             depth,
             diagnostic: if duplicate {
-                Some(format!("duplicate identity #{}", item.id.get()))
+                Some(format!(
+                    "duplicate manifestation #{}@S{}",
+                    item.id.get(),
+                    item.scale
+                ))
             } else {
                 diagnostic
             },
         });
-        for child in children(item.id) {
+        for child in children((item.id, item.scale.clone())) {
             visit(
                 child,
                 depth + 1,
@@ -829,11 +912,11 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
         if item.parent_id.is_none()
             || item
                 .parent_id
-                .is_some_and(|parent| !known.contains(&parent))
+                .is_some_and(|parent| !known.contains(&(parent, item.scale.clone())))
         {
             let diagnostic = item
                 .parent_id
-                .filter(|parent| !known.contains(parent))
+                .filter(|parent| !known.contains(&(*parent, item.scale.clone())))
                 .map(|parent| format!("missing parent #{}", parent.get()));
             visit(
                 index,

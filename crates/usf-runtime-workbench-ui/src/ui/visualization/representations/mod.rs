@@ -6,6 +6,7 @@ pub mod magnitudes;
 pub mod paths;
 pub mod points;
 pub mod scalars;
+pub mod surfaces;
 pub mod vectors;
 
 use super::{provider_config, providers::ProviderRequest, DatasetKind, VisualizationData};
@@ -22,6 +23,7 @@ pub enum MethodId {
     Scalars,
     Magnitudes,
     Paths,
+    Surfaces,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +68,7 @@ pub enum MethodSettings {
     Scalars(ScalarSettings),
     Magnitudes(ScalarSettings),
     Paths(PathSettings),
+    Surfaces,
 }
 impl MethodSettings {
     pub fn method(self) -> MethodId {
@@ -76,6 +79,7 @@ impl MethodSettings {
             Self::Scalars(_) => MethodId::Scalars,
             Self::Magnitudes(_) => MethodId::Magnitudes,
             Self::Paths(_) => MethodId::Paths,
+            Self::Surfaces => MethodId::Surfaces,
         }
     }
 }
@@ -112,6 +116,7 @@ pub const METHODS: &[MethodDescriptor] = &[
     scalars::DESCRIPTOR,
     magnitudes::DESCRIPTOR,
     paths::DESCRIPTOR,
+    surfaces::DESCRIPTOR,
 ];
 
 pub fn method(id: MethodId) -> &'static MethodDescriptor {
@@ -247,6 +252,11 @@ fn build_world_composition(
         MethodId::Paths,
         true,
     ));
+    if let Some(source) =
+        provider_config::default_request(super::providers::ProviderId::SpatialGeometry, snapshot)
+    {
+        defaults.push((source, MethodId::Surfaces, true));
+    }
 
     let layers = defaults
         .into_iter()

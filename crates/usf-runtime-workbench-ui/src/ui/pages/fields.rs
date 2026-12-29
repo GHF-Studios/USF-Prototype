@@ -462,7 +462,8 @@ impl FieldsPage {
                 | Dataset::Trajectories(_)
                 | Dataset::WorldPoints(_)
                 | Dataset::WorldVectors(_)
-                | Dataset::WorldScalars(_) => {
+                | Dataset::WorldScalars(_)
+                | Dataset::SpatialGeometry(_) => {
                     ui.weak("This source has no field value to inspect.");
                 }
             },

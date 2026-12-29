@@ -16,8 +16,8 @@ use crate::{
 
 use super::solar_system::{AU_KM, BODIES, SOLAR_GM_KM3_PER_S2, SOLAR_G_AU3_PER_DAY2};
 
-const PARENT: PocScale = PocScale::new(0);
-const EARTH_MOON: PocScale = PocScale::new(1);
+const PARENT: PocScale = PocScale::new(1);
+const EARTH_MOON: PocScale = PocScale::new(0);
 const SUN_ID: PhenomenonId = PhenomenonId::new(1);
 const AGGREGATE_ID: PhenomenonId = PhenomenonId::new(2);
 const EARTH_ID: PhenomenonId = PhenomenonId::new(3);

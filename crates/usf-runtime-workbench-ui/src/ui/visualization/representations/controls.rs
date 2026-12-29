@@ -1,12 +1,13 @@
 //! The Display menu edits viewport composition; providers and methods own
 //! their respective source and rendering controls.
 use super::{
-    MethodId, ViewportComposition, ViewportLayer, ViewportLayerId, compatible_methods, method,
+    compatible_methods, method, MethodId, ViewportComposition, ViewportLayer, ViewportLayerId,
 };
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::{
-    DatasetKind, provider_config,
+    provider_config,
     providers::{ProviderId, ProviderRequest},
+    DatasetKind,
 };
 use eframe::egui;
 
@@ -192,6 +193,9 @@ fn draw_add_menu(
                 ui.collapsing("Paths", |ui| {
                     draw_provider_choices(ui, ProviderId::Trajectories, composition, snapshot);
                 });
+                ui.collapsing("Geometry", |ui| {
+                    draw_provider_choices(ui, ProviderId::SpatialGeometry, composition, snapshot);
+                });
             });
     });
 }
@@ -249,6 +253,7 @@ fn default_method(kind: DatasetKind) -> Option<&'static super::MethodDescriptor>
         DatasetKind::WorldVectors => MethodId::Vectors,
         DatasetKind::WorldScalars => MethodId::Scalars,
         DatasetKind::Trajectories => MethodId::Paths,
+        DatasetKind::SpatialGeometry => MethodId::Surfaces,
         DatasetKind::StoredValues => return None,
     };
     (method(id).accepts == kind).then(|| method(id))
@@ -264,6 +269,7 @@ fn draw_source_choice_with_method(
     let display = match source.id() {
         ProviderId::CoordinateFrame => "World grid".to_owned(),
         ProviderId::Trajectories => source_label,
+        ProviderId::SpatialGeometry => source_label,
         _ => format!("{source_label} · {}", method(method_id).label),
     };
     ui.horizontal(|ui| {
@@ -281,6 +287,7 @@ fn view_label(layer: &ViewportLayer, snapshot: &UniverseSnapshot) -> String {
     match layer.source.id() {
         ProviderId::CoordinateFrame => "World grid".into(),
         ProviderId::Trajectories => source,
+        ProviderId::SpatialGeometry => source,
         _ => format!("{source} · {}", method(layer.representation.method()).label),
     }
 }

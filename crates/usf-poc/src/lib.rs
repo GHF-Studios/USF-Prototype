@@ -5,7 +5,7 @@ mod math;
 mod orbit;
 mod runtime;
 pub mod spacetime;
-pub use runtime::PocUniverseState;
+pub use runtime::{CubeUniverseState, PocUniverseState};
 mod transition_error;
 pub mod usf_content;
 

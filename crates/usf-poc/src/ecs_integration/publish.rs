@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use usf_app::App;
 use usf_core::{phenomenon::PhenomenonId, semantic_state::SemanticStateId};
 use usf_ecs::{
-    Entity, TableStorage, WorldMut, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    Entity, TableStorage, WorldMut, WorldRef,
 };
 
 use crate::{
     runtime::transition::{
-        MassParticipantChange, PreparedFieldInstances, PreparedPocTransition,
-        prepare_field_instances,
+        prepare_field_instances, MassParticipantChange, PreparedFieldInstances,
+        PreparedPocTransition,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{

@@ -1,8 +1,8 @@
 use crate::{
     fields::integration::{mass_field_from_procedures, mass_procedures_from_bodies},
     fields::spatial_index::{
-        DIRECT_SOURCE_LIMIT, SphericalMassIndex, SphericalMassSource, direct_acceleration_samples,
-        direct_pair_accelerations,
+        direct_acceleration_samples, direct_pair_accelerations, SphericalMassIndex,
+        SphericalMassSource, DIRECT_SOURCE_LIMIT,
     },
     math::Vec3,
     usf_content::fields::{

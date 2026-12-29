@@ -56,6 +56,8 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
 pub enum RuntimeCommand {
     SetPhenomenonProperty {
         phenomenon_id: PhenomenonId,
+        /// Target one scale-local manifestation of the logical Phenomenon.
+        scale: String,
         property_id: String,
         value: InspectableValue,
     },
@@ -159,9 +161,43 @@ pub struct UniverseSnapshot {
     /// any to expose. Stateless functions do not appear here.
     pub mechanism_states: Vec<MechanismStateSnapshot>,
     pub phenomena: Vec<PhenomenonSnapshot>,
+    /// Content-provided spatial geometry for generic inspection and
+    /// representation. Vertices remain in the declared scale-local chart;
+    /// triangle connectivity describes the current presentation surface and
+    /// is not authoritative Field storage.
+    pub spatial_geometry: Vec<SpatialGeometrySnapshot>,
+    /// Content-authored relations between logical Phenomena. Relation names
+    /// carry no Core policy; `refines` and `part-of` may have different
+    /// semantics and must not be collapsed into one parent pointer.
+    pub phenomenon_relations: Vec<PhenomenonRelationSnapshot>,
     /// Content-provided time-stamped world-space observations. Core does not
     /// generate or persist them, and they imply no physics or display mode.
     pub trajectories: Vec<TrajectorySnapshot>,
+}
+
+/// A scale-local geometric presentation of one logical Phenomenon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialGeometrySnapshot {
+    pub phenomenon_id: PhenomenonId,
+    pub scale: String,
+    pub name: String,
+    pub vertices: Vec<[f64; 3]>,
+    /// Triangle indices into `vertices`, grouped in triples.
+    pub triangles: Vec<[u32; 3]>,
+}
+
+/// A content-defined relation whose participants remain logical Phenomenon
+/// identities, independent of their scale-local ECS manifestations.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhenomenonRelationSnapshot {
+    pub kind: String,
+    pub source: PhenomenonId,
+    pub target: PhenomenonId,
+    pub source_scale: String,
+    pub target_scale: String,
+    /// Optional bounded source region in the target scale's local chart.
+    pub source_region_center: Option<[f64; 3]>,
+    pub source_region_half_extent: Option<[f64; 3]>,
 }
 
 /// Persistent, content-authored state held by a mechanism instance.

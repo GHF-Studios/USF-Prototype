@@ -32,6 +32,10 @@ pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<Pr
         ProviderId::Trajectories => Some(ProviderRequest::Trajectories {
             phenomenon_id: None,
         }),
+        ProviderId::SpatialGeometry if !snapshot.spatial_geometry.is_empty() => {
+            Some(ProviderRequest::SpatialGeometry)
+        }
+        ProviderId::SpatialGeometry => None,
     }
 }
 
@@ -61,7 +65,9 @@ pub fn draw_source_controls(
     observation: &ObservationContext,
 ) {
     match request {
-        ProviderRequest::CoordinateFrame | ProviderRequest::Trajectories { .. } => {}
+        ProviderRequest::CoordinateFrame
+        | ProviderRequest::Trajectories { .. }
+        | ProviderRequest::SpatialGeometry => {}
         ProviderRequest::StoredField { field_id, address } => {
             draw_stored_field(ui, snapshot, field_id, address);
         }
@@ -315,6 +321,7 @@ pub fn source_label(request: &ProviderRequest, snapshot: &UniverseSnapshot) -> S
         ProviderRequest::PhenomenonPoints { property_id, .. }
         | ProviderRequest::PhenomenonVectors { property_id, .. } => property_label(property_id),
         ProviderRequest::Trajectories { .. } => "Trajectories".into(),
+        ProviderRequest::SpatialGeometry => "Spatial geometry".into(),
     }
 }
 

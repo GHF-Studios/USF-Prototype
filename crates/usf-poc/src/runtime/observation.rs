@@ -65,6 +65,8 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         semantic_states: semantic_state_snapshots(scale, &semantic_state, &masses),
         mechanism_states: mechanism_state_snapshots(scale, &transition),
         phenomena,
+        spatial_geometry: Vec::new(),
+        phenomenon_relations: Vec::new(),
         trajectories: super::trajectory_observation::snapshots(
             history,
             scale.label().to_string(),

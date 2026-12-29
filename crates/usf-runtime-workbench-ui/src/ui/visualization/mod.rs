@@ -4,7 +4,9 @@ pub mod provider_config;
 pub mod providers;
 pub mod representations;
 
-use crate::runtime::{InspectableValue, TrajectoryKind, TrajectorySnapshot};
+use crate::runtime::{
+    InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
+};
 use usf_core::phenomenon::PhenomenonId;
 
 /// Workbench-selected world locations at which a computed Field is sampled.
@@ -113,6 +115,7 @@ pub enum DatasetKind {
     WorldVectors,
     WorldScalars,
     Trajectories,
+    SpatialGeometry,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,6 +149,7 @@ pub struct StoredValue {
 pub struct WorldPoint {
     pub source: SourceIdentity,
     pub phenomenon_id: Option<PhenomenonId>,
+    pub scale: String,
     pub position: [f64; 3],
     /// Physical sphere radius, when supplied by the source Phenomenon.
     pub radius: Option<f64>,
@@ -173,6 +177,17 @@ pub struct Trajectory {
     pub snapshot: TrajectorySnapshot,
 }
 
+/// Generic triangulated spatial presentation supplied by accepted content.
+/// The UI owns display choices; vertices and connectivity come from the
+/// content's geometric representation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialGeometry {
+    pub snapshot: SpatialGeometrySnapshot,
+    /// Workbench-only offset used by the all-scale atlas. It does not alter
+    /// the content's scale-local coordinates.
+    pub display_offset: [f64; 3],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldGridLine {
     pub start: [f64; 3],
@@ -191,6 +206,7 @@ pub enum Dataset {
     WorldVectors(Vec<WorldSample<[f64; 3]>>),
     WorldScalars(Vec<WorldSample<f64>>),
     Trajectories(Vec<Trajectory>),
+    SpatialGeometry(Vec<SpatialGeometry>),
 }
 
 impl Dataset {
@@ -202,6 +218,7 @@ impl Dataset {
             Self::WorldVectors(_) => DatasetKind::WorldVectors,
             Self::WorldScalars(_) => DatasetKind::WorldScalars,
             Self::Trajectories(_) => DatasetKind::Trajectories,
+            Self::SpatialGeometry(_) => DatasetKind::SpatialGeometry,
         }
     }
 }

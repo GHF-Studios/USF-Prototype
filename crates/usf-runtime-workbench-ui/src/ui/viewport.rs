@@ -1,9 +1,9 @@
 use crate::runtime::UniverseSnapshot;
-pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewportComposition;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
-use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
+use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;

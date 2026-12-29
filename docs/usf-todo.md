@@ -45,7 +45,7 @@
 - [ ] Keep outer application/simulation cadence fixed while allowing content to parameterize each local solver by spatial and temporal context. Distinguish a valid local time-unit reinterpretation from a coarse temporal model that skips unresolved fast processes; the latter needs domain-specific aggregate/effective behavior, not merely a larger `dt`.
 - [ ] Keep logical/model fidelity separate from coordinate and quantity units. Observer distance, projected size, causal relevance, and interaction accessibility may choose which representation/model is demanded without changing the underlying unit interpretation.
 - [ ] Preserve the owner-clarified distinction between scale ancestry and generation effort: every scale has an ancestor chain, but an ancestor may use a pass-through generator that contributes no additional detail. A desired middle-scale result does not mean ancestry is absent; the chain can be present without every ancestor doing substantial generation work.
-- [ ] Treat finer scales as smaller scopes that can refine already-known extent and add further detail. A child view of a large cube should still describe the corresponding part of that same cube while permitting more detail; attached smaller cubes are a separate visual/geometric proof whose mass/identity semantics must be authored explicitly.
+- [x] Establish the owner-selected coarse-to-fine cube rule: moving from a cosmic cube toward S0 yields a bounded local region linked to the larger cube, with room for added detail; it does not represent the whole cosmic extent again. A logical Phenomenon may have multiple scale-local ECS manifestations; `refines` (same/related reality across scale) and `part-of` (distinct Phenomenon membership) remain distinct authored relations. Root is parentless; finer generated descendants retain an ancestry chain, with pass-through ancestors allowed.
 - [ ] Separate spatial coordinate magnitude and numerical dynamic range from nested scale membership, local resolution, and representation detail.
 - [x] Establish the POC's units, coordinate/reference frames, time convention, precision, and valid range before importing physical scenario data.
 - [ ] Verify whether the single-scale Solar System can meet its dynamics/field-sampling goals using one Scale domain with AU and `f64`; do not call this multiscale proof.
@@ -66,6 +66,20 @@
 - [x] Implement and use a non-affine local time mapping in an actual POC transition. `ScaleSpacetime` maps canonical to local time quadratically, exposes instantaneous rate and rate acceleration, rejects a host interval crossing a non-positive rate, and the nested POC integrates each local substep over its mapped duration. This is authored coordinate-time behavior, not relativistic proper time.
 - [ ] Model hierarchy/relationships beyond one root aggregate and one direct child only when another scenario demonstrates their semantics; do not turn an integer range or an octree level into USF scale by naming it so.
 - [ ] Preserve the possibility of non-spatial and future scale semantics without forcing those into the first single-scale scenario.
+
+### Cube geometry validation — active content proof
+
+- [x] Add four selectable scenarios: cosmic solid cube, cosmic fractal cube, ordinary solid cube, and ordinary fractal cube.
+- [ ] Keep cube geometry non-physical unless content explicitly adds mass or other physical meaning.
+- [x] Author box procedures, classification-shaped geometry Semantic State, Phenomena, and scale/containment links as focused Rust content modules.
+- [x] Carry a finite parent-chart region through each refinement; use pass-through ancestry rather than bypassing parent scales.
+- [x] Let one logical Phenomenon have more than one scale-local manifestation without confusing manifestation entities with distinct Phenomena.
+- [x] Render content-described geometry with a reusable workbench provider/representation; do not make a cube-specific renderer or authoritative UI sample grid.
+- [x] Keep a generic UI path open for inspecting and editing geometric properties/procedures through content-owned commands; edits must update accepted simulation state and derived layers coherently. Do not build cube-specific controls or a general edit framework without a concrete end-to-end property transition.
+- [ ] Evolve geometry editing into content-owned domain integrations. When a geometric property such as volume changes, the relevant authored rule may preserve mass and update density, preserve density and update mass, or enforce another domain constraint. The generic geometry editor must show/request the selected policy without deciding physical meaning in Core or in the renderer.
+- [x] Keep the outer host tick cadence fixed; geometry-only scenes may have no evolving state.
+- [x] In “All” scale mode, render separate labeled local charts with display-only spacing; clicking a manifestation drills into its authored scale before exposing scale-local edits.
+- [ ] Use these scenes to find the smallest useful general geometry/relationship contract. Do not pre-build a world-generation framework or widen Core beyond evidence from the slice.
 
 ## 3. Fields and reusable simulation tools
 

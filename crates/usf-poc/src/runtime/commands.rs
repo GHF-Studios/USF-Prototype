@@ -12,9 +12,8 @@ use crate::{
     orbit::mechanics::OrbitalElements,
     usf_content::{
         phenomena::point_mass::{
-            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
-            PointMassBody,
         },
         semantic_states::orbit::ELEMENTS_PROPERTY_ID,
     },
@@ -27,15 +26,14 @@ pub(super) fn apply(
     match command {
         RuntimeCommand::SetPhenomenonProperty {
             phenomenon_id,
+            scale: scale_label,
             property_id,
             value,
         } => {
-            let scale = state.scale_for_phenomenon(phenomenon_id).ok_or_else(|| {
-                RuntimeError(format!("unknown Phenomenon {}", phenomenon_id.get()))
-            })?;
+            let scale = parse_scale(state, &scale_label)?;
             let mut candidate = state
                 .point_masses(scale)
-                .expect("the Phenomenon scale is installed");
+                .ok_or_else(|| RuntimeError(format!("scale `{scale_label}` is not installed")))?;
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
                 state.replace_masses(scale, candidate, None)?;
