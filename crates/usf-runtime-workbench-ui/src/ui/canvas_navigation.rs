@@ -1,8 +1,8 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::{
-    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
-    translate_camera_rig, ViewMode, ViewState,
+    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
+    screen_delta_to_world, translate_camera_rig,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -127,10 +127,13 @@ fn advance_composite_detail(
     view.composite_scale_scroll += scroll;
     while view.composite_scale_scroll.abs() >= SCALE_SCROLL_STEP {
         let toward_finer = view.composite_scale_scroll > 0.0;
-        if crate::ui::scale_navigation::step(view, snapshot, toward_finer, aspect).is_none() {
+        let Some(active_scale) =
+            crate::ui::scale_navigation::step(view, snapshot, toward_finer, aspect)
+        else {
             view.composite_scale_scroll = 0.0;
             break;
-        }
+        };
+        view.composite_scale_floor = Some(active_scale);
         view.composite_scale_scroll += if toward_finer {
             -SCALE_SCROLL_STEP
         } else {

@@ -43,23 +43,28 @@ pub fn draw_controls(
             );
         }
         if observation.scale.is_all() {
-            // “All” includes the complete authored range. The active observer
-            // starts in the coarsest chart; semantic wheel steps enter finer
-            // mapped regions without dropping the surrounding scale geometry.
-            view.composite_scale_floor = snapshot
-                .scales
-                .iter()
-                .filter(|scale| crate::ui::scale_navigation::parse_scale_label(scale).is_some())
-                .min_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
-                .cloned();
-            if let Some(coarsest) = snapshot
-                .scales
-                .iter()
-                .filter(|scale| crate::ui::scale_navigation::parse_scale_label(scale).is_some())
-                .max_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
-            {
+            // Preserve the last selected scale when entering composite mode.
+            // If the caller entered All directly, begin at the coarsest chart.
+            let remembered_scale_is_available = view
+                .composite_scale_floor
+                .as_deref()
+                .and_then(crate::ui::scale_navigation::parse_scale_label)
+                .is_some_and(|remembered| {
+                    snapshot.scales.iter().any(|scale| {
+                        crate::ui::scale_navigation::parse_scale_label(scale) == Some(remembered)
+                    })
+                });
+            if !remembered_scale_is_available {
+                view.composite_scale_floor = snapshot
+                    .scales
+                    .iter()
+                    .filter(|scale| crate::ui::scale_navigation::parse_scale_label(scale).is_some())
+                    .max_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
+                    .cloned();
+            }
+            if let Some(active_scale) = view.composite_scale_floor.as_deref() {
                 view.composite_chart_anchor =
-                    crate::ui::scale_navigation::anchor_for_scale(view, snapshot, coarsest);
+                    crate::ui::scale_navigation::anchor_for_scale(view, snapshot, active_scale);
             }
         }
     }
