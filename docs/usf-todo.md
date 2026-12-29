@@ -8,6 +8,7 @@
 
 ## 0. Cross-layer creation and accepted transitions — active
 
+- [ ] Reconcile the Core boundary for runtime exchange. `usf-core/src/runtime.rs` is a 538-line backend-neutral contract for observation, Field sampling, view demand, commands, inspectable values, and snapshots. Earlier owner direction explicitly moved this exchange into Core so the app could depend only on Core; the proposed changeset separately requires fundamental simulation contracts to be separated from inspection/workbench integration contracts. Decide whether this is an acceptable optional Core surface/module or belongs in a downstream POC/host integration boundary before growing it further.
 - [x] Keep Fields, Semantic State, and Phenomena distinct while allowing one authored cause to affect more than one layer.
 - [x] Keep Field values/procedures separate from Phenomenon instances; a Mass Field is not a container of PointMass Phenomena.
 - [x] Keep Box Field procedure identity independent of Phenomenon identity. The accepted realization composition binds a classified Box procedure to its authored Phenomenon; the Field procedure itself describes only its chart-local geometry.
