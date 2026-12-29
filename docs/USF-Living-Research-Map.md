@@ -2986,3 +2986,10 @@ This supersedes the checked checklist claim that “All” observation itself pr
 ## Correct owner-doc wording for ordinary-fractal ancestry — 30 December 2026
 
 The checked cube-content checklist row and `crates/usf-poc/INVARIANTS.md` previously called the full chart chain “pass-through ancestry/root realizations.” Current content has chart definitions and mappings above the S0 root, but no realizations, Field procedures, Semantic State, or generation steps at S+35…S+1. The checklist and POC invariant document now distinguish the achieved chart ancestry from the still-open pass-through world-generation behavior. This is a wording correction to keep current owner docs aligned with the detailed audit above; no source behavior changed.
+
+
+## Geometry scale observation hardcodes label-derived metres — audit finding, 30 December 2026
+
+`runtime::geometry::observation::snapshot` copies the authored numeric `ScaleSpacetime.spatial_unit` into `canonical_length_per_local_unit`, but constructs the user-facing `spatial_unit` as `10^<scale label> m` and sets `canonical_spatial_unit` to `m`. The gravity `scale_contexts` path instead reports the authored `spatial_unit_name` and root domain's canonical spatial unit. Current cube scenarios happen to author powers-of-ten metres, but generic POC validation only requires positive finite spatial mappings and does not enforce that equality. A valid custom mapping can therefore be projected with a display unit that contradicts its numeric mapping, while geometry and gravity surfaces would report the same shared scale domain differently in a mixed POC.
+
+This is a current-truth issue underneath the broader unresolved label/unit model, not an independent unit-system design. The TODO's scale item now includes the observation hardcode. No source or simulation values were changed.
