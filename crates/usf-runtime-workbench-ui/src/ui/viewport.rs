@@ -297,19 +297,21 @@ pub fn publish_view_demand(
     rect: Rect,
     providers: &crate::ui::visualization::providers::ProviderRegistry,
 ) {
-    if context.scale.is_all() {
+    let chart_pose_is_publishable = if context.scale.is_all() {
         crate::ui::scale_navigation::reconcile_anchor(
             view,
             snapshot,
             rect.width() / rect.height().max(1.0),
-        );
-    }
-    context.view_demand = providers
-        .composition_requests_spatial_realization(&view.composition)
-        .then(|| {
-            let aspect = f64::from(rect.width() / rect.height().max(1.0));
-            view.view_demand(aspect, &context.scale)
-        });
+        )
+    } else {
+        true
+    };
+    context.view_demand = (chart_pose_is_publishable
+        && providers.composition_requests_spatial_realization(&view.composition))
+    .then(|| {
+        let aspect = f64::from(rect.width() / rect.height().max(1.0));
+        view.view_demand(aspect, &context.scale)
+    });
 }
 
 fn target_exists(snapshot: &UniverseSnapshot, target: &CameraTarget) -> bool {

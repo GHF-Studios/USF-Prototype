@@ -26,37 +26,39 @@ pub fn anchor_for_scale(
 }
 
 /// Recover a composite observer after its active realization was removed.
-/// Camera coordinates belonged to that realization's local chart, so they
-/// cannot be copied into an unrelated surviving chart.
-pub fn reconcile_anchor(view: &mut ViewState, snapshot: &UniverseSnapshot, aspect: f32) {
-    if view
-        .composite_chart_anchor
-        .is_some_and(|anchor| geometry_for(snapshot, anchor).is_some())
-    {
-        return;
-    }
+/// Returns false when an existing chart was lost and no valid replacement is
+/// available: the camera pose still belongs to the old chart and must not be
+/// published as an unanchored demand.
+pub fn reconcile_anchor(view: &mut ViewState, snapshot: &UniverseSnapshot, aspect: f32) -> bool {
     let floor = view
         .composite_scale_floor
         .as_deref()
         .and_then(parse_scale_label)
         .unwrap_or(i32::MIN);
+    if view.composite_chart_anchor.is_some_and(|anchor| {
+        geometry_for(snapshot, anchor).is_some_and(|geometry| {
+            parse_scale_label(&geometry.scale).is_some_and(|scale| scale >= floor)
+        })
+    }) {
+        return true;
+    }
+    let had_chart = view.composite_chart_anchor.is_some();
     let replacement = snapshot
         .spatial_geometry
         .iter()
         .filter_map(|geometry| {
             let id = geometry.realization_id?;
             let scale = parse_scale_label(&geometry.scale)?;
-            (scale >= floor).then_some((scale, id, geometry))
+            let bounds = geometry_bounds(geometry)?;
+            (scale >= floor).then_some((scale, id, bounds))
         })
         .max_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)));
-    let Some((_, id, geometry)) = replacement else {
-        view.composite_chart_anchor = None;
-        return;
+    let Some((_, id, (center, half_extent))) = replacement else {
+        return !had_chart;
     };
     view.composite_chart_anchor = Some(id);
-    if let Some((center, half_extent)) = geometry_bounds(geometry) {
-        view.focus_extent(center, length(half_extent).max(0.01), aspect.max(0.01));
-    }
+    view.focus_extent(center, length(half_extent).max(0.01), aspect.max(0.01));
+    true
 }
 
 /// Move the observer through exactly one authored chart mapping.

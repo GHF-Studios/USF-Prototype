@@ -138,8 +138,10 @@ universal policies imposed by USF Core or USF ECS.
 - A supplied chart anchor must still identify a resident realization. A stale
   anchor is rejected before scheduling generation work because the frustum
   planes belong to that removed chart; the workbench must reframe before
-  publishing another demand. Composite chart anchors are only published for
-  the all-scales view.
+  publishing another demand. If the workbench cannot find a replacement chart,
+  it withholds that view demand instead of treating the stale pose as
+  unanchored. Composite chart anchors are only published for the all-scales
+  view.
 - Every generated realization is exactly one authored adjacent-scale step
   below its parent and carries a mapping into that parent's local chart.
   Pass-through root realizations keep the full declared ancestry present even
