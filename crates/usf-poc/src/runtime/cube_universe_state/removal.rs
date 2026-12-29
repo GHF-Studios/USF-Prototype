@@ -38,7 +38,7 @@ impl CubeUniverseState {
         let mut semantic_entities = BTreeMap::new();
         let mut logical_entities = BTreeMap::new();
         let mut remaining_phenomena = BTreeSet::new();
-        let mut fields = BTreeMap::<PocScale, (usf_ecs::Entity, BoxField)>::new();
+        let mut fields = BTreeMap::<PocScale, usf_ecs::Entity>::new();
         let world = self.app.world();
         for entity in world.entities() {
             let reference = world.entity(entity);
@@ -58,7 +58,10 @@ impl CubeUniverseState {
             if let Some(phenomenon) = reference.get::<Phenomenon<Cube>, TableStorage>() {
                 logical_entities.insert(phenomenon.id(), entity);
             }
-            if let Some(field) = reference.get::<FieldRepresentation<BoxField>, TableStorage>() {
+            if reference
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .is_some()
+            {
                 let scale = reference
                     .get::<PocScaleMembership, TableStorage>()
                     .map(|membership| membership.0)
@@ -68,9 +71,7 @@ impl CubeUniverseState {
                             .map(|realization| realization.scale)
                     });
                 if let Some(scale) = scale {
-                    fields
-                        .entry(scale)
-                        .or_insert_with(|| (entity, field.representation().clone()));
+                    fields.entry(scale).or_insert(entity);
                 }
             }
         }
@@ -91,13 +92,17 @@ impl CubeUniverseState {
         }
         let mut field_updates = Vec::with_capacity(procedures_by_scale.len());
         for (scale, procedure_ids) in procedures_by_scale {
-            let (entity, field) = fields.get(&scale).ok_or_else(|| {
+            let entity = fields.get(&scale).ok_or_else(|| {
                 RuntimeError(format!(
                     "Box Field is unavailable at scale {}",
                     scale.label()
                 ))
             })?;
-            let procedures = field
+            let procedures = world
+                .entity(*entity)
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .expect("Field entity was indexed from this World")
+                .representation()
                 .procedures()
                 .filter(|procedure| !procedure_ids.contains(&procedure.id))
                 .cloned()

@@ -112,17 +112,18 @@ impl CubeUniverseState {
     fn selected_scale(&self, context: &ObservationContext) -> Option<PocScale> {
         match &context.scale {
             ScaleSelection::All => None,
-            ScaleSelection::Specific(label) => label
-                .parse::<i32>()
-                .ok()
-                .map(PocScale::new)
-                .filter(|scale| {
-                    self.definition
-                        .scales
-                        .iter()
-                        .any(|entry| entry.scale == *scale)
-                })
-                .or_else(|| self.definition.scales.first().map(|entry| entry.scale)),
+            ScaleSelection::Specific(label) => {
+                label
+                    .parse::<i32>()
+                    .ok()
+                    .map(PocScale::new)
+                    .filter(|scale| {
+                        self.definition
+                            .scales
+                            .iter()
+                            .any(|entry| entry.scale == *scale)
+                    })
+            }
             ScaleSelection::Default => self.definition.scales.first().map(|entry| entry.scale),
         }
     }

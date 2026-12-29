@@ -128,7 +128,6 @@ impl CubeViewIndex {
         let mut realization_entities = BTreeMap::new();
         let mut logical_phenomena = BTreeSet::new();
         let mut fields = BTreeMap::new();
-        let mut field_procedures = BTreeMap::new();
 
         for entity in world.entities() {
             let reference = world.entity(entity);
@@ -139,12 +138,15 @@ impl CubeViewIndex {
             if let Some(phenomenon) = reference.get::<Phenomenon<Cube>, TableStorage>() {
                 logical_phenomena.insert(phenomenon.id());
             }
-            let (Some(membership), Some(field)) = (
-                reference.get::<PocScaleMembership, TableStorage>(),
-                reference.get::<FieldRepresentation<BoxField>, TableStorage>(),
-            ) else {
+            let Some(membership) = reference.get::<PocScaleMembership, TableStorage>() else {
                 continue;
             };
+            if reference
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .is_none()
+            {
+                continue;
+            }
             // Match the POC's existing scale lookup contract: the first Field
             // attached to a scale is its canonical Field. A future composition
             // with multiple same-scale Fields needs explicit ownership IDs.
@@ -152,20 +154,31 @@ impl CubeViewIndex {
                 continue;
             }
             fields.insert(membership.0, entity);
-            for procedure in field.representation().procedures() {
-                field_procedures.insert((membership.0, procedure.id.clone()), procedure.clone());
-            }
         }
 
-        let procedures = realizations
-            .iter()
-            .filter_map(|(id, realization)| {
-                field_procedures
-                    .get(&(realization.scale, realization.procedure_id.clone()))
-                    .cloned()
-                    .map(|procedure| (*id, procedure))
-            })
-            .collect();
+        let mut realization_ids_by_procedure =
+            BTreeMap::<PocScale, BTreeMap<String, RealizationId>>::new();
+        for (&id, realization) in &realizations {
+            realization_ids_by_procedure
+                .entry(realization.scale)
+                .or_default()
+                .insert(realization.procedure_id.clone(), id);
+        }
+        let mut procedures = BTreeMap::new();
+        for (&scale, &entity) in &fields {
+            let Some(ids_by_procedure) = realization_ids_by_procedure.get(&scale) else {
+                continue;
+            };
+            let reference = world.entity(entity);
+            let field = reference
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .expect("Field entity was indexed from this World");
+            for procedure in field.representation().procedures() {
+                if let Some(id) = ids_by_procedure.get(&procedure.id) {
+                    procedures.insert(*id, procedure.clone());
+                }
+            }
+        }
 
         Self {
             realizations,

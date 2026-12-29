@@ -84,7 +84,7 @@ fn observation_projection(
     let selected = selected_scales.iter().copied().collect::<BTreeSet<_>>();
     let mut geometry_snapshots = Vec::new();
     let mut semantic_states = BTreeMap::new();
-    let mut fields = BTreeMap::new();
+    let mut contributions_by_scale = BTreeMap::new();
     let mut parents: BTreeMap<RealizationId, BTreeSet<PhenomenonId>> = BTreeMap::new();
     for relation in phenomenon_relations
         .iter()
@@ -161,7 +161,11 @@ fn observation_projection(
             reference.get::<PocScaleMembership, TableStorage>(),
             reference.get::<FieldRepresentation<BoxField>, TableStorage>(),
         ) {
-            fields.insert(membership.0, field.representation().clone());
+            if selected.contains(&membership.0) {
+                contributions_by_scale
+                    .entry(membership.0)
+                    .or_insert_with(|| contribution_snapshot(field.representation(), membership.0));
+            }
         }
     }
 
@@ -239,11 +243,7 @@ fn observation_projection(
         .collect();
     let contributions = selected_scales
         .iter()
-        .filter_map(|scale| {
-            fields
-                .get(scale)
-                .map(|field| contribution_snapshot(field, *scale))
-        })
+        .filter_map(|scale| contributions_by_scale.get(scale).cloned())
         .collect();
 
     (

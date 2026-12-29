@@ -49,7 +49,7 @@ impl CubeUniverseState {
         property_id: &str,
         value: InspectableValue,
     ) -> Result<(), RuntimeError> {
-        let field = field_instance(self.app.world(), scale).ok_or_else(|| {
+        let field_entity = field_entity(&self.app.world(), scale).ok_or_else(|| {
             RuntimeError(format!(
                 "Box Field is unavailable at scale {}",
                 scale.label()
@@ -74,8 +74,6 @@ impl CubeUniverseState {
                 "geometry realization identity mismatch".into(),
             ));
         }
-        let field_entity = field_entity(&self.app.world(), scale)
-            .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?;
         let semantic_entity =
             semantic_entity(&self.app.world(), realization_id).ok_or_else(|| {
                 RuntimeError(format!(
@@ -98,11 +96,18 @@ impl CubeUniverseState {
                     .map(|child| child.procedure_id.clone())
             })
             .collect::<BTreeSet<_>>();
-        let mut procedures = field
-            .procedures()
-            .filter(|procedure| !descendant_procedure_ids.contains(&procedure.id))
-            .cloned()
-            .collect::<Vec<_>>();
+        let mut procedures = {
+            let world = self.app.world();
+            world
+                .entity(field_entity)
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?
+                .representation()
+                .procedures()
+                .filter(|procedure| !descendant_procedure_ids.contains(&procedure.id))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let procedure = procedures
             .iter_mut()
             .find(|procedure| procedure.id == realization.procedure_id)

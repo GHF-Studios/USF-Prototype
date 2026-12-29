@@ -75,14 +75,19 @@ impl CubeUniverseState {
         if additions.is_empty() {
             return Ok(());
         }
-        let field = self
+        let mut procedures = self
             .app
             .world()
             .entity(field_entity)
             .get::<FieldRepresentation<BoxField>, TableStorage>()
-            .map(|field| field.representation().clone())
+            .map(|field| {
+                field
+                    .representation()
+                    .procedures()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let mut procedures = field.procedures().cloned().collect::<Vec<_>>();
         let added_realizations = additions
             .iter()
             .map(|addition| addition.realization)
