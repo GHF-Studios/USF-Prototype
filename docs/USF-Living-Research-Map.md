@@ -3230,6 +3230,8 @@ The POC's cube-specific host implementation is now `runtime/cube.rs` with helper
 
 The Phenomena page's hierarchy projection, browser rendering, filtering, selection/removal controls, and association diagnostics now live in page-private `phenomena/hierarchy.rs`; `PhenomenaPage` retains the module's state alongside its shared viewport and inspector. This moves the complete hierarchy interaction slice together without turning it into a generic hierarchy framework or changing displayed association semantics.
 
+Semantic State detail projection, subject display, recursive value rendering, and edit-command construction now live in `semantic_state/inspector.rs`; the page still owns selection, camera interaction, pane composition, and command submission. This keeps the accepted-value editor downstream of the observation/command path.
+
 The Field browser now has its own page-private `fields/browser.rs` module, owning stored/computed source selection, the Fields/Contributions navigator, and contribution-removal requests. The parent `FieldsPage` retains viewport composition and the inspector pane; the browser returns an explicit selection-change signal so the page can refresh its dependent view state without cloning the selected source each frame. This is a responsibility move with unchanged command/observation ownership.
 
 Page-specific Phenomenon detail rendering, selection framing, property editing, and reference display now live in `phenomena/inspector.rs`. The page delegates the inspector pane while retaining viewport composition and drawing. The property-control renderer remains re-exported internally because the runtime command panel also uses it; this is shared UI behavior, not POC/Core authority.
