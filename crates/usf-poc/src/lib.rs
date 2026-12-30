@@ -1,6 +1,5 @@
 mod ecs_integration;
-pub mod geometry;
-mod math;
+pub mod math;
 mod orbit;
 mod runtime;
 pub mod spacetime;

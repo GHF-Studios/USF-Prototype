@@ -1,7 +1,7 @@
 //! One covariant H³ gravity transition driven by the H³ acceleration Field.
 
 use crate::{
-    geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
+    math::geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
     usf_content::fields::hyperbolic_gravity::{HyperbolicGravityField, HyperbolicMassProcedure},
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel, phenomenon::PhenomenonId};

@@ -4,7 +4,7 @@
 //! manifold into the existing `Vec3` model.
 
 use crate::{
-    geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
+    math::geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
     usf_content::{
         fields::hyperbolic_gravity::HyperbolicGravityField,
         kernels::hyperbolic_gravity::{HyperbolicGravityInputs, HyperbolicGravityKernel},

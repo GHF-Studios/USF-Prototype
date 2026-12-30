@@ -1,6 +1,6 @@
 //! Continuous acceleration Field for point masses on static H³.
 
-use crate::geometry::hyperbolic3::{H3Body, H3Error, H3Point, H3Tangent, Hyperbolic3};
+use crate::math::geometry::hyperbolic3::{H3Body, H3Error, H3Point, H3Tangent, Hyperbolic3};
 use usf_core::{field::Field, phenomenon::PhenomenonId};
 
 /// A point-mass procedure used to evaluate the H³ gravitational Field.
