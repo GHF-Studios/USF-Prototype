@@ -597,7 +597,7 @@ fn draw_universe_browse(
     selection: &mut SelectionState,
     ui: &mut egui::Ui,
 ) {
-    crate::ui::browser::Browser::new("universe_browse").show(ui, |ui| {
+    crate::ui::browser::Browser::new("universe_browse").scroll(ui, |ui| {
         ui.label("Scale");
         egui::ComboBox::from_id_salt("universe_scale")
             .selected_text(match &observation.scale {

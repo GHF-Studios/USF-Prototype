@@ -3,12 +3,10 @@ use crate::{
     usf_content::gravity::PocGravityScaleContent,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
-        classifiers::orbit::OrbitalClassifierDefinition,
-        fields::mass::{MassContribution, MassField},
+        fields::mass::MassContribution,
         gravity_model::{GravityError, GravitySettings},
         kernels::scale_gravity::ScaleGravityKernel,
-        phenomena::point_mass::PointMass,
-        semantic_states::{orbit::OrbitalSemanticStateInstance, spherical_mass},
+        semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
 use usf_core::definition::DefinitionInventory;
@@ -215,10 +213,6 @@ impl PocUniverseDefinition {
             .find(|content| content.scale == scale)
     }
 
-    pub fn initial_mass_procedures(&self) -> Vec<MassContribution> {
-        self.initial_mass_procedures_at(self.default_scale())
-    }
-
     pub fn initial_mass_procedures_at(&self, scale: PocScale) -> Vec<MassContribution> {
         self.scale_content(scale)
             .into_iter()
@@ -245,40 +239,10 @@ impl PocUniverseDefinition {
         })
     }
 
-    pub fn settings(&self) -> GravitySettings {
-        self.settings_at(self.default_scale())
-    }
-
     pub fn settings_at(&self, scale: PocScale) -> GravitySettings {
         self.scale_content(scale)
             .expect("POC scale domain exists")
             .gravity
-    }
-
-    pub fn mass_classifier(&self) -> crate::usf_content::classifiers::mass::MassClassifier {
-        self.mass_classifier_at(self.default_scale())
-    }
-
-    pub fn mass_classifier_at(
-        &self,
-        scale: PocScale,
-    ) -> crate::usf_content::classifiers::mass::MassClassifier {
-        self.scale_content(scale)
-            .expect("POC scale domain exists")
-            .classifiers
-            .mass
-            .clone()
-    }
-
-    pub fn orbital_classifier(&self) -> OrbitalClassifierDefinition {
-        self.orbital_classifier_at(self.default_scale())
-    }
-
-    pub fn orbital_classifier_at(&self, scale: PocScale) -> OrbitalClassifierDefinition {
-        self.scale_content(scale)
-            .expect("POC scale domain exists")
-            .classifiers
-            .orbital
     }
 
     pub fn initial_semantic_state_at(&self, scale: PocScale) -> OrbitalSemanticStateInstance {
@@ -297,33 +261,13 @@ impl PocUniverseDefinition {
     /// is their inspection view, not a second registration mechanism.
     pub fn inventory(&self) -> DefinitionInventory {
         let mut inventory = DefinitionInventory::default();
-        if !self.content.gravity_scales.is_empty() {
-            inventory.phenomenon_types.push(PointMass::definition());
-            inventory.fields.extend([
-                MassField::definition(),
-                crate::usf_content::fields::gravity::GravitationalField::definition(),
-            ]);
-            inventory.kernels.extend([
-                crate::usf_content::kernels::gravity::definition(),
-                crate::usf_content::kernels::n_body_gravity::definition(),
-                crate::usf_content::kernels::kepler_pair_evolution::definition(),
-            ]);
-            if self
-                .content
-                .gravity_scales
-                .iter()
-                .any(|scale| scale.kernels.relate_scale.is_some())
-            {
-                inventory.kernels.push(ScaleGravityKernel::definition());
-            }
-            inventory.classifiers.extend([
-                crate::usf_content::classifiers::mass::definition(),
-                crate::usf_content::classifiers::orbit::OrbitalClassifier::definition(),
-            ]);
-            inventory.semantic_states.extend([
-                spherical_mass::definition(),
-                crate::usf_content::semantic_states::orbit::OrbitalClassification::definition(),
-            ]);
+        if let Some(scale_content) = self.content.gravity_scales.first() {
+            let gravity = scale_content.inventory();
+            inventory.phenomenon_types.extend(gravity.phenomenon_types);
+            inventory.fields.extend(gravity.fields);
+            inventory.kernels.extend(gravity.kernels);
+            inventory.classifiers.extend(gravity.classifiers);
+            inventory.semantic_states.extend(gravity.semantic_states);
         }
         if let Some(geometry) = &self.content.geometry {
             let geometry = geometry.inventory();
@@ -332,6 +276,15 @@ impl PocUniverseDefinition {
             inventory.kernels.extend(geometry.kernels);
             inventory.classifiers.extend(geometry.classifiers);
             inventory.semantic_states.extend(geometry.semantic_states);
+        }
+        if self.content.gravity_scales.iter().any(|scale| {
+            scale.kernels.relate_scale.is_some()
+                && !inventory
+                    .kernels
+                    .iter()
+                    .any(|definition| definition.id == ScaleGravityKernel::DEFINITION_ID)
+        }) {
+            inventory.kernels.push(ScaleGravityKernel::definition());
         }
         inventory
     }

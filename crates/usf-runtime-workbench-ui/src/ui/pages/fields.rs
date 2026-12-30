@@ -532,7 +532,7 @@ impl FieldsPage {
             None
         };
         let render_view = all_scale_composition.as_ref().unwrap_or(view);
-        let errors = draw_field_composition(
+        let errors = canvas::draw_composition(
             painter,
             response.rect,
             render_view,
@@ -540,7 +540,8 @@ impl FieldsPage {
             observation,
             state,
             providers,
-        );
+        )
+        .errors;
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -640,18 +641,6 @@ fn computed_choices(
                 })
         })
         .collect()
-}
-
-fn draw_field_composition(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    view: &ViewState,
-    snapshot: &UniverseSnapshot,
-    observation: &ObservationContext,
-    state: &dyn RuntimeAccess,
-    providers: &ProviderRegistry,
-) -> Vec<String> {
-    canvas::draw_composition(painter, rect, view, snapshot, observation, state, providers).errors
 }
 
 fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {

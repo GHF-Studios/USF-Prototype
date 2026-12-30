@@ -1,4 +1,4 @@
-use usf_poc::usf_content::scenarios::PocScenario;
+use usf_poc::PocScenario;
 use usf_runtime_workbench_ui::ui::{self, WorkbenchScenario};
 
 fn main() {

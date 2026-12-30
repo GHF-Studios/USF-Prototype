@@ -14,6 +14,7 @@ use crate::{
         semantic_states::orbit::OrbitalClassification,
     },
 };
+use usf_core::definition::DefinitionInventory;
 
 /// Authored participants and mechanisms interpreted within one scale domain.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +29,40 @@ pub struct PocGravityScaleContent {
     /// coordinator chooses between the declared evolution kernels according
     /// to the accepted classification and source set.
     pub kernels: PocGravityKernels,
+}
+
+impl PocGravityScaleContent {
+    /// Definition metadata for the gravity content this scale composes.
+    /// Runtime selection and retained mechanism state are observed separately.
+    pub(crate) fn inventory(&self) -> DefinitionInventory {
+        let mut inventory = DefinitionInventory::default();
+        inventory
+            .phenomenon_types
+            .push(crate::usf_content::phenomena::point_mass::PointMass::definition());
+        inventory.fields.extend([
+            crate::usf_content::fields::mass::MassField::definition(),
+            crate::usf_content::fields::gravity::GravitationalField::definition(),
+        ]);
+        inventory.kernels.extend([
+            crate::usf_content::kernels::gravity::definition(),
+            crate::usf_content::kernels::n_body_gravity::definition(),
+            crate::usf_content::kernels::kepler_pair_evolution::definition(),
+        ]);
+        if self.kernels.relate_scale.is_some() {
+            inventory
+                .kernels
+                .push(crate::usf_content::kernels::scale_gravity::ScaleGravityKernel::definition());
+        }
+        inventory.classifiers.extend([
+            crate::usf_content::classifiers::mass::definition(),
+            crate::usf_content::classifiers::orbit::OrbitalClassifier::definition(),
+        ]);
+        inventory.semantic_states.extend([
+            crate::usf_content::semantic_states::spherical_mass::definition(),
+            crate::usf_content::semantic_states::orbit::OrbitalClassification::definition(),
+        ]);
+        inventory
+    }
 }
 
 /// Concrete mechanisms composed into one gravity scale. This is intentionally

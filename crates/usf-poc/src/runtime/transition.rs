@@ -8,6 +8,7 @@ use crate::{
         fields::mass::MassContribution,
         gravity::PocGravityKernels,
         gravity_model::GravitySettings,
+        kernels::gravity::mass_procedure_from_semantic,
         phenomena::point_mass::PointMassBody,
         semantic_states::{
             orbit::OrbitalSemanticStateInstance,
@@ -376,7 +377,7 @@ fn classify_body(
     body: &PointMassBody,
     classifier: &mut MassClassifier,
 ) -> Result<(MassContribution, SphericalMass), OrbitalTransitionError> {
-    let procedure = MassContribution::from_spherical_mass(body.id(), body.state());
+    let procedure = mass_procedure_from_semantic(body.id(), body.state());
     let classified = classifier
         .classify(&procedure)
         .ok_or(OrbitalTransitionError::Gravity(

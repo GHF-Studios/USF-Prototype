@@ -5,6 +5,7 @@ mod orbit;
 mod runtime;
 pub mod spacetime;
 pub use runtime::PocUniverseState;
+pub use usf_content::scenarios::PocScenario;
 mod transition_error;
 pub mod usf_content;
 
