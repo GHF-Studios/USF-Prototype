@@ -1,5 +1,5 @@
 //! Workbench controls for choosing and configuring provider data sources.
-use super::providers::{ProviderId, ProviderRequest};
+use super::providers::ProviderRequest;
 use super::{DatasetKind, FieldSamplingLayout, SamplingPlane};
 use crate::runtime::{FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot};
 use eframe::egui;
@@ -28,15 +28,28 @@ pub fn coordinate_frame_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRe
 }
 
 pub fn phenomenon_point_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
-    default_phenomenon_request(ProviderId::PhenomenonPoints, snapshot)
-        .map(|request| vec![(source_label(&request, snapshot), request)])
-        .unwrap_or_default()
+    let Some(property_id) = observed_vector_properties(snapshot).into_iter().next() else {
+        return Vec::new();
+    };
+    let request = ProviderRequest::PhenomenonPoints {
+        property_id,
+        phenomenon_id: None,
+    };
+    vec![(source_label(&request, snapshot), request)]
 }
 
 pub fn phenomenon_vector_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
-    default_phenomenon_request(ProviderId::PhenomenonVectors, snapshot)
-        .map(|request| vec![(source_label(&request, snapshot), request)])
-        .unwrap_or_default()
+    let mut properties = observed_vector_properties(snapshot).into_iter();
+    let (Some(position_property_id), Some(property_id)) = (properties.next(), properties.next())
+    else {
+        return Vec::new();
+    };
+    let request = ProviderRequest::PhenomenonVectors {
+        position_property_id,
+        property_id,
+        phenomenon_id: None,
+    };
+    vec![(source_label(&request, snapshot), request)]
 }
 
 pub fn computed_vector_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
@@ -76,25 +89,6 @@ fn field_choices(snapshot: &UniverseSnapshot, kind: DatasetKind) -> Vec<(String,
             (request.kind() == kind).then(|| (field.name.clone(), request))
         })
         .collect()
-}
-
-fn default_phenomenon_request(
-    id: ProviderId,
-    snapshot: &UniverseSnapshot,
-) -> Option<ProviderRequest> {
-    let vectors = observed_vector_properties(snapshot);
-    match id {
-        ProviderId::PhenomenonPoints => Some(ProviderRequest::PhenomenonPoints {
-            property_id: vectors.first()?.clone(),
-            phenomenon_id: None,
-        }),
-        ProviderId::PhenomenonVectors => Some(ProviderRequest::PhenomenonVectors {
-            position_property_id: vectors.first()?.clone(),
-            property_id: vectors.get(1)?.clone(),
-            phenomenon_id: None,
-        }),
-        _ => None,
-    }
 }
 
 pub fn field_request(field: &FieldSnapshot) -> Option<ProviderRequest> {
