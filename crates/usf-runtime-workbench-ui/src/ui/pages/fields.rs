@@ -634,10 +634,14 @@ fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
             field.id == *field_id && field.entries.iter().any(|entry| entry.address == *address)
         }),
         SourceChoice::Computed {
-            field_id, address, ..
-        } => snapshot
-            .fields
-            .iter()
-            .any(|field| field.id == *field_id && field.scale == *address),
+            value_kind,
+            field_id,
+            address,
+        } => snapshot.fields.iter().any(|field| {
+            field.id == *field_id
+                && field.scale == *address
+                && provider_config::computed_field_value_kind(&field.value_type)
+                    == Some(*value_kind)
+        }),
     }
 }

@@ -11,7 +11,7 @@ pub(super) fn apply(
     state: &mut PocUniverseState,
     command: RuntimeCommand,
 ) -> Result<RuntimeCommandOutcome, RuntimeError> {
-    if geometry_owns_command(state, &command) {
+    if cube_owns_command(state, &command) {
         return super::cube_runtime::commands::apply(state, command);
     }
     if state.definition.gravity_scale_domains().next().is_some() {
@@ -23,7 +23,7 @@ pub(super) fn apply(
     }
 }
 
-fn geometry_owns_command(state: &PocUniverseState, command: &RuntimeCommand) -> bool {
+fn cube_owns_command(state: &PocUniverseState, command: &RuntimeCommand) -> bool {
     state.definition.content().geometry.is_some()
         && match command {
             RuntimeCommand::CreatePhenomenon { type_id, .. } => {

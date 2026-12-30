@@ -3170,6 +3170,8 @@ Built-in and custom viewport providers now use the same descriptor-owned control
 
 `FieldsPage::SourceChoice::Computed` now stores the supported `ComputedFieldValueKind`, rather than a generic `ProviderId` constrained by two `unreachable!` branches. Request type, representation label, and default representation follow that kind directly. The broader runtime exchange still exposes `FieldSnapshot.value_type` as a display string, so the workbench still infers its currently supported vector/scalar/occupancy cases from type names. A typed Field-display capability remains an open contract question; this cleanup does not add one to Core.
 
+The focused review raised a Boolean-sample concern, but source inspection disproved it: the POC's Box Field sampling adapter already converts its Boolean result to a scalar occupancy value before it enters the Core observation exchange. No resolver change is needed, and the host-inspection enum intentionally does not carry a Boolean variant. The review did identify a real stale-selection case: an existing computed selection remains valid only while its current snapshot value type still maps to the stored kind. That validity check now includes the kind, and stays in the workbench presentation boundary.
+
 The workspace compile passed after these source changes. No tests were added or run. The Fields and Phenomena pages remain large coordinators with independently identifiable source-selection, inspection, selection, framing, and command policies; extraction is tracked only where it can preserve a real ownership seam rather than merely redistribute lines.
 
 
