@@ -16,6 +16,6 @@ pub use shapes::{Cuboid3, OrientedBox3, OrientedRectangle3, Sphere3};
 pub mod cube_surface;
 pub use cube_surface::{
     CubeFace, CubeSurfaceAddress, CubeSurfaceGrid, CubeSurfaceGridInput, CubeSurfacePatch,
-    CubeSurfaceTile,
+    CubeSurfaceTile, VisibleCubeSurfacePatch,
 };
 pub mod hyperbolic3;

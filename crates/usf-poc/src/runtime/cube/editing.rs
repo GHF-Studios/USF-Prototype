@@ -139,10 +139,7 @@ impl PocUniverseState {
         }
         .mesh()
         .expect("validated Box procedure has finite positive extents");
-        let mesh = GeometryMesh {
-            vertices: mesh.vertices.into_iter().map(|vertex| vertex.0).collect(),
-            triangles: mesh.triangles,
-        };
+        let mesh = crate::usf_content::capabilities::mesh::Mesh(mesh);
         let mut next_topology = self
             .app
             .world()
@@ -167,7 +164,7 @@ impl PocUniverseState {
                 .is_some();
             let mesh_ready = world
                 .entity(realization_entity)
-                .get::<GeometryMesh, TableStorage>()
+                .get::<crate::usf_content::capabilities::mesh::Mesh, TableStorage>()
                 .is_some();
             let semantic_ready = world
                 .entity(semantic_entity)
@@ -189,7 +186,7 @@ impl PocUniverseState {
             );
             *world
                 .entity_mut(realization_entity)
-                .get_mut::<GeometryMesh, TableStorage>()
+                .get_mut::<crate::usf_content::capabilities::mesh::Mesh, TableStorage>()
                 .expect("preflight found geometry mesh") = mesh;
             *world
                 .entity_mut(semantic_entity)

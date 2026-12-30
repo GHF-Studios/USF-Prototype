@@ -1,12 +1,12 @@
 use crate::{
     math::Vec3,
-    usf_content::{geometry::cube::CubeGeometry, scales::PocScale},
+    usf_content::{capabilities::mesh::Mesh, geometry::cube::CubeGeometry, scales::PocScale},
 };
 use usf_core::{
-    definition::{DefinitionProperty, PhenomenonTypeDefinition},
     PhenomenonId, RealizationId, SpatialChartId,
+    definition::{DefinitionProperty, PhenomenonTypeDefinition},
 };
-use usf_ecs::{semantic::PhenomenonKind, Component};
+use usf_ecs::{Component, semantic::PhenomenonKind};
 
 pub const TYPE_ID: &str = "geometry.cube";
 
@@ -20,12 +20,6 @@ pub struct CubeName(pub String);
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct CubeRealizationName(pub String);
-
-#[derive(Component, Clone, Debug, PartialEq)]
-pub struct GeometryMesh {
-    pub vertices: Vec<[f64; 3]>,
-    pub triangles: Vec<[u32; 3]>,
-}
 
 /// A computational instance of a logical Cube in one scale-local chart.
 /// Geometry and accepted semantic state belong to this realization, not to
@@ -46,7 +40,7 @@ pub struct RealizationSubject(pub RealizationId);
 pub fn manifestation(
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
-) -> (CubeRealizationName, GeometryMesh) {
+) -> (CubeRealizationName, Mesh) {
     let geometry = CubeGeometry {
         center: crate::Point3(geometry.center),
         half_extent: Vec3(geometry.half_extent),
@@ -54,13 +48,7 @@ pub fn manifestation(
     let mesh = geometry
         .mesh()
         .expect("accepted solid geometry has finite positive extents");
-    (
-        CubeRealizationName(name),
-        GeometryMesh {
-            vertices: mesh.vertices.into_iter().map(|vertex| vertex.0).collect(),
-            triangles: mesh.triangles,
-        },
-    )
+    (CubeRealizationName(name), Mesh(mesh))
 }
 
 pub fn definition() -> PhenomenonTypeDefinition {

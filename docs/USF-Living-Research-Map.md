@@ -3668,12 +3668,12 @@ mechanism meaning inaccurate and gave presentation preparation a USF Kernel
 identity. At this checkpoint, the rule had been moved to `usf-content/geometry/`
 as `CubeSurfacePartition`, and `CubeContent` no longer advertised it as a
 simulation Kernel. That placement was later superseded by the reusable
-`math::geometry::CubeSurfaceGrid` source API. Shape content now supplies Cube
-geometry data; runtime still chooses view demand, frustum filtering, chart IDs,
-and residency. The geometric patch is planar, while runtime constructs a
-separate finite mapping-depth envelope that preserves the prior 0.005 depth
-policy. This is the current boundary; it still does not establish curved-surface
-partitioning or crack-free nested rendering.
+`math::geometry::CubeSurfaceGrid` source API. The current refinement boundary
+is recorded in “Math substrate versus authored geometry policy” below: math
+partitions and frustum-filters patches, Cube content authors grid density and
+aperture depth, and runtime owns chart IDs and residency. The planar patch and
+its finite mapping envelope remain distinct. This still does not establish
+curved-surface partitioning or crack-free nested rendering.
 
 ## Canonical and resident chart identity ownership — 30 December 2026
 
@@ -3831,3 +3831,57 @@ affine operations are authored APIs with no glam type leakage. These changes
 demonstrate concrete breadth, not a finished math standard library: dimensions,
 integration families, additional root solvers, spatial structures, and
 function composition remain candidates pending real consumers.
+
+
+## Math substrate versus authored geometry policy — 30 December 2026
+
+The cube refinement path now makes the `src/math` / `usf-content` split
+concrete. `math::geometry::CubeSurfaceGrid` partitions a cube face and can
+return only patches whose finite mapping region intersects a supplied
+frustum. It knows geometric addresses and transforms, not scales, entities,
+chart IDs, or residency. `CubeSurfaceRefinement` lives beside `CubeGeometry`
+in `usf-content/geometry/Cube.geometry.rs`; `CubeContent` carries its authored
+tile count and aperture depth. Runtime reads that choice, resolves the child
+scale and chart identity, and publishes view residency. It no longer chooses
+`10 × 10` or owns the geometric intersection loop.
+
+This is the working file-organization rule: `src/math` contains reusable
+mathematical types and algorithms that can be used without choosing a physical
+meaning; a focused `Name.geometry.rs` content file gives a named POC geometry
+its authored representation and policy, and Fields, Classifiers, Semantic
+States, Phenomena, and Kernels own their domain meanings and laws. The
+`usf-content` directory is not intended to duplicate the generic math
+inventory. Its visible inventory is small because the POC currently authors a
+cube proof, spherical mass/gravity, and a small set of scenarios, not because
+all future math helpers belong there.
+
+Open work remains: `CubeSurfaceGrid` is still a cube-specific reusable
+algorithm rather than a general hierarchy contract; the runtime chunk service
+still owns ancestry retention, patch chart-ID allocation, and residency; and
+the spherical-mass index has a separate octree with mass-specific aggregates.
+Do not unify those by name alone. A reusable spatial hierarchy should be
+extracted only when its address, split, traversal, and update semantics fit
+both a concrete Field query and a concrete world-partition use without moving
+mass law or runtime lifecycle into the math library.
+
+## Mesh capabilities expose geometry without turning partitions into Phenomena — 30 December 2026
+
+The POC now has two focused authored units in `usf-content/capabilities/`.
+`Mesh.capability.rs` defines a reusable `Mesh` ECS component wrapping the
+math-owned `TriangleMesh3`; the vertices and index topology are no longer
+duplicated in Cube-specific component storage. `MeshPartition.capability.rs`
+defines an operation contract and `MeshPartition<Address>` result for finite,
+addressable regions mapped into a parent chart. `CubeGeometry` implements that
+contract using the math-owned `CubeSurfaceGrid`; Cube content supplies the
+tile/aperture policy, and runtime supplies the frustum and adjacent scale ratio
+then owns chart identity and residency.
+
+This gives `usf-content` meaningful reusable units without making it a copy of
+the generic math inventory. A returned partition remains geometric data; it
+does not imply a new Phenomenon, Semantic State, or durable subregion. Such a
+meaning would require authored identity and lifecycle. The use of “capability”
+here names an available representation/operation, while “mechanism” remains
+an unresolved broader USF term; do not silently assume every capability is a
+Kernel or that a capability must be an ECS entity. Sphere has geometric data
+but no mesh-partition implementation yet, so the content inventory remains
+deliberately evidence-based rather than padded with placeholder units.

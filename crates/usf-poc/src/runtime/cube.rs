@@ -30,6 +30,7 @@ use field_sampling::parse_scale;
 use observation::{field_entity, logical_phenomenon_entity, realization_entity, semantic_entity};
 
 use usf_core::{
+    Classifier,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     runtime::{
@@ -38,20 +39,19 @@ use usf_core::{
         RuntimeCommand, RuntimeCommandOutcome, RuntimeError, ScaleSelection, SemanticStateSnapshot,
         SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
-    Classifier,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::usf_content::{
+    capabilities::mesh::Mesh,
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
     geometry_content::CubeContent,
     phenomena::cube::{
-        self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
-        RealizationSubject,
+        self, Cube, CubeName, CubeRealization, CubeRealizationName, RealizationSubject,
     },
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
@@ -115,7 +115,7 @@ fn prepare_cube_realization(
     CubeRealization,
     solid_geometry::SolidGeometryState,
     CubeRealizationName,
-    GeometryMesh,
+    Mesh,
 ) {
     let accepted = classifier.classify(procedure);
     let (name, mesh) = cube::manifestation(name, accepted.state());

@@ -1,9 +1,11 @@
-//! Rust module tree for the POC's authored concept units.
+//! Rust module tree for the POC's authored concept units and capabilities.
 //!
-//! This source-side module glue includes only typed concept files from the
-//! sibling `usf-content/` directory. POC implementation helpers live beside
-//! this module under `src/`.
+//! Files in the sibling `usf-content/` directory are ordinary, statically
+//! compiled Rust modules included here as focused code assets. They are not
+//! runtime-loaded plugins or a separate language. POC implementation helpers
+//! live beside this module under `src/`.
 
+pub mod capabilities;
 pub mod classifiers;
 pub mod fields;
 pub mod geometry;

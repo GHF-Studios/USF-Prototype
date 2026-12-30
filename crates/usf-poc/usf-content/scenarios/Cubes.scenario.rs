@@ -1,5 +1,6 @@
 use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
+use crate::usf_content::geometry::cube::CubeSurfaceRefinement;
 use crate::usf_content::geometry_content::{CubeContent, CubeRealizationDefinition};
 use crate::usf_content::scales::{PocScale, PocScaleDomain, ScaleSpacetime};
 use crate::usf_content::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
@@ -39,6 +40,8 @@ fn content() -> (Vec<PocScaleDomain>, CubeContent) {
             classifier: BoxClassifier,
             root,
             finest_scale,
+            surface_refinement: CubeSurfaceRefinement::new(10, 0.005)
+                .expect("authored cube refinement values are valid"),
         },
     )
 }

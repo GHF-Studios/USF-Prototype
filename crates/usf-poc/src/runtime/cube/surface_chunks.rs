@@ -1,22 +1,15 @@
 use super::*;
 use crate::{
-    math::geometry::{
-        cube_surface::{CubeSurfaceAddress, CubeSurfaceGrid},
-        Frustum3, TriangleMesh3,
-    },
+    math::geometry::{Frustum3, TriangleMesh3, cube_surface::CubeSurfaceAddress},
     usf_content::geometry::cube::CubeGeometry,
 };
 use std::collections::BTreeMap;
 use usf_core::{
+    SpatialChartId,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
-    SpatialChartId,
 };
-
-// The chart mapping needs a finite depth envelope for navigation through a
-// surface aperture; the shape patch itself remains a zero-thickness rectangle.
-const APERTURE_HALF_DEPTH_IN_CHILD_UNITS: f64 = 0.005;
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
 /// procedures, semantic state, or canonical world-generation results.
@@ -90,8 +83,9 @@ pub(crate) fn service_view(
         }
         None => None,
     };
-    let root = state.cube_content().root.clone();
-    let finest_scale = state.cube_content().finest_scale;
+    let cube_content = state.cube_content().clone();
+    let root = cube_content.root.clone();
+    let finest_scale = cube_content.finest_scale;
     let root_procedure =
         root_procedure(&state.app.world(), root.id, root.scale, &root.procedure.id);
     let Some(root_procedure) = root_procedure else {
@@ -136,6 +130,7 @@ pub(crate) fn service_view(
         &base.existing_chart_ids,
         &mut next_patch_chart_id,
         base.parent.as_ref(),
+        cube_content.surface_refinement,
     )?;
     let mut next = CubeSurfaceResidency {
         patches: base.retained_patches,
@@ -256,6 +251,7 @@ fn build_child_patches(
     existing_chart_ids: &BTreeMap<CubeSurfaceAddress, SpatialChartId>,
     next_patch_chart_id: &mut Option<u64>,
     parent: Option<&ParentPatch>,
+    refinement: crate::usf_content::geometry::cube::CubeSurfaceRefinement,
 ) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
     let frustum = Frustum3::from_coefficients(demand.planes)
         .ok_or_else(|| RuntimeError("view demand contains an invalid frustum plane".into()))?;
@@ -298,34 +294,23 @@ fn build_child_patches(
             parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
         ),
     };
-    let grid = CubeSurfaceGrid::new(10)
-        .ok_or_else(|| RuntimeError("cube surface grid needs a positive tile count".into()))?;
-    let candidates = geometry
-        .surface_patches(
-            grid,
-            parent.map(|parent| parent.address.clone()),
-            child_units_in_parent,
-        )
+    let candidates = crate::usf_content::capabilities::mesh_partition::MeshPartitionCapability::visible_partitions(
+        &geometry,
+        refinement,
+        parent.map(|parent| parent.address.clone()),
+        child_units_in_parent,
+        &frustum,
+    )
         .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?;
     let mut patches = Vec::new();
     for candidate in candidates {
-        let mapping_region = candidate
-            .surface_in_parent
-            .with_depth(APERTURE_HALF_DEPTH_IN_CHILD_UNITS * candidate.source_units_in_target)
-            .ok_or_else(|| RuntimeError("cube surface mapping envelope is invalid".into()))?;
-        if !mapping_region.intersects_frustum(&frustum) {
-            continue;
-        }
+        let mapping_region = candidate.mapping_region;
+        let local_half_extent = candidate.source_half_extent.0;
         let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
             *chart
         } else {
             allocate_patch_chart_id(next_patch_chart_id)?
         };
-        let local_half_extent = [
-            candidate.surface_in_parent.half_extent.0[0] / candidate.source_units_in_target,
-            candidate.surface_in_parent.half_extent.0[1] / candidate.source_units_in_target,
-            APERTURE_HALF_DEPTH_IN_CHILD_UNITS,
-        ];
         let mesh = TriangleMesh3::quad(crate::math::Vec2([
             local_half_extent[0],
             local_half_extent[1],

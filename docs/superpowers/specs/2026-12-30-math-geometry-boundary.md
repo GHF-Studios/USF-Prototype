@@ -6,7 +6,7 @@ Establish one coherent reusable math surface in the POC source tree, with geomet
 
 ## Current problem
 
-Geometry has no stable owner. `src/math.rs` contains a small Vec3 with crate-private operations; `src/geometry.rs` is a grab bag with a standalone hyperbolic model and `#[path]` imports of content files. `CubePartition.geometry.rs` and `CubeSurfacePartition.geometry.rs` put shape-specific subdivision and mesh operations in `usf-content`. The Box Field owns both spatial occupancy and mesh extraction, and the Cube Phenomenon calls into that Field to obtain its mesh. The runtime then owns frustum filtering and residency. These are separate responsibilities currently connected through the wrong owners.
+At the start of this work, geometry had no stable owner. The former `src/math.rs` and `src/geometry.rs` mixed small vector operations, a standalone hyperbolic model, and `#[path]` imports of content files. Shape-specific subdivision lived in `usf-content`, the Box Field owned mesh extraction, and the Cube Phenomenon called into that Field for its mesh. That initial path mixed mathematical algorithms, content policy, simulation data, and runtime residency.
 
 ## Design
 
@@ -14,7 +14,8 @@ Geometry has no stable owner. `src/math.rs` contains a small Vec3 with crate-pri
 - `usf-poc/usf-content/geometry/` owns authored shape definitions such as `Cube.geometry.rs` and `Sphere.geometry.rs`. These files describe local shape data and compose the math API; they do not implement general tessellation, chart mapping, or partition algorithms.
 - Fields remain Field content. A Field may use a geometric shape/procedure to answer its own queries, but it does not own general mesh or shape algorithms.
 - Phenomena remain Phenomenon content. A Phenomenon manifestation consumes geometry data and reusable geometry operations without depending on a Field implementation to obtain a mesh.
-- POC runtime keeps view-demand policy, frustum selection, chart allocation, and residency lifecycle. It consumes shape partition candidates from math/geometry and does not define the shape or its subdivision mathematics.
+- Content exposes reusable spatial capabilities: `Mesh` attaches local mesh data to a realization, and `MeshPartitionCapability` describes finite, addressable regions for a content-defined shape. Math owns the geometric partition/intersection operations; the capability owns its policy and address meaning.
+- POC runtime translates view demand into geometric queries and keeps scale/chart resolution, chart allocation, and residency lifecycle. It does not define shape partition mathematics or turn a view-resident partition into a Phenomenon.
 - The workbench keeps projection and drawing. The geometry API returns mathematical geometry; it does not know about egui, wgpu, camera UI, or rendering policy.
 - No new crate or broad shape framework is introduced in this pass. Shared APIs are introduced only where the current cube, box-field, and sphere-mass use cases demonstrate reuse.
 
@@ -37,3 +38,16 @@ Move/restructure current geometry and math ownership, remove Field-to-mesh coupl
 ## Not goals
 
 This does not solve general multiscale geometry, crack-free aperture rendering, arbitrary manifold composition, full physical spacetime geometry, or workbench rendering architecture. Those remain separate questions.
+
+## Capability and mechanism vocabulary
+
+`Mesh.capability.rs` and `MeshPartition.capability.rs` are focused authored
+units, not a new universal registration framework. A Mesh capability is a
+representation component attached to a spatial realization. A Mesh Partition
+capability can describe finite addressable geometric regions; its results do
+not by themselves become entities or Semantic State. The relationship between
+the broader USF terms “capability” and “mechanism” remains open: this first
+use establishes an operation-focused authoring surface, not a new Core
+ontology. The Cube is the first Mesh Partition implementation; Sphere and
+other geometric domains should only join when they have real partition
+behavior to express.

@@ -1,5 +1,5 @@
 use super::*;
-use crate::math::{geometry::Aabb3, Point3};
+use crate::math::{Point3, geometry::Aabb3};
 
 pub(super) fn belongs_to_scale(entity: &usf_ecs::EntityRef<'_>, scale: PocScale) -> bool {
     entity
@@ -104,7 +104,7 @@ fn observation_projection(
                 realizations.insert(realization.id, realization.clone());
                 if let (Some(name), Some(mesh)) = (
                     reference.get::<CubeRealizationName, TableStorage>(),
-                    reference.get::<GeometryMesh, TableStorage>(),
+                    reference.get::<crate::usf_content::capabilities::mesh::Mesh, TableStorage>(),
                 ) {
                     geometry_snapshots.push(SpatialGeometrySnapshot {
                         phenomenon_id: realization.phenomenon,
@@ -112,8 +112,8 @@ fn observation_projection(
                         chart_id: Some(realization.chart_id),
                         scale: realization.scale.label().to_string(),
                         name: name.0.clone(),
-                        vertices: mesh.vertices.clone(),
-                        triangles: mesh.triangles.clone(),
+                        vertices: mesh.0.vertices.iter().map(|vertex| vertex.0).collect(),
+                        triangles: mesh.0.triangles.clone(),
                     });
                 }
             }

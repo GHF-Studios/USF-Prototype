@@ -1,6 +1,6 @@
 use std::num::NonZeroU8;
 
-use super::OrientedRectangle3;
+use super::{Frustum3, OrientedBox3, OrientedRectangle3};
 use crate::math::{Basis3, Point3, Vec2, Vec3};
 
 /// Stable address of a quad region on one cube face. This is geometric
@@ -62,9 +62,16 @@ pub struct CubeSurfacePatch {
     pub surface_in_parent: OrientedRectangle3,
 }
 
-/// Equal quad subdivision of cube faces. The tile count is supplied by the
-/// caller so geometry describes the operation while runtime chooses its
-/// residency/detail budget.
+/// One geometric surface patch and the finite chart-mapping region around it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisibleCubeSurfacePatch {
+    pub patch: CubeSurfacePatch,
+    pub mapping_region: OrientedBox3,
+    pub source_half_extent: Vec3,
+}
+
+/// Equal quad subdivision of cube faces. The authored Cube capability supplies
+/// the tile count; this type performs only the geometric partition operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CubeSurfaceGrid {
     tiles_per_axis: NonZeroU8,
@@ -153,6 +160,49 @@ impl CubeSurfaceGrid {
             return Err("invalid cube surface mapping");
         }
         Ok(patches)
+    }
+
+    /// Partition the cube and retain patches whose finite mapping region
+    /// intersects the requested view. The frustum and aperture are geometric
+    /// inputs; this method does not decide residency or assign runtime IDs.
+    pub fn visible_patches(
+        self,
+        input: &CubeSurfaceGridInput,
+        frustum: &Frustum3,
+        aperture_half_depth_in_child_units: f64,
+    ) -> Result<Vec<VisibleCubeSurfacePatch>, &'static str> {
+        if !frustum.is_valid()
+            || !aperture_half_depth_in_child_units.is_finite()
+            || aperture_half_depth_in_child_units <= 0.0
+        {
+            return Err("invalid cube surface view query");
+        }
+        let mut visible = Vec::new();
+        for patch in self.patches(input)? {
+            let half_depth = aperture_half_depth_in_child_units * patch.source_units_in_target;
+            let mapping_region = patch
+                .surface_in_parent
+                .with_depth(half_depth)
+                .ok_or("cube surface mapping envelope is invalid")?;
+            if mapping_region.intersects_frustum(frustum) {
+                let source_half_extent = Vec3([
+                    patch.surface_in_parent.half_extent.0[0] / patch.source_units_in_target,
+                    patch.surface_in_parent.half_extent.0[1] / patch.source_units_in_target,
+                    aperture_half_depth_in_child_units,
+                ]);
+                if !source_half_extent.is_finite()
+                    || source_half_extent.0.iter().any(|extent| *extent <= 0.0)
+                {
+                    return Err("cube surface source extent is invalid");
+                }
+                visible.push(VisibleCubeSurfacePatch {
+                    patch,
+                    mapping_region,
+                    source_half_extent,
+                });
+            }
+        }
+        Ok(visible)
     }
 }
 
