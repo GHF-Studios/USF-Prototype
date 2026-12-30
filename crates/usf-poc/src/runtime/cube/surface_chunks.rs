@@ -96,7 +96,10 @@ pub(crate) fn service_view(
         return Ok(false);
     }
     let Some(base) = retained_ancestry(state, root_chart, anchor) else {
-        return Ok(false);
+        // The new anchor belongs to another disconnected chart (or no
+        // resident cube chart). Keeping the previous patches would render
+        // geometry from the old observer location into the new view.
+        return Ok(clear_residency(state));
     };
     let parent_scale = base
         .parent

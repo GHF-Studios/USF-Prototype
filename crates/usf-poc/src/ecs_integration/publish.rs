@@ -344,7 +344,7 @@ pub(crate) fn publish_transition(
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
             .0;
         let candidate_bodies = composition
-            .scales
+            .gravity_scales
             .iter()
             .map(|&candidate_scale| {
                 let bodies = if candidate_scale == scale {

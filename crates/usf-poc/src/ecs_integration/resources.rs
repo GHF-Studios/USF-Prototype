@@ -18,11 +18,10 @@ pub(crate) struct PocTransitionResource(pub(crate) BTreeMap<PocScale, PocTransit
 /// into the ECS as a second content catalog.
 pub(crate) struct PocScaleComposition {
     pub(crate) canonical_step: f64,
-    pub(crate) scales: Vec<PocScale>,
+    /// Gravity scales in the parent-before-child order validated by the
+    /// authored Universe composition.
+    pub(crate) gravity_scales: Vec<PocScale>,
     pub(crate) gravity_relations: Vec<PocGravityScaleRelation>,
-    /// Runtime copy of authored `PocScaleDomain::parent` topology. This is
-    /// distinct from content-authored, domain-specific scale relations.
-    pub(crate) scale_parents: BTreeMap<PocScale, Option<PocScale>>,
     pub(crate) spacetime: BTreeMap<PocScale, ScaleSpacetime>,
 }
 

@@ -36,7 +36,6 @@ pub(crate) struct PreparedPocStep {
 /// ECS state. The adapter owns snapshot gathering and accepted publication.
 pub(crate) fn prepare(
     scales: &[PocScale],
-    parents: &BTreeMap<PocScale, Option<PocScale>>,
     gravity_relations: &[PocGravityScaleRelation],
     spacetime: &BTreeMap<PocScale, ScaleSpacetime>,
     canonical_step: f64,
@@ -44,24 +43,12 @@ pub(crate) fn prepare(
     snapshots: &BTreeMap<PocScale, PocScaleSnapshot>,
     current_epoch: f64,
 ) -> Result<PreparedPocStep, OrbitalTransitionError> {
-    let mut scales = scales.to_vec();
-    scales.sort_by_key(|scale| {
-        let mut depth = 0;
-        let mut cursor = Some(*scale);
-        while let Some(current) = cursor {
-            cursor = parents.get(&current).copied().flatten();
-            if cursor.is_some() {
-                depth += 1;
-            }
-        }
-        depth
-    });
     let mut candidates = Vec::with_capacity(scales.len());
     let mut candidate_bodies: std::collections::BTreeMap<_, Vec<_>> =
         std::collections::BTreeMap::new();
     let mut candidate_procedures: std::collections::BTreeMap<_, Vec<_>> =
         std::collections::BTreeMap::new();
-    for &scale in &scales {
+    for &scale in scales {
         let snapshot = snapshots
             .get(&scale)
             .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;

@@ -364,7 +364,8 @@ pub(super) fn resolve_builtin_with_camera(
                     selected_address
                         .as_deref()
                         .or(context.scale.specific())
-                        .unwrap_or("0"),
+                        .or(snapshot.selected_scale.as_deref())
+                        .ok_or("Computed Field sampling needs a selected scale")?,
                 ]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);

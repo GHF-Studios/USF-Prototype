@@ -113,21 +113,8 @@ pub(crate) fn install(
     world.insert_resource(seed);
     world.insert_resource(PocScaleComposition {
         canonical_step: definition.content().canonical_step,
-        scales: gravity_scales,
+        gravity_scales,
         gravity_relations: definition.gravity_scale_relations().to_vec(),
-        scale_parents: definition
-            .scale_domains()
-            .iter()
-            .map(|&scale| {
-                (
-                    scale,
-                    definition
-                        .scale_domain(scale)
-                        .expect("validated scale domain has content")
-                        .parent,
-                )
-            })
-            .collect(),
         spacetime: definition
             .scale_domains()
             .iter()

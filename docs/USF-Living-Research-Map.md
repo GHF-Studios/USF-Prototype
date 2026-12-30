@@ -3664,3 +3664,32 @@ Field, then publish the accepted Field/Phenomenon/realization/Semantic-State
 records. The preparation-before-publication order remains unchanged. This
 removes the unsupported batch abstraction; a real multi-item authoring path
 can introduce batching when its atomicity contract is defined.
+
+## Validated scale order remains the tick order — 30 December 2026
+
+The POC definition already stores validated scale domains in parent-before-
+child order. Runtime installation copied that order into a resource, copied
+the parent map again, and the tick sorted a second copy by recomputed ancestry
+depth. The POC resource now names its list `gravity_scales` and keeps the
+validated order; `transition_tick::prepare` consumes that slice directly.
+This removes a duplicate topology snapshot and ordering implementation. It
+does not redefine Universe scale ordering or generalize the POC's concrete
+gravity transition.
+
+## Observation follows the requested scale — 30 December 2026
+
+The computed Field provider's `address: None` contract says “current
+observation scale,” but the Default-selection path used a literal scale label
+`0`. It now resolves from `UniverseSnapshot::selected_scale`, preserving an
+explicit address and a `Specific` selection ahead of that fallback. Also,
+`ScaleSelection::Specific` promises one exact label; the POC previously fell
+back to its first domain when the label was malformed or unavailable. Such a
+request now returns an empty snapshot with the requested label and an explicit
+status instead of unrelated state.
+
+View-only cube residency had the analogous stale-projection issue: a valid
+demand whose chart anchor was outside the resident cube ancestry left old
+patches visible. That path now clears those patches while keeping the
+high-water mark for temporary patch IDs. These corrections keep observation
+and presentation demand from silently substituting prior or first-scale data;
+they do not affect accepted simulation state or tick cadence.

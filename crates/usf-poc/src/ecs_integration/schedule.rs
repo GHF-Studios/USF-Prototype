@@ -30,10 +30,9 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
         .get_resource::<PocSimulationClock>()
         .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
         .0;
-    let snapshots = transition_snapshots(&world.as_ref(), &composition.scales)?;
+    let snapshots = transition_snapshots(&world.as_ref(), &composition.gravity_scales)?;
     let prepared = transition_tick::prepare(
-        &composition.scales,
-        &composition.scale_parents,
+        &composition.gravity_scales,
         &composition.gravity_relations,
         &composition.spacetime,
         composition.canonical_step,

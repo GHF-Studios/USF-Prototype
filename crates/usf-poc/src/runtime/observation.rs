@@ -21,13 +21,21 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     if context.scale.is_all() {
         return all_scales_snapshot(state, context);
     }
+    let selected_scale = state.selected_scale(context);
+    if let Some(requested) = context.scale.specific() {
+        if selected_scale.is_none() {
+            let fallback = state.definition.scale_domains()[0];
+            let mut snapshot = empty_scale_snapshot(state, fallback);
+            snapshot.selected_scale = Some(requested.to_owned());
+            snapshot.status = format!("No content at requested POC scale {requested}");
+            return snapshot;
+        }
+    }
     if state.definition.content().geometry.is_none() {
         return gravity::snapshot(state, context);
     }
 
-    let scale = state
-        .selected_scale(context)
-        .unwrap_or_else(|| state.definition.scale_domains()[0]);
+    let scale = selected_scale.unwrap_or_else(|| state.definition.scale_domains()[0]);
     let has_gravity = state
         .definition
         .gravity_scale_domains()
