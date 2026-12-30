@@ -22,7 +22,7 @@ use usf_core::phenomenon::PhenomenonId;
 #[path = "POC.validation.rs"]
 mod validation;
 pub use crate::usf_content::scales::{
-    POC_SCALE, PocScale, PocScaleDomain, PocScaleMembership, ScaleSpacetime,
+    PocScale, PocScaleDomain, PocScaleMembership, ScaleSpacetime, POC_SCALE,
 };
 
 /// Homogeneous authored categories for the POC Universe.
@@ -41,7 +41,7 @@ pub struct PocContent {
     /// Optional gravity-authored content buckets, keyed by their shared scale domain.
     pub gravity_scales: Vec<PocGravityScaleContent>,
     /// Optional geometry authored within this same POC Universe.
-    pub geometry: Option<crate::usf_content::geometry::cubes::CubeContent>,
+    pub geometry: Option<crate::usf_content::scenarios::cubes::CubeContent>,
     /// Gravity-specific aggregate/detail mappings. Geometry has its own relation types.
     pub gravity_scale_relations: Vec<PocGravityScaleRelation>,
 }
@@ -409,7 +409,11 @@ pub(crate) fn relative_balance_error(weighted_sum: Vec3, moment: f64) -> f64 {
     if !residual.is_finite() || !moment.is_finite() || moment < 0.0 {
         f64::INFINITY
     } else if moment == 0.0 {
-        if residual == 0.0 { 0.0 } else { f64::INFINITY }
+        if residual == 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        }
     } else {
         residual / moment
     }

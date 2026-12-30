@@ -1,9 +1,9 @@
 use crate::{
-    gravity::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
     math::Vec3,
+    usf_content::fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
-use usf_core::field::Field;
+use usf_core::field::{Field, FieldId, FieldInstance};
 
 /// Failures produced by sampling or constructing the analytical Mass Field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +127,16 @@ impl MassField {
             procedures,
             spatial_index,
         })
+    }
+
+    /// Build the identified Field instance consumed by POC Kernels and the
+    /// runtime host from the authored baseline and procedure set.
+    pub fn instance(
+        baseline_density: f64,
+        contributions: Vec<MassContribution>,
+    ) -> Result<FieldInstance<Self>, MassFieldError> {
+        Self::with_baseline(baseline_density, contributions)
+            .map(|field| FieldInstance::new(FieldId::new(Self::DEFINITION_ID), field))
     }
 
     pub fn baseline_density(&self) -> f64 {

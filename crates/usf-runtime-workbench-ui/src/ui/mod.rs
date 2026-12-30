@@ -110,3 +110,20 @@ pub fn run_native_with_boxed_state(
 ) -> eframe::Result {
     runtime::run_native(title, WorkbenchSession::from_state(state), scenarios)
 }
+
+/// Launches with application-defined visualization providers. Built-in
+/// providers remain available when the supplied registry starts from
+/// `ProviderRegistry::builtins()`.
+pub fn run_native_with_boxed_state_and_providers(
+    title: &'static str,
+    state: Box<dyn RuntimeAccess>,
+    scenarios: Vec<WorkbenchScenario>,
+    providers: visualization::providers::ProviderRegistry,
+) -> eframe::Result {
+    runtime::run_native_with_provider_registry(
+        title,
+        WorkbenchSession::from_state(state),
+        scenarios,
+        providers,
+    )
+}

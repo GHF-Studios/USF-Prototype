@@ -30,7 +30,6 @@ use field_sampling::parse_scale;
 use observation::{field_entity, logical_phenomenon_entity, realization_entity, semantic_entity};
 
 use usf_core::{
-    Classifier,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     runtime::{
@@ -39,21 +38,22 @@ use usf_core::{
         RuntimeCommand, RuntimeCommandOutcome, RuntimeError, ScaleSelection, SemanticStateSnapshot,
         SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
+    Classifier,
 };
 use usf_ecs::{
-    TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    TableStorage, WorldRef,
 };
 
 use crate::usf_content::{
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
     geometry::cube_chart::CubeChartDefinition,
-    geometry::cubes::CubeContent,
     phenomena::cube::{
         self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
         RealizationSubject,
     },
+    scenarios::cubes::CubeContent,
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
 };

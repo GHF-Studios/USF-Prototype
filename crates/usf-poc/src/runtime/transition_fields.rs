@@ -3,7 +3,6 @@ use usf_core::{field::FieldInstance, kernel::Kernel};
 use crate::{
     math::Vec3,
     orbit::model_selection::ActiveModel,
-    poc_mass_field_bridge::mass_field_from_procedures,
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
@@ -97,7 +96,7 @@ fn prepare_field_instances(
     active_model: ActiveModel,
     mut kernels: PocGravityKernels,
 ) -> Result<PreparedFieldInstances, GravityError> {
-    let mass = mass_field_from_procedures(procedures.iter().copied(), mass_baseline_density)?;
+    let mass = MassField::instance(mass_baseline_density, procedures.iter().copied().collect())?;
     let softening = match active_model {
         ActiveModel::KeplerTwoBody => None,
         ActiveModel::SoftenedNBody => Some(settings.softening),

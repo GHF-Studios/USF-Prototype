@@ -178,6 +178,8 @@ universal policies imposed by USF Core or USF ECS.
 - The authored `CubeSurfacePartitionKernel` divides each cube face into stable
   10×10 surface patches. Those patches are not Phenomena, Semantic States, or
   Field procedures. They are view-resident geometry mapped into a parent chart.
+  Its output is presentation-residency data rather than accepted simulation
+  state; the current `Kernel` label and inventory entry remain under review.
 - The Bevy-owned `CubeSurfaceResidency` stores the active surface patch charts
   and their parent mappings. Servicing a valid frustum demand may update this
   presentation resource only. It cannot change canonical Phenomenon, Semantic
@@ -383,3 +385,6 @@ universal policies imposed by USF Core or USF ECS.
 
 These statements record the invariants this implementation intends to keep.
 They are not a request to add a test for every bullet.
+
+- `ScaleSelection::All` reports declared domains separately from domains with observed canonical content. A view-resident cube patch may add geometry and chart mappings to a snapshot, but it does not materialize a Field procedure, Semantic State, or Phenomenon.
+- The current cube's time mapping is identity and its root is static. Its scale range exercises spatial chart presentation only; temporal scaling belongs to the separate nested-domain scenario.

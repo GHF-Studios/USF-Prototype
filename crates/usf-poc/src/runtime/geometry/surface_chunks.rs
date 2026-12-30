@@ -39,12 +39,12 @@ pub(crate) fn service_view(
         return Ok(clear_residency(state));
     };
     if !demand.is_valid() {
-        return Ok(clear_residency(state));
+        return Ok(false);
     }
     let scale_floor = match demand.scale_floor.as_deref() {
         Some(label) => {
             let Ok(floor) = label.parse::<i32>() else {
-                return Ok(clear_residency(state));
+                return Ok(false);
             };
             if !state
                 .definition
@@ -52,7 +52,7 @@ pub(crate) fn service_view(
                 .iter()
                 .any(|domain| domain.label() == floor)
             {
-                return Ok(clear_residency(state));
+                return Ok(false);
             }
             Some(floor)
         }
@@ -138,7 +138,7 @@ pub(crate) fn service_view(
             }
         });
     if parent.is_none() && anchor != root_chart {
-        return Ok(clear_residency(state));
+        return Ok(false);
     }
 
     if parent_scale <= finest_scale.label()

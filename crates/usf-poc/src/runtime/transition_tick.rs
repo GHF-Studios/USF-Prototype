@@ -9,15 +9,15 @@ use crate::{
             validate_gravity_scale_relations,
         },
         transition::{
-            PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
-            RelatedScaleGravityInput, prepare_related_scale_environment,
-            prepare_scale_field_instances,
+            prepare_related_scale_environment, prepare_scale_field_instances, PocTransitionState,
+            PreparedFieldInstances, PreparedPocTransition, RelatedScaleGravityInput,
         },
     },
     transition_error::OrbitalTransitionError,
     usf_content::universes::poc::{PocScale, ScaleSpacetime},
     usf_content::{fields::mass::MassContribution, phenomena::point_mass::PointMassBody},
     usf_content::{
+        kernels::gravity::mass_procedures_from_bodies,
         relations::gravity_scale::PocGravityScaleRelation,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -116,8 +116,7 @@ pub(crate) fn prepare(
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
                 let parent_contributions = interpolate_scale_contributions(before, after, fraction)
                     .map_err(OrbitalTransitionError::Gravity)?;
-                let detail_contributions =
-                    crate::poc_mass_field_bridge::mass_procedures_from_bodies(&masses);
+                let detail_contributions = mass_procedures_from_bodies(&masses);
                 let parent_mapping = *spacetime
                     .get(&relation.aggregate_scale)
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;

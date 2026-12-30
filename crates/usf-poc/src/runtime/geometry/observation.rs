@@ -308,6 +308,9 @@ pub(crate) fn append(
             });
             resident_charts.push(patch.chart.clone());
             resident_mappings.push(patch.mapping.clone());
+            // Resident patches contribute view geometry and chart mappings only.
+            // They do not become canonical Field, Semantic State, or Phenomenon
+            // observations, so the UI cannot mistake camera demand for simulation.
             if selected {
                 geometry.push(patch.geometry.clone());
             }

@@ -86,15 +86,7 @@ pub struct WorkbenchApp {
 }
 
 impl WorkbenchApp {
-    pub fn new(session: WorkbenchSession, scenarios: Vec<WorkbenchScenario>) -> Self {
-        Self::new_with_provider_registry(
-            session,
-            scenarios,
-            crate::ui::visualization::providers::ProviderRegistry::builtins(),
-        )
-    }
-
-    pub fn new_with_provider_registry(
+    fn new_with_provider_registry(
         mut session: WorkbenchSession,
         scenarios: Vec<WorkbenchScenario>,
         provider_registry: crate::ui::visualization::providers::ProviderRegistry,
@@ -134,6 +126,20 @@ pub fn run_native(
     session: WorkbenchSession,
     scenarios: Vec<WorkbenchScenario>,
 ) -> eframe::Result {
+    run_native_with_provider_registry(
+        title,
+        session,
+        scenarios,
+        crate::ui::visualization::providers::ProviderRegistry::builtins(),
+    )
+}
+
+pub fn run_native_with_provider_registry(
+    title: &'static str,
+    session: WorkbenchSession,
+    scenarios: Vec<WorkbenchScenario>,
+    provider_registry: crate::ui::visualization::providers::ProviderRegistry,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         depth_buffer: 24,
@@ -147,7 +153,13 @@ pub fn run_native(
     eframe::run_native(
         title,
         options,
-        Box::new(move |_| Ok(Box::new(WorkbenchApp::new(session, scenarios)))),
+        Box::new(move |_| {
+            Ok(Box::new(WorkbenchApp::new_with_provider_registry(
+                session,
+                scenarios,
+                provider_registry,
+            )))
+        }),
     )
 }
 

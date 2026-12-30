@@ -19,11 +19,7 @@ fn main() {
             } else {
                 workbench_scenario
             };
-            if let Some(scale) = scenario.initial_scale() {
-                workbench_scenario.with_initial_scale(scale)
-            } else {
-                workbench_scenario
-            }
+            workbench_scenario
         })
         .collect();
 

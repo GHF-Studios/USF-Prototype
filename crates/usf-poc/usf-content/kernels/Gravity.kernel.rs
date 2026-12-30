@@ -1,7 +1,6 @@
 use crate::{
-    gravity::spherical_mass_index::SphericalMassIndex,
     math::Vec3,
-    poc_mass_field_bridge::{mass_field_from_procedures, mass_procedures_from_bodies},
+    usf_content::fields::spherical_mass_index::SphericalMassIndex,
     usf_content::fields::{
         gravity::GravitationalField,
         gravity::GravityFieldProcedure,
@@ -54,7 +53,7 @@ impl GravityKernel {
         settings: GravitySettings,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = mass_field_from_procedures(mass_procedures_from_bodies(sources), 0.0)?;
+        let mass = MassField::instance(0.0, mass_procedures_from_bodies(sources))?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -82,7 +81,7 @@ impl GravityKernel {
         gravitational_constant: f64,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = mass_field_from_procedures(mass_procedures_from_bodies(sources), 0.0)?;
+        let mass = MassField::instance(0.0, mass_procedures_from_bodies(sources))?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -91,6 +90,24 @@ impl GravityKernel {
             related_scale_mass: &[],
         })
     }
+}
+
+/// Express accepted PointMass state as the corresponding authored Mass Field
+/// procedures at the Gravity Kernel input boundary.
+pub(crate) fn mass_procedures_from_bodies(bodies: &[PointMassBody]) -> Vec<MassContribution> {
+    bodies
+        .iter()
+        .map(|body| {
+            let state = body.state();
+            MassContribution {
+                identity: body.id(),
+                position: state.position,
+                velocity: state.velocity,
+                radius: state.radius,
+                average_density: state.average_density,
+            }
+        })
+        .collect()
 }
 
 /// Declarative information about the gravity Kernel, beside its algorithm.

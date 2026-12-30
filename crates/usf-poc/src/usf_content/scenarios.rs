@@ -1,3 +1,5 @@
+#[path = "../../usf-content/scenarios/Cubes.scenario.rs"]
+pub mod cubes;
 #[path = "../../usf-content/scenarios/HyperbolicPair.scenario.rs"]
 pub mod hyperbolic_pair;
 #[path = "../../usf-content/scenarios/NestedEarthMoon.scenario.rs"]
@@ -7,11 +9,7 @@ mod solar_system;
 #[path = "../../usf-content/scenarios/TwoMassDemo.scenario.rs"]
 mod two_mass_demo;
 
-use super::{
-    geometry::cubes,
-    scales::PocScale,
-    universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError},
-};
+use super::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
 use usf_core::{RuntimeAccess, UniverseDefinition};
 
 /// Concrete development starting compositions shipped by the POC.
@@ -77,14 +75,6 @@ impl PocScenario {
             ),
         }
     }
-
-    pub const fn initial_scale(self) -> Option<&'static str> {
-        match self {
-            Self::NestedEarthMoon => Some("0"),
-            Self::CosmicCube => Some("35"),
-            Self::TwoMassDemo | Self::SolarSystem => None,
-        }
-    }
 }
 
 /// Compose one authored scenario bucket into the single POC Universe.
@@ -92,11 +82,12 @@ impl PocScenario {
 /// only the choice of which homogeneous buckets enter the composition.
 fn cube_definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let (scale_domains, geometry) = cubes::CubeContent::scenario();
+    let default_scale = geometry.root.scale;
     PocUniverseDefinition::from_content(PocContent {
         canonical_step: 1.0,
         canonical_time_unit: "s",
         scale_domains,
-        default_scale: PocScale::new(35),
+        default_scale,
         gravity_scales: Vec::new(),
         geometry: Some(geometry),
         gravity_scale_relations: Vec::new(),

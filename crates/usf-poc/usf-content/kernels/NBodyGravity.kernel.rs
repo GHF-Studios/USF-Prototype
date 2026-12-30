@@ -1,12 +1,11 @@
 use crate::{
-    gravity::spherical_mass_index::{
+    math::Vec3,
+    usf_content::fields::spherical_mass_index::{
         direct_acceleration_samples, SphericalMassSource, DIRECT_SOURCE_LIMIT,
     },
-    math::Vec3,
-    poc_mass_field_bridge::mass_procedures_from_bodies,
     usf_content::{
         gravity_model::{GravityError, GravitySettings},
-        kernels::gravity::GravityKernel,
+        kernels::gravity::{mass_procedures_from_bodies, GravityKernel},
         phenomena::point_mass::{PointMassBody, POINT_MASS_TYPE_ID},
     },
 };
