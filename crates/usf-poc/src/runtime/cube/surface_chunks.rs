@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    math::geometry::{Frustum3, TriangleMesh3, cube_surface::CubeSurfaceAddress},
-    usf_content::geometry::cube::CubeGeometry,
+    math::geometry::{Frustum3, TriangleMesh3},
+    usf_content::math::geometry::cube::{CubeGeometry, CubeSurfaceAddress},
 };
 use std::collections::BTreeMap;
 use usf_core::{
@@ -251,7 +251,7 @@ fn build_child_patches(
     existing_chart_ids: &BTreeMap<CubeSurfaceAddress, SpatialChartId>,
     next_patch_chart_id: &mut Option<u64>,
     parent: Option<&ParentPatch>,
-    refinement: crate::usf_content::geometry::cube::CubeSurfaceRefinement,
+    refinement: crate::usf_content::math::geometry::cube::CubeSurfaceRefinement,
 ) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
     let frustum = Frustum3::from_coefficients(demand.planes)
         .ok_or_else(|| RuntimeError("view demand contains an invalid frustum plane".into()))?;
@@ -288,12 +288,14 @@ fn build_child_patches(
         return Err(RuntimeError("invalid adjacent spatial unit ratio".into()));
     }
 
-    let geometry = CubeGeometry {
-        center: crate::Point3(parent.map_or(root_procedure.center, |_| [0.0; 3])),
-        half_extent: crate::Vec3(
-            parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
-        ),
-    };
+    let bounds = parent.map_or(root_procedure.bounds, |parent| {
+        crate::math::geometry::Aabb3::from_center_half_extent(
+            crate::Point3::ORIGIN,
+            crate::Vec3(parent.half_extent),
+        )
+        .expect("resident patch bounds are finite and positive")
+    });
+    let geometry = CubeGeometry::from_bounds(bounds);
     let candidates = crate::usf_content::capabilities::mesh_partition::MeshPartitionCapability::visible_partitions(
         &geometry,
         refinement,

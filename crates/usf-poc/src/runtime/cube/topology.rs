@@ -17,8 +17,7 @@ pub(super) struct RuntimeCubeChart {
     pub(super) id: SpatialChartId,
     pub(super) scale: PocScale,
     pub(super) name: String,
-    pub(super) local_center: [f64; 3],
-    pub(super) local_half_extent: [f64; 3],
+    pub(super) local_bounds: crate::math::geometry::Aabb3,
 }
 
 impl CubeRuntimeTopology {
@@ -30,8 +29,7 @@ impl CubeRuntimeTopology {
                     id: content.root.procedure.chart_id,
                     scale: content.root.scale,
                     name: content.root.name.clone(),
-                    local_center: content.root.procedure.center,
-                    local_half_extent: content.root.procedure.half_extent,
+                    local_bounds: content.root.procedure.bounds,
                 },
             )]),
             chart_by_realization: BTreeMap::from([(
@@ -88,8 +86,7 @@ impl CubeRuntimeTopology {
         &mut self,
         realization: RealizationId,
         expected_chart: SpatialChartId,
-        center: [f64; 3],
-        half_extent: [f64; 3],
+        bounds: crate::math::geometry::Aabb3,
     ) -> bool {
         if self.chart_by_realization.get(&realization) != Some(&expected_chart) {
             return false;
@@ -97,8 +94,7 @@ impl CubeRuntimeTopology {
         let Some(chart) = self.charts.get_mut(&expected_chart) else {
             return false;
         };
-        chart.local_center = center;
-        chart.local_half_extent = half_extent;
+        chart.local_bounds = bounds;
         true
     }
 

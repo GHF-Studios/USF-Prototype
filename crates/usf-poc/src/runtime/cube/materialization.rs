@@ -7,8 +7,8 @@ impl PocUniverseState {
         id: PhenomenonId,
         scale: PocScale,
         name: String,
-        center: [f64; 3],
-        half_extent: [f64; 3],
+        center: crate::Point3,
+        half_extent: crate::Vec3,
     ) -> Result<(), RuntimeError> {
         let mut next_topology = self
             .app
@@ -20,7 +20,12 @@ impl PocUniverseState {
         let chart_id = next_topology.allocate_realization_chart_id()?;
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
-        let spawn_logical = logical_phenomenon_entity(&self.app.world(), id).is_none();
+        if logical_phenomenon_entity(&self.app.world(), id).is_some() {
+            return Err(RuntimeError(format!(
+                "Phenomenon {} already has a scale-local entity",
+                id.get()
+            )));
+        }
         let mut procedures = self
             .app
             .world()
@@ -28,13 +33,14 @@ impl PocUniverseState {
             .get::<FieldRepresentation<BoxField>, TableStorage>()
             .map(|field| field.representation().procedures().to_vec())
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
+        let bounds = crate::math::geometry::Aabb3::from_center_half_extent(center, half_extent)
+            .ok_or_else(|| RuntimeError("cube realization has invalid bounds".into()))?;
         let procedure = BoxProcedure {
             id: format!("cube-realization-{}", realization_id.get()),
             chart_id,
-            center,
-            half_extent,
+            bounds,
         };
-        let (realization, accepted, realization_name, mesh) = prepare_cube_realization(
+        let (realization, accepted, phenomenon, name, mesh) = prepare_cube_realization(
             realization_id,
             scale,
             name.clone(),
@@ -62,9 +68,8 @@ impl PocUniverseState {
             RuntimeCubeChart {
                 id: chart_id,
                 scale,
-                name: name.clone(),
-                local_center: center,
-                local_half_extent: half_extent,
+                name: name.0.clone(),
+                local_bounds: bounds,
             },
         );
         {
@@ -75,13 +80,10 @@ impl PocUniverseState {
                 .expect("preflight found Box Field") = FieldRepresentation::new(
                 FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), next_field),
             );
-            if spawn_logical {
-                world.spawn((Phenomenon::<Cube>::new(id), CubeName(name.clone())));
-            }
             *world
                 .get_resource_mut::<CubeRuntimeTopology>()
                 .expect("preflight found cube runtime topology") = next_topology;
-            world.spawn((realization, realization_name, mesh));
+            world.spawn((phenomenon, realization, name, mesh));
             world.spawn((
                 RealizationSubject(realization_id),
                 AcceptedSemanticState::new(accepted),

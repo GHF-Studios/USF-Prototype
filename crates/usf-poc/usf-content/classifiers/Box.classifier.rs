@@ -33,8 +33,7 @@ impl Classifier<BoxProcedure> for BoxClassifier {
         solid_geometry::instance(
             procedure.id.clone(),
             crate::usf_content::semantic_states::solid_geometry::SolidGeometry {
-                center: procedure.center,
-                half_extent: procedure.half_extent,
+                bounds: procedure.bounds,
             },
         )
     }

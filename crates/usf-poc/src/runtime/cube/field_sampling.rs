@@ -53,7 +53,7 @@ pub(crate) fn sample_field_batch(
             }
             Ok(BoxAddress {
                 chart: chart_id,
-                position: [location[0], location[1], location[2]],
+                position: crate::Point3([location[0], location[1], location[2]]),
             })
         })
         .collect::<Result<Vec<_>, _>>()?;

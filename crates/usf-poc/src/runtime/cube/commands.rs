@@ -79,21 +79,21 @@ pub(crate) fn apply(
                 )));
             }
             let scale = parse_scale(&state.definition, &scale)?;
-            let mut center = [0.0; 3];
-            let mut half_extent = [0.5; 3];
+            let mut center = crate::Point3::ORIGIN;
+            let mut half_extent = crate::Vec3([0.5; 3]);
             let mut name = "Cube region".to_owned();
             for property in properties {
                 match (property.id.as_str(), property.value) {
                     ("center", InspectableValue::Vector(values))
                         if values.len() == 3 && values.iter().all(|value| value.is_finite()) =>
                     {
-                        center = [values[0], values[1], values[2]];
+                        center = crate::Point3([values[0], values[1], values[2]]);
                     }
                     ("half_extent", InspectableValue::Vector(values))
                         if values.len() == 3
                             && values.iter().all(|value| value.is_finite() && *value > 0.0) =>
                     {
-                        half_extent = [values[0], values[1], values[2]];
+                        half_extent = crate::Vec3([values[0], values[1], values[2]]);
                     }
                     ("name", InspectableValue::Text(value)) if !value.trim().is_empty() => {
                         name = value;

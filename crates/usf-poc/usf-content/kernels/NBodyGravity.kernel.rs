@@ -307,7 +307,7 @@ pub(crate) fn drift_targets<F>(
     dt: f64,
 ) -> Result<Vec<DriftedTarget>, GravityError>
 where
-    F: Field<Address = Vec3, Value = Vec3, Error = GravityError>,
+    F: Field<Address = crate::Point3, Value = Vec3, Error = GravityError>,
 {
     if !dt.is_finite() || dt <= 0.0 {
         return Err(GravityError::InvalidSettings);
@@ -353,7 +353,7 @@ pub(crate) fn kick_targets<F>(
     dt: f64,
 ) -> Result<Vec<PointMassBody>, GravityError>
 where
-    F: Field<Address = Vec3, Value = Vec3, Error = GravityError>,
+    F: Field<Address = crate::Point3, Value = Vec3, Error = GravityError>,
 {
     if !dt.is_finite() || dt <= 0.0 {
         return Err(GravityError::InvalidSettings);

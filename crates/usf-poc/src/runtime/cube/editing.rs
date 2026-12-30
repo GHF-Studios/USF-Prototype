@@ -8,17 +8,14 @@ impl PocUniverseState {
         property_id: &str,
         value: InspectableValue,
     ) -> Result<(), RuntimeError> {
-        let matches = self
-            .app
-            .world()
+        let world = self.app.world();
+        let matches = world
             .entities()
             .filter_map(|entity| {
-                self.app
-                    .world()
-                    .entity(entity)
-                    .get::<CubeRealization, TableStorage>()
-                    .filter(|item| item.phenomenon == id && item.scale == scale)
-                    .map(|item| item.id)
+                let entity = world.entity(entity);
+                let realization = entity.get::<CubeRealization, TableStorage>()?;
+                let phenomenon = entity.get::<Phenomenon<Cube>, TableStorage>()?;
+                (realization.scale == scale && phenomenon.id() == id).then_some(realization.id)
             })
             .take(2)
             .collect::<Vec<_>>();
@@ -69,7 +66,14 @@ impl PocUniverseState {
             .get::<CubeRealization, TableStorage>()
             .expect("realization entity was resolved")
             .clone();
-        if realization.phenomenon != id || realization.scale != scale {
+        let phenomenon_id = self
+            .app
+            .world()
+            .entity(realization_entity)
+            .get::<Phenomenon<Cube>, TableStorage>()
+            .map(Phenomenon::id)
+            .ok_or_else(|| RuntimeError("Cube realization has no Phenomenon identity".into()))?;
+        if phenomenon_id != id || realization.scale != scale {
             return Err(RuntimeError(
                 "geometry realization identity mismatch".into(),
             ));
@@ -113,10 +117,18 @@ impl PocUniverseState {
                 ));
             }
         };
+        let mut center = procedure
+            .bounds
+            .center()
+            .ok_or_else(|| RuntimeError("box edit rejected: invalid bounds".into()))?;
+        let mut half_extent = procedure
+            .bounds
+            .half_extent()
+            .ok_or_else(|| RuntimeError("box edit rejected: invalid bounds".into()))?;
         match property_id {
-            "center" => procedure.center = vector,
+            "center" => center = crate::Point3(vector),
             "half_extent" if vector.iter().all(|value| *value > 0.0) => {
-                procedure.half_extent = vector
+                half_extent = crate::Vec3(vector)
             }
             "half_extent" => return Err(RuntimeError("box half extents must be positive".into())),
             _ => {
@@ -125,6 +137,9 @@ impl PocUniverseState {
                 )));
             }
         }
+        procedure.bounds =
+            crate::math::geometry::Aabb3::from_center_half_extent(center, half_extent)
+                .ok_or_else(|| RuntimeError("box edit rejected: invalid geometry".into()))?;
         let changed_procedure = procedure.clone();
         if !changed_procedure.is_valid() {
             return Err(RuntimeError("box edit rejected: invalid geometry".into()));
@@ -133,10 +148,9 @@ impl PocUniverseState {
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic =
             classify_box_procedure(self.cube_content().classifier, &changed_procedure);
-        let mesh = crate::usf_content::geometry::cube::CubeGeometry {
-            center: crate::Point3(changed_procedure.center),
-            half_extent: crate::Vec3(changed_procedure.half_extent),
-        }
+        let mesh = crate::usf_content::math::geometry::cube::CubeGeometry::from_bounds(
+            changed_procedure.bounds,
+        )
         .mesh()
         .expect("validated Box procedure has finite positive extents");
         let mesh = crate::usf_content::capabilities::mesh::Mesh(mesh);
@@ -149,8 +163,7 @@ impl PocUniverseState {
         if !next_topology.update_realization_bounds(
             realization_id,
             realization.chart_id,
-            changed_procedure.center,
-            changed_procedure.half_extent,
+            changed_procedure.bounds,
         ) {
             return Err(RuntimeError(
                 "geometry realization chart is unavailable during edit".into(),

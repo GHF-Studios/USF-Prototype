@@ -1,8 +1,8 @@
-use crate::math::{geometry::Cuboid3, Point3, Vec3};
+use crate::math::{Point3, geometry::Aabb3};
 use usf_core::{
+    SpatialChartId,
     definition::{FieldDefinition, FieldDefinitionKind},
     field::Field,
-    SpatialChartId,
 };
 
 /// A point in one scale-local chart. Equal coordinates in two charts are
@@ -10,7 +10,7 @@ use usf_core::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoxAddress {
     pub chart: SpatialChartId,
-    pub position: [f64; 3],
+    pub position: Point3,
 }
 
 /// One analytical axis-aligned box procedure in a scale-local chart.
@@ -18,25 +18,17 @@ pub struct BoxAddress {
 pub struct BoxProcedure {
     pub id: String,
     pub chart_id: SpatialChartId,
-    pub center: [f64; 3],
-    pub half_extent: [f64; 3],
+    pub bounds: Aabb3,
 }
 
 impl BoxProcedure {
-    pub fn contains(&self, point: [f64; 3]) -> bool {
-        Cuboid3 {
-            center: Point3(self.center),
-            half_extent: Vec3(self.half_extent),
-        }
-        .contains(Point3(point))
+    pub fn contains(&self, point: Point3) -> bool {
+        self.bounds.contains(point)
     }
 
     pub fn is_valid(&self) -> bool {
-        Cuboid3 {
-            center: Point3(self.center),
-            half_extent: Vec3(self.half_extent),
-        }
-        .is_valid()
+        self.bounds.is_valid()
+            && (0..3).all(|axis| self.bounds.min.0[axis] < self.bounds.max.0[axis])
     }
 }
 
@@ -84,7 +76,7 @@ impl Field for BoxField {
     type Procedures = Vec<BoxProcedure>;
 
     fn sample(&self, address: &Self::Address) -> Result<Option<Self::Value>, Self::Error> {
-        if !address.position.iter().all(|value| value.is_finite()) {
+        if !address.position.is_finite() {
             return Err(BoxFieldError::InvalidAddress);
         }
         let mut chart_procedures = self

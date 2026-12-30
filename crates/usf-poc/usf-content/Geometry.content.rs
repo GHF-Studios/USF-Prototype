@@ -1,6 +1,6 @@
 use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
-use crate::usf_content::geometry::cube::CubeSurfaceRefinement;
+use crate::usf_content::math::geometry::cube::CubeSurfaceRefinement;
 use crate::usf_content::scales::{PocScale, PocScaleDomain};
 use usf_core::{PhenomenonId, RealizationId, definition::DefinitionInventory};
 

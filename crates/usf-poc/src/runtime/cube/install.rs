@@ -8,7 +8,7 @@ pub(crate) fn install(
     world.insert_resource(CubeRuntimeTopology::from_content(content));
     world.insert_resource(surface_chunks::CubeSurfaceResidency::default());
 
-    let (realization, state, name, mesh) = prepare_cube_realization(
+    let (realization, state, phenomenon, name, mesh) = prepare_cube_realization(
         content.root.id,
         content.root.scale,
         content.root.name.clone(),
@@ -16,11 +16,7 @@ pub(crate) fn install(
         content.classifier,
         &content.root.procedure,
     );
-    world.spawn((
-        Phenomenon::<Cube>::new(content.root.phenomenon),
-        CubeName(content.root.name.clone()),
-    ));
-    world.spawn((realization, name, mesh));
+    world.spawn((phenomenon, realization, name, mesh));
     world.spawn((
         RealizationSubject(content.root.id),
         AcceptedSemanticState::new(state),

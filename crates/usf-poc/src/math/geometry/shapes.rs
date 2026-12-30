@@ -129,45 +129,7 @@ impl Cuboid3 {
     }
 
     pub fn mesh(self) -> Option<TriangleMesh3> {
-        if !self.is_valid() {
-            return None;
-        }
-        let mesh = {
-            let [x, y, z] = self.half_extent.0;
-            let [cx, cy, cz] = self.center.0;
-            let vertices = [
-                [cx - x, cy - y, cz - z],
-                [cx + x, cy - y, cz - z],
-                [cx + x, cy + y, cz - z],
-                [cx - x, cy + y, cz - z],
-                [cx - x, cy - y, cz + z],
-                [cx + x, cy - y, cz + z],
-                [cx + x, cy + y, cz + z],
-                [cx - x, cy + y, cz + z],
-            ]
-            .map(Point3);
-            TriangleMesh3 {
-                vertices: vertices.to_vec(),
-                triangles: vec![
-                    [0, 2, 1],
-                    [0, 3, 2],
-                    [4, 5, 6],
-                    [4, 6, 7],
-                    [0, 1, 5],
-                    [0, 5, 4],
-                    [1, 2, 6],
-                    [1, 6, 5],
-                    [2, 3, 7],
-                    [2, 7, 6],
-                    [3, 0, 4],
-                    [3, 4, 7],
-                ],
-            }
-        };
-        mesh.vertices
-            .iter()
-            .all(|vertex| vertex.is_finite())
-            .then_some(mesh)
+        self.bounds().and_then(TriangleMesh3::cuboid)
     }
 }
 

@@ -51,7 +51,7 @@ use crate::usf_content::{
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
     geometry_content::CubeContent,
     phenomena::cube::{
-        self, Cube, CubeName, CubeRealization, CubeRealizationName, RealizationSubject,
+        self, Cube, CubeName, CubeRealization, RealizationSubject,
     },
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
@@ -114,19 +114,19 @@ fn prepare_cube_realization(
 ) -> (
     CubeRealization,
     solid_geometry::SolidGeometryState,
-    CubeRealizationName,
+    Phenomenon<Cube>,
+    CubeName,
     Mesh,
 ) {
     let accepted = classifier.classify(procedure);
-    let (name, mesh) = cube::manifestation(name, accepted.state());
+    let (phenomenon, name, mesh) = cube::manifestation(phenomenon, name, accepted.state());
     let realization = CubeRealization {
         id: realization,
-        phenomenon,
         chart_id: procedure.chart_id,
         scale,
         procedure_id: procedure.id.clone(),
     };
-    (realization, accepted, name, mesh)
+    (realization, accepted, phenomenon, name, mesh)
 }
 
 fn classify_box_procedure(

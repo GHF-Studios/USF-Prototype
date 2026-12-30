@@ -1,3 +1,4 @@
+use crate::math::{Point3, Vec3, geometry::Aabb3};
 use usf_core::{
     definition::{DefinitionProperty, SemanticStateDefinition},
     semantic_state::{SemanticState, SemanticStateId},
@@ -8,8 +9,7 @@ pub const DEFINITION_ID: &str = "geometry.solid";
 /// Accepted interpretation of one classified box procedure.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SolidGeometry {
-    pub center: [f64; 3],
-    pub half_extent: [f64; 3],
+    pub bounds: Aabb3,
 }
 
 /// A classified geometry state is about one Field procedure. A Phenomenon
@@ -32,11 +32,15 @@ pub fn definition() -> SemanticStateDefinition {
         description: "Accepted geometric classification derived from one analytical box procedure."
             .into(),
         properties: vec![
-            property("center", "[f64; 3]", "Center in this scale-local chart."),
+            property(
+                "center",
+                std::any::type_name::<Point3>(),
+                "Derived center of the exact axis-aligned bounds.",
+            ),
             property(
                 "half_extent",
-                "[f64; 3]",
-                "Positive half-size along each local axis.",
+                std::any::type_name::<Vec3>(),
+                "Derived half-size of the exact axis-aligned bounds.",
             ),
         ],
     }

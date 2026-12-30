@@ -13,9 +13,4 @@ pub use mesh::TriangleMesh3;
 pub use plane::{Frustum3, Plane3};
 pub use shapes::{Cuboid3, OrientedBox3, OrientedRectangle3, Sphere3};
 
-pub mod cube_surface;
-pub use cube_surface::{
-    CubeFace, CubeSurfaceAddress, CubeSurfaceGrid, CubeSurfaceGridInput, CubeSurfacePatch,
-    CubeSurfaceTile, VisibleCubeSurfacePatch,
-};
 pub mod hyperbolic3;

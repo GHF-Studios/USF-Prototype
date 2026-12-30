@@ -4,7 +4,7 @@
 
 **Goal:** Prove one canonical static cube can be inspected from S+35 through bounded local surface chunks at every adjacent scale down to S-35 and back, with nested stencil presentation and no view-order-dependent canonical state.
 
-**Architecture:** `CubeContent` owns one cube and a deterministic ten-by-ten face-patch partition rule per finer scale. The POC's Bevy geometry service derives stable chunk keys from the cube, face, scale, and patch path, then maintains bounded view-scoped resident chunk representations. It does not create/delete canonical Phenomena, Semantic States, or Field procedures while servicing a camera. The existing chart transform and depth/stencil renderer are retained where they satisfy continuity and nested replacement.
+**Architecture:** `CubeContent` owns one cube structure across scale-local Phenomena. A content-defined meaningful finer region has a distinct Phenomenon identity and parent relation; a mesh-only partition does not. Deterministic addresses are derived from authored region structure, never from frustum traversal order. The POC's Bevy geometry service maintains bounded view-scoped residency for those authored regions. It cannot establish or delete canonical Phenomena, Semantic States, or Field procedures while servicing a camera. The existing chart transform and depth/stencil renderer are retained where they satisfy continuity and nested replacement.
 
 **Tech Stack:** Rust workspace; `usf-core`, `usf-app`, and `usf-ecs`; eframe/egui plus glow for the existing runtime workbench.
 
@@ -12,9 +12,10 @@
 
 ## Global Constraints
 
-- One POC Universe and one canonical cube; do not keep the six-attached-cube model as a parallel implementation.
+- One POC Universe and one authored cube hierarchy; do not keep the six-attached-cube model or repeated whole-cube clones as a parallel implementation.
 - Scale labels are every integer from S+35 through S-35; one local unit at S*s* means 10^s metres.
-- Finer chunks are surface partitions of the same cube and reuse the canonical Phenomenon/Semantic State; they are not separately classified cube objects.
+- Meaningful finer-scale regions are new scale-local Phenomena with new IDs and explicit parent relations. Mesh-only tessellation may remain within one Phenomenon.
+- Content defines which addressed regions exist and what they mean. View demand controls preparation/residency only.
 - All geometry and camera transforms use bounded local chart coordinates.
 - View demand can select chunk residency but cannot change canonical world membership, field state, or semantic state.
 - View service must not run or advance the Universe simulation tick.

@@ -1,16 +1,18 @@
-use crate::{
-    math::Vec3,
-    usf_content::{capabilities::mesh::Mesh, geometry::cube::CubeGeometry, scales::PocScale},
+use crate::usf_content::{
+    capabilities::mesh::Mesh, math::geometry::cube::CubeGeometry, scales::PocScale,
 };
 use usf_core::{
     PhenomenonId, RealizationId, SpatialChartId,
     definition::{DefinitionProperty, PhenomenonTypeDefinition},
 };
-use usf_ecs::{Component, semantic::PhenomenonKind};
+use usf_ecs::{
+    Component,
+    semantic::{Phenomenon, PhenomenonKind},
+};
 
 pub const TYPE_ID: &str = "geometry.cube";
 
-/// A spatial realization of accepted solid-geometry Semantic State.
+/// A scale-local cube-region Phenomenon kind.
 pub struct Cube;
 
 impl PhenomenonKind for Cube {}
@@ -18,16 +20,13 @@ impl PhenomenonKind for Cube {}
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct CubeName(pub String);
 
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct CubeRealizationName(pub String);
-
-/// A computational instance of a logical Cube in one scale-local chart.
-/// Geometry and accepted semantic state belong to this realization, not to
-/// the logical Phenomenon entity.
+/// Scale-local data attached to the ECS Entity of one Cube Phenomenon.
+///
+/// A finer-scale subregion receives a new `PhenomenonId`; it is not another
+/// realization of the same cross-scale identity.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct CubeRealization {
     pub id: RealizationId,
-    pub phenomenon: PhenomenonId,
     pub chart_id: SpatialChartId,
     pub scale: PocScale,
     pub procedure_id: String,
@@ -38,17 +37,17 @@ pub struct CubeRealization {
 pub struct RealizationSubject(pub RealizationId);
 
 pub fn manifestation(
+    id: PhenomenonId,
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
-) -> (CubeRealizationName, Mesh) {
+) -> (Phenomenon<Cube>, CubeName, Mesh) {
     let geometry = CubeGeometry {
-        center: crate::Point3(geometry.center),
-        half_extent: Vec3(geometry.half_extent),
+        bounds: geometry.bounds,
     };
     let mesh = geometry
         .mesh()
         .expect("accepted solid geometry has finite positive extents");
-    (CubeRealizationName(name), Mesh(mesh))
+    (Phenomenon::new(id), CubeName(name), Mesh(mesh))
 }
 
 pub fn definition() -> PhenomenonTypeDefinition {
@@ -56,10 +55,10 @@ pub fn definition() -> PhenomenonTypeDefinition {
         id: TYPE_ID.into(),
         name: "Cube region".into(),
         rust_type: std::any::type_name::<Cube>().into(),
-        description: "A scale-local spatial manifestation of accepted box geometry. Multiple ECS entities may realize one logical Phenomenon across scales.".into(),
+        description: "One scale-local cube-region Phenomenon. A finer-scale subregion is a separately identified Phenomenon related to its coarser containing region.".into(),
         properties: vec![
-            DefinitionProperty { name: "center".into(), rust_type: "[f64; 3]".into(), description: "Center in the local chart.".into() },
-            DefinitionProperty { name: "half_extent".into(), rust_type: "[f64; 3]".into(), description: "Half-size along local axes.".into() },
+            DefinitionProperty { name: "center".into(), rust_type: std::any::type_name::<crate::Point3>().into(), description: "Derived center in the local chart.".into() },
+            DefinitionProperty { name: "half_extent".into(), rust_type: std::any::type_name::<crate::Vec3>().into(), description: "Derived half-size along local axes.".into() },
         ],
     }
 }

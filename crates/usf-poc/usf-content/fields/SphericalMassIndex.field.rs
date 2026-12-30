@@ -8,7 +8,7 @@
 
 use crate::{
     math::geometry::Aabb3,
-    usf_content::{fields::mass::MassContribution, geometry::sphere::SphereGeometry},
+    usf_content::{fields::mass::MassContribution, math::geometry::sphere::SphereGeometry},
     Point3, Vec3,
 };
 

@@ -10,8 +10,8 @@ use crate::{
         },
         transition::{PocTransitionState, PreparedScaleTransition},
         transition_fields::{
-            prepare_related_scale_environment, prepare_scale_field_instances,
-            RelatedScaleGravityInput,
+            RelatedScaleGravityInput, prepare_related_scale_environment,
+            prepare_scale_field_instances,
         },
     },
     transition_error::PocTransitionError,
@@ -181,7 +181,7 @@ pub(crate) fn prepare(
                         ..
                     } = &mut *prepared.semantic_state.state_mut()
                     {
-                        *barycenter = crate::math::Vec3([0.0; 3]);
+                        *barycenter = crate::math::Point3([0.0; 3]);
                         *barycenter_velocity = crate::math::Vec3([0.0; 3]);
                     }
                 }

@@ -1,7 +1,7 @@
 use crate::{
     usf_content::{
         fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
-        geometry::sphere::SphereGeometry,
+        math::geometry::sphere::SphereGeometry,
     },
     Point3, Vec3,
 };

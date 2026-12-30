@@ -5,6 +5,11 @@ universal policies imposed by USF Core or USF ECS.
 
 ## Authoring and representation
 
+- The cube Field's `BoxProcedure` and accepted `SolidGeometry` Semantic State
+  carry an `Aabb3` as the exact local representation. Their Field address is a
+  chart-qualified `Point3`; displacement and half-size values use `Vec3`.
+  Center/half-size arrays are produced only when the runtime observation
+  boundary projects state into the current workbench snapshot format.
 - `usf-content/` owns the POC's Field procedures, Classifiers, Semantic-State
   values, Phenomenon kinds, Kernels, and Universe composition. The Universe
   composes typed content groups; it does not store a parallel initial
@@ -185,12 +190,18 @@ universal policies imposed by USF Core or USF ECS.
 - The active geometry scenario contains one canonical cube at S+35 and a
   declared adjacent scale chain down through S-35. It does not author the
   former ordinary, fractal, or attached-cube scenarios.
-- `math::geometry::CubeSurfaceGrid` divides each cube face into stable
-  surface patches. The subdivision count is an input to the geometry
+- `usf_content::math::geometry::cube::CubeSurfaceGrid` divides each cube
+  face into stable surface patches. The subdivision count is an input to the geometry
   algorithm; the runtime currently chooses 10×10 patches. The algorithm is
   not a USF simulation Kernel: its patches are neither Phenomena, Semantic
   States, nor Field procedures. Runtime maps selected patches into parent
   charts and never inserts them into accepted simulation state.
+- Scale-chart mappings are the spatial digital representation, not merely a
+  numeric safety technique: local geometry and explicit region mappings
+  collectively encode the larger extent. The current runtime still has only
+  one canonical Cube Phenomenon and surface-only view patches. A meaningful
+  finer-scale subregion must become a new scale-local Phenomenon/Entity with
+  authored parentage; current surface patches do not do that yet.
 - The Bevy-owned `CubeSurfaceResidency` stores the active surface patch charts
   and their parent mappings. Servicing a valid frustum demand may update this
   presentation resource only. It cannot change canonical Phenomenon, Semantic

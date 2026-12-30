@@ -13,17 +13,19 @@ impl PocUniverseState {
         let world = self.app.world();
         let mut realizations = BTreeMap::new();
         let mut realization_entities = BTreeMap::new();
+        let mut removed_phenomena = BTreeSet::new();
         let mut semantic_entities = BTreeMap::new();
         let mut logical_entities = BTreeMap::new();
-        let mut remaining_phenomena = BTreeSet::new();
         for entity in world.entities() {
             let reference = world.entity(entity);
             if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
+                let Some(phenomenon) = reference.get::<Phenomenon<Cube>, TableStorage>() else {
+                    continue;
+                };
                 if wanted.contains(&realization.id) {
                     realizations.insert(realization.id, realization.clone());
                     realization_entities.insert(realization.id, entity);
-                } else {
-                    remaining_phenomena.insert(realization.phenomenon);
+                    removed_phenomena.insert(phenomenon.id());
                 }
             }
             if let Some(subject) = reference.get::<RealizationSubject, TableStorage>() {
@@ -42,13 +44,11 @@ impl PocUniverseState {
         }
 
         let mut procedures_by_scale = BTreeMap::<PocScale, BTreeSet<String>>::new();
-        let mut removed_phenomena = BTreeSet::new();
         for realization in realizations.values() {
             procedures_by_scale
                 .entry(realization.scale)
                 .or_default()
                 .insert(realization.procedure_id.clone());
-            removed_phenomena.insert(realization.phenomenon);
         }
         let mut field_updates = Vec::new();
         for (scale, procedure_ids) in procedures_by_scale {
@@ -73,14 +73,10 @@ impl PocUniverseState {
                 .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
             field_updates.push((entity, next));
         }
-        let removed_logical = removed_phenomena
-            .into_iter()
-            .filter(|phenomenon| !remaining_phenomena.contains(phenomenon))
-            .collect::<BTreeSet<_>>();
         let mut entities = realization_entities.values().copied().collect::<Vec<_>>();
         entities.extend(semantic_entities.values().copied());
         entities.extend(
-            removed_logical
+            removed_phenomena
                 .iter()
                 .filter_map(|id| logical_entities.get(id).copied()),
         );
@@ -110,17 +106,15 @@ impl PocUniverseState {
     }
 
     pub(super) fn remove_phenomenon(&mut self, id: PhenomenonId) -> Result<(), RuntimeError> {
-        let ids = self
-            .app
-            .world()
+        let world = self.app.world();
+        let ids = world
             .entities()
             .filter_map(|entity| {
-                self.app
-                    .world()
-                    .entity(entity)
-                    .get::<CubeRealization, TableStorage>()
-                    .filter(|realization| realization.phenomenon == id)
-                    .map(|realization| realization.id)
+                let entity = world.entity(entity);
+                let phenomenon = entity.get::<Phenomenon<Cube>, TableStorage>()?;
+                (phenomenon.id() == id)
+                    .then(|| entity.get::<CubeRealization, TableStorage>().map(|r| r.id))
+                    .flatten()
             })
             .collect::<Vec<_>>();
         self.remove_realizations(&ids)

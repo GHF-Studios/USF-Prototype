@@ -1,9 +1,11 @@
+use crate::math::geometry::Aabb3;
 use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
-use crate::usf_content::geometry::cube::CubeSurfaceRefinement;
+use crate::usf_content::math::geometry::cube::CubeSurfaceRefinement;
 use crate::usf_content::geometry_content::{CubeContent, CubeRealizationDefinition};
 use crate::usf_content::scales::{PocScale, PocScaleDomain, ScaleSpacetime};
 use crate::usf_content::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
+use crate::{Point3, Vec3};
 use usf_core::{PhenomenonId, RealizationId, SpatialChartId};
 
 fn content() -> (Vec<PocScaleDomain>, CubeContent) {
@@ -30,8 +32,8 @@ fn content() -> (Vec<PocScaleDomain>, CubeContent) {
         procedure: BoxProcedure {
             id: "cosmic-cube".into(),
             chart_id: SpatialChartId::new(1),
-            center: [0.0; 3],
-            half_extent: [1.0; 3],
+            bounds: Aabb3::from_center_half_extent(Point3::ORIGIN, Vec3([1.0; 3]))
+                .expect("authored cube bounds are valid"),
         },
     };
     (

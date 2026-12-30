@@ -1,4 +1,4 @@
-use crate::math::{geometry::Sphere3, Point3};
+use crate::math::{Point3, geometry::Sphere3};
 
 /// A local spherical shape. Position is a chart-local center; radius is a
 /// geometric extent and carries no mass or density by itself.

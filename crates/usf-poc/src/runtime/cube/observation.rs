@@ -87,6 +87,7 @@ fn observation_projection(
 ) -> CubeObservationProjection {
     let mut logical_names = BTreeMap::new();
     let mut realizations = BTreeMap::new();
+    let mut phenomenon_by_realization = BTreeMap::new();
     let selected = selected_scales.iter().copied().collect::<BTreeSet<_>>();
     let mut geometry_snapshots = Vec::new();
     let mut semantic_states = BTreeMap::new();
@@ -102,12 +103,19 @@ fn observation_projection(
         if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
             if selected.contains(&realization.scale) {
                 realizations.insert(realization.id, realization.clone());
-                if let (Some(name), Some(mesh)) = (
-                    reference.get::<CubeRealizationName, TableStorage>(),
+                let phenomenon_id = reference
+                    .get::<Phenomenon<Cube>, TableStorage>()
+                    .map(Phenomenon::id);
+                if let Some(phenomenon_id) = phenomenon_id {
+                    phenomenon_by_realization.insert(realization.id, phenomenon_id);
+                }
+                if let (Some(name), Some(mesh), Some(phenomenon_id)) = (
+                    reference.get::<CubeName, TableStorage>(),
                     reference.get::<crate::usf_content::capabilities::mesh::Mesh, TableStorage>(),
+                    phenomenon_id,
                 ) {
                     geometry_snapshots.push(SpatialGeometrySnapshot {
-                        phenomenon_id: realization.phenomenon,
+                        phenomenon_id,
                         realization_id: Some(realization.id),
                         chart_id: Some(realization.chart_id),
                         scale: realization.scale.label().to_string(),
@@ -137,16 +145,40 @@ fn observation_projection(
                     },
                     spatial_extent: Some(SpatialExtent {
                         chart_id: None,
-                        center: value.center,
-                        radius: value.half_extent[0]
-                            .hypot(value.half_extent[1])
-                            .hypot(value.half_extent[2]),
+                        center: value
+                            .bounds
+                            .center()
+                            .expect("accepted solid geometry has valid bounds")
+                            .0,
+                        radius: value
+                            .bounds
+                            .half_extent()
+                            .expect("accepted solid geometry has valid bounds")
+                            .magnitude(),
                     }),
                     value: InspectableValue::Record {
                         type_name: std::any::type_name::<SolidGeometry>().into(),
                         fields: vec![
-                            ("center".into(), vector(value.center)),
-                            ("half_extent".into(), vector(value.half_extent)),
+                            (
+                                "center".into(),
+                                vector(
+                                    value
+                                        .bounds
+                                        .center()
+                                        .expect("accepted solid geometry has valid bounds")
+                                        .0,
+                                ),
+                            ),
+                            (
+                                "half_extent".into(),
+                                vector(
+                                    value
+                                        .bounds
+                                        .half_extent()
+                                        .expect("accepted solid geometry has valid bounds")
+                                        .0,
+                                ),
+                            ),
                         ],
                     },
                     // This state is an accepted view of its Box Field
@@ -182,53 +214,55 @@ fn observation_projection(
                 extent.chart_id = Some(realization.chart_id);
                 extent
             });
-            if let Some(name) = logical_names.get(&realization.phenomenon) {
-                let center = state
-                    .spatial_extent
-                    .as_ref()
-                    .map_or([0.0; 3], |extent| extent.center);
-                let radius = state
-                    .spatial_extent
-                    .as_ref()
-                    .map_or(0.0, |extent| extent.radius);
-                let value = match &state.value {
-                    InspectableValue::Record { fields, .. } => fields.as_slice(),
-                    _ => &[][..],
-                };
-                let property = |id: &str| {
-                    value
-                        .iter()
-                        .find(|(name, _)| name == id)
-                        .map(|(_, value)| value.clone())
-                        .unwrap_or_else(|| vector([0.0; 3]))
-                };
-                phenomena.push(PhenomenonSnapshot {
-                    id: realization.phenomenon,
-                    realization_id: Some(realization.id),
-                    scale: realization.scale.label().to_string(),
-                    type_id: Some(cube::TYPE_ID.into()),
-                    properties: vec![
-                        PhenomenonPropertySnapshot {
-                            id: "center".into(),
-                            value: property("center"),
-                        },
-                        PhenomenonPropertySnapshot {
-                            id: "half_extent".into(),
-                            value: property("half_extent"),
-                        },
-                    ],
-                    editable_property_ids: vec!["center".into(), "half_extent".into()],
-                    creation_property_ids: vec!["center".into(), "half_extent".into()],
-                    name: name.clone(),
-                    kind: "Cube region".into(),
-                    parent_id: None,
-                    spatial_extent: Some(SpatialExtent {
-                        chart_id: Some(realization.chart_id),
-                        center,
-                        radius,
-                    }),
-                    representation_targets: Vec::new(),
-                });
+            if let Some(phenomenon_id) = phenomenon_by_realization.get(&realization.id) {
+                if let Some(name) = logical_names.get(phenomenon_id) {
+                    let center = state
+                        .spatial_extent
+                        .as_ref()
+                        .map_or([0.0; 3], |extent| extent.center);
+                    let radius = state
+                        .spatial_extent
+                        .as_ref()
+                        .map_or(0.0, |extent| extent.radius);
+                    let value = match &state.value {
+                        InspectableValue::Record { fields, .. } => fields.as_slice(),
+                        _ => &[][..],
+                    };
+                    let property = |id: &str| {
+                        value
+                            .iter()
+                            .find(|(name, _)| name == id)
+                            .map(|(_, value)| value.clone())
+                            .unwrap_or_else(|| vector([0.0; 3]))
+                    };
+                    phenomena.push(PhenomenonSnapshot {
+                        id: *phenomenon_id,
+                        realization_id: Some(realization.id),
+                        scale: realization.scale.label().to_string(),
+                        type_id: Some(cube::TYPE_ID.into()),
+                        properties: vec![
+                            PhenomenonPropertySnapshot {
+                                id: "center".into(),
+                                value: property("center"),
+                            },
+                            PhenomenonPropertySnapshot {
+                                id: "half_extent".into(),
+                                value: property("half_extent"),
+                            },
+                        ],
+                        editable_property_ids: vec!["center".into(), "half_extent".into()],
+                        creation_property_ids: vec!["center".into(), "half_extent".into()],
+                        name: name.clone(),
+                        kind: "Cube region".into(),
+                        parent_id: None,
+                        spatial_extent: Some(SpatialExtent {
+                            chart_id: Some(realization.chart_id),
+                            center,
+                            radius,
+                        }),
+                        representation_targets: Vec::new(),
+                    });
+                }
             }
             state_snapshots.push(state);
         }
@@ -282,8 +316,26 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
                             "chart_id".into(),
                             InspectableValue::Text(procedure.chart_id.get().to_string()),
                         ),
-                        ("center".into(), vector(procedure.center)),
-                        ("half_extent".into(), vector(procedure.half_extent)),
+                        (
+                            "center".into(),
+                            vector(
+                                procedure
+                                    .bounds
+                                    .center()
+                                    .expect("Box Field contains only valid procedures")
+                                    .0,
+                            ),
+                        ),
+                        (
+                            "half_extent".into(),
+                            vector(
+                                procedure
+                                    .bounds
+                                    .half_extent()
+                                    .expect("Box Field contains only valid procedures")
+                                    .0,
+                            ),
+                        ),
                     ],
                 },
                 removable: true,
@@ -348,8 +400,16 @@ pub(crate) fn append(
                 scale: chart.scale.label().to_string(),
                 name: chart.name.clone(),
                 local_bounds: Some(usf_core::runtime::SpatialChartBoundsSnapshot {
-                    center: chart.local_center,
-                    half_extent: chart.local_half_extent,
+                    center: chart
+                        .local_bounds
+                        .center()
+                        .expect("registered geometry chart has valid bounds")
+                        .0,
+                    half_extent: chart
+                        .local_bounds
+                        .half_extent()
+                        .expect("registered geometry chart has valid bounds")
+                        .0,
                 }),
             })
             .chain(resident_charts),
