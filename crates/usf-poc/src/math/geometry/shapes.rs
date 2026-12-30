@@ -87,11 +87,7 @@ impl OrientedBox3 {
                 })
                 .sum()
         }));
-        let bounds = Aabb3 {
-            min: self.center.subtract(extent),
-            max: self.center.add(extent),
-        };
-        bounds.is_valid().then_some(bounds)
+        Aabb3::from_center_half_extent(self.center, extent)
     }
 }
 
@@ -118,14 +114,9 @@ impl Cuboid3 {
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
-        if !self.is_valid() {
-            return None;
-        }
-        let bounds = Aabb3 {
-            min: self.center.subtract(self.half_extent),
-            max: self.center.add(self.half_extent),
-        };
-        bounds.is_valid().then_some(bounds)
+        self.is_valid()
+            .then(|| Aabb3::from_center_half_extent(self.center, self.half_extent))
+            .flatten()
     }
 
     pub fn mesh(self) -> Option<TriangleMesh3> {
@@ -193,15 +184,9 @@ impl Sphere3 {
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
-        if !self.is_valid() {
-            return None;
-        }
-        let radius = Vec3([self.radius; 3]);
-        let bounds = Aabb3 {
-            min: self.center.subtract(radius),
-            max: self.center.add(radius),
-        };
-        bounds.is_valid().then_some(bounds)
+        self.is_valid()
+            .then(|| Aabb3::from_center_half_extent(self.center, Vec3([self.radius; 3])))
+            .flatten()
     }
 
     pub fn intersects_frustum(self, frustum: &Frustum3) -> bool {

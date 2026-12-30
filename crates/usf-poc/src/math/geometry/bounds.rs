@@ -8,6 +8,20 @@ pub struct Aabb3 {
 }
 
 impl Aabb3 {
+    pub fn from_center_half_extent(center: Vec3, half_extent: Vec3) -> Option<Self> {
+        if !center.is_finite()
+            || !half_extent.is_finite()
+            || half_extent.0.iter().any(|extent| *extent < 0.0)
+        {
+            return None;
+        }
+        let bounds = Self {
+            min: center.subtract(half_extent),
+            max: center.add(half_extent),
+        };
+        bounds.is_valid().then_some(bounds)
+    }
+
     pub fn is_valid(self) -> bool {
         self.min.is_finite()
             && self.max.is_finite()
