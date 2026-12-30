@@ -28,13 +28,13 @@ pub fn coordinate_frame_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRe
 }
 
 pub fn phenomenon_point_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
-    default_request(ProviderId::PhenomenonPoints, snapshot)
+    default_phenomenon_request(ProviderId::PhenomenonPoints, snapshot)
         .map(|request| vec![(source_label(&request, snapshot), request)])
         .unwrap_or_default()
 }
 
 pub fn phenomenon_vector_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
-    default_request(ProviderId::PhenomenonVectors, snapshot)
+    default_phenomenon_request(ProviderId::PhenomenonVectors, snapshot)
         .map(|request| vec![(source_label(&request, snapshot), request)])
         .unwrap_or_default()
 }
@@ -78,17 +78,12 @@ fn field_choices(snapshot: &UniverseSnapshot, kind: DatasetKind) -> Vec<(String,
         .collect()
 }
 
-pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<ProviderRequest> {
+fn default_phenomenon_request(
+    id: ProviderId,
+    snapshot: &UniverseSnapshot,
+) -> Option<ProviderRequest> {
     let vectors = observed_vector_properties(snapshot);
     match id {
-        ProviderId::CoordinateFrame => Some(ProviderRequest::CoordinateFrame),
-        ProviderId::StoredField => snapshot.fields.iter().find_map(|field| {
-            let address = field.entries.first()?.address.clone();
-            Some(ProviderRequest::StoredField {
-                field_id: field.id.clone(),
-                address,
-            })
-        }),
         ProviderId::PhenomenonPoints => Some(ProviderRequest::PhenomenonPoints {
             property_id: vectors.first()?.clone(),
             phenomenon_id: None,
@@ -98,19 +93,7 @@ pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<Pr
             property_id: vectors.get(1)?.clone(),
             phenomenon_id: None,
         }),
-        ProviderId::ComputedVectors | ProviderId::ComputedScalars => snapshot
-            .fields
-            .iter()
-            .filter_map(field_request)
-            .find(|request| request.id() == id),
-        ProviderId::Trajectories => Some(ProviderRequest::Trajectories {
-            phenomenon_id: None,
-        }),
-        ProviderId::SpatialGeometry if !snapshot.spatial_geometry.is_empty() => {
-            Some(ProviderRequest::SpatialGeometry)
-        }
-        ProviderId::SpatialGeometry => None,
-        ProviderId::Custom(_) => None,
+        _ => None,
     }
 }
 
