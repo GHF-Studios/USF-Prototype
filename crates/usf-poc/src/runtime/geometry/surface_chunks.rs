@@ -36,15 +36,15 @@ pub(crate) fn service_view(
     context: &ObservationContext,
 ) -> Result<bool, RuntimeError> {
     let Some(demand) = context.view_demand.as_ref() else {
-        return Ok(false);
+        return Ok(clear_residency(state));
     };
     if !demand.is_valid() {
-        return Ok(false);
+        return Ok(clear_residency(state));
     }
     let scale_floor = match demand.scale_floor.as_deref() {
         Some(label) => {
             let Ok(floor) = label.parse::<i32>() else {
-                return Ok(false);
+                return Ok(clear_residency(state));
             };
             if !state
                 .definition
@@ -52,7 +52,7 @@ pub(crate) fn service_view(
                 .iter()
                 .any(|domain| domain.label() == floor)
             {
-                return Ok(false);
+                return Ok(clear_residency(state));
             }
             Some(floor)
         }
@@ -82,13 +82,7 @@ pub(crate) fn service_view(
         }
     };
     let Some(root_procedure) = root_procedure else {
-        let changed = state
-            .app
-            .world()
-            .get_resource::<CubeSurfaceResidency>()
-            .is_some_and(|residency| !residency.patches.is_empty());
-        clear(state);
-        return Ok(changed);
+        return Ok(clear_residency(state));
     };
     let root_chart = root_procedure.chart_id;
     let anchor = demand.chart_anchor.unwrap_or(root_chart);
@@ -144,7 +138,7 @@ pub(crate) fn service_view(
             }
         });
     if parent.is_none() && anchor != root_chart {
-        return Ok(false);
+        return Ok(clear_residency(state));
     }
 
     if parent_scale <= finest_scale.label()
@@ -284,4 +278,14 @@ pub(crate) fn clear(state: &mut PocUniverseState) {
         .app
         .world_mut()
         .insert_resource(CubeSurfaceResidency::default());
+}
+
+fn clear_residency(state: &mut PocUniverseState) -> bool {
+    let changed = state
+        .app
+        .world()
+        .get_resource::<CubeSurfaceResidency>()
+        .is_some_and(|residency| !residency.patches.is_empty());
+    clear(state);
+    changed
 }

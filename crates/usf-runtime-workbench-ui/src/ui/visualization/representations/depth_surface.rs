@@ -517,21 +517,7 @@ fn child_detail_region(
     relation: (u64, u64),
     state: &mut BTreeMap<(u64, u64), bool>,
 ) -> Option<Vec<[f64; 2]>> {
-    let corners = (0..8)
-        .map(|bits| {
-            std::array::from_fn(|row| {
-                mapping.target_center[row]
-                    + (0..3)
-                        .map(|column| {
-                            let sign = if bits & (1 << column) == 0 { -1.0 } else { 1.0 };
-                            mapping.source_basis_in_target[row][column]
-                                * mapping.target_half_extent[column]
-                                * sign
-                        })
-                        .sum::<f64>()
-            })
-        })
-        .collect::<Vec<[f64; 3]>>();
+    let corners = mapped_aperture_corners(mapping);
     let candidate = projected_box_polygon(&corners, view, rect);
     let visible = clip_polygon_to_convex_polygon(candidate, inherited_screen_region);
     let Some(footprint) = polygon_footprint(&visible, rect) else {
@@ -878,28 +864,47 @@ fn prepare_vertices(
     };
     let mut vertices = Vec::new();
     for triangle in &group.triangles {
-        let projected = triangle
-            .points
-            .into_iter()
-            .filter_map(|point| {
-                world_to_clip(point, view, rect, near, far, depth_scale).map(|clip| Vertex {
-                    clip,
-                    color: rgba(triangle.color),
-                    depth: depth_for(point),
+        let clipped = if perspective {
+            clip_polygon_to_depth(&triangle.points, view, near, far)
+        } else {
+            triangle.points.to_vec()
+        };
+        if clipped.len() < 3 {
+            continue;
+        }
+        let first = clipped[0];
+        for index in 1..(clipped.len() - 1) {
+            let points = [first, clipped[index], clipped[index + 1]];
+            let projected = points
+                .into_iter()
+                .filter_map(|point| {
+                    world_to_clip(point, view, rect, near, far, depth_scale).map(|clip| Vertex {
+                        clip,
+                        color: rgba(triangle.color),
+                        depth: depth_for(point),
+                    })
                 })
-            })
-            .collect::<Vec<_>>();
-        if projected.len() == 3 {
-            vertices.extend(projected);
+                .collect::<Vec<_>>();
+            if projected.len() == 3 {
+                vertices.extend(projected);
+            }
         }
     }
     let triangle_count = vertices.len() as i32;
     let mut ordinary = Vec::new();
     let mut selected = Vec::new();
     for edge in &group.edges {
+        let (start_point, end_point) = if perspective {
+            let Some(clipped) = clip_segment_to_depth(edge.start, edge.end, view, near, far) else {
+                continue;
+            };
+            clipped
+        } else {
+            (edge.start, edge.end)
+        };
         let (Some(start), Some(end)) = (
-            world_to_clip(edge.start, view, rect, near, far, depth_scale),
-            world_to_clip(edge.end, view, rect, near, far, depth_scale),
+            world_to_clip(start_point, view, rect, near, far, depth_scale),
+            world_to_clip(end_point, view, rect, near, far, depth_scale),
         ) else {
             continue;
         };
@@ -912,12 +917,12 @@ fn prepare_vertices(
             Vertex {
                 clip: start,
                 color: rgba(edge.color),
-                depth: depth_for(edge.start),
+                depth: depth_for(start_point),
             },
             Vertex {
                 clip: end,
                 color: rgba(edge.color),
-                depth: depth_for(edge.end),
+                depth: depth_for(end_point),
             },
         ]);
     }
@@ -950,6 +955,90 @@ fn prepare_vertices(
     )
 }
 
+fn clip_polygon_to_depth(
+    points: &[[f64; 3]],
+    view: &ViewState,
+    near: f64,
+    far: f64,
+) -> Vec<[f64; 3]> {
+    let polygon = clip_depth_plane(points.to_vec(), view, near, true);
+    clip_depth_plane(polygon, view, far, false)
+}
+
+fn clip_depth_plane(
+    polygon: Vec<[f64; 3]>,
+    view: &ViewState,
+    bound: f64,
+    keep_greater: bool,
+) -> Vec<[f64; 3]> {
+    let Some(mut previous) = polygon.last().copied() else {
+        return Vec::new();
+    };
+    let mut previous_depth = view_depth(previous, view);
+    let mut previous_inside = if keep_greater {
+        previous_depth >= bound
+    } else {
+        previous_depth <= bound
+    };
+    let mut clipped = Vec::with_capacity(polygon.len() + 1);
+    for current in polygon {
+        let current_depth = view_depth(current, view);
+        let current_inside = if keep_greater {
+            current_depth >= bound
+        } else {
+            current_depth <= bound
+        };
+        if previous_inside != current_inside {
+            let denominator = current_depth - previous_depth;
+            if denominator.is_finite() && denominator.abs() > f64::EPSILON {
+                let t = (bound - previous_depth) / denominator;
+                clipped.push(std::array::from_fn(|axis| {
+                    previous[axis] + (current[axis] - previous[axis]) * t
+                }));
+            }
+        }
+        if current_inside {
+            clipped.push(current);
+        }
+        previous = current;
+        previous_depth = current_depth;
+        previous_inside = current_inside;
+    }
+    clipped
+}
+
+fn clip_segment_to_depth(
+    start: [f64; 3],
+    end: [f64; 3],
+    view: &ViewState,
+    near: f64,
+    far: f64,
+) -> Option<([f64; 3], [f64; 3])> {
+    let start_depth = view_depth(start, view);
+    let end_depth = view_depth(end, view);
+    if !start_depth.is_finite() || !end_depth.is_finite() {
+        return None;
+    }
+    let delta = end_depth - start_depth;
+    if delta.abs() <= f64::EPSILON {
+        return (start_depth >= near && start_depth <= far).then_some((start, end));
+    }
+    let (near_t, far_t) = ((near - start_depth) / delta, (far - start_depth) / delta);
+    let (lower_t, upper_t) = if delta > 0.0 {
+        (near_t, far_t)
+    } else {
+        (far_t, near_t)
+    };
+    let t_min = lower_t.max(0.0);
+    let t_max = upper_t.min(1.0);
+    if !t_min.is_finite() || !t_max.is_finite() || t_min > t_max {
+        return None;
+    }
+    let interpolate =
+        |t: f64| std::array::from_fn(|axis| start[axis] + (end[axis] - start[axis]) * t);
+    Some((interpolate(t_min), interpolate(t_max)))
+}
+
 fn projection_depth_scale(near: f64, far: f64) -> f64 {
     if near.is_finite() && far.is_finite() && near > 0.0 && far >= near {
         // Avoid near * far: their product can overflow even when the geometric
@@ -960,14 +1049,8 @@ fn projection_depth_scale(near: f64, far: f64) -> f64 {
     }
 }
 
-fn aperture_vertices(
-    mapping: &GeometryRenderMapping,
-    view: &ViewState,
-    rect: Rect,
-    depth: DepthEncoding,
-) -> Option<Vec<f32>> {
-    let (near, far) = (depth.near, depth.far);
-    let corners = (0..8)
+fn mapped_aperture_corners(mapping: &GeometryRenderMapping) -> Vec<[f64; 3]> {
+    (0..8)
         .map(|bits| {
             std::array::from_fn(|row| {
                 mapping.target_center[row]
@@ -981,7 +1064,17 @@ fn aperture_vertices(
                         .sum::<f64>()
             })
         })
-        .collect::<Vec<[f64; 3]>>();
+        .collect()
+}
+
+fn aperture_vertices(
+    mapping: &GeometryRenderMapping,
+    view: &ViewState,
+    rect: Rect,
+    depth: DepthEncoding,
+) -> Option<Vec<f32>> {
+    let (near, far) = (depth.near, depth.far);
+    let corners = mapped_aperture_corners(mapping);
     const TRIANGLES: [[usize; 3]; 12] = [
         [0, 2, 1],
         [0, 3, 2],

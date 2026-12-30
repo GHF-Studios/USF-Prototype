@@ -1,7 +1,7 @@
 use crate::{
+    gravity::spherical_mass_index::SphericalMassIndex,
     math::Vec3,
     poc_mass_field_bridge::{mass_field_from_procedures, mass_procedures_from_bodies},
-    usf_content::fields::spherical_mass_procedures::SphericalMassIndex,
     usf_content::fields::{
         gravity::GravitationalField,
         gravity::GravityFieldProcedure,

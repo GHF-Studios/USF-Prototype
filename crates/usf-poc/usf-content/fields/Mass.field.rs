@@ -1,6 +1,6 @@
 use crate::{
+    gravity::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
     math::Vec3,
-    usf_content::fields::spherical_mass_procedures::{SphericalMassIndex, SphericalMassSource},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::Field;

@@ -3,7 +3,6 @@ use crate::runtime::{
     ScaleSelection, UniverseSnapshot,
 };
 use std::sync::Arc;
-use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 /// A workbench session owns the host interaction handle and presentation context.
 pub struct WorkbenchSession {
@@ -16,41 +15,9 @@ pub struct WorkbenchSession {
 
 struct CachedObservation {
     state_revision: u64,
-    projection: ObservationProjection,
+    context: ObservationContext,
     last_error: Option<String>,
     snapshot: Arc<UniverseSnapshot>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct ObservationProjection {
-    scale: ScaleSelection,
-    composite_scale_floor: Option<String>,
-    selected_phenomenon: Option<PhenomenonId>,
-    selected_realization: Option<RealizationId>,
-}
-
-impl From<&ObservationContext> for ObservationProjection {
-    fn from(context: &ObservationContext) -> Self {
-        // Camera pose/radius/frustum are serviced before this projection key is
-        // checked. A changed accepted residency increments `state_revision`;
-        // when it does not, camera motion alone cannot change either current
-        // POC's UniverseSnapshot.
-        Self {
-            scale: context.scale.clone(),
-            composite_scale_floor: context
-                .scale
-                .is_all()
-                .then(|| {
-                    context
-                        .view_demand
-                        .as_ref()
-                        .and_then(|demand| demand.scale_floor.clone())
-                })
-                .flatten(),
-            selected_phenomenon: context.selected_phenomenon,
-            selected_realization: context.selected_realization,
-        }
-    }
 }
 
 impl WorkbenchSession {
@@ -76,10 +43,9 @@ impl WorkbenchSession {
     }
 
     pub fn observe(&mut self) -> Arc<UniverseSnapshot> {
-        let projection = ObservationProjection::from(&self.context);
         if let Some(cached) = &self.cached_observation {
             if cached.state_revision == self.state_revision
-                && cached.projection == projection
+                && cached.context == self.context
                 && cached.last_error == self.last_error
             {
                 return Arc::clone(&cached.snapshot);
@@ -93,7 +59,7 @@ impl WorkbenchSession {
         let snapshot = Arc::new(snapshot);
         self.cached_observation = Some(CachedObservation {
             state_revision: self.state_revision,
-            projection,
+            context: self.context.clone(),
             last_error: self.last_error.clone(),
             snapshot: Arc::clone(&snapshot),
         });
@@ -167,7 +133,7 @@ impl WorkbenchSession {
         self.state = state;
         self.state_revision = self.state_revision.wrapping_add(1);
         self.context = ObservationContext {
-            scale: ScaleSelection::Specific("0".into()),
+            scale: ScaleSelection::Default,
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
             view_demand: None,

@@ -31,6 +31,7 @@ pub struct WorkbenchScenario {
     pub description: &'static str,
     create_state: Box<dyn Fn() -> Box<dyn RuntimeAccess>>,
     initial_scale: Option<&'static str>,
+    active_for_state: bool,
 }
 
 impl WorkbenchScenario {
@@ -44,7 +45,14 @@ impl WorkbenchScenario {
             description,
             create_state: Box::new(create_state),
             initial_scale: None,
+            active_for_state: false,
         }
+    }
+
+    /// Marks the scenario whose runtime state is already installed at launch.
+    pub fn with_active_state(mut self) -> Self {
+        self.active_for_state = true;
+        self
     }
 
     /// Suggests the scale to inspect when this scenario is first loaded.
@@ -60,6 +68,10 @@ impl WorkbenchScenario {
 
     pub(crate) fn initial_scale(&self) -> Option<&'static str> {
         self.initial_scale
+    }
+
+    pub(crate) fn has_active_state(&self) -> bool {
+        self.active_for_state
     }
 }
 

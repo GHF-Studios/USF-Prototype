@@ -1,14 +1,13 @@
 use crate::{
+    gravity::spherical_mass_index::{
+        direct_acceleration_samples, SphericalMassSource, DIRECT_SOURCE_LIMIT,
+    },
     math::Vec3,
     poc_mass_field_bridge::mass_procedures_from_bodies,
     usf_content::{
-        fields::spherical_mass_procedures::{
-            DIRECT_SOURCE_LIMIT, SphericalMassSource, direct_acceleration_samples,
-            direct_pair_accelerations,
-        },
         gravity_model::{GravityError, GravitySettings},
         kernels::gravity::GravityKernel,
-        phenomena::point_mass::{POINT_MASS_TYPE_ID, PointMassBody},
+        phenomena::point_mass::{PointMassBody, POINT_MASS_TYPE_ID},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,6 +229,64 @@ fn acceleration_samples<S: SphericalMassSource>(
         baseline_acceleration,
     )
     .map_err(|_| GravityError::NumericalOverflow)
+}
+
+/// Evaluate an isolated, non-overlapping source/target set by unordered
+/// pairs. An overlapping pair falls back to the general directed Field law.
+fn direct_pair_accelerations<S: SphericalMassSource>(
+    procedures: &[S],
+    positions: &[Vec3],
+    gravitational_constant: f64,
+    softening: f64,
+    baseline: Vec3,
+) -> Result<Option<Vec<Vec3>>, GravityError> {
+    let spheres = procedures
+        .iter()
+        .filter_map(SphericalMassSource::spherical_mass)
+        .map(|contribution| {
+            let mass = contribution
+                .total_mass()
+                .ok_or(GravityError::InvalidMassContribution)?;
+            Ok((contribution, mass))
+        })
+        .collect::<Result<Vec<_>, GravityError>>()?;
+    if spheres.len() != positions.len()
+        || spheres
+            .iter()
+            .zip(positions)
+            .any(|((sphere, _), position)| sphere.position != *position)
+    {
+        return Ok(None);
+    }
+
+    let mut accelerations = vec![baseline; positions.len()];
+    for first in 0..spheres.len() {
+        for second in (first + 1)..spheres.len() {
+            let displacement = positions[second].subtract(positions[first]);
+            let distance_squared = displacement.squared_length();
+            if !distance_squared.is_finite() {
+                return Err(GravityError::NumericalOverflow);
+            }
+            let first_radius = spheres[first].0.radius;
+            let second_radius = spheres[second].0.radius;
+            if distance_squared < first_radius.max(second_radius).powi(2) {
+                return Ok(None);
+            }
+
+            let softened_distance_squared = distance_squared + softening * softening;
+            let scale = gravitational_constant
+                / (softened_distance_squared * softened_distance_squared.sqrt());
+            accelerations[first] =
+                accelerations[first].add(displacement.scale(scale * spheres[second].1));
+            accelerations[second] =
+                accelerations[second].subtract(displacement.scale(scale * spheres[first].1));
+        }
+    }
+    if accelerations.iter().all(|value| value.is_finite()) {
+        Ok(Some(accelerations))
+    } else {
+        Err(GravityError::NumericalOverflow)
+    }
 }
 
 fn same_id_sequence(first: &[PointMassBody], second: &[PointMassBody]) -> bool {

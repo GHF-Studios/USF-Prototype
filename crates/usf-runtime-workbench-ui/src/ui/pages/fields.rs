@@ -1,6 +1,5 @@
 //! Interactive Field inspection. Providers choose source
 //! data; shared representation methods decide how world-valued data is shown.
-use super::value_editor;
 use crate::runtime::{
     DefinitionInventory, InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand,
     UniverseSnapshot,
@@ -433,7 +432,7 @@ impl FieldsPage {
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
     ) -> Vec<RuntimeCommand> {
-        let mut pending = Vec::new();
+        let pending = Vec::new();
         let Some(choice) = self.selected.clone() else {
             ui.label("Choose a Field from the navigator.");
             return pending;
@@ -461,24 +460,10 @@ impl FieldsPage {
             Err(_) => {}
             Ok(data) => match data.data {
                 Dataset::StoredValues(values) => {
-                    if let Some(value) = values.first() {
-                        crate::ui::inspector::section(ui, "Stored value", true, |ui| {
+                    for value in &values {
+                        crate::ui::inspector::section(ui, "Field sample", true, |ui| {
                             draw_source_identity(ui, &value.source);
-                            let mut edited = value.value.clone();
-                            let SourceIdentity::StoredField { field_id, address } = &value.source
-                            else {
-                                return;
-                            };
-                            let result = value_editor::draw(ui, &mut edited, field_id, address);
-                            if let Some(command) = result.commands.into_iter().next() {
-                                pending.push(command);
-                            } else if result.changed {
-                                pending.push(RuntimeCommand::SetFieldValue {
-                                    field_id: field_id.clone(),
-                                    address: address.clone(),
-                                    value: edited,
-                                });
-                            }
+                            value_view::draw_read_only(ui, &value.value, 8);
                         });
                     }
                 }

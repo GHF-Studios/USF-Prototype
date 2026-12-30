@@ -69,7 +69,7 @@ pub struct WorkbenchApp {
     inventory: DefinitionInventory,
     session: WorkbenchSession,
     scenarios: Vec<WorkbenchScenario>,
-    selected_scenario: usize,
+    selected_scenario: Option<usize>,
     page: Page,
     running: bool,
     next_update: Instant,
@@ -86,14 +86,9 @@ pub struct WorkbenchApp {
 }
 
 impl WorkbenchApp {
-    pub fn new(
-        session: WorkbenchSession,
-        inventory: DefinitionInventory,
-        scenarios: Vec<WorkbenchScenario>,
-    ) -> Self {
+    pub fn new(session: WorkbenchSession, scenarios: Vec<WorkbenchScenario>) -> Self {
         Self::new_with_provider_registry(
             session,
-            inventory,
             scenarios,
             crate::ui::visualization::providers::ProviderRegistry::builtins(),
         )
@@ -101,39 +96,22 @@ impl WorkbenchApp {
 
     pub fn new_with_provider_registry(
         mut session: WorkbenchSession,
-        inventory: DefinitionInventory,
         scenarios: Vec<WorkbenchScenario>,
         provider_registry: crate::ui::visualization::providers::ProviderRegistry,
     ) -> Self {
-        let initial_snapshot = session.observe();
-        if let Some(scale) = scenarios
-            .first()
-            .and_then(WorkbenchScenario::initial_scale)
-            .filter(|scale| {
-                initial_snapshot
-                    .scales
-                    .iter()
-                    .any(|available| available == scale)
-            })
-        {
-            session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
-        }
-        let initial_snapshot = session.observe();
-        let mut viewport = ViewState::default();
-        viewport.composition =
-            crate::ui::visualization::representations::default_universe_composition(
-                &initial_snapshot,
-                &provider_registry,
-            );
-        if let Some(extent) = initial_snapshot.spatial_extent {
-            viewport.focus_extent(extent.center, extent.radius, 16.0 / 9.0);
-        }
-        session.context_mut().location = viewport.observation_origin().to_vec();
+        let selected_scenario = scenarios
+            .iter()
+            .position(WorkbenchScenario::has_active_state);
+        let initial_scale = selected_scenario
+            .and_then(|index| scenarios.get(index))
+            .and_then(WorkbenchScenario::initial_scale);
+        let viewport = configure_scenario_view(&mut session, initial_scale, &provider_registry);
+        let inventory = session.definition_inventory();
         Self {
             inventory,
             session,
             scenarios,
-            selected_scenario: 0,
+            selected_scenario,
             page: Page::Universe,
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
@@ -169,10 +147,7 @@ pub fn run_native(
     eframe::run_native(
         title,
         options,
-        Box::new(move |_| {
-            let inventory = session.definition_inventory();
-            Ok(Box::new(WorkbenchApp::new(session, inventory, scenarios)))
-        }),
+        Box::new(move |_| Ok(Box::new(WorkbenchApp::new(session, scenarios)))),
     )
 }
 
@@ -239,8 +214,12 @@ impl WorkbenchApp {
                     },
                     |ui| {
                         self.workspace_layout.draw_browser_toggle(ui, compact);
-                        if let Some(scenario) = self.scenarios.get(self.selected_scenario) {
-                            let label = format!("Scenario: {}", scenario.name);
+                        if !self.scenarios.is_empty() {
+                            let selected_name = self
+                                .selected_scenario
+                                .and_then(|index| self.scenarios.get(index))
+                                .map_or("Choose scenario", |scenario| scenario.name);
+                            let label = format!("Scenario: {selected_name}");
                             crate::ui::menu::toolbar(
                                 ui,
                                 &label,
@@ -248,7 +227,7 @@ impl WorkbenchApp {
                                 |ui| {
                                     for (index, choice) in self.scenarios.iter().enumerate() {
                                         let item = ui.selectable_label(
-                                            index == self.selected_scenario,
+                                            Some(index) == self.selected_scenario,
                                             choice.name,
                                         );
                                         if item.on_hover_text(choice.description).clicked() {
@@ -547,7 +526,7 @@ impl WorkbenchApp {
     }
 
     fn select_scenario(&mut self, index: usize) {
-        if index == self.selected_scenario || index >= self.scenarios.len() {
+        if Some(index) == self.selected_scenario || index >= self.scenarios.len() {
             return;
         }
 
@@ -555,35 +534,44 @@ impl WorkbenchApp {
         let state = self.scenarios[index].create_state();
         self.session.replace_state(state);
         self.inventory = self.session.definition_inventory();
-        let initial_snapshot = self.session.observe();
-        if let Some(scale) = initial_scale.filter(|scale| {
-            initial_snapshot
-                .scales
-                .iter()
-                .any(|available| available == scale)
-        }) {
-            self.session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
-        }
-        let snapshot = self.session.observe();
 
         self.page = Page::Universe;
         self.running = false;
         self.next_update = Instant::now() + UPDATE_INTERVAL;
         self.selections = std::array::from_fn(|_| SelectionState::default());
-        self.viewport = ViewState::default();
-        self.viewport.composition =
-            crate::ui::visualization::representations::default_universe_composition(
-                &snapshot,
-                &self.provider_registry,
-            );
-        if let Some(extent) = snapshot.spatial_extent {
-            self.viewport
-                .focus_extent(extent.center, extent.radius, 16.0 / 9.0);
-        }
-        self.session.context_mut().location = self.viewport.observation_origin().to_vec();
+        self.viewport =
+            configure_scenario_view(&mut self.session, initial_scale, &self.provider_registry);
         self.viewport_ui = ViewportUiState::default();
-        self.selected_scenario = index;
+        self.selected_scenario = Some(index);
     }
+}
+
+fn configure_scenario_view(
+    session: &mut WorkbenchSession,
+    initial_scale: Option<&str>,
+    provider_registry: &crate::ui::visualization::providers::ProviderRegistry,
+) -> ViewState {
+    session.context_mut().scale = ScaleSelection::Default;
+    let initial_snapshot = session.observe();
+    if let Some(scale) = initial_scale.filter(|scale| {
+        initial_snapshot
+            .scales
+            .iter()
+            .any(|available| available == scale)
+    }) {
+        session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
+    }
+    let snapshot = session.observe();
+    let mut viewport = ViewState::default();
+    viewport.composition = crate::ui::visualization::representations::default_universe_composition(
+        &snapshot,
+        provider_registry,
+    );
+    if let Some(extent) = snapshot.spatial_extent {
+        viewport.focus_extent(extent.center, extent.radius, 16.0 / 9.0);
+    }
+    session.context_mut().location = viewport.observation_origin().to_vec();
+    viewport
 }
 
 fn context_wants_clear(context: &egui::Context) -> bool {

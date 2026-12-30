@@ -113,9 +113,7 @@ pub(crate) fn apply(
         RuntimeCommand::SetSemanticStateValue { .. } => Err(RuntimeError(
             "edit the scale-local geometry properties; accepted Semantic State is derived from the Box Field procedure".into(),
         )),
-        RuntimeCommand::SetFieldValue { .. }
-        | RuntimeCommand::DuplicateSequenceItem { .. }
-        | RuntimeCommand::ReplacePhenomenonRepresentation { .. } => Err(RuntimeError(
+        RuntimeCommand::ReplacePhenomenonRepresentation { .. } => Err(RuntimeError(
             "operation is not defined by the cube content".into(),
         )),
     }

@@ -1,5 +1,6 @@
 mod ecs_integration;
 pub mod geometry;
+mod gravity;
 mod math;
 mod orbit;
 mod poc_mass_field_bridge;
