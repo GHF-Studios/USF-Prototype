@@ -165,7 +165,7 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
     }
     combined.selected_scale = None;
     combined.spatial_extent = None;
-    combined.status = format!("{} · all {} scale domains", combined.status, scales.len());
+    combined.status = format!("All scales · {} scale domains", scales.len());
     combined
 }
 
