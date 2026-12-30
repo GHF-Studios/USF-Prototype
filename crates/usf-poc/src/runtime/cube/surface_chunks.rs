@@ -111,8 +111,16 @@ pub(crate) fn service_view(
     // floor. Composite navigation needs that mapping before the user can step
     // into the child chart; servicing remains view-only and does not tick the
     // simulation.
-    if parent_scale <= finest_scale || scale_floor.is_some_and(|floor| parent_scale.label() < floor)
-    {
+    let has_visible_child_scale = state
+        .definition
+        .content()
+        .scale_domains
+        .iter()
+        .any(|domain| {
+            domain.parent == Some(parent_scale)
+                && scale_floor.is_none_or(|floor| domain.scale.label() >= floor)
+        });
+    if !has_visible_child_scale || parent_scale <= finest_scale {
         let next = CubeSurfaceResidency {
             patches: base.retained_patches,
             last_demand: Some(demand.clone()),
