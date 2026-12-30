@@ -3428,3 +3428,46 @@ XZ, and YZ projections remain fixed to chart world axes rather than following
 an authored chart basis; a rotated aperture can therefore become edge-on in a
 2D mode. That projection contract remains open and does not invalidate the
 perspective rebase path.
+
+## Accepted Mass Field gravity input and edit invalidation — 30 December 2026
+
+The scheduled N-body Kernel previously reconstructed spherical source
+procedures from PointMass projections of accepted Semantic State, even though
+the transition had already captured the accepted Mass Field procedure list.
+N-body now consumes those accepted procedures for both its direct evaluator and
+the large-source Gravity Field path. Evolved target kinematics are carried into
+matching procedure candidates for subsequent substeps and prediction; Field
+radius/density and unmatched procedures remain unchanged. The Gravity Field
+published by that transition is derived from the same source-procedure set.
+This narrows the source-authority mismatch without deciding Field-only startup
+or general Field/Semantic-State divergence: publication still enforces a
+one-to-one identity set, and orbital classification/model selection plus the
+Kepler evolution input remain PointMass-led under that invariant. The direct
+small-source path still evaluates the procedures without sampling the derived
+Field; direct-versus-indexed numerical equivalence remains an explicit open
+question.
+
+The change also exposed a command bug: when an accepted PointMass property was
+edited during Kepler evolution, the coordinator retained the old fitted
+elements and could replace the edit on the following tick. Physical participant
+edits now invalidate the active Kepler fit before publishing the edit; explicit
+orbital-element edits keep their dedicated path. The current source was
+workspace-checked, but this pass intentionally adds no tests under the owner's
+testing constraint.
+
+## Runtime observation consistency — 30 December 2026
+
+The cube inspector previously marked `SolidGeometry.center` and
+`SolidGeometry.half_extent` editable even though the POC deliberately rejects
+direct Semantic-State value commands; edits are routed through the owning Box
+Field procedure. The snapshot now marks those values read-only, matching the
+accepted command surface rather than offering controls that always fail.
+
+The nested gravity path also exposed a trajectory mismatch. Accepted child
+transitions receive interpolated and mapped parent Field procedures, a mapped
+baseline, and a scale-local time step. The previous per-scale preview received
+none of those and could classify a local pair as isolated when the accepted
+transition included parent sources. The POC now omits future and ideal-orbit
+paths for related child scales, retains recorded history, and reports that
+future paths are unavailable. A lockstep multi-scale preview remains open; no
+claim is made that the suppressed preview matches accepted child evolution.

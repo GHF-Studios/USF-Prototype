@@ -15,8 +15,9 @@ use crate::{
         model_selection::{self, ActiveModel},
     },
     usf_content::{
-        gravity_model::GravitySettings, phenomena::point_mass::PointMassBody,
-        semantic_states::orbit::OrbitalSemanticStateInstance,
+        fields::mass::MassContribution, gravity_model::GravitySettings,
+        kernels::gravity::synchronize_mass_procedure_kinematics,
+        phenomena::point_mass::PointMassBody, semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
 
@@ -36,27 +37,32 @@ pub(super) fn snapshots(
     history: &VecDeque<Frame>,
     scale: String,
     current: &[PointMassBody],
+    current_procedures: &[MassContribution],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
     gravity_baseline_acceleration: crate::math::Vec3,
+    allow_model_prediction: bool,
 ) -> Vec<TrajectorySnapshot> {
     let mut output = history_snapshots(history, &scale);
-    output.extend(prediction_snapshots(
-        &scale,
-        current,
-        settings,
-        semantic,
-        semantic_state,
-        gravity_baseline_acceleration,
-    ));
-    output.extend(ideal_orbit_snapshots(
-        &scale,
-        current,
-        settings,
-        semantic,
-        semantic_state,
-    ));
+    if allow_model_prediction {
+        output.extend(prediction_snapshots(
+            &scale,
+            current,
+            current_procedures,
+            settings,
+            semantic,
+            semantic_state,
+            gravity_baseline_acceleration,
+        ));
+        output.extend(ideal_orbit_snapshots(
+            &scale,
+            current,
+            settings,
+            semantic,
+            semantic_state,
+        ));
+    }
     output
 }
 
@@ -92,6 +98,7 @@ fn history_snapshots(history: &VecDeque<Frame>, scale: &str) -> Vec<TrajectorySn
 fn prediction_snapshots(
     scale: &str,
     current: &[PointMassBody],
+    current_procedures: &[MassContribution],
     settings: GravitySettings,
     semantic: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
@@ -103,6 +110,7 @@ fn prediction_snapshots(
     let prediction_segment = simulation.provenance.segment_id;
     let can_enter_kepler = model_selection::has_isolated_two_body_sources(current, current);
     let mut prediction_state = current.to_vec();
+    let mut prediction_procedures = current_procedures.to_vec();
     let mut future = prediction_state
         .iter()
         .map(|body| (body.id(), Vec::with_capacity(PREDICTION_STEPS as usize)))
@@ -120,7 +128,7 @@ fn prediction_snapshots(
                 simulation.n_body_kernel(),
                 simulation.gravity_field_kernel(),
                 &prediction_state,
-                &prediction_state,
+                &prediction_procedures,
                 settings,
                 gravity_baseline_acceleration,
             )
@@ -130,6 +138,7 @@ fn prediction_snapshots(
                 &prediction_state,
                 &source_field,
                 &prediction_state,
+                &prediction_procedures,
                 settings,
                 gravity_baseline_acceleration,
             )
@@ -145,6 +154,7 @@ fn prediction_snapshots(
         {
             break;
         }
+        synchronize_mass_procedure_kinematics(&mut prediction_procedures, &next);
         prediction_state = next;
         let time = semantic.provenance.simulation_time + step as f64 * settings.dt;
         for ((_, points), mass) in future.iter_mut().zip(&prediction_state) {

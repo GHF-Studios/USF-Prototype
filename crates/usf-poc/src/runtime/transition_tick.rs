@@ -9,15 +9,15 @@ use crate::{
             validate_gravity_scale_relations,
         },
         transition::{
-            prepare_related_scale_environment, prepare_scale_field_instances, PocTransitionState,
-            PreparedFieldInstances, PreparedPocTransition, RelatedScaleGravityInput,
+            PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
+            RelatedScaleGravityInput, prepare_related_scale_environment,
+            prepare_scale_field_instances,
         },
     },
     transition_error::OrbitalTransitionError,
     usf_content::universes::poc::{PocScale, ScaleSpacetime},
     usf_content::{fields::mass::MassContribution, phenomena::point_mass::PointMassBody},
     usf_content::{
-        kernels::gravity::mass_procedures_from_semantics,
         relations::gravity_scale::PocGravityScaleRelation,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -92,6 +92,10 @@ pub(crate) fn prepare(
         // Keep the accepted snapshot as the baseline for `finish_candidate`;
         // only the mutable working trajectory needs a per-scale copy.
         let mut masses = snapshot.masses.clone();
+        // The accepted Field procedure set drives gravity. Each local
+        // substep advances the procedures for its evolved targets while
+        // retaining any other accepted contribution.
+        let mut procedures = current_procedures.to_vec();
         let mut semantic = current_semantic.clone();
         for substep in 0..substeps {
             let start_fraction = f64::from(substep) / f64::from(substeps);
@@ -116,7 +120,7 @@ pub(crate) fn prepare(
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
                 let parent_contributions = interpolate_scale_contributions(before, after, fraction)
                     .map_err(OrbitalTransitionError::Gravity)?;
-                let detail_contributions = mass_procedures_from_semantics(&masses);
+                let detail_contributions = &procedures;
                 let parent_mapping = *spacetime
                     .get(&relation.aggregate_scale)
                     .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
@@ -145,15 +149,19 @@ pub(crate) fn prepare(
             let mut prepared = if let Some(environment) = &environment {
                 working.prepare_step_with_environment(
                     &masses,
+                    &procedures,
                     &semantic,
                     &environment.sources,
+                    &environment.procedures,
                     environment.baseline_acceleration,
                     local_dt,
                 )?
             } else {
                 working.prepare_step_with_environment(
                     &masses,
+                    &procedures,
                     &semantic,
+                    &[],
                     &[],
                     transition.gravity_baseline_acceleration(),
                     local_dt,
@@ -182,6 +190,12 @@ pub(crate) fn prepare(
                     }
                 }
             }
+            let mut next_procedures = prepared.procedures_after(&procedures)?;
+            crate::usf_content::kernels::gravity::synchronize_mass_procedure_kinematics(
+                &mut next_procedures,
+                &prepared.masses,
+            );
+            procedures = next_procedures;
             masses = prepared.masses.clone();
             semantic = prepared.semantic_state.clone();
             working.accept(&prepared);

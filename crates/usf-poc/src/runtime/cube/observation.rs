@@ -146,7 +146,10 @@ fn observation_projection(
                             ("half_extent".into(), vector(value.half_extent)),
                         ],
                     },
-                    editable_property_ids: vec!["center".into(), "half_extent".into()],
+                    // This state is an accepted view of its Box Field
+                    // procedure. The POC edits that procedure through Field
+                    // commands; it does not accept direct Semantic-State edits.
+                    editable_property_ids: Vec::new(),
                 },
             );
         }

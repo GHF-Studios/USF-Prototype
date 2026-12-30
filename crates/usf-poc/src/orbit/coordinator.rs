@@ -7,6 +7,7 @@ use super::evolution;
 use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
     usf_content::{
+        fields::mass::MassContribution,
         gravity::PocGravityKernels,
         gravity_model::GravitySettings,
         kernels::gravity::GravityKernel,
@@ -147,6 +148,7 @@ impl OrbitalCoordinator {
         masses: &[PointMassBody],
         source_field: &FieldId,
         sources: &[PointMassBody],
+        source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
     ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
@@ -158,6 +160,7 @@ impl OrbitalCoordinator {
             masses,
             source_field,
             sources,
+            source_procedures,
             settings,
             baseline_acceleration,
         )?;
@@ -180,6 +183,7 @@ impl OrbitalCoordinator {
         masses: &[PointMassBody],
         source_field: &FieldId,
         sources: &[PointMassBody],
+        source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
     ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
@@ -189,6 +193,7 @@ impl OrbitalCoordinator {
             masses,
             source_field,
             sources,
+            source_procedures,
             settings,
             baseline_acceleration,
         )?;
@@ -204,6 +209,7 @@ impl OrbitalCoordinator {
         masses: &[PointMassBody],
         source_field: &FieldId,
         sources: &[PointMassBody],
+        source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
     ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
@@ -213,6 +219,7 @@ impl OrbitalCoordinator {
                 masses,
                 source_field,
                 sources,
+                source_procedures,
                 settings,
                 baseline_acceleration,
             );
@@ -222,7 +229,7 @@ impl OrbitalCoordinator {
             self.kernels.evolve_n_body,
             self.kernels.derive_field,
             masses,
-            sources,
+            source_procedures,
             settings,
             baseline_acceleration,
         )?;
@@ -237,6 +244,7 @@ impl OrbitalCoordinator {
         masses: &[PointMassBody],
         source_field: &FieldId,
         sources: &[PointMassBody],
+        source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
     ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
@@ -256,7 +264,7 @@ impl OrbitalCoordinator {
                     self.kernels.evolve_n_body,
                     self.kernels.derive_field,
                     masses,
-                    sources,
+                    source_procedures,
                     settings,
                     baseline_acceleration,
                 )?;

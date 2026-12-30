@@ -9,6 +9,7 @@ use crate::{
     usf_content::gravity_model::{GravityError, GravitySettings},
     usf_content::phenomena::point_mass::PointMassBody,
 };
+use std::collections::BTreeMap;
 use usf_core::definition::KernelDefinition;
 use usf_core::{
     field::{Field, FieldId, FieldInstance},
@@ -49,11 +50,11 @@ pub struct GravityKernel;
 impl GravityKernel {
     pub(crate) fn point_mass_field(
         &mut self,
-        sources: &[PointMassBody],
+        procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = MassField::instance(0.0, mass_procedures_from_semantics(sources))?;
+        let mass = MassField::instance(0.0, procedures.to_vec())?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -101,6 +102,25 @@ pub(crate) fn mass_procedures_from_semantics(masses: &[PointMassBody]) -> Vec<Ma
             crate::usf_content::gravity::mass_procedure_from_semantic(body.id(), body.state())
         })
         .collect()
+}
+
+/// Carry accepted Field procedures forward with evolved matching bodies while
+/// preserving the procedure-owned physical parameters and unrelated sources.
+pub(crate) fn synchronize_mass_procedure_kinematics(
+    procedures: &mut [MassContribution],
+    bodies: &[PointMassBody],
+) {
+    let bodies = bodies
+        .iter()
+        .map(|body| (body.id(), body))
+        .collect::<BTreeMap<_, _>>();
+    for procedure in procedures {
+        let Some(body) = bodies.get(&procedure.identity) else {
+            continue;
+        };
+        procedure.position = body.state().position;
+        procedure.velocity = body.state().velocity;
+    }
 }
 
 /// Declarative information about the gravity Kernel, beside its algorithm.

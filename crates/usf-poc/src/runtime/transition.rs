@@ -6,7 +6,7 @@ use crate::{
     usf_content::{
         classifiers::mass::MassClassifier,
         fields::mass::MassContribution,
-        gravity::{mass_procedure_from_semantic, PocGravityKernels},
+        gravity::{PocGravityKernels, mass_procedure_from_semantic},
         gravity_model::GravitySettings,
         phenomena::point_mass::PointMassBody,
         semantic_states::{
@@ -22,8 +22,8 @@ use usf_core::{classifier::Classifier, field::FieldId, phenomenon::PhenomenonId}
 mod fields;
 
 pub(crate) use fields::{
-    prepare_related_scale_environment, prepare_scale_field_instances, PreparedFieldInstances,
-    RelatedScaleGravityInput,
+    PreparedFieldInstances, RelatedScaleGravityInput, prepare_related_scale_environment,
+    prepare_scale_field_instances,
 };
 
 /// Stateful POC mechanisms and update bookkeeping.
@@ -175,8 +175,13 @@ impl PocTransitionState {
     pub(crate) fn prepare_step_with_environment(
         &self,
         masses: &[PointMassBody],
+        mass_procedures: &[MassContribution],
         semantic_state: &OrbitalSemanticStateInstance,
         external_sources: &[PointMassBody],
+        external_procedures: &[(
+            crate::usf_content::universes::poc::PocScale,
+            MassContribution,
+        )],
         baseline_acceleration: crate::math::Vec3,
         local_dt: f64,
     ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
@@ -189,11 +194,17 @@ impl PocTransitionState {
             .chain(external_sources)
             .cloned()
             .collect::<Vec<_>>();
+        let source_procedures = mass_procedures
+            .iter()
+            .copied()
+            .chain(external_procedures.iter().map(|(_, procedure)| *procedure))
+            .collect::<Vec<_>>();
         let prepared = self.coordinator.prepare_step(
             semantic_state,
             masses,
             &field_id,
             &sources,
+            &source_procedures,
             GravitySettings {
                 dt: local_dt,
                 ..self.settings
@@ -231,6 +242,14 @@ impl PocTransitionState {
         } else if !same_phenomena(current_masses, &candidate_masses) {
             coordinator
                 .reset_for_discontinuity(&mut semantic_state, "mass Field procedure set edited");
+        } else if coordinator.active_model()
+            == crate::orbit::model_selection::ActiveModel::KeplerTwoBody
+            && current_masses != candidate_masses
+        {
+            coordinator.reset_for_discontinuity(
+                &mut semantic_state,
+                "PointMass state edited while an elliptic model was active",
+            );
         }
         prepared_transition(
             current_masses,

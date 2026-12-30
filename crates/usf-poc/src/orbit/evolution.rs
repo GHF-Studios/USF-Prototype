@@ -4,6 +4,7 @@ use crate::{
     math::Vec3,
     transition_error::OrbitalTransitionError,
     usf_content::{
+        fields::mass::MassContribution,
         gravity_model::GravitySettings,
         kernels::{
             gravity::GravityKernel,
@@ -23,14 +24,14 @@ pub(crate) fn advance_n_body(
     mut kernel: NBodyGravityKernel,
     gravity_field_kernel: GravityKernel,
     masses: &[PointMassBody],
-    sources: &[PointMassBody],
+    source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
     kernel
         .evaluate(&NBodyGravityInputs {
             targets: masses,
-            sources,
+            source_procedures,
             settings,
             baseline_acceleration,
             gravity_field_kernel,

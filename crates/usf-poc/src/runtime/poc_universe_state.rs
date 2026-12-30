@@ -95,6 +95,16 @@ impl PocUniverseState {
             .map(|_| crate::ecs_integration::point_masses_from_semantics(self.app.world(), scale))
     }
 
+    fn mass_procedures(
+        &self,
+        scale: PocScale,
+    ) -> Option<Vec<crate::usf_content::fields::mass::MassContribution>> {
+        self.definition.scale_content(scale).map(|_| {
+            crate::ecs_integration::current_mass_procedures(&self.app.world(), scale)
+                .expect("an installed POC gravity scale has an accepted Mass Field")
+        })
+    }
+
     fn scale_domains(&self) -> &[PocScale] {
         self.definition.scale_domains()
     }

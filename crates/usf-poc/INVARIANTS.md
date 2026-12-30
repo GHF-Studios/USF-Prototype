@@ -211,9 +211,11 @@ universal policies imposed by USF Core or USF ECS.
   as camera roll. Repeatedly transforming an ever-growing offset is not a
   valid full-range navigation strategy: active-chart camera, demand, and cull
   coordinates must remain bounded while semantic zoom re-expresses observer
-  intent at each aperture. The current source still scales pose/range across
-  transitions and does not meet that invariant; interactive continuity also
-  remains unverified.
+  intent at each aperture. Current navigation rebases around the entered
+  aperture in each destination chart rather than repeatedly scaling the prior
+  camera offset/range. This is the intended bounded-observer strategy; numeric
+  bounds and interactive continuity across the complete 70-transition path
+  remain unverified.
 - A `SpatialExtent` carries the chart in which its center and radius are
   expressed. The POC does not combine extents from different charts. Composite
   camera tracking transforms a charted extent only along authored mappings;
@@ -240,16 +242,23 @@ universal policies imposed by USF Core or USF ECS.
 
 ## Accepted state and authority
 
-- The POC's mass-state projection is deliberate: accepted `SphericalMass`
-  Semantic State is the source used by gravity evolution. `PointMass` ECS
-  components and the analytical Mass/Gravity Field representations are
-  materialized from accepted semantic values in the same prepared transition;
-  they are not independent writers of mass state.
+- The current gravity transition has a deliberately narrow one-to-one
+  invariant: each accepted spherical Mass Field contribution has one matching
+  `SphericalMass` Semantic State and one PointMass manifestation with the same
+  logical identity. PointMass target state is projected from accepted
+  Semantic State. N-body force evaluation consumes the accepted Mass Field
+  procedures directly; candidate procedure kinematics follow matching evolved
+  targets, while radius/density and unmatched procedures remain Field-owned.
+  The derived Gravity Field is built from that same procedure set. These are
+  coordinated inputs to one POC transition, not independent writers.
   A temporary probe after 1,000 Solar System transitions found exact agreement
   for all 36 identities' position, velocity, radius, and density across the
   accepted semantic values, Mass procedures, and exposed PointMass values.
   This is evidence for the current one-writer POC path, not a Core-wide
-  guarantee.
+  guarantee. Orbital classification and Kepler model selection still inspect
+  PointMass projections; publish preflight currently enforces the one-to-one
+  identity set that makes this coherent. Field-only sources and divergent
+  Field/Phenomenon state are not supported by this POC transition yet.
 - The current source-to-result paths preserve different information:
 
   | Origin | Accepted path | Preserved | Not inferred |
@@ -276,6 +285,17 @@ universal policies imposed by USF Core or USF ECS.
   explicit remove is a valid accepted retraction that deletes the linked
   procedure, Semantic State, and Phenomenon together. Required bootstrap or
   scheduled work cannot silently remain pending across ticks.
+- A physical PointMass property edit while Kepler evolution is active invalidates
+  the old fitted orbital classification and model before publication. The next
+  scheduled transition therefore starts from the edited accepted state under
+  N-body evolution instead of propagating stale orbital elements over it.
+- A related-scale child does not publish an isolated-scale future trajectory
+  preview. Until previews advance parent and child candidates with the same
+  mapped forcing used by the accepted tick, the observation keeps history only
+  and says the future path is unavailable. The live transition is unaffected.
+- Box `SolidGeometry` Semantic State is observational and read-only in the
+  current POC. Geometry edits go through the owning Box Field procedure
+  command, which prepares the linked Semantic State and Phenomenon changes.
 - Initial recognition, accepted SphericalMass Semantic-State installation, and
   PointMass materialization complete during Universe installation. No required
   bootstrap recognition is deferred across ticks. An invalid required scene

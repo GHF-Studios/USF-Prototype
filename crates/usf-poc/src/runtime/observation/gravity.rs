@@ -37,7 +37,15 @@ pub(super) fn append_content(
     let masses = state
         .point_masses(scale)
         .expect("the selected POC scale is installed");
+    let mass_procedures = state
+        .mass_procedures(scale)
+        .expect("the selected POC scale has an accepted Mass Field");
     let names = crate::ecs_integration::point_mass_names(state.app.world(), scale);
+    let has_parent_gravity = state
+        .definition
+        .gravity_scale_relations()
+        .iter()
+        .any(|relation| relation.detail_scale == scale);
     let empty_history = VecDeque::new();
     let history = state.history.get(&scale).unwrap_or(&empty_history);
     let phenomena = participants::phenomenon_snapshots(scale, &masses, &names);
@@ -65,12 +73,14 @@ pub(super) fn append_content(
             history,
             scale.label().to_string(),
             &masses,
+            &mass_procedures,
             state.definition.settings_at(scale),
             semantic,
             &semantic_state,
             transition.gravity_baseline_acceleration(),
+            !has_parent_gravity,
         ));
-    Some(simulation_status(semantic))
+    Some(simulation_status(semantic, has_parent_gravity))
 }
 
 fn mechanism_state_snapshots(
@@ -129,10 +139,18 @@ fn mechanism_state_snapshots(
     ]
 }
 
-fn simulation_status(semantic: &OrbitalCoordinator) -> String {
+fn simulation_status(semantic: &OrbitalCoordinator, has_parent_gravity: bool) -> String {
     let perturbation = semantic.diagnostics.perturbation_ratio.map_or_else(
         || "perturbation ratio not evaluated".to_owned(),
         |ratio| format!("perturbation ratio {ratio:.3e}"),
     );
-    format!("Ready · {} · {}", semantic.diagnostics.reason, perturbation)
+    let preview = if has_parent_gravity {
+        " · future path unavailable for related scale"
+    } else {
+        ""
+    };
+    format!(
+        "Ready · {} · {}{}",
+        semantic.diagnostics.reason, perturbation, preview
+    )
 }

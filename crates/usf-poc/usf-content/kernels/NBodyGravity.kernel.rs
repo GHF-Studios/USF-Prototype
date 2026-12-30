@@ -1,12 +1,13 @@
 use crate::{
     math::Vec3,
     usf_content::fields::spherical_mass_index::{
-        direct_acceleration_samples, SphericalMassSource, DIRECT_SOURCE_LIMIT,
+        DIRECT_SOURCE_LIMIT, SphericalMassSource, direct_acceleration_samples,
     },
     usf_content::{
+        fields::mass::{MassContribution, MassField},
         gravity_model::{GravityError, GravitySettings},
-        kernels::gravity::{mass_procedures_from_semantics, GravityKernel},
-        phenomena::point_mass::{PointMassBody, POINT_MASS_TYPE_ID},
+        kernels::gravity::GravityKernel,
+        phenomena::point_mass::{POINT_MASS_TYPE_ID, PointMassBody},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,7 +18,10 @@ pub const DEFINITION_ID: &str = "newtonian-n-body-evolution";
 /// One candidate velocity-Verlet transition for authored point-mass sources.
 pub struct NBodyGravityInputs<'a> {
     pub targets: &'a [PointMassBody],
-    pub sources: &'a [PointMassBody],
+    /// Accepted local and related-scale Mass Field procedures. This is the
+    /// source authority for the force calculation; target Phenomena remain
+    /// the state that this Kernel advances.
+    pub source_procedures: &'a [MassContribution],
     pub settings: GravitySettings,
     pub baseline_acceleration: Vec3,
     /// The composed Field-derivation Kernel used by the indexed large-source
@@ -35,7 +39,7 @@ pub fn definition() -> KernelDefinition {
         name: "Newtonian N-body evolution".into(),
         rust_type: std::any::type_name::<NBodyGravityKernel>().into(),
         description: "Prepares candidate point-mass states with velocity-Verlet under the POC spherical-mass gravity model. It does not publish accepted state.".into(),
-        input_field_ids: Vec::new(),
+        input_field_ids: vec![MassField::DEFINITION_ID.into()],
         input_phenomenon_type_ids: vec![POINT_MASS_TYPE_ID.into()],
         output_field_ids: Vec::new(),
     }
@@ -49,7 +53,7 @@ impl Kernel<NBodyGravityInputs<'_>> for NBodyGravityKernel {
         evolve(
             inputs.gravity_field_kernel,
             inputs.targets,
-            inputs.sources,
+            inputs.source_procedures,
             inputs.settings,
             inputs.baseline_acceleration,
         )
@@ -66,33 +70,29 @@ pub(crate) struct DriftedTarget {
 fn evolve(
     mut gravity_field_kernel: GravityKernel,
     targets: &[PointMassBody],
-    sources: &[PointMassBody],
+    source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, GravityError> {
     validate_settings(settings)?;
     validate_point_masses(targets)?;
-    if !std::ptr::eq(targets, sources) {
-        validate_point_masses(sources)?;
+    let mut source_ids = BTreeSet::new();
+    if source_procedures
+        .iter()
+        .any(|procedure| !procedure.is_valid() || !source_ids.insert(procedure.identity))
+    {
+        return Err(GravityError::InvalidMassContribution);
     }
-    if sources.len() <= DIRECT_SOURCE_LIMIT {
-        return evolve_direct(targets, sources, settings, baseline_acceleration);
+    if source_procedures.len() <= DIRECT_SOURCE_LIMIT {
+        return evolve_direct(targets, source_procedures, settings, baseline_acceleration);
     }
-    let initial_field =
-        gravity_field_kernel.point_mass_field(sources, settings, baseline_acceleration)?;
+    let initial_field = gravity_field_kernel.point_mass_field(
+        source_procedures,
+        settings,
+        baseline_acceleration,
+    )?;
     let drifted = drift_targets(targets, &initial_field, settings.dt)?;
-    let moved_by_id = drifted
-        .iter()
-        .map(|target| (target.body.id(), &target.body))
-        .collect::<BTreeMap<_, _>>();
-    let moved_sources = sources
-        .iter()
-        .map(|source| {
-            moved_by_id
-                .get(&source.id())
-                .map_or_else(|| source.clone(), |moved| (*moved).clone())
-        })
-        .collect::<Vec<_>>();
+    let moved_sources = move_source_procedures(source_procedures, &drifted);
     let next_field =
         gravity_field_kernel.point_mass_field(&moved_sources, settings, baseline_acceleration)?;
     kick_targets(drifted, &next_field, settings.dt)
@@ -103,21 +103,20 @@ fn evolve(
 /// repeated Field, procedure, and spatial-index construction during a step.
 fn evolve_direct(
     targets: &[PointMassBody],
-    sources: &[PointMassBody],
+    source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<Vec<PointMassBody>, GravityError> {
     if !baseline_acceleration.is_finite() {
         return Err(GravityError::InvalidFieldBaseline);
     }
-    let initial_procedures = mass_procedures_from_semantics(sources);
     let target_positions = targets
         .iter()
         .map(|body| body.state().position)
         .collect::<Vec<_>>();
-    let same_source_and_target_set = same_id_sequence(sources, targets);
+    let same_source_and_target_set = same_procedure_id_sequence(source_procedures, targets);
     let initial_acceleration = acceleration_samples(
-        &initial_procedures,
+        source_procedures,
         &target_positions,
         settings,
         baseline_acceleration,
@@ -148,26 +147,7 @@ fn evolve_direct(
         return Err(GravityError::NumericalOverflow);
     }
 
-    let moved_sources = if same_source_and_target_set {
-        drifted
-            .iter()
-            .map(|target| target.body.clone())
-            .collect::<Vec<_>>()
-    } else {
-        let moved_by_id = drifted
-            .iter()
-            .map(|target| (target.body.id(), &target.body))
-            .collect::<BTreeMap<_, _>>();
-        sources
-            .iter()
-            .map(|source| {
-                moved_by_id
-                    .get(&source.id())
-                    .map_or_else(|| source.clone(), |moved| (*moved).clone())
-            })
-            .collect::<Vec<_>>()
-    };
-    let next_procedures = mass_procedures_from_semantics(&moved_sources);
+    let next_procedures = move_source_procedures(source_procedures, &drifted);
     let drifted_positions = drifted
         .iter()
         .map(|target| target.body.state().position)
@@ -196,6 +176,31 @@ fn evolve_direct(
                 .is_finite()
                 .then_some(updated)
                 .ok_or(GravityError::NumericalOverflow)
+        })
+        .collect()
+}
+
+fn move_source_procedures(
+    sources: &[MassContribution],
+    drifted: &[DriftedTarget],
+) -> Vec<MassContribution> {
+    let moved_by_id = drifted
+        .iter()
+        .map(|target| (target.body.id(), &target.body))
+        .collect::<BTreeMap<_, _>>();
+    sources
+        .iter()
+        .map(|source| {
+            let Some(moved) = moved_by_id.get(&source.identity) else {
+                return *source;
+            };
+            MassContribution {
+                identity: source.identity,
+                position: moved.state().position,
+                velocity: moved.state().velocity,
+                radius: source.radius,
+                average_density: source.average_density,
+            }
         })
         .collect()
 }
@@ -288,12 +293,12 @@ fn direct_pair_accelerations<S: SphericalMassSource>(
     }
 }
 
-fn same_id_sequence(first: &[PointMassBody], second: &[PointMassBody]) -> bool {
+fn same_procedure_id_sequence(first: &[MassContribution], second: &[PointMassBody]) -> bool {
     first.len() == second.len()
         && first
             .iter()
             .zip(second)
-            .all(|(first, second)| first.id() == second.id())
+            .all(|(first, second)| first.identity == second.id())
 }
 
 /// Apply the velocity-Verlet position step using one computed Field. This
