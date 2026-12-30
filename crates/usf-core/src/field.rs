@@ -36,6 +36,11 @@ impl<R: Field> FieldInstance<R> {
         &mut self.representation
     }
 
+    /// Replace the concrete representation while carrying forward the logical
+    /// Field identity. This is only an identity-preserving move: it does not
+    /// check that the new representation has compatible address/value types,
+    /// procedures, or semantics. The caller must establish that compatibility
+    /// as part of the content-defined transition.
     pub fn replace_representation<T: Field>(self, representation: T) -> FieldInstance<T> {
         FieldInstance {
             id: self.id,

@@ -3519,3 +3519,22 @@ cached startup data. The separate all-bucket prepare-before-publish question
 remains open: geometry installation still relies on validation to make its
 publication path infallible. Existing PointMass/Semantic-State/Field authority
 and orbital handoff questions are unchanged.
+
+## Gravity Field procedure completeness — 30 December 2026
+
+The POC Gravity Field exposes a typed list of baseline and spherical-source
+procedures. Its sampling result also depends on the gravitational constant,
+softening mode, and Barnes–Hut opening angle, which live on the Field
+representation rather than in that procedure list. Current Field observation
+projects the source procedures but not those settings. Therefore these
+procedures are currently a source/contribution view, not a complete
+reconstructable expression of the sampled Field. Whether those settings should
+be represented as additional procedures or remain Field configuration is a
+POC authoring decision; it should not be inferred from Core's access to both
+samples and procedures. The runtime snapshot's flattened display values remain
+an inspection projection, not the typed Field API.
+
+`FieldInstance::replace_representation` likewise preserves only the logical
+Field ID. It does not check compatible address/value types or equivalent
+semantics; the caller owns that proof as part of the content-defined
+transition. The method documentation now says this explicitly.
