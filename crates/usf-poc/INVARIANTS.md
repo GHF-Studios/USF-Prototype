@@ -113,6 +113,11 @@ universal policies imposed by USF Core or USF ECS.
   per logical identity. `ecs_integration::publish::preflight` validates those
   sets before publication. This is a POC gravity invariant, not a Core Field
   cardinality rule; independent or multiple contributions remain unmodeled.
+- Before any cross-scale relation validation, the candidate PointMass body
+  state must use the Mass Classifier's accepted `SphericalMass` output,
+  including its derived total mass. Radius/density edits and ordinary evolution
+  therefore validate, publish, and rebuild the Mass Field from one normalized
+  candidate value.
 - The Core `Field` contract exposes sampling and a borrow of the Field's typed
   procedure representation as peer operations. Core does not require that
   representation to be a finite enumerable list. Current POC Fields use typed

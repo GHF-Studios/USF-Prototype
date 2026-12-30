@@ -23,6 +23,13 @@ mod fields;
 
 pub(crate) use fields::{PreparedFieldInstances, prepare_scale_field_instances};
 
+/// One scale's complete POC candidate, including the Fields derived from it.
+pub(crate) struct PreparedScaleTransition {
+    pub(crate) scale: crate::usf_content::universes::poc::PocScale,
+    pub(crate) transition: PreparedPocTransition,
+    pub(crate) fields: PreparedFieldInstances,
+}
+
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]
 pub(crate) struct PocTransitionState {
@@ -329,10 +336,12 @@ fn prepared_transition(
     coordinator: OrbitalCoordinator,
     mut mass_classifier: MassClassifier,
 ) -> Result<PreparedPocTransition, OrbitalTransitionError> {
+    let mut masses = masses;
     if same_phenomena(current, &masses) {
         let mut changes = Vec::with_capacity(masses.len());
-        for (old, body) in current.iter().zip(&masses) {
+        for (old, body) in current.iter().zip(&mut masses) {
             let (procedure, classified) = classify_body(body, &mut mass_classifier)?;
+            *body.state_mut() = classified;
             if old.state() != &classified {
                 changes.push(MassParticipantChange::Upsert {
                     semantic_state: spherical_mass::instance(body.id(), classified),
@@ -359,11 +368,12 @@ fn prepared_transition(
     }
     let mut changes = Vec::new();
     let mut candidate_ids = BTreeSet::new();
-    for body in &masses {
+    for body in &mut masses {
         if !candidate_ids.insert(body.id()) {
             return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
         }
         let (procedure, classified) = classify_body(body, &mut mass_classifier)?;
+        *body.state_mut() = classified;
         if current
             .get(&body.id())
             .is_none_or(|old| **old != classified)

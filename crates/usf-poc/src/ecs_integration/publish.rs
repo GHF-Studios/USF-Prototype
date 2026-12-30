@@ -11,7 +11,7 @@ use usf_ecs::{
 use crate::{
     runtime::transition::{
         MassParticipantChange, PreparedFieldInstances, PreparedPocTransition,
-        prepare_scale_field_instances,
+        PreparedScaleTransition, prepare_scale_field_instances,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -52,24 +52,31 @@ pub(crate) fn publish_prepared_transition(
     prepared: PreparedPocTransition,
     fields: PreparedFieldInstances,
 ) -> Result<(), OrbitalTransitionError> {
-    publish_prepared_transitions(world, vec![(scale, prepared, fields)])
+    publish_prepared_transitions(
+        world,
+        vec![PreparedScaleTransition {
+            scale,
+            transition: prepared,
+            fields,
+        }],
+    )
 }
 
 /// Preflight every scale before the first accepted write, then publish the
 /// complete candidate set under the single POC transition authority.
 pub(crate) fn publish_prepared_transitions(
     world: &mut WorldMut<'_>,
-    candidates: Vec<(PocScale, PreparedPocTransition, PreparedFieldInstances)>,
+    candidates: Vec<PreparedScaleTransition>,
 ) -> Result<(), OrbitalTransitionError> {
     let entities = candidates
         .iter()
-        .map(|(scale, prepared, _)| preflight(&world.as_ref(), *scale, prepared))
+        .map(|candidate| preflight(&world.as_ref(), candidate.scale, &candidate.transition))
         .collect::<Result<Vec<_>, _>>()?;
-    for ((_, prepared, _), entities) in candidates.iter().zip(&entities) {
-        publish_mass_changes(world, prepared, entities);
+    for (candidate, entities) in candidates.iter().zip(&entities) {
+        publish_mass_changes(world, &candidate.transition, entities);
     }
-    for ((_, prepared, fields), entities) in candidates.into_iter().zip(entities) {
-        publish_dependent_state(world, prepared, fields, entities);
+    for (candidate, entities) in candidates.into_iter().zip(entities) {
+        publish_dependent_state(world, candidate.transition, candidate.fields, entities);
     }
     Ok(())
 }

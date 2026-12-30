@@ -3544,7 +3544,9 @@ transition. The method documentation now says this explicitly.
 Two internal positional result contracts were made explicit with named
 members: the cube observation projection (Phenomena, geometry, Fields,
 contributions, Semantic State) and depth-surface geometry preparation (packed
-vertices, draw ranges, and depth encoding). The cross-scale transition also
+vertices, draw ranges, and depth encoding). Per-scale transition candidates
+also have named scale, transition, and Field members, and the whole prepared
+step names its scale candidates and next epoch. The cross-scale transition
 calls the content-owned related-scale environment builder directly; a POC
 runtime function that forwarded all arguments and the result unchanged was
 removed. This is a readability and ownership clarification: Field/geometry
@@ -3561,16 +3563,14 @@ triangles before projection. This preserves the visible portion when a mapped
 box crosses a clip plane and keeps its child aperture available during camera
 entry/exit. No route, residency, LOD-threshold, or simulation policy changed.
 
-## Runtime preparation and observation shapes — 30 December 2026
+## PointMass derived-mass consistency — 30 December 2026
 
-Two internal positional result contracts were made explicit with named
-members: the cube observation projection (Phenomena, geometry, Fields,
-contributions, Semantic State) and depth-surface geometry preparation (packed
-vertices, draw ranges, and depth encoding). The cross-scale transition also
-calls the content-owned related-scale environment builder directly; a POC
-runtime function that forwarded all arguments and the result unchanged was
-removed. This is a readability and ownership clarification: Field/geometry
-data and numerical behavior are unchanged, and the POC still owns when the
-content Kernel output enters a transition. The paired prepared Field result
-wrapper remains because it names the two Field candidates that publication
-preflights together.
+The audit found that radius/density command edits changed the candidate body
+inputs but retained its old `SphericalMass.total_mass`. Transition preparation
+then classified those inputs and produced a matching Semantic State and Field
+procedure, while related-scale preflight still read mass from the stale body
+candidate. Candidate bodies are now normalized from classifier output before
+relation validation and publication, and creation/edit parsing reuses the
+Mass Field's checked total-mass calculation instead of duplicating its
+equation. The invariant is specific to this POC's SphericalMass/PointMass
+representation; it does not make Core responsible for derived domain values.

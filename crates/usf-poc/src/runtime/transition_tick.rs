@@ -8,10 +8,7 @@ use crate::{
             interpolate_scale_contributions, recenter_related_detail,
             validate_gravity_scale_relations,
         },
-        transition::{
-            PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
-            prepare_scale_field_instances,
-        },
+        transition::{PocTransitionState, PreparedScaleTransition, prepare_scale_field_instances},
     },
     transition_error::OrbitalTransitionError,
     usf_content::universes::poc::{PocScale, ScaleSpacetime},
@@ -30,7 +27,10 @@ pub(crate) struct PocScaleSnapshot {
     pub(crate) mass_procedures: Option<Vec<MassContribution>>,
 }
 
-pub(crate) type PocScaleCandidate = (PocScale, PreparedPocTransition, PreparedFieldInstances);
+pub(crate) struct PreparedPocStep {
+    pub(crate) scale_transitions: Vec<PreparedScaleTransition>,
+    pub(crate) next_epoch: f64,
+}
 
 /// Prepare the POC's complete cross-scale candidate without reading or mutating
 /// ECS state. The adapter owns snapshot gathering and accepted publication.
@@ -43,7 +43,7 @@ pub(crate) fn prepare(
     transitions: &BTreeMap<PocScale, PocTransitionState>,
     snapshots: &BTreeMap<PocScale, PocScaleSnapshot>,
     current_epoch: f64,
-) -> Result<(Vec<PocScaleCandidate>, f64), OrbitalTransitionError> {
+) -> Result<PreparedPocStep, OrbitalTransitionError> {
     let mut scales = scales.to_vec();
     scales.sort_by_key(|scale| {
         let mut depth = 0;
@@ -235,7 +235,11 @@ pub(crate) fn prepare(
         .map_err(OrbitalTransitionError::Gravity)?;
         candidate_bodies.insert(scale, masses);
         candidate_procedures.insert(scale, next_procedures);
-        candidates.push((scale, prepared, fields));
+        candidates.push(PreparedScaleTransition {
+            scale,
+            transition: prepared,
+            fields,
+        });
     }
 
     let next_epoch = current_epoch + canonical_step;
@@ -243,5 +247,8 @@ pub(crate) fn prepare(
         return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
     }
     validate_gravity_scale_relations(&candidate_bodies, gravity_relations, spacetime, next_epoch)?;
-    Ok((candidates, next_epoch))
+    Ok(PreparedPocStep {
+        scale_transitions: candidates,
+        next_epoch,
+    })
 }

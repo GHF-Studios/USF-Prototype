@@ -14,8 +14,8 @@ pub enum MassFieldError {
 }
 
 /// One identified spherical procedure contributing to the POC's mass Field.
-/// The stable source Phenomenon identity is provenance; its other state is not
-/// copied into this Field contribution.
+/// The procedure stores position, velocity, extent, and density as its inputs;
+/// `identity` links it to the logical source without embedding a Phenomenon.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MassContribution {
     /// Stable logical identity shared with the classification and eventual

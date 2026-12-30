@@ -10,6 +10,7 @@ use super::PocUniverseState;
 use crate::{
     math::Vec3,
     usf_content::{
+        fields::mass::MassContribution,
         phenomena::point_mass::{
             POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
@@ -296,22 +297,31 @@ pub(super) fn parse_point_mass_properties(
         average_density
             .ok_or_else(|| RuntimeError("missing sphere field `average_density`".into()))?,
     )?;
+    let position = parse_vector(
+        "position",
+        position.ok_or_else(|| RuntimeError("missing PointMassBody field `position`".into()))?,
+    )?;
+    let velocity = parse_vector(
+        "velocity",
+        velocity.ok_or_else(|| RuntimeError("missing PointMassBody field `velocity`".into()))?,
+    )?;
+    let total_mass = MassContribution {
+        identity: phenomenon,
+        position,
+        velocity,
+        radius,
+        average_density,
+    }
+    .total_mass()
+    .ok_or_else(|| RuntimeError("PointMass mass calculation overflowed.".into()))?;
     Ok(PointMassBody::new(
         phenomenon,
         crate::usf_content::semantic_states::spherical_mass::SphericalMass {
             radius,
             average_density,
-            position: parse_vector(
-                "position",
-                position
-                    .ok_or_else(|| RuntimeError("missing PointMassBody field `position`".into()))?,
-            )?,
-            velocity: parse_vector(
-                "velocity",
-                velocity
-                    .ok_or_else(|| RuntimeError("missing PointMassBody field `velocity`".into()))?,
-            )?,
-            total_mass: (4.0 / 3.0) * std::f64::consts::PI * radius.powi(3) * average_density,
+            position,
+            velocity,
+            total_mass,
         },
     ))
 }
@@ -348,6 +358,17 @@ fn set_point_mass_property(
             )));
         }
     }
+    let identity = body.id();
+    let state = body.state_mut();
+    state.total_mass = MassContribution {
+        identity,
+        position: state.position,
+        velocity: state.velocity,
+        radius: state.radius,
+        average_density: state.average_density,
+    }
+    .total_mass()
+    .ok_or_else(|| RuntimeError("PointMass mass calculation overflowed.".into()))?;
     Ok(())
 }
 

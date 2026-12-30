@@ -31,7 +31,7 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
         .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
         .0;
     let snapshots = transition_snapshots(&world.as_ref(), &composition.scales)?;
-    let (candidates, next_epoch) = transition_tick::prepare(
+    let prepared = transition_tick::prepare(
         &composition.scales,
         &composition.scale_parents,
         &composition.gravity_relations,
@@ -44,10 +44,10 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
 
     // The POC transition has fully prepared and validated every scale before
     // the integration adapter performs the accepted ECS writes.
-    publish_prepared_transitions(world, candidates)?;
+    publish_prepared_transitions(world, prepared.scale_transitions)?;
     world
         .get_resource_mut::<PocSimulationClock>()
         .expect("clock was preflighted before publishing scale candidates")
-        .0 = next_epoch;
+        .0 = prepared.next_epoch;
     Ok(())
 }
