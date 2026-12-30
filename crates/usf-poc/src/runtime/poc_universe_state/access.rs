@@ -1,6 +1,6 @@
 //! Core host-exchange implementation for the POC's concrete runtime.
 
-use super::{commands, cube_runtime, observation, PocUniverseState};
+use super::{PocUniverseState, commands, cube_runtime, observation};
 use crate::usf_content::universes::poc::PocScale;
 use usf_core::{
     definition::DefinitionInventory,
@@ -50,7 +50,7 @@ impl RuntimeAccess for PocUniverseState {
             && self.definition.content().geometry.is_some()
         {
             return cube_runtime::field_sampling::sample_field_batch(
-                self, &field_id, scale, context, locations,
+                self, field_id, scale, context, locations,
             );
         }
         let positions = locations
@@ -80,7 +80,7 @@ impl RuntimeAccess for PocUniverseState {
             crate::usf_content::fields::mass::MassField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field_batch::<
                     crate::usf_content::fields::mass::MassField,
-                >(&world, &field_id, positions, scale)
+                >(&world, field_id, positions, scale)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Mass Field at scale `{}`.", scale.label()))
                 })?
@@ -95,7 +95,7 @@ impl RuntimeAccess for PocUniverseState {
             crate::usf_content::fields::gravity::GravitationalField::DEFINITION_ID => {
                 crate::ecs_integration::sample_field_batch::<
                     crate::usf_content::fields::gravity::GravitationalField,
-                >(&world, &field_id, positions, scale)
+                >(&world, field_id, positions, scale)
                 .ok_or_else(|| {
                     RuntimeError(format!("No Gravity Field at scale `{}`.", scale.label()))
                 })?

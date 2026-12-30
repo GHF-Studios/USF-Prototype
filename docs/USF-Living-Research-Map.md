@@ -3652,3 +3652,15 @@ The contract currently does not distinguish those meanings, so no change to
 the descriptor or execution signature is implied until that distinction is
 settled. This is now called out beside the Mass Classifier and N-body
 projection mismatch in `docs/usf-todo.md`.
+
+## Single-realization creation path — 30 December 2026
+
+The runtime's only cube creation caller wrapped one realization in a
+`RealizationAddition`, a one-element vector, and a batch helper with no other
+callers. That speculative batch path added three forwarding layers without
+providing a second creation mode. It is now one `add_realization` operation:
+resolve the Field and logical identity, prepare the realization and candidate
+Field, then publish the accepted Field/Phenomenon/realization/Semantic-State
+records. The preparation-before-publication order remains unchanged. This
+removes the unsupported batch abstraction; a real multi-item authoring path
+can introduce batching when its atomicity contract is defined.

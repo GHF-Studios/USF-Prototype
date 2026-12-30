@@ -17,6 +17,7 @@ use usf_core::{
 pub(crate) struct CubeSurfaceResidency {
     pub(crate) patches: Vec<ResidentSurfacePatch>,
     last_demand: Option<ViewDemand>,
+    // Keep patch IDs run-unique across view eviction while this resource lives.
     next_patch_chart_id: Option<u64>,
 }
 
@@ -43,6 +44,7 @@ pub(crate) struct ResidentSurfacePatch {
 
 struct ParentPatch {
     address: CubeSurfaceAddress,
+    chart: SpatialChartId,
     scale: PocScale,
     half_extent: [f64; 3],
 }
@@ -115,27 +117,11 @@ pub(crate) fn service_view(
         return Ok(publish_residency_if_changed(state, next));
     }
 
-    let child_scale = state
-        .definition
-        .content()
-        .scale_domains
-        .iter()
-        .find(|domain| domain.parent == Some(parent_scale))
-        .map(|domain| domain.scale)
-        .ok_or_else(|| {
-            RuntimeError(format!(
-                "cube chart at S{} has no authored child scale",
-                parent_scale.label()
-            ))
-        })?;
     let mut next_patch_chart_id = base.next_patch_chart_id;
     let child_patches = build_child_patches(
         state,
         &root,
         &root_procedure,
-        parent_scale,
-        child_scale,
-        anchor,
         demand,
         &base.existing_chart_ids,
         &mut next_patch_chart_id,
@@ -218,6 +204,7 @@ fn retained_ancestry(
                 .and_then(|patch| {
                     Some(ParentPatch {
                         address: patch.address.clone(),
+                        chart: patch.chart.id,
                         scale: patch.scale,
                         half_extent: patch.chart.local_bounds?.half_extent,
                     })
@@ -255,14 +242,26 @@ fn build_child_patches(
     state: &PocUniverseState,
     root: &crate::usf_content::geometry_content::CubeRealizationDefinition,
     root_procedure: &BoxProcedure,
-    parent_scale: PocScale,
-    child_scale: PocScale,
-    anchor: SpatialChartId,
     demand: &ViewDemand,
     existing_chart_ids: &BTreeMap<CubeSurfaceAddress, SpatialChartId>,
     next_patch_chart_id: &mut Option<u64>,
     parent: Option<&ParentPatch>,
 ) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
+    let parent_scale = parent.map_or(root.scale, |parent| parent.scale);
+    let anchor = parent.map_or(root_procedure.chart_id, |parent| parent.chart);
+    let child_scale = state
+        .definition
+        .content()
+        .scale_domains
+        .iter()
+        .find(|domain| domain.parent == Some(parent_scale))
+        .map(|domain| domain.scale)
+        .ok_or_else(|| {
+            RuntimeError(format!(
+                "cube chart at S{} has no authored child scale",
+                parent_scale.label()
+            ))
+        })?;
     let scale_unit = |scale: PocScale| {
         state
             .definition
