@@ -151,20 +151,7 @@ pub(crate) fn service_view(
             patches: retained,
             last_demand: Some(demand.clone()),
         };
-        let changed = state
-            .app
-            .world()
-            .get_resource::<CubeSurfaceResidency>()
-            .is_none_or(|old| old.patches != next.patches);
-        let demand_changed = state
-            .app
-            .world()
-            .get_resource::<CubeSurfaceResidency>()
-            .is_none_or(|old| old.last_demand.as_ref() != Some(demand));
-        if changed || demand_changed {
-            state.app.world_mut().insert_resource(next);
-        }
-        return Ok(changed);
+        return Ok(publish_residency_if_changed(state, next));
     }
 
     let child_scale = PocScale::new(parent_scale - 1);
@@ -253,21 +240,24 @@ pub(crate) fn service_view(
         });
     }
     next.patches.sort_by_key(|patch| patch.chart.id);
-    let changed = state
-        .app
-        .world()
-        .get_resource::<CubeSurfaceResidency>()
-        .is_none_or(|old| next.patches != old.patches);
-    if changed
-        || state
-            .app
-            .world()
-            .get_resource::<CubeSurfaceResidency>()
-            .is_none_or(|old| old.last_demand.as_ref() != Some(demand))
-    {
+    Ok(publish_residency_if_changed(state, next))
+}
+
+/// Publish view residency only after its complete replacement is assembled.
+/// The returned flag tracks observable patch changes, not demand bookkeeping.
+fn publish_residency_if_changed(state: &mut PocUniverseState, next: CubeSurfaceResidency) -> bool {
+    let (patches_changed, demand_changed) = {
+        let world = state.app.world();
+        let old = world.get_resource::<CubeSurfaceResidency>();
+        (
+            old.is_none_or(|old| old.patches != next.patches),
+            old.is_none_or(|old| old.last_demand != next.last_demand),
+        )
+    };
+    if patches_changed || demand_changed {
         state.app.world_mut().insert_resource(next);
     }
-    Ok(changed)
+    patches_changed
 }
 
 fn is_ancestor(ancestor: &CubeSurfaceAddress, child: &CubeSurfaceAddress) -> bool {
