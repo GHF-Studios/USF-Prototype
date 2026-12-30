@@ -37,6 +37,11 @@ wall-time claim is made for total observation or interactive frame latency.
 Targeted compilation passed, no tests were added or run, and the full
 interactive cube acceptance remains unverified.
 
+The runnable app now opens the Cosmic Cube scenario at its authored S+35
+default, so the acceptance object is visible at launch rather than hidden
+behind scenario selection. This is a reviewability correction only; no GUI
+surface was available for visual traversal during this pass.
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`
