@@ -5,7 +5,6 @@ use crate::{
     usf_content::{
         fields::mass::MassContribution,
         gravity_model::{GravityError, GravitySettings},
-        kernels::scale_gravity::ScaleGravityKernel,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
 };
@@ -256,37 +255,67 @@ impl PocUniverseDefinition {
         )
     }
 
-    /// Metadata for the concrete mechanisms composed into this definition.
-    /// The typed content groups above are the executable source; this inventory
-    /// is their inspection view, not a second registration mechanism.
+    /// Metadata for definitions composed anywhere in this Universe. The typed
+    /// content groups above are the executable source; this inventory is their
+    /// inspection view, not a second registration mechanism. It is flat and
+    /// does not claim that a definition is present at every scale.
     pub fn inventory(&self) -> DefinitionInventory {
         let mut inventory = DefinitionInventory::default();
-        if let Some(scale_content) = self.content.gravity_scales.first() {
-            let gravity = scale_content.inventory();
-            inventory.phenomenon_types.extend(gravity.phenomenon_types);
-            inventory.fields.extend(gravity.fields);
-            inventory.kernels.extend(gravity.kernels);
-            inventory.classifiers.extend(gravity.classifiers);
-            inventory.semantic_states.extend(gravity.semantic_states);
+        for scale_content in &self.content.gravity_scales {
+            merge_inventory(&mut inventory, scale_content.inventory());
         }
         if let Some(geometry) = &self.content.geometry {
-            let geometry = geometry.inventory();
-            inventory.phenomenon_types.extend(geometry.phenomenon_types);
-            inventory.fields.extend(geometry.fields);
-            inventory.kernels.extend(geometry.kernels);
-            inventory.classifiers.extend(geometry.classifiers);
-            inventory.semantic_states.extend(geometry.semantic_states);
-        }
-        if self.content.gravity_scales.iter().any(|scale| {
-            scale.kernels.relate_scale.is_some()
-                && !inventory
-                    .kernels
-                    .iter()
-                    .any(|definition| definition.id == ScaleGravityKernel::DEFINITION_ID)
-        }) {
-            inventory.kernels.push(ScaleGravityKernel::definition());
+            merge_inventory(&mut inventory, geometry.inventory());
         }
         inventory
+    }
+}
+
+fn merge_inventory(target: &mut DefinitionInventory, incoming: DefinitionInventory) {
+    merge_by_id(
+        &mut target.phenomenon_types,
+        incoming.phenomenon_types,
+        |definition| &definition.id,
+    );
+    merge_by_id(&mut target.fields, incoming.fields, |definition| {
+        &definition.id
+    });
+    merge_by_id(&mut target.kernels, incoming.kernels, |definition| {
+        &definition.id
+    });
+    merge_by_id(
+        &mut target.classifiers,
+        incoming.classifiers,
+        |definition| &definition.id,
+    );
+    merge_by_id(
+        &mut target.semantic_states,
+        incoming.semantic_states,
+        |definition| &definition.id,
+    );
+}
+
+fn merge_by_id<T: PartialEq + std::fmt::Debug>(
+    target: &mut Vec<T>,
+    incoming: impl IntoIterator<Item = T>,
+    id: impl for<'a> Fn(&'a T) -> &'a str,
+) {
+    // This combines static type descriptors only. Scale-local mechanism
+    // configuration is authored separately and is not part of this inventory.
+    for definition in incoming {
+        if let Some(existing) = target
+            .iter()
+            .find(|existing| id(existing) == id(&definition))
+        {
+            assert_eq!(
+                existing,
+                &definition,
+                "definition metadata {} conflicts across POC content buckets",
+                id(&definition)
+            );
+        } else {
+            target.push(definition);
+        }
     }
 }
 

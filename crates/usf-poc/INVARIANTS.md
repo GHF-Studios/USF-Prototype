@@ -397,3 +397,4 @@ They are not a request to add a test for every bullet.
 
 - `ScaleSelection::All` reports declared domains separately from domains with observed canonical content. A view-resident cube patch may add geometry and chart mappings to a snapshot, but it does not materialize a Field procedure, Semantic State, or Phenomenon.
 - The current cube's time mapping is identity and its root is static. Its scale range exercises spatial chart presentation only; temporal scaling belongs to the separate nested-domain scenario.
+- Definition IDs identify one static type-metadata record across POC content buckets. The flattened inspection inventory merges repeated IDs, and conflicting metadata for an ID is a malformed composition. Scale-local mechanism configuration is separate from this metadata and is not represented by the flat inventory; equal IDs do not imply equal runtime configuration.
