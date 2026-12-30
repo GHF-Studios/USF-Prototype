@@ -1,5 +1,5 @@
 use super::super::screen_space_detail::{ScreenFootprint, ScreenSpaceDetailPolicy};
-use super::{rgba, view_depth, world_to_clip, SurfaceGroup};
+use super::{SurfaceGroup, rgba, view_depth, world_to_clip};
 use crate::ui::chart_transform::ChartTransform;
 use crate::ui::scale_navigation::apply_view_transform;
 use crate::ui::viewport::{self, ViewMode, ViewState};
@@ -256,6 +256,7 @@ fn child_detail_region(
 /// The latter overstates detail demand for a narrow or edge-on region.
 fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> Vec<[f64; 2]> {
     const NEAR: f64 = 0.01;
+    let far = viewport::VIEW_DEMAND_FAR;
     const EDGES: [[usize; 2]; 12] = [
         [0, 1],
         [0, 2],
@@ -273,23 +274,31 @@ fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> 
 
     let mut projected = corners
         .iter()
-        .filter(|point| view.mode != ViewMode::Perspective || view_depth(**point, view) >= NEAR)
+        .filter(|point| {
+            view.mode != ViewMode::Perspective
+                || (view_depth(**point, view) >= NEAR && view_depth(**point, view) <= far)
+        })
         .filter_map(|point| projected_xy(*point, view, rect))
         .collect::<Vec<_>>();
 
-    // Include the box edges crossing the perspective near plane; otherwise a
-    // close region can disappear from the estimate while most of it is visible.
+    // Include edges crossing either perspective depth bound. Without their
+    // intersections, a clipped sliver can disappear from the silhouette and
+    // make an otherwise visible aperture fail its detail threshold.
     if view.mode == ViewMode::Perspective {
         for [start, end] in EDGES {
             let a = corners[start];
             let b = corners[end];
             let depth_a = view_depth(a, view);
             let depth_b = view_depth(b, view);
-            if (depth_a < NEAR && depth_b > NEAR) || (depth_b < NEAR && depth_a > NEAR) {
-                let t = (NEAR - depth_a) / (depth_b - depth_a);
-                let point = std::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * t);
-                if let Some(point) = projected_xy(point, view, rect) {
-                    projected.push(point);
+            for clip_depth in [NEAR, far] {
+                if (depth_a < clip_depth && depth_b > clip_depth)
+                    || (depth_b < clip_depth && depth_a > clip_depth)
+                {
+                    let t = (clip_depth - depth_a) / (depth_b - depth_a);
+                    let point = std::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * t);
+                    if let Some(point) = projected_xy(point, view, rect) {
+                        projected.push(point);
+                    }
                 }
             }
         }
