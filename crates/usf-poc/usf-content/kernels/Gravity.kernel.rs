@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::fields::spherical_mass_index::SphericalMassIndex,
     usf_content::fields::{
         gravity::GravitationalField,
@@ -64,25 +64,13 @@ impl GravityKernel {
         })
     }
 
-    pub(crate) fn sample_unsoftened_field(
+    pub(crate) fn unsoftened_procedure_field(
         &mut self,
-        sources: &[PointMassBody],
-        gravitational_constant: f64,
-        baseline_acceleration: Vec3,
-        position: Vec3,
-    ) -> Result<Vec3, GravityError> {
-        self.unsoftened_point_mass_field(sources, gravitational_constant, baseline_acceleration)?
-            .sample(&position)
-            .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
-    }
-
-    pub(crate) fn unsoftened_point_mass_field(
-        &mut self,
-        sources: &[PointMassBody],
+        procedures: &[MassContribution],
         gravitational_constant: f64,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = MassField::instance(0.0, mass_procedures_from_semantics(sources))?;
+        let mass = MassField::instance(0.0, procedures.to_vec())?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -91,17 +79,18 @@ impl GravityKernel {
             related_scale_mass: &[],
         })
     }
-}
 
-/// Express accepted PointMass state as the corresponding authored Mass Field
-/// procedures at the Gravity Kernel input boundary.
-pub(crate) fn mass_procedures_from_semantics(masses: &[PointMassBody]) -> Vec<MassContribution> {
-    masses
-        .iter()
-        .map(|body| {
-            crate::usf_content::gravity::mass_procedure_from_semantic(body.id(), body.state())
-        })
-        .collect()
+    pub(crate) fn sample_unsoftened_field(
+        &mut self,
+        procedures: &[MassContribution],
+        gravitational_constant: f64,
+        baseline_acceleration: Vec3,
+        position: Vec3,
+    ) -> Result<Vec3, GravityError> {
+        self.unsoftened_procedure_field(procedures, gravitational_constant, baseline_acceleration)?
+            .sample(&position)
+            .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
+    }
 }
 
 /// Carry accepted Field procedures forward with evolved matching bodies while

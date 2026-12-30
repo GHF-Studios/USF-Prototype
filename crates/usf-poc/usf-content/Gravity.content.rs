@@ -1,7 +1,7 @@
 //! Homogeneous gravity-domain content buckets composed by the POC Universe.
 
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::MassContribution,

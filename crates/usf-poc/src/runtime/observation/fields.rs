@@ -61,6 +61,7 @@ pub(super) fn field_contribution_snapshots(
                             type_name: "MassFieldBaseline".into(),
                             fields: vec![("density".into(), InspectableValue::Scalar(*density))],
                         },
+                        removable: false,
                     },
                     MassFieldProcedure::UniformSphere(contribution) => FieldProcedureSnapshot {
                         id: contribution.identity.get().to_string(),
@@ -91,6 +92,7 @@ pub(super) fn field_contribution_snapshots(
                                 ),
                             ],
                         },
+                        removable: true,
                     },
                 })
                 .collect::<Vec<_>>()
@@ -115,6 +117,7 @@ pub(super) fn field_contribution_snapshots(
                         FieldProcedureSnapshot {
                             id: "root-baseline".into(),
                             value: InspectableValue::Vector(acceleration.0.to_vec()),
+                            removable: false,
                         }
                     }
                     GravityFieldProcedure::SphericalMass(contribution) => FieldProcedureSnapshot {
@@ -142,6 +145,7 @@ pub(super) fn field_contribution_snapshots(
                                 ),
                             ],
                         },
+                        removable: false,
                     },
                     GravityFieldProcedure::RelatedScaleMass {
                         source_scale,
@@ -175,6 +179,7 @@ pub(super) fn field_contribution_snapshots(
                                 ),
                             ],
                         },
+                        removable: false,
                     },
                 })
                 .collect()

@@ -6,7 +6,7 @@
 //! gravity uses exact leaf interactions and Barnes–Hut monopoles for distant
 //! cells.
 
-use crate::{math::Vec3, usf_content::fields::mass::MassContribution};
+use crate::{Vec3, usf_content::fields::mass::MassContribution};
 
 const LEAF_CAPACITY: usize = 8;
 const MAX_DEPTH: u8 = 32;

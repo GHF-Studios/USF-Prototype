@@ -245,6 +245,9 @@ pub struct FieldContributionSnapshot {
 pub struct FieldProcedureSnapshot {
     pub id: String,
     pub value: InspectableValue,
+    /// Whether the observed runtime currently accepts
+    /// `RuntimeCommand::RemoveFieldContribution` for this procedure.
+    pub removable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

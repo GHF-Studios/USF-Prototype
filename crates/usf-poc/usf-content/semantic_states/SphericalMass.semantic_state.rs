@@ -1,4 +1,4 @@
-use crate::math::Vec3;
+use crate::Vec3;
 use usf_core::{
     definition::{DefinitionProperty, SemanticStateDefinition},
     phenomenon::PhenomenonId,

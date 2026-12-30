@@ -1,7 +1,8 @@
 //! Candidate evolution for an accepted isolated elliptic pair.
 
 use crate::{
-    math::Vec3,
+    Vec3,
+    usf_content::fields::mass::MassContribution,
     usf_content::kernels::gravity::GravityKernel,
     usf_content::semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
     usf_content::{gravity_model::GravityError, phenomena::point_mass::PointMassBody},
@@ -22,6 +23,7 @@ pub struct KeplerPairState {
 pub struct KeplerPairEvolutionInput<'a> {
     pub state: KeplerPairState,
     pub masses: &'a [PointMassBody],
+    pub source_procedures: &'a [MassContribution],
     pub settings: KeplerPairEvolutionSettings,
     pub baseline_acceleration: Vec3,
     /// Composed Field law used to advance non-pair target spectators.
@@ -276,13 +278,25 @@ impl Kernel<KeplerPairEvolutionInput<'_>> for KeplerPairEvolutionKernel {
         }
 
         let mut gravity_field_kernel = input.gravity_field_kernel;
-        let initial_field = gravity_field_kernel.unsoftened_point_mass_field(
-            &pair_masses,
+        let pair_ids = [state.pair.first, state.pair.second];
+        let pair_procedures = input
+            .source_procedures
+            .iter()
+            .filter(|procedure| pair_ids.contains(&procedure.identity))
+            .copied()
+            .collect::<Vec<_>>();
+        let initial_field = gravity_field_kernel.unsoftened_procedure_field(
+            &pair_procedures,
             settings.gravitational_constant,
             input.baseline_acceleration,
         )?;
-        let next_field = gravity_field_kernel.unsoftened_point_mass_field(
+        let mut next_procedures = pair_procedures;
+        crate::usf_content::kernels::gravity::synchronize_mass_procedure_kinematics(
+            &mut next_procedures,
             &propagated,
+        );
+        let next_field = gravity_field_kernel.unsoftened_procedure_field(
+            &next_procedures,
             settings.gravitational_constant,
             input.baseline_acceleration,
         )?;

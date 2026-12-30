@@ -1,4 +1,4 @@
-use crate::math::Vec3;
+use crate::Vec3;
 use crate::usf_content::semantic_states::spherical_mass::SphericalMass;
 use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
 use usf_ecs::{

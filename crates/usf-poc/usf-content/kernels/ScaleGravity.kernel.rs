@@ -1,7 +1,7 @@
 //! Gravity procedures imported from a parent-scale Mass representation.
 
 use crate::{
-    math::Vec3,
+    Vec3,
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     usf_content::fields::spherical_mass_index::direct_acceleration_samples,
     usf_content::{

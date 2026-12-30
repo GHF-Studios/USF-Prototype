@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::gravity::PocGravityScaleContent,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{

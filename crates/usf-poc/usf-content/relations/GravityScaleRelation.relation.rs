@@ -1,4 +1,4 @@
-use crate::{math::Vec3, usf_content::scales::PocScale};
+use crate::{Vec3, usf_content::scales::PocScale};
 use usf_core::phenomenon::PhenomenonId;
 
 /// A coarse Phenomenon represented by a set of finer-scale Phenomena.

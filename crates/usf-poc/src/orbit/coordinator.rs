@@ -271,6 +271,7 @@ impl OrbitalCoordinator {
                 self.diagnostics.perturbation_ratio = Some(differential_perturbation_ratio(
                     pair,
                     sources,
+                    source_procedures,
                     settings.gravitational_constant,
                     baseline_acceleration,
                     &mut self.kernels.derive_field,
@@ -303,6 +304,7 @@ impl OrbitalCoordinator {
                         barycenter_velocity: *barycenter_velocity,
                     },
                     masses,
+                    source_procedures,
                     settings,
                     baseline_acceleration,
                 )?;
@@ -494,6 +496,7 @@ fn ensure_transition_coherence(
 fn differential_perturbation_ratio(
     pair: OrbitPair,
     masses: &[PointMassBody],
+    source_procedures: &[MassContribution],
     gravitational_constant: f64,
     baseline_acceleration: crate::math::Vec3,
     gravity_kernel: &mut GravityKernel,
@@ -517,9 +520,9 @@ fn differential_perturbation_ratio(
     if !reference.is_finite() || reference <= f64::MIN_POSITIVE {
         return f64::INFINITY;
     }
-    let external_sources = masses
+    let external_sources = source_procedures
         .iter()
-        .filter(|body| body.id() != pair.first && body.id() != pair.second)
+        .filter(|procedure| procedure.identity != pair.first && procedure.identity != pair.second)
         .cloned()
         .collect::<Vec<_>>();
     let first_acceleration = gravity_kernel.sample_unsoftened_field(

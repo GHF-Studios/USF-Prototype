@@ -44,12 +44,14 @@ pub(crate) fn advance_kepler(
     gravity_field_kernel: GravityKernel,
     state: KeplerPairState,
     masses: &[PointMassBody],
+    source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
 ) -> Result<(Vec<PointMassBody>, KeplerPairState), OrbitalTransitionError> {
     let output = kernel.evaluate(&KeplerPairEvolutionInput {
         state,
         masses,
+        source_procedures,
         settings: KeplerPairEvolutionSettings {
             dt: settings.dt,
             gravitational_constant: settings.gravitational_constant,

@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::fields::spherical_mass_index::{
         DIRECT_SOURCE_LIMIT, SphericalMassSource, direct_acceleration_samples,
     },

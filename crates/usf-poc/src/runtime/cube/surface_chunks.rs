@@ -1,4 +1,5 @@
 use super::*;
+use crate::usf_content::geometry::cube_partition::ScaleRegion;
 use crate::usf_content::kernels::cube_surface_partition::{
     CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
 };
@@ -166,8 +167,7 @@ fn root_procedure(
         return None;
     }
     let field_entity = world.entity(field_entity?);
-    let field = field_entity
-        .get::<FieldRepresentation<BoxField>, TableStorage>()?;
+    let field = field_entity.get::<FieldRepresentation<BoxField>, TableStorage>()?;
     field
         .representation()
         .procedures()
@@ -271,7 +271,7 @@ fn build_child_patches(
         .evaluate(&input)
         .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
         .into_iter()
-        .filter(|candidate| kernel.intersects(demand, candidate.region_in_parent));
+        .filter(|candidate| intersects_view_demand(demand, candidate.region_in_parent));
     let mut patches = Vec::new();
     for candidate in candidates {
         let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
@@ -321,6 +321,29 @@ fn build_child_patches(
         });
     }
     Ok(patches)
+}
+
+/// Frustum intersection controls runtime residency, not the content-authored
+/// set or identity of geometrically possible surface patches.
+fn intersects_view_demand(demand: &ViewDemand, region: ScaleRegion) -> bool {
+    demand.planes.iter().all(|plane| {
+        let normal = [plane[0], plane[1], plane[2]];
+        let distance = dot(normal, region.center_in_target) + plane[3];
+        let support = (0..3)
+            .map(|column| {
+                (0..3)
+                    .map(|row| normal[row] * region.basis_in_target[row][column])
+                    .sum::<f64>()
+                    .abs()
+                    * region.half_extent_in_target[column]
+            })
+            .sum::<f64>();
+        distance + support >= 0.0
+    })
+}
+
+fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
+    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
 /// Publish view residency only after its complete replacement is assembled.

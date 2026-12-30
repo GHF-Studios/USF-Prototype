@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
     usf_content::{gravity_model::GravityError, universes::poc::PocScale},
 };

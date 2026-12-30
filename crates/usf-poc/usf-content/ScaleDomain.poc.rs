@@ -1,5 +1,5 @@
 use crate::{
-    math::Vec3,
+    Vec3,
     spacetime::{
         CanonicalPosition, CanonicalTime, LocalPosition, LocalTime, SpacetimeMap, TimeDifferential,
     },

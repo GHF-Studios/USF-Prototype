@@ -1,7 +1,7 @@
 //! POC orbital recognition, independent of the model used to advance motion.
 
 use crate::{
-    math::Vec3,
+    Vec3,
     usf_content::{
         phenomena::point_mass::PointMassBody,
         semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},

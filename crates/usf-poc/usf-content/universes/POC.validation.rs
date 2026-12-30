@@ -2,7 +2,7 @@ use super::{
     relative_balance_error, PocContent, PocScale, PocUniverseError,
     GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE,
 };
-use crate::math::Vec3;
+use crate::Vec3;
 use crate::usf_content::gravity::PocGravityScaleContent;
 use crate::usf_content::{
     fields::mass::MassField, gravity_model::GravityError, kernels::gravity,

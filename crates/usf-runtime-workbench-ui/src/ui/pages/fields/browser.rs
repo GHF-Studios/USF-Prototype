@@ -250,7 +250,7 @@ impl FieldBrowser {
                                 for procedure in &contribution.procedures {
                                     ui.collapsing(format!("Procedure {}", procedure.id), |ui| {
                                         value_view::draw_read_only(ui, &procedure.value, 4);
-                                        if procedure.id != "root-baseline"
+                                        if procedure.removable
                                             && ui.small_button("Remove contribution").clicked()
                                         {
                                             pending.push(RuntimeCommand::RemoveFieldContribution {

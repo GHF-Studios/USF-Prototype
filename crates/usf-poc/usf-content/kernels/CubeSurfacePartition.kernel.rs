@@ -1,4 +1,4 @@
-use usf_core::{Kernel, definition::KernelDefinition, runtime::ViewDemand};
+use usf_core::{Kernel, definition::KernelDefinition};
 
 use crate::usf_content::geometry::cube_partition::ScaleRegion;
 
@@ -68,25 +68,6 @@ impl CubeSurfacePartitionKernel {
             ],
             vec![[0, 1, 2], [0, 2, 3]],
         )
-    }
-
-    /// Evaluate full deterministic candidates; frustum selection is a query
-    /// against those candidates, not part of their identity or partition.
-    pub fn intersects(&self, demand: &ViewDemand, region: ScaleRegion) -> bool {
-        demand.planes.iter().all(|plane| {
-            let normal = [plane[0], plane[1], plane[2]];
-            let distance = dot(normal, region.center_in_target) + plane[3];
-            let support = (0..3)
-                .map(|column| {
-                    (0..3)
-                        .map(|row| normal[row] * region.basis_in_target[row][column])
-                        .sum::<f64>()
-                        .abs()
-                        * region.half_extent_in_target[column]
-                })
-                .sum::<f64>();
-            distance + support >= 0.0
-        })
     }
 
     fn patches(&self, input: &CubeSurfacePartitionInput) -> Vec<CubeSurfacePatch> {
@@ -220,8 +201,4 @@ fn face_basis(
 
 fn identity_basis() -> [[f64; 3]; 3] {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }

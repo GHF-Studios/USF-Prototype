@@ -140,8 +140,8 @@ pub enum OrbitalClassification {
     GravitationalTrajectory,
     EllipticPair {
         elements: OrbitalElements,
-        barycenter: crate::math::Vec3,
-        barycenter_velocity: crate::math::Vec3,
+        barycenter: crate::Vec3,
+        barycenter_velocity: crate::Vec3,
     },
 }
 
@@ -158,8 +158,8 @@ impl OrbitalClassification {
                 DefinitionProperty { name: PAIR_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<OrbitPair>>().into(), description: "Pair subject for an elliptic classification; absent for a general trajectory.".into() },
                 DefinitionProperty { name: SOURCE_FIELD_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<FieldId>>().into(), description: "Mass Field governing an elliptic pair classification.".into() },
                 DefinitionProperty { name: ELEMENTS_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<OrbitalElements>>().into(), description: "Current elliptic orbital elements when the pair is classified.".into() },
-                DefinitionProperty { name: BARYCENTER_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<crate::math::Vec3>>().into(), description: "Current barycenter for an elliptic-pair classification.".into() },
-                DefinitionProperty { name: BARYCENTER_VELOCITY_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<crate::math::Vec3>>().into(), description: "Current barycenter velocity for an elliptic-pair classification.".into() },
+                DefinitionProperty { name: BARYCENTER_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<crate::Vec3>>().into(), description: "Current barycenter for an elliptic-pair classification.".into() },
+                DefinitionProperty { name: BARYCENTER_VELOCITY_PROPERTY_ID.into(), rust_type: std::any::type_name::<Option<crate::Vec3>>().into(), description: "Current barycenter velocity for an elliptic-pair classification.".into() },
             ],
         }
     }

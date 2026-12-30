@@ -281,6 +281,7 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
                         ("half_extent".into(), vector(procedure.half_extent)),
                     ],
                 },
+                removable: true,
             })
             .collect(),
     }
