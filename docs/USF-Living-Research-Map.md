@@ -2,6 +2,12 @@
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
+## Active branch acceptance correction — one cosmic cube, S+35 through S-35 (30 December 2026)
+
+The owner clarified that the current branch's multiscale coherence gate is not a broad collection of scenarios. It is one static, non-fractal geometric cube authored at S+35, then navigated by semantic zoom through bounded local charts to S-35. The finer views must reveal linked regions of the same represented geometry, with real partitioning and nested stencil/depth apertures; merely declaring scale charts or repeating copies does not pass. Every intermediate scale must be connected, and a pass-through generation step is acceptable where that scale adds no detail. Keep host tick cadence unchanged; gravity, orbits and fractal repetition are not prerequisites for this proof.
+
+View frustum/anchor demand is information supplied to content-owned refinement policy. It must not itself define geometry or silently let request/service order determine canonical world membership. This does not forbid demand-driven realization; it requires the domain mechanism to own the decision and the same accepted content/demand to produce a coherent result. The concrete acceptance checklist is in [`docs/usf-todo.md`](usf-todo.md#active-acceptance-gate--one-cosmic-cube-across-the-full-scale-range).
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`

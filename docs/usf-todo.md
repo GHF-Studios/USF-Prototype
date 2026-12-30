@@ -6,6 +6,20 @@
 
 **Guardrails:** Use the [Living Research Map](USF-Living-Research-Map.md) and [USF Proposed Changeset review](USF-Changeset-Checklist-Review.md) as evidence and constraints. Keep the POC deliberately small until an actual content requirement pressures it. Do not grow the test pile casually; document a real invariant at its owner, and add tests only when they meaningfully protect it. Scale labels remain POC content, not a Core default. The ordinary two-mass and Solar System scenarios are single-scale; `NestedEarthMoon` is a first, bounded two-scale proof, not a general multiscale solution.
 
+## Active acceptance gate — one cosmic cube across the full scale range
+
+The current multiscale branch is not coherent enough to call complete until this deliberately simple case works end to end. The acceptance object is **one static, non-fractal geometric cube authored at S+35**, navigable by semantic zoom through bounded local charts to S-35. This is the proof gate for the current feature branch; other scenarios and mechanisms are supporting material, not substitutes for it.
+
+- [ ] Start with one cube at S+35 and no separately authored finer-scale clones. Its represented extent remains the same cube as the observer enters finer regions; refinement reveals bounded parts of that geometry and may add only content-defined detail.
+- [ ] Establish a valid parent/ancestor chain at every intervening scale through S-35. A scale with no extra authored detail may be a pass-through in generation terms, but it cannot be a missing link in the chart/region relationship.
+- [ ] Partition the represented geometry into finite local regions appropriate to each chart. Adjacent mappings preserve position, orientation, extent and boundary continuity; they do not depend on one enormous global floating-point coordinate.
+- [ ] Render child detail through an aperture in the parent representation using nested stencil and depth behavior. The parent remains visible outside the aperture, nearer geometry occludes the aperture correctly, and moving across a boundary does not expose a gap, duplicate or unrelated cube.
+- [ ] Keep frustum/anchor demand as input to content-owned refinement policy. The view does not itself define physical geometry or choose meaning. Given the same accepted content and demand, service order must not silently change which world the POC says exists.
+- [ ] Keep the outer host tick cadence unchanged. This static geometry proof does not require gravity, orbital classification, fractal repetition or simulation-time acceleration.
+- [ ] Demonstrate the path interactively from S+35 through every scale to S-35, then reverse direction. Record which transitions, regions and render paths were observed; scale labels or chart declarations alone do not count as a successful representation.
+
+Treat the existing recursive fractal and Earth–Moon work as separate experiments. They can provide reusable mechanisms, but they must not make this single-object acceptance path depend on fractal generation, gravity, or a second Universe.
+
 ## 0. Cross-layer creation and accepted transitions — active
 
 - [ ] Reconcile the Core boundary for runtime exchange. `usf-core/src/runtime.rs` is a 538-line backend-neutral contract for observation, Field sampling, view demand, commands, inspectable values, and snapshots. Earlier owner direction explicitly moved this exchange into Core so the app could depend only on Core; the proposed changeset separately requires fundamental simulation contracts to be separated from inspection/workbench integration contracts. Decide whether this is an acceptable optional Core surface/module or belongs in a downstream POC/host integration boundary before growing it further.
