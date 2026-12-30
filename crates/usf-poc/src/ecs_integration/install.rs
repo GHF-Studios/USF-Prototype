@@ -2,14 +2,16 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    WorldMut,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    WorldMut,
 };
 
 use crate::{
-    runtime::transition::{PocTransitionState, prepare_scale_field_instances},
+    runtime::{
+        transition::PocTransitionState,
+        transition_fields::{prepare_scale_field_instances, RelatedScaleGravityInput},
+    },
     usf_content::{
-        gravity::RelatedScaleGravityInput,
         phenomena::point_mass::PointMass,
         universes::poc::{PocScale, PocScaleMembership, PocUniverseDefinition, PocUniverseError},
     },

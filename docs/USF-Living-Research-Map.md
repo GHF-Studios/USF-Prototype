@@ -1832,7 +1832,7 @@ This gives the current gravity integration a concrete outcome distinction for ch
 
 #### Twenty-fifth consolidation slice — preserve typed causes through POC transitions
 
-`orbital_evolution` previously converted `GravityError` and `OrbitError` to debug strings before `OrbitalCoordinator` could return a candidate. The coordinator and Bevy transition resource then stored only `String`, so callers could not distinguish a gravity failure from an orbital failure or an inconsistent coordinator state. The POC now carries `OrbitalTransitionError` with those three explicit causes through preparation and resource storage. Text conversion happens at the runtime snapshot and command-error boundary. Invalid orbital elements retain the existing `OrbitError::InvalidInput` meaning.
+`orbital_evolution` previously converted `GravityError` and `OrbitError` to debug strings before `OrbitalCoordinator` could return a candidate. The coordinator and Bevy transition resource then stored only `String`, so callers could not distinguish a gravity failure from an orbital failure or an inconsistent coordinator state. The POC now carries a typed transition error (then named `OrbitalTransitionError`, now `PocTransitionError`) with those explicit causes through preparation and resource storage. Text conversion happens at the runtime snapshot and command-error boundary. Invalid orbital elements retain the existing `OrbitError::InvalidInput` meaning.
 
 The existing transition regression now checks both a gravity-settings failure in trajectory mode and an orbital input failure in orbit mode, in addition to checking that a failed candidate leaves semantic state unchanged. This improves the outcome distinction relevant to changeset 3.10, the candidate/evaluation seam in 4.6, and the POC-local failed-transition behavior in 7.9. It does not create a shared Field outcome taxonomy, decide error serialization or recovery policy, or introduce a Core error framework. The classification and exact Field-observation text remain as previously documented. This follows R14.1 by keeping domain failure meanings in POC content; P46/R28.5 and B08 remain unchanged. Core contracts, identity, authority ownership, and scheduling were not changed.
 
@@ -3695,3 +3695,37 @@ patches visible. That path now clears those patches while keeping the
 high-water mark for temporary patch IDs. These corrections keep observation
 and presentation demand from silently substituting prior or first-scale data;
 they do not affect accepted simulation state or tick cadence.
+
+## POC transition errors describe the failed boundary — 30 December 2026
+
+The POC-wide transition pipeline error was named `OrbitalTransitionError`,
+although it also covered Field observation/publication, gravity-scale
+relations, and the scheduled POC step. It is now `PocTransitionError` (the
+module remains private, so this is not a public crate API change). More
+importantly, invalid canonical/local time intervals, missing POC runtime state,
+missing per-scale snapshot/transition/spacetime data, broken related-scale
+constraints, actual candidate identity-set changes, and inconsistent accepted
+participant values now report distinct causes instead of overloading
+`CandidatePhenomenonSetChanged`. This preserves the existing prepare-then-
+publish authority and changes failure diagnosis only. It does not resolve the
+separate requirement that orbital Semantic State is currently mandatory for
+the gravity transition.
+
+The Core runtime method docs now call `sample_field` a numeric spatial
+projection of a Field's address contract, rather than implying it accepts every
+possible typed `Field::Address`. Field procedure snapshots are described as
+the content-exposed inspection projection, not a promise that every typed
+`Field::Procedures` is enumerable. No runtime exchange shape changed.
+
+## Gravity content declarations and POC Field composition have separate owners — 30 December 2026
+
+`Gravity.content.rs` declared the per-scale typed content buckets, but it also
+contained the execution functions that instantiate the Mass Field, evaluate
+the Gravity Field Kernel, and prepare a related-scale gravity environment.
+Those functions now live in `src/runtime/transition_fields.rs`, where runtime
+installation, definition validation, and transition preparation share one
+composition path. `Gravity.content.rs` remains the owner of the authored
+content types and their inventory. The Field and gravity Kernel equations did
+not move, and no new registration layer was introduced. The content bucket is
+still a closed gravity-specific POC composition; this change does not claim a
+general composition contract.

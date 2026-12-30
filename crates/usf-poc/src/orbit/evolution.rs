@@ -2,7 +2,7 @@
 
 use crate::{
     math::Vec3,
-    transition_error::OrbitalTransitionError,
+    transition_error::PocTransitionError,
     usf_content::{
         fields::mass::MassContribution,
         gravity_model::GravitySettings,
@@ -27,7 +27,7 @@ pub(crate) fn advance_n_body(
     source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
-) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
+) -> Result<Vec<PointMassBody>, PocTransitionError> {
     kernel
         .evaluate(&NBodyGravityInputs {
             targets: masses,
@@ -47,7 +47,7 @@ pub(crate) fn advance_kepler(
     source_procedures: &[MassContribution],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
-) -> Result<(Vec<PointMassBody>, KeplerPairState), OrbitalTransitionError> {
+) -> Result<(Vec<PointMassBody>, KeplerPairState), PocTransitionError> {
     let output = kernel.evaluate(&KeplerPairEvolutionInput {
         state,
         masses,
@@ -68,7 +68,7 @@ pub(crate) fn apply_elements(
     masses: &[PointMassBody],
     gravitational_constant: f64,
     elements: OrbitalElements,
-) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
+) -> Result<Vec<PointMassBody>, PocTransitionError> {
     kernel
         .apply_elements(state, masses, gravitational_constant, elements)
         .map_err(Into::into)

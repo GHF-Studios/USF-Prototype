@@ -237,7 +237,9 @@ pub struct FieldSnapshot {
 pub struct FieldContributionSnapshot {
     pub field_id: String,
     pub scale: String,
-    /// Current procedures are inspectable data, not a sampled grid.
+    /// Procedures exposed by this content's inspection projection. This is
+    /// not a sampled grid and does not promise that every typed
+    /// `Field::Procedures` representation is enumerable.
     pub procedures: Vec<FieldProcedureSnapshot>,
 }
 

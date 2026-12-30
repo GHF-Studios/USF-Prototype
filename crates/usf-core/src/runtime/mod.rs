@@ -110,8 +110,11 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     fn service_view(&mut self, _context: &ObservationContext) -> Result<bool, RuntimeError> {
         Ok(false)
     }
-    /// Sample one declared Field at one address. Spatial layouts and the
-    /// number of samples belong to the requesting representation, not to the
+    /// Sample one declared Field through this runtime exchange's numeric
+    /// spatial-coordinate projection. This does not expose every possible
+    /// typed `Field::Address`; content/host adapters map supported coordinates
+    /// and chart context to concrete addresses. Spatial layouts and the number
+    /// of samples belong to the requesting representation, not to the
     /// Universe observation contract.
     fn sample_field(
         &self,

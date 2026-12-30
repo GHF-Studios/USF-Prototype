@@ -16,7 +16,7 @@ use usf_ecs::{
 use crate::{
     runtime::transition::PocTransitionState,
     runtime::transition_tick::PocScaleSnapshot,
-    transition_error::OrbitalTransitionError,
+    transition_error::PocTransitionError,
     usf_content::{
         fields::mass::{MassContribution, MassField},
         phenomena::point_mass::{PhenomenonName, PointMass, PointMassBody},
@@ -57,7 +57,7 @@ pub(crate) fn point_masses_from_semantics(
 pub(crate) fn transition_snapshots(
     world: &WorldRef<'_>,
     scales: &[PocScale],
-) -> Result<BTreeMap<PocScale, PocScaleSnapshot>, OrbitalTransitionError> {
+) -> Result<BTreeMap<PocScale, PocScaleSnapshot>, PocTransitionError> {
     let mut snapshots = scales
         .iter()
         .copied()
@@ -101,7 +101,7 @@ pub(crate) fn transition_snapshots(
             ));
             if accepted.state().id() == &expected_id {
                 if snapshot.orbital_semantic.is_some() {
-                    return Err(OrbitalTransitionError::SemanticStateNotInstalled);
+                    return Err(PocTransitionError::SemanticStateNotInstalled);
                 }
                 snapshot.orbital_semantic = Some(accepted.state().clone());
             }
@@ -109,7 +109,7 @@ pub(crate) fn transition_snapshots(
         if let Some(field) = entity.get::<FieldRepresentation<MassField>, TableStorage>() {
             if field.id() == &FieldId::new(MassField::DEFINITION_ID) {
                 if snapshot.mass_procedures.is_some() {
-                    return Err(OrbitalTransitionError::FieldRepresentationChanged);
+                    return Err(PocTransitionError::FieldRepresentationChanged);
                 }
                 snapshot.mass_procedures =
                     Some(field.representation().contributions().copied().collect());
@@ -232,7 +232,7 @@ pub(super) fn field_entity<R>(
     world: &WorldRef<'_>,
     id: &FieldId,
     scale: PocScale,
-) -> Result<Entity, OrbitalTransitionError>
+) -> Result<Entity, PocTransitionError>
 where
     R: Field + Send + Sync + 'static,
 {
@@ -242,7 +242,7 @@ where
                 .get::<FieldRepresentation<R>, TableStorage>()
                 .is_some_and(|field| field.id() == id)
     })
-    .ok_or(OrbitalTransitionError::FieldRepresentationChanged)
+    .ok_or(PocTransitionError::FieldRepresentationChanged)
 }
 
 pub(crate) fn with_field<R, T>(
@@ -284,13 +284,13 @@ pub(crate) fn sample_field_batch<R: Field + Send + Sync + 'static>(
 pub(crate) fn current_mass_procedures(
     world: &WorldRef<'_>,
     scale: PocScale,
-) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
+) -> Result<Vec<MassContribution>, PocTransitionError> {
     let field_id = FieldId::new(MassField::DEFINITION_ID);
     let entity = field_entity::<MassField>(world, &field_id, scale)?;
     let entity = world.entity(entity);
     let field = entity
         .get::<FieldRepresentation<MassField>, TableStorage>()
-        .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
+        .ok_or(PocTransitionError::FieldRepresentationChanged)?;
     Ok(field.representation().contributions().copied().collect())
 }
 

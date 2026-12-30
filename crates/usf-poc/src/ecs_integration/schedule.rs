@@ -1,13 +1,13 @@
 //! Bevy schedule registration for the POC transition.
 
-use usf_app::{App, Update, exclusive_system};
+use usf_app::{exclusive_system, App, Update};
 use usf_ecs::WorldMut;
 
-use crate::{runtime::transition_tick, transition_error::OrbitalTransitionError};
+use crate::{runtime::transition_tick, transition_error::PocTransitionError};
 
 use super::{
-    PocScaleComposition, PocSimulationClock, PocTransitionResource, publish_prepared_transitions,
-    transition_snapshots,
+    publish_prepared_transitions, transition_snapshots, PocScaleComposition, PocSimulationClock,
+    PocTransitionResource,
 };
 
 pub(crate) fn register(app: &mut App) {
@@ -19,16 +19,16 @@ fn advance_poc(world: &mut WorldMut<'_>) {
         .expect("the POC cannot advance without a coherent accepted transition");
 }
 
-fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTransitionError> {
+fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), PocTransitionError> {
     let composition = world
         .get_resource::<PocScaleComposition>()
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        .ok_or(PocTransitionError::RuntimeStateNotInstalled)?;
     let transitions = world
         .get_resource::<PocTransitionResource>()
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        .ok_or(PocTransitionError::RuntimeStateNotInstalled)?;
     let current_epoch = world
         .get_resource::<PocSimulationClock>()
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?
+        .ok_or(PocTransitionError::RuntimeStateNotInstalled)?
         .0;
     let snapshots = transition_snapshots(&world.as_ref(), &composition.gravity_scales)?;
     let prepared = transition_tick::prepare(

@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use crate::{
     math::Vec3,
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
-    transition_error::OrbitalTransitionError,
+    transition_error::PocTransitionError,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         fields::mass::MassContribution,
         gravity_model::GravityError,
         phenomena::point_mass::PointMassBody,
         universes::poc::{
-            GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE, PocScale, ScaleSpacetime,
-            relative_balance_error,
+            relative_balance_error, PocScale, ScaleSpacetime,
+            GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE,
         },
     },
 };
@@ -50,7 +50,7 @@ pub(crate) fn interpolate_scale_contributions(
 pub(crate) fn recenter_related_detail(
     bodies: &mut [PointMassBody],
     member_ids: &[usf_core::phenomenon::PhenomenonId],
-) -> Result<(), OrbitalTransitionError> {
+) -> Result<(), PocTransitionError> {
     let mut total_mass = 0.0;
     let mut weighted_position = Vec3([0.0; 3]);
     let mut weighted_velocity = Vec3([0.0; 3]);
@@ -60,11 +60,11 @@ pub(crate) fn recenter_related_detail(
         let body = bodies
             .iter()
             .find(|body| body.id() == *id)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let mass = body
             .state()
             .mass()
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         total_mass += mass;
         weighted_position = weighted_position.add(body.state().position.scale(mass));
         weighted_velocity = weighted_velocity.add(body.state().velocity.scale(mass));
@@ -72,7 +72,7 @@ pub(crate) fn recenter_related_detail(
         velocity_moment += mass * body.state().velocity.magnitude();
     }
     if !total_mass.is_finite() || total_mass <= 0.0 {
-        return Err(OrbitalTransitionError::ScaleRelationMismatch);
+        return Err(PocTransitionError::ScaleRelationMismatch);
     }
     // This is a roundoff-scale projection, not permission to hide a broken
     // relation or an unstable child model behind repeated recentering.
@@ -80,7 +80,7 @@ pub(crate) fn recenter_related_detail(
     if relative_balance_error(weighted_position, position_moment) > PROJECTION_LIMIT
         || relative_balance_error(weighted_velocity, velocity_moment) > PROJECTION_LIMIT
     {
-        return Err(OrbitalTransitionError::ScaleRelationMismatch);
+        return Err(PocTransitionError::ScaleRelationMismatch);
     }
     let center = weighted_position.scale(1.0 / total_mass);
     let center_velocity = weighted_velocity.scale(1.0 / total_mass);
@@ -88,7 +88,7 @@ pub(crate) fn recenter_related_detail(
         let body = bodies
             .iter_mut()
             .find(|body| body.id() == *id)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         body.state_mut().position = body.state().position.subtract(center);
         body.state_mut().velocity = body.state().velocity.subtract(center_velocity);
     }
@@ -98,30 +98,30 @@ pub(crate) fn recenter_related_detail(
     let anchor_id = member_ids
         .first()
         .copied()
-        .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+        .ok_or(PocTransitionError::ScaleRelationMismatch)?;
     let anchor_mass = bodies
         .iter()
         .find(|body| body.id() == anchor_id)
         .and_then(|body| body.state().mass())
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        .ok_or(PocTransitionError::ScaleRelationMismatch)?;
     let mut remaining_position = Vec3([0.0; 3]);
     let mut remaining_velocity = Vec3([0.0; 3]);
     for id in member_ids.iter().skip(1) {
         let body = bodies
             .iter()
             .find(|body| body.id() == *id)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let mass = body
             .state()
             .mass()
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         remaining_position = remaining_position.add(body.state().position.scale(mass));
         remaining_velocity = remaining_velocity.add(body.state().velocity.scale(mass));
     }
     let anchor = bodies
         .iter_mut()
         .find(|body| body.id() == anchor_id)
-        .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+        .ok_or(PocTransitionError::ScaleRelationMismatch)?;
     anchor.state_mut().position = remaining_position.scale(-1.0 / anchor_mass);
     anchor.state_mut().velocity = remaining_velocity.scale(-1.0 / anchor_mass);
     Ok(())
@@ -132,15 +132,15 @@ pub(crate) fn validate_gravity_scale_relations(
     relations: &[PocGravityScaleRelation],
     spacetime: &BTreeMap<PocScale, ScaleSpacetime>,
     canonical_epoch: f64,
-) -> Result<(), OrbitalTransitionError> {
+) -> Result<(), PocTransitionError> {
     for relation in relations {
         let aggregate = candidates
             .get(&relation.aggregate_scale)
             .and_then(|bodies| bodies.iter().find(|body| body.id() == relation.aggregate))
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let members = candidates
             .get(&relation.detail_scale)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let mut total_mass = 0.0;
         let mut barycenter = Vec3([0.0; 3]);
         let mut barycenter_velocity = Vec3([0.0; 3]);
@@ -150,11 +150,11 @@ pub(crate) fn validate_gravity_scale_relations(
             let body = members
                 .iter()
                 .find(|body| body.id() == *id)
-                .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+                .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             let mass = body
                 .state()
                 .mass()
-                .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+                .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             total_mass += mass;
             barycenter = barycenter.add(body.state().position.scale(mass));
             barycenter_velocity = barycenter_velocity.add(body.state().velocity.scale(mass));
@@ -162,7 +162,7 @@ pub(crate) fn validate_gravity_scale_relations(
             velocity_moment += mass * body.state().velocity.magnitude();
         }
         if !total_mass.is_finite() || total_mass <= 0.0 {
-            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+            return Err(PocTransitionError::ScaleRelationMismatch);
         }
         barycenter = barycenter.scale(1.0 / total_mass);
         barycenter_velocity = barycenter_velocity.scale(1.0 / total_mass);
@@ -170,10 +170,10 @@ pub(crate) fn validate_gravity_scale_relations(
             / aggregate.state().total_mass.abs().max(total_mass.abs());
         let parent_mapping = spacetime
             .get(&relation.aggregate_scale)
-            .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let detail_mapping = spacetime
             .get(&relation.detail_scale)
-            .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+            .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         let parent_time = parent_mapping.map_time(CanonicalTime(canonical_epoch));
         let detail_time = detail_mapping.map_time(CanonicalTime(canonical_epoch));
         let zero = Vec3([0.0; 3]);
@@ -184,7 +184,7 @@ pub(crate) fn validate_gravity_scale_relations(
                 LocalAcceleration(zero),
                 parent_time,
             )
-            .map_err(|_| OrbitalTransitionError::ScaleRelationMismatch)?;
+            .map_err(|_| PocTransitionError::ScaleRelationMismatch)?;
         let detail_offset = detail_mapping
             .map_kinematics(
                 LocalPosition(barycenter),
@@ -192,7 +192,7 @@ pub(crate) fn validate_gravity_scale_relations(
                 LocalAcceleration(zero),
                 detail_time,
             )
-            .map_err(|_| OrbitalTransitionError::ScaleRelationMismatch)?;
+            .map_err(|_| PocTransitionError::ScaleRelationMismatch)?;
         // The detailed domain is a comoving barycentric chart. Its local
         // center offset and relative velocity must be zero after coordinate
         // conversion. Normalize residuals by weighted magnitude so this
@@ -216,7 +216,7 @@ pub(crate) fn validate_gravity_scale_relations(
             || position_balance > GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE
             || velocity_balance > GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE
         {
-            return Err(OrbitalTransitionError::ScaleRelationMismatch);
+            return Err(PocTransitionError::ScaleRelationMismatch);
         }
     }
     Ok(())

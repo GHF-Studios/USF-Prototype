@@ -8,13 +8,16 @@ use crate::{
             interpolate_scale_contributions, recenter_related_detail,
             validate_gravity_scale_relations,
         },
-        transition::{prepare_scale_field_instances, PocTransitionState, PreparedScaleTransition},
+        transition::{PocTransitionState, PreparedScaleTransition},
+        transition_fields::{
+            prepare_related_scale_environment, prepare_scale_field_instances,
+            RelatedScaleGravityInput,
+        },
     },
-    transition_error::OrbitalTransitionError,
+    transition_error::PocTransitionError,
     usf_content::universes::poc::{PocScale, ScaleSpacetime},
     usf_content::{fields::mass::MassContribution, phenomena::point_mass::PointMassBody},
     usf_content::{
-        gravity::{prepare_related_scale_environment, RelatedScaleGravityInput},
         relations::gravity_scale::PocGravityScaleRelation,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -42,7 +45,15 @@ pub(crate) fn prepare(
     transitions: &BTreeMap<PocScale, PocTransitionState>,
     snapshots: &BTreeMap<PocScale, PocScaleSnapshot>,
     current_epoch: f64,
-) -> Result<PreparedPocStep, OrbitalTransitionError> {
+) -> Result<PreparedPocStep, PocTransitionError> {
+    if !current_epoch.is_finite() || !canonical_step.is_finite() || canonical_step <= 0.0 {
+        return Err(PocTransitionError::InvalidTimeInterval);
+    }
+    let next_epoch = current_epoch + canonical_step;
+    if !next_epoch.is_finite() {
+        return Err(PocTransitionError::InvalidTimeInterval);
+    }
+
     let mut candidates = Vec::with_capacity(scales.len());
     let mut candidate_bodies: std::collections::BTreeMap<_, Vec<_>> =
         std::collections::BTreeMap::new();
@@ -51,28 +62,28 @@ pub(crate) fn prepare(
     for &scale in scales {
         let snapshot = snapshots
             .get(&scale)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRuntimeDataMissing(scale))?;
         let current_semantic = snapshot
             .orbital_semantic
             .as_ref()
             .cloned()
-            .ok_or(OrbitalTransitionError::SemanticStateNotInstalled)?;
+            .ok_or(PocTransitionError::SemanticStateNotInstalled)?;
         let current_procedures = snapshot
             .mass_procedures
             .as_deref()
-            .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
+            .ok_or(PocTransitionError::FieldRepresentationChanged)?;
         let transition = transitions
             .get(&scale)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRuntimeDataMissing(scale))?;
         let scale_mapping = spacetime
             .get(&scale)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+            .ok_or(PocTransitionError::ScaleRuntimeDataMissing(scale))?;
         let substeps = scale_mapping.solver_substeps;
         let local_elapsed = scale_mapping
-            .local_duration(current_epoch, current_epoch + canonical_step)
-            .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
-        if !canonical_step.is_finite() || canonical_step <= 0.0 || !local_elapsed.is_finite() {
-            return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
+            .local_duration(current_epoch, next_epoch)
+            .ok_or(PocTransitionError::InvalidTimeInterval)?;
+        if !local_elapsed.is_finite() {
+            return Err(PocTransitionError::InvalidTimeInterval);
         }
 
         let mut working = transition.clone();
@@ -93,7 +104,7 @@ pub(crate) fn prepare(
             let end_epoch = current_epoch + canonical_step * end_fraction;
             let local_dt = scale_mapping
                 .local_duration(start_epoch, end_epoch)
-                .ok_or(OrbitalTransitionError::CandidatePhenomenonSetChanged)?;
+                .ok_or(PocTransitionError::InvalidTimeInterval)?;
             let environment = if let Some(relation) = gravity_relations
                 .iter()
                 .find(|relation| relation.detail_scale == scale)
@@ -101,19 +112,19 @@ pub(crate) fn prepare(
                 let before = snapshots
                     .get(&relation.aggregate_scale)
                     .and_then(|snapshot| snapshot.mass_procedures.as_ref())
-                    .ok_or(OrbitalTransitionError::FieldRepresentationChanged)?;
+                    .ok_or(PocTransitionError::FieldRepresentationChanged)?;
                 let after = candidate_procedures
                     .get(&relation.aggregate_scale)
-                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                    .ok_or(PocTransitionError::ScaleRelationMismatch)?;
                 let parent_contributions = interpolate_scale_contributions(before, after, fraction)
-                    .map_err(OrbitalTransitionError::Gravity)?;
+                    .map_err(PocTransitionError::Gravity)?;
                 let detail_contributions = &procedures;
                 let parent_mapping = *spacetime
                     .get(&relation.aggregate_scale)
-                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                    .ok_or(PocTransitionError::ScaleRelationMismatch)?;
                 let detail_mapping = *spacetime
                     .get(&relation.detail_scale)
-                    .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                    .ok_or(PocTransitionError::ScaleRelationMismatch)?;
                 Some(
                     prepare_related_scale_environment(
                         transition.kernels(),
@@ -128,7 +139,7 @@ pub(crate) fn prepare(
                         transition.settings(),
                         transition.gravity_baseline_acceleration(),
                     )
-                    .map_err(OrbitalTransitionError::Gravity)?,
+                    .map_err(PocTransitionError::Gravity)?,
                 )
             } else {
                 None
@@ -193,13 +204,13 @@ pub(crate) fn prepare(
         {
             let parent_contributions = candidate_procedures
                 .get(&relation.aggregate_scale)
-                .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             let parent_mapping = *spacetime
                 .get(&relation.aggregate_scale)
-                .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             let detail_mapping = *spacetime
                 .get(&relation.detail_scale)
-                .ok_or(OrbitalTransitionError::ScaleRelationMismatch)?;
+                .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             Some(RelatedScaleGravityInput {
                 relation,
                 parent_procedures: parent_contributions,
@@ -219,7 +230,7 @@ pub(crate) fn prepare(
             transition.settings(),
             prepared.coordinator.active_model(),
         )
-        .map_err(OrbitalTransitionError::Gravity)?;
+        .map_err(PocTransitionError::Gravity)?;
         candidate_bodies.insert(scale, masses);
         candidate_procedures.insert(scale, next_procedures);
         candidates.push(PreparedScaleTransition {
@@ -229,10 +240,6 @@ pub(crate) fn prepare(
         });
     }
 
-    let next_epoch = current_epoch + canonical_step;
-    if !next_epoch.is_finite() {
-        return Err(OrbitalTransitionError::CandidatePhenomenonSetChanged);
-    }
     validate_gravity_scale_relations(&candidate_bodies, gravity_relations, spacetime, next_epoch)?;
     Ok(PreparedPocStep {
         scale_transitions: candidates,

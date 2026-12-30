@@ -5,7 +5,7 @@
 
 use super::evolution;
 use crate::{
-    transition_error::{OrbitalTransitionError, TransitionStateError},
+    transition_error::{PocTransitionError, TransitionStateError},
     usf_content::{
         fields::mass::MassContribution,
         gravity::PocGravityKernels,
@@ -151,7 +151,7 @@ impl OrbitalCoordinator {
         source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
-    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+    ) -> Result<PreparedOrbitalStep, PocTransitionError> {
         ensure_transition_coherence(self, semantic_state)?;
         let mut coordinator = self.clone();
         let mut semantic_state = semantic_state.clone();
@@ -186,7 +186,7 @@ impl OrbitalCoordinator {
         source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
-    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
+    ) -> Result<Vec<PointMassBody>, PocTransitionError> {
         ensure_transition_coherence(self, semantic_state)?;
         let next = self.advance(
             semantic_state,
@@ -212,7 +212,7 @@ impl OrbitalCoordinator {
         source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
-    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
+    ) -> Result<Vec<PointMassBody>, PocTransitionError> {
         if self.active_model == ActiveModel::KeplerTwoBody {
             return self.advance_kepler(
                 semantic_state,
@@ -247,10 +247,14 @@ impl OrbitalCoordinator {
         source_procedures: &[MassContribution],
         settings: GravitySettings,
         baseline_acceleration: crate::math::Vec3,
-    ) -> Result<Vec<PointMassBody>, OrbitalTransitionError> {
-        let pair = semantic_state.subject().pair().ok_or(
-            OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
-        )?;
+    ) -> Result<Vec<PointMassBody>, PocTransitionError> {
+        let pair =
+            semantic_state
+                .subject()
+                .pair()
+                .ok_or(PocTransitionError::InvalidCoordinatorState(
+                    TransitionStateError::NoActivePair,
+                ))?;
         match model_selection::during_kepler(
             pair,
             semantic_state.subject().source_field(),
@@ -290,7 +294,7 @@ impl OrbitalCoordinator {
                     barycenter_velocity,
                 } = semantic_state.state()
                 else {
-                    return Err(OrbitalTransitionError::InvalidCoordinatorState(
+                    return Err(PocTransitionError::InvalidCoordinatorState(
                         TransitionStateError::NoActiveElements,
                     ));
                 };
@@ -373,18 +377,22 @@ impl OrbitalCoordinator {
         sources: &[PointMassBody],
         settings: GravitySettings,
         elements: OrbitalElements,
-    ) -> Result<PreparedOrbitalStep, OrbitalTransitionError> {
+    ) -> Result<PreparedOrbitalStep, PocTransitionError> {
         ensure_transition_coherence(self, semantic_state)?;
         let mut coordinator = self.clone();
         let mut semantic_state = semantic_state.clone();
         if coordinator.active_model != ActiveModel::KeplerTwoBody {
-            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+            return Err(PocTransitionError::InvalidCoordinatorState(
                 TransitionStateError::ElementEditRequiresActiveOrbit,
             ));
         }
-        let pair = semantic_state.subject().pair().ok_or(
-            OrbitalTransitionError::InvalidCoordinatorState(TransitionStateError::NoActivePair),
-        )?;
+        let pair =
+            semantic_state
+                .subject()
+                .pair()
+                .ok_or(PocTransitionError::InvalidCoordinatorState(
+                    TransitionStateError::NoActivePair,
+                ))?;
         if matches!(
             model_selection::during_kepler(
                 pair,
@@ -395,7 +403,7 @@ impl OrbitalCoordinator {
             ),
             KeplerSelection::ReturnToNBody(_)
         ) {
-            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+            return Err(PocTransitionError::InvalidCoordinatorState(
                 TransitionStateError::NoActivePair,
             ));
         }
@@ -405,7 +413,7 @@ impl OrbitalCoordinator {
             barycenter_velocity,
         } = semantic_state.state()
         else {
-            return Err(OrbitalTransitionError::InvalidCoordinatorState(
+            return Err(PocTransitionError::InvalidCoordinatorState(
                 TransitionStateError::NoActiveElements,
             ));
         };
@@ -483,11 +491,11 @@ impl OrbitalCoordinator {
 fn ensure_transition_coherence(
     coordinator: &OrbitalCoordinator,
     semantic_state: &OrbitalSemanticStateInstance,
-) -> Result<(), OrbitalTransitionError> {
+) -> Result<(), PocTransitionError> {
     if coordinator.is_coherent_with(semantic_state) {
         Ok(())
     } else {
-        Err(OrbitalTransitionError::InvalidCoordinatorState(
+        Err(PocTransitionError::InvalidCoordinatorState(
             TransitionStateError::InconsistentSemanticState,
         ))
     }

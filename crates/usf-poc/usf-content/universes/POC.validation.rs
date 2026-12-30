@@ -1,14 +1,13 @@
 use super::{
-    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE, PocContent, PocScale, PocUniverseError,
-    relative_balance_error,
+    relative_balance_error, PocContent, PocScale, PocUniverseError,
+    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE,
 };
-use crate::Vec3;
-use crate::usf_content::gravity::{
-    PocGravityScaleContent, RelatedScaleGravityInput, prepare_scale_fields,
-};
+use crate::runtime::transition_fields::{prepare_scale_fields, RelatedScaleGravityInput};
+use crate::usf_content::gravity::PocGravityScaleContent;
 use crate::usf_content::{
     gravity_model::GravityError, semantic_states::orbit::OrbitalClassification,
 };
+use crate::Vec3;
 use std::collections::BTreeSet;
 use usf_core::{classifier::Classifier, field::Field};
 
