@@ -47,21 +47,13 @@ fn draw_dataset(context: &mut DrawContext<'_>, settings: MethodSettings) -> Resu
     );
     Ok(())
 }
-use crate::runtime::TrajectoryKind;
 use crate::{
-    ui::viewport::{project_world, ViewState},
+    runtime::TrajectoryKind,
+    ui::viewport::{ViewState, project_world},
     ui::visualization::Trajectory,
 };
 use eframe::egui::{Color32, Pos2, Rect, Stroke};
 use usf_core::phenomenon::PhenomenonId;
-
-fn position3(values: &[f64]) -> Option<[f64; 3]> {
-    if values.len() != 3 {
-        return None;
-    }
-    let point = [values[0], values[1], values[2]];
-    point.iter().all(|value| value.is_finite()).then_some(point)
-}
 
 pub fn draw(
     painter: &egui::Painter,
@@ -72,17 +64,16 @@ pub fn draw(
     selected: Option<PhenomenonId>,
 ) {
     for trajectory in paths {
-        let path = &trajectory.snapshot;
-        let visible = match path.kind {
+        let visible = match trajectory.kind {
             TrajectoryKind::History => settings.history,
             TrajectoryKind::Prediction => settings.prediction,
             TrajectoryKind::Geometry => settings.geometry,
         };
-        if !visible || path.points.len() < 2 {
+        if !visible || trajectory.points.len() < 2 {
             continue;
         }
-        let selected_body = selected == Some(path.phenomenon_id);
-        let color = match path.kind {
+        let selected_body = selected == Some(trajectory.phenomenon_id);
+        let color = match trajectory.kind {
             TrajectoryKind::History => {
                 if selected_body {
                     Color32::from_rgb(255, 202, 102)
@@ -96,18 +87,18 @@ pub fn draw(
         let width = settings.width_pixels * if selected_body { 1.6 } else { 1.0 };
         let stroke = Stroke::new(
             width,
-            color.gamma_multiply(if path.kind == TrajectoryKind::Geometry {
+            color.gamma_multiply(if trajectory.kind == TrajectoryKind::Geometry {
                 0.72
             } else {
                 1.0
             }),
         );
-        if path.kind == TrajectoryKind::Prediction {
-            for pair in path.points.windows(2) {
-                let Some(a) = position3(&pair[0].position) else {
+        if trajectory.kind == TrajectoryKind::Prediction {
+            for pair in trajectory.points.windows(2) {
+                let Some(a) = pair[0] else {
                     continue;
                 };
-                let Some(b) = position3(&pair[1].position) else {
+                let Some(b) = pair[1] else {
                     continue;
                 };
                 if let (Some(a), Some(b)) =
@@ -117,10 +108,9 @@ pub fn draw(
                 }
             }
         } else {
-            let mut polyline = Vec::with_capacity(path.points.len());
-            for point in &path.points {
-                let projected =
-                    position3(&point.position).and_then(|point| project_world(point, view, rect));
+            let mut polyline = Vec::with_capacity(trajectory.points.len());
+            for point in &trajectory.points {
+                let projected = (*point).and_then(|point| project_world(point, view, rect));
                 if let Some(projected) = projected {
                     polyline.push(projected);
                 } else {

@@ -4,9 +4,7 @@ pub mod provider_config;
 pub mod providers;
 pub mod representations;
 
-use crate::runtime::{
-    InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
-};
+use crate::runtime::{InspectableValue, SpatialGeometrySnapshot, TrajectoryKind};
 use usf_core::phenomenon::{PhenomenonId, SpatialChartId};
 
 /// Workbench-selected world locations at which a computed Field is sampled.
@@ -177,7 +175,12 @@ pub struct WorldSample<T> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trajectory {
     pub source: SourceIdentity,
-    pub snapshot: TrajectorySnapshot,
+    pub phenomenon_id: PhenomenonId,
+    pub kind: TrajectoryKind,
+    pub scale: String,
+    /// Valid scale-local positions ready for view projection. Invalid source
+    /// points remain gaps without retaining their full Core snapshot values.
+    pub points: Vec<Option<[f64; 3]>>,
 }
 
 /// Generic triangulated spatial presentation supplied by accepted content.

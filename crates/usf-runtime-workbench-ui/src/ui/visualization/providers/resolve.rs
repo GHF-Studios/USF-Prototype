@@ -5,9 +5,9 @@ use crate::runtime::{
     FieldSampleContext, InspectableValue, ObservationContext, RuntimeAccess, UniverseSnapshot,
 };
 use crate::ui::visualization::providers::spatial_projection::{
-    chart_for_scale, chart_projection_in_chart, chart_region, geometry_projection,
-    geometry_projection_in_chart, identity_basis, phenomenon_projection,
-    phenomenon_projection_in_chart, scale_projection, scale_region, SpatialChartIndex,
+    SpatialChartIndex, chart_for_scale, chart_projection_in_chart, chart_region,
+    geometry_projection, geometry_projection_in_chart, identity_basis, phenomenon_projection,
+    phenomenon_projection_in_chart, scale_projection, scale_region,
 };
 use crate::ui::visualization::{
     Dataset, GeometryViewProjection, SourceIdentity, SpatialGeometry, StoredValue, Trajectory,
@@ -124,7 +124,14 @@ fn trajectories(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> 
                 segment_id: item.segment_id,
                 kind: item.kind,
             },
-            snapshot: item.clone(),
+            phenomenon_id: item.phenomenon_id,
+            kind: item.kind,
+            scale: item.scale.clone(),
+            points: item
+                .points
+                .iter()
+                .map(|point| vector(&point.position).ok())
+                .collect(),
         })
         .collect()
 }
@@ -352,10 +359,12 @@ pub(super) fn resolve_builtin_with_camera(
                             .collect::<Vec<_>>()
                     })
             } else {
-                vec![selected_address
-                    .as_deref()
-                    .or(context.scale.specific())
-                    .unwrap_or("0")]
+                vec![
+                    selected_address
+                        .as_deref()
+                        .or(context.scale.specific())
+                        .unwrap_or("0"),
+                ]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
@@ -451,9 +460,7 @@ pub(super) fn resolve_builtin_with_camera(
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
             if context.scale.is_all() {
-                paths.retain(|path| {
-                    active_composite_scale.is_none_or(|scale| path.snapshot.scale == scale)
-                });
+                paths.retain(|path| active_composite_scale.is_none_or(|scale| path.scale == scale));
             }
             let anchor = context
                 .view_demand
@@ -464,23 +471,22 @@ pub(super) fn resolve_builtin_with_camera(
                 paths.retain_mut(|path| {
                     let projection = phenomenon_projection_in_chart(
                         snapshot,
-                        path.snapshot.phenomenon_id,
+                        path.phenomenon_id,
                         None,
-                        &path.snapshot.scale,
+                        &path.scale,
                         anchor,
                     );
                     if !projection.visible {
                         return false;
                     }
-                    for point in &mut path.snapshot.points {
-                        if let Ok(position) = vector(&point.position) {
-                            let Some(projected) = projection.point(position) else {
-                                return false;
-                            };
-                            point.position = projected.to_vec();
-                        } else {
+                    for point in &mut path.points {
+                        let Some(position) = *point else {
                             return false;
-                        }
+                        };
+                        let Some(projected) = projection.point(position) else {
+                            return false;
+                        };
+                        *point = Some(projected);
                     }
                     true
                 });
@@ -488,15 +494,15 @@ pub(super) fn resolve_builtin_with_camera(
                 for path in &mut paths {
                     let projection = phenomenon_projection(
                         snapshot,
-                        path.snapshot.phenomenon_id,
+                        path.phenomenon_id,
                         None,
-                        &path.snapshot.scale,
+                        &path.scale,
                         true,
                     );
-                    for point in &mut path.snapshot.points {
-                        if let Ok(position) = vector(&point.position) {
+                    for point in &mut path.points {
+                        if let Some(position) = *point {
                             if let Some(projected) = projection.point(position) {
-                                point.position = projected.to_vec();
+                                *point = Some(projected);
                             }
                         }
                     }
