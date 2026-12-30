@@ -2,13 +2,13 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation},
     WorldMut,
+    semantic::{AcceptedSemanticState, FieldRepresentation},
 };
 
 use crate::{
     runtime::transition::{
-        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
+        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
     },
     usf_content::{
         phenomena::point_mass::PointMass,
@@ -43,7 +43,11 @@ pub(crate) fn install(
     if gravity_scales.is_empty() {
         world.insert_resource(seed);
         if let Some(geometry) = &definition.content().geometry {
-            crate::runtime::install_geometry(world, geometry, &definition.content().scale_domains);
+            crate::runtime::geometry_runtime::host_install::install(
+                world,
+                geometry,
+                &definition.content().scale_domains,
+            );
         }
         return Ok(());
     }
@@ -186,7 +190,11 @@ pub(crate) fn install(
         ));
     }
     if let Some(geometry) = &definition.content().geometry {
-        crate::runtime::install_geometry(world, geometry, &definition.content().scale_domains);
+        crate::runtime::geometry_runtime::host_install::install(
+            world,
+            geometry,
+            &definition.content().scale_domains,
+        );
     }
     Ok(())
 }

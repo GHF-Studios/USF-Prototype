@@ -106,12 +106,12 @@ impl SemanticStatePage {
                 }
                 if response.clicked() {
                     if let Some(pointer) = response.interact_pointer_pos() {
-                        if let Some(hit) = output.points.iter().rev().find(|item| {
-                            crate::ui::viewport::project_world(item.point.position, view, rect)
-                                .is_some_and(|position| {
-                                    position.distance(pointer) <= item.radius_pixels + 4.0
-                                })
-                        }) {
+                        if let Some(hit) = crate::ui::viewport_canvas::hit_test_last_drawn_point(
+                            &output.points,
+                            pointer,
+                            view,
+                            rect,
+                        ) {
                             self.pending_choices.clear();
                             if let Some(phenomenon_id) = hit.point.phenomenon_id {
                                 let matches = snapshot

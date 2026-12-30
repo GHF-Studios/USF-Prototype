@@ -97,8 +97,8 @@ fn observation_projection(
             logical_names.insert(phenomenon.id(), name.0.clone());
         }
         if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
-            realizations.insert(realization.id, realization.clone());
             if selected.contains(&realization.scale) {
+                realizations.insert(realization.id, realization.clone());
                 if let (Some(name), Some(mesh)) = (
                     reference.get::<CubeRealizationName, TableStorage>(),
                     reference.get::<GeometryMesh, TableStorage>(),

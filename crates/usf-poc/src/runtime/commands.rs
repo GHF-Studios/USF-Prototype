@@ -14,7 +14,13 @@ pub(super) fn apply(
     if geometry_owns_command(state, &command) {
         return super::geometry_runtime::commands::apply(state, command);
     }
-    gravity::apply(state, command)
+    if state.definition.gravity_scale_domains().next().is_some() {
+        gravity::apply(state, command)
+    } else {
+        Err(RuntimeError(
+            "no installed POC content accepts this command".into(),
+        ))
+    }
 }
 
 fn geometry_owns_command(state: &PocUniverseState, command: &RuntimeCommand) -> bool {

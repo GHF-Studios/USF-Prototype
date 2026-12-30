@@ -1,6 +1,7 @@
 //! Shared canvas allocation, camera input, background, and viewport overlay.
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::visualization::providers::ProviderRegistry;
+use crate::ui::visualization::representations::InteractivePoint;
 use crate::ui::{canvas_navigation, viewport::ViewState};
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 
@@ -17,6 +18,21 @@ pub struct Frame {
     pub rect: Rect,
     pub response: Response,
     pub painter: egui::Painter,
+}
+
+/// Pick the last drawn point under a pointer for inspection-page canvases.
+/// The main viewport has a different picking policy because it also resolves
+/// geometry and scale realization before point selection.
+pub fn hit_test_last_drawn_point<'a>(
+    points: &'a [InteractivePoint],
+    pointer: Pos2,
+    view: &ViewState,
+    rect: Rect,
+) -> Option<&'a InteractivePoint> {
+    points.iter().rev().find(|item| {
+        crate::ui::viewport::project_world(item.point.position, view, rect)
+            .is_some_and(|position| position.distance(pointer) <= item.radius_pixels + 4.0)
+    })
 }
 
 /// Begin the same world viewport on every page, with interaction selected by

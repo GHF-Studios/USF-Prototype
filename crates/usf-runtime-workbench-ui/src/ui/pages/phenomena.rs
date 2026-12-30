@@ -264,12 +264,12 @@ impl PhenomenaPage {
             }
             if response.clicked() {
                 if let Some(pointer) = response.interact_pointer_pos() {
-                    if let Some(point) = output.points.iter().rev().find(|item| {
-                        crate::ui::viewport::project_world(item.point.position, view, rect)
-                            .is_some_and(|position| {
-                                position.distance(pointer) <= item.radius_pixels + 4.0
-                            })
-                    }) {
+                    if let Some(point) = crate::ui::viewport_canvas::hit_test_last_drawn_point(
+                        &output.points,
+                        pointer,
+                        view,
+                        rect,
+                    ) {
                         observation.selected_phenomenon = point.point.phenomenon_id;
                     }
                 }

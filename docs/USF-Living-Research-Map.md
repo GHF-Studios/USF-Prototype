@@ -3154,6 +3154,8 @@ The POC now honors `ViewDemand.scale_floor` in residency as well as observation:
 
 The cube content remains one root Box Field procedure with empty finer-scale Box Fields and view-only surface patches. This pass does not claim that rendering an aperture creates child Field, Semantic-State, or Phenomenon content.
 
+This cleanup slice removed the runtime-root forwarding function for geometry installation; the POC composition installer now calls the geometry host installer directly. A geometry-only composition no longer sends unowned requests to gravity by default. Specific-scale geometry projection clones only selected realizations, and the two inspection pages share their identical reverse-draw-order point hit test. The main viewport retains separate geometry/scale-aware picking. These source-level changes reduce duplicate routing/projection policy without changing the open composition-capability contract or establishing visual acceptance.
+
 
 ## Runtime workbench and POC ownership corrections — source audit, 30 December 2026
 
