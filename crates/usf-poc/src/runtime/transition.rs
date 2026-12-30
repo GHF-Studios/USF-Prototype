@@ -6,9 +6,8 @@ use crate::{
     usf_content::{
         classifiers::mass::MassClassifier,
         fields::mass::MassContribution,
-        gravity::PocGravityKernels,
+        gravity::{mass_procedure_from_semantic, PocGravityKernels},
         gravity_model::GravitySettings,
-        kernels::gravity::mass_procedure_from_semantic,
         phenomena::point_mass::PointMassBody,
         semantic_states::{
             orbit::OrbitalSemanticStateInstance,

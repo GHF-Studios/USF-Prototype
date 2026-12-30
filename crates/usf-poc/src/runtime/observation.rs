@@ -5,9 +5,17 @@ use usf_core::runtime::{ObservationContext, ScaleObservationContext, UniverseSna
 use super::PocUniverseState;
 use crate::usf_content::universes::poc::PocScale;
 
+#[path = "observation/fields.rs"]
+mod fields;
 #[path = "observation/gravity.rs"]
 mod gravity;
-pub(super) use gravity::semantic_subject_snapshot;
+#[path = "observation/participants.rs"]
+mod participants;
+pub(super) fn semantic_subject_snapshot(
+    subject: &crate::usf_content::semantic_states::orbit::OrbitalClassificationSubject,
+) -> usf_core::runtime::SemanticSubjectSnapshot {
+    participants::semantic_subject_snapshot(subject)
+}
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     if context.scale.is_all() {

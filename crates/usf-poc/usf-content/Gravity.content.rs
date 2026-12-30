@@ -11,10 +11,11 @@ use crate::{
             n_body_gravity::NBodyGravityKernel, scale_gravity::ScaleGravityKernel,
         },
         scales::PocScale,
-        semantic_states::orbit::OrbitalClassification,
+        semantic_states::{orbit::OrbitalClassification, spherical_mass::SphericalMass},
     },
 };
 use usf_core::definition::DefinitionInventory;
+use usf_core::phenomenon::PhenomenonId;
 
 /// Authored participants and mechanisms interpreted within one scale domain.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +30,21 @@ pub struct PocGravityScaleContent {
     /// coordinator chooses between the declared evolution kernels according
     /// to the accepted classification and source set.
     pub kernels: PocGravityKernels,
+}
+
+/// Bind accepted spherical-mass semantics to the same-scale Mass Field
+/// procedure used by the POC's gravity content.
+pub(crate) fn mass_procedure_from_semantic(
+    identity: PhenomenonId,
+    state: &SphericalMass,
+) -> MassContribution {
+    MassContribution {
+        identity,
+        position: state.position,
+        velocity: state.velocity,
+        radius: state.radius,
+        average_density: state.average_density,
+    }
 }
 
 impl PocGravityScaleContent {

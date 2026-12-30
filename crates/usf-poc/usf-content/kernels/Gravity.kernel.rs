@@ -8,7 +8,6 @@ use crate::{
     },
     usf_content::gravity_model::{GravityError, GravitySettings},
     usf_content::phenomena::point_mass::PointMassBody,
-    usf_content::semantic_states::spherical_mass::SphericalMass,
 };
 use usf_core::definition::KernelDefinition;
 use usf_core::{
@@ -98,23 +97,10 @@ impl GravityKernel {
 pub(crate) fn mass_procedures_from_semantics(masses: &[PointMassBody]) -> Vec<MassContribution> {
     masses
         .iter()
-        .map(|body| mass_procedure_from_semantic(body.id(), body.state()))
+        .map(|body| {
+            crate::usf_content::gravity::mass_procedure_from_semantic(body.id(), body.state())
+        })
         .collect()
-}
-
-/// Map accepted spherical-mass semantics to the corresponding mass Field
-/// procedure at the POC Gravity content boundary.
-pub(crate) fn mass_procedure_from_semantic(
-    identity: usf_core::phenomenon::PhenomenonId,
-    state: &SphericalMass,
-) -> MassContribution {
-    MassContribution {
-        identity,
-        position: state.position,
-        velocity: state.velocity,
-        radius: state.radius,
-        average_density: state.average_density,
-    }
 }
 
 /// Declarative information about the gravity Kernel, beside its algorithm.
