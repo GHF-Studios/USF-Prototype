@@ -30,7 +30,7 @@ use crate::usf_content::universes::poc::PocScale;
 
 pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     if context.scale.is_all() {
-        return all_scales_snapshot(state);
+        return all_scales_snapshot(state, context);
     }
     let Some(_) = state.definition.content().geometry else {
         return gravity_snapshot(state, context);
@@ -173,21 +173,23 @@ fn empty_scale_snapshot(state: &PocUniverseState, scale: PocScale) -> UniverseSn
     }
 }
 
-fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
+fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     let scales = state.definition.scale_domains();
     let first = scales
         .first()
         .copied()
         .expect("a running POC Universe has at least one scale");
     let mut combined = if state.definition.content().geometry.is_some() {
-        let mut context = ObservationContext::default();
-        context.scale = ScaleSelection::All;
-        super::geometry_runtime::observation::snapshot(state, &context)
+        super::geometry_runtime::observation::snapshot(state, context)
     } else {
         empty_scale_snapshot(state, first)
     };
 
-    for scale in state.definition.gravity_scale_domains() {
+    for scale in state
+        .definition
+        .gravity_scale_domains()
+        .filter(|scale| scale_meets_composite_floor(*scale, context))
+    {
         let next = gravity_snapshot(
             state,
             &ObservationContext {
@@ -212,6 +214,18 @@ fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
     combined.spatial_extent = None;
     combined.status = format!("{} · all {} scale domains", combined.status, scales.len());
     combined
+}
+
+fn scale_meets_composite_floor(scale: PocScale, context: &ObservationContext) -> bool {
+    context
+        .view_demand
+        .as_ref()
+        .and_then(|demand| demand.scale_floor.as_deref())
+        .is_none_or(|floor| {
+            floor
+                .parse::<i32>()
+                .is_ok_and(|floor| scale.label() >= floor)
+        })
 }
 
 fn scale_contexts(state: &PocUniverseState) -> Vec<ScaleObservationContext> {
