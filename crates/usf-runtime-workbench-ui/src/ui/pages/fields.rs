@@ -1,8 +1,7 @@
 //! Interactive Field inspection. Providers choose source
 //! data; shared representation methods decide how world-valued data is shown.
 use crate::runtime::{
-    DefinitionInventory, InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand,
-    UniverseSnapshot,
+    DefinitionInventory, ObservationContext, RuntimeAccess, RuntimeCommand, UniverseSnapshot,
 };
 use crate::{
     ui::action_feedback::ActionFeedback,
@@ -10,98 +9,22 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, FieldSamplingLayout, SourceIdentity,
-        provider_config::{self, ComputedFieldValueKind},
+        provider_config::ComputedFieldValueKind,
         providers::{self, ProviderRegistry, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
         },
+        Dataset, SourceIdentity,
     },
-    ui::{browser, workspace_layout},
+    ui::workspace_layout,
 };
 use eframe::egui;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum FieldBrowserSection {
-    #[default]
-    Fields,
-    Contributions,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum SourceChoice {
-    Stored {
-        field_id: String,
-        address: String,
-    },
-    Computed {
-        value_kind: ComputedFieldValueKind,
-        field_id: String,
-        address: String,
-    },
-}
-
-impl SourceChoice {
-    fn request(&self) -> ProviderRequest {
-        match self {
-            Self::Stored { field_id, address } => ProviderRequest::StoredField {
-                field_id: field_id.clone(),
-                address: address.clone(),
-            },
-            Self::Computed {
-                value_kind,
-                field_id,
-                address,
-            } => match value_kind {
-                ComputedFieldValueKind::Vector3 => ProviderRequest::ComputedVectors {
-                    field_id: field_id.clone(),
-                    address: Some(address.clone()),
-                    sampling: FieldSamplingLayout::default(),
-                },
-                ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
-                    ProviderRequest::ComputedScalars {
-                        field_id: field_id.clone(),
-                        address: Some(address.clone()),
-                        sampling: FieldSamplingLayout::default(),
-                    }
-                }
-            },
-        }
-    }
-
-    fn label(&self, snapshot: &UniverseSnapshot) -> String {
-        match self {
-            Self::Stored { field_id, address } => snapshot
-                .fields
-                .iter()
-                .find(|field| field.id == *field_id)
-                .map(|field| format!("{} · {address}", field.name))
-                .unwrap_or_else(|| format!("{field_id} · {address}")),
-            Self::Computed {
-                value_kind,
-                field_id,
-                address,
-            } => {
-                let field_name = snapshot
-                    .fields
-                    .iter()
-                    .find(|field| field.id == *field_id)
-                    .map(|field| field.name.as_str())
-                    .unwrap_or(field_id);
-                let representation = match value_kind {
-                    ComputedFieldValueKind::Vector3 => "vector Field",
-                    ComputedFieldValueKind::Scalar => "scalar Field",
-                    ComputedFieldValueKind::BooleanOccupancy => "sampled occupancy",
-                };
-                format!("{field_name} · scale {address} · {representation}")
-            }
-        }
-    }
-}
+mod browser;
+use browser::{FieldBrowser, SourceChoice};
 
 pub struct FieldsPage {
-    selected: Option<SourceChoice>,
-    browser_section: FieldBrowserSection,
+    browser: FieldBrowser,
     view: Option<ViewState>,
     browser_layer: Option<ViewportLayerId>,
     source_error: Option<String>,
@@ -111,8 +34,7 @@ pub struct FieldsPage {
 impl Default for FieldsPage {
     fn default() -> Self {
         Self {
-            selected: None,
-            browser_section: FieldBrowserSection::Fields,
+            browser: FieldBrowser::default(),
             view: None,
             browser_layer: None,
             source_error: None,
@@ -152,7 +74,11 @@ impl FieldsPage {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
-                self.draw_navigator(ui, inventory, snapshot, &mut pending);
+                if self.browser.draw(ui, inventory, snapshot, &mut pending) {
+                    self.source_error = None;
+                    self.apply_feedback.clear();
+                    self.reset_view();
+                }
             });
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
@@ -174,19 +100,13 @@ impl FieldsPage {
     }
 
     fn ensure_selection(&mut self, inventory: &DefinitionInventory, snapshot: &UniverseSnapshot) {
-        if self
-            .selected
-            .as_ref()
-            .is_some_and(|choice| choice_exists(choice, snapshot))
-        {
-            return;
+        if self.browser.ensure_selection(inventory, snapshot) {
+            self.reset_view();
         }
-        self.selected = source_choices(inventory, snapshot).into_iter().next();
-        self.reset_view();
     }
 
     fn reset_view(&mut self) {
-        let selected_source = self.selected.as_ref().and_then(|choice| match choice {
+        let selected_source = self.browser.selected().and_then(|choice| match choice {
             SourceChoice::Computed { value_kind, .. } => Some((
                 choice.request(),
                 match value_kind {
@@ -258,166 +178,6 @@ impl FieldsPage {
         }
     }
 
-    fn draw_field_details(
-        &mut self,
-        ui: &mut egui::Ui,
-        inventory: &DefinitionInventory,
-        field: &crate::runtime::FieldSnapshot,
-    ) {
-        ui.label(format!("Scale {} · {}", field.scale, field.representation));
-        let definition = inventory.fields.iter().find(|item| item.id == field.id);
-        if let Some(definition) = definition.filter(|item| !item.description.is_empty()) {
-            ui.add(egui::Label::new(&definition.description).truncate())
-                .on_hover_text(&definition.description);
-        }
-        let computed = definition
-            .is_some_and(|item| item.kind == usf_core::definition::FieldDefinitionKind::Computed);
-        if field.entries.is_empty() {
-            ui.weak(if computed {
-                "No sample addresses are included in this observation."
-            } else {
-                "No stored addresses are available."
-            });
-        } else if computed {
-            ui.weak("Sample addresses");
-            for entry in &field.entries {
-                ui.horizontal(|ui| {
-                    ui.monospace(&entry.address);
-                    ui.label(short_value(&entry.value));
-                });
-            }
-        } else {
-            for entry in &field.entries {
-                let choice = SourceChoice::Stored {
-                    field_id: field.id.clone(),
-                    address: entry.address.clone(),
-                };
-                if ui
-                    .selectable_label(
-                        self.selected.as_ref() == Some(&choice),
-                        format!("{} · {}", entry.address, short_value(&entry.value)),
-                    )
-                    .clicked()
-                {
-                    self.select(choice);
-                }
-            }
-        }
-    }
-
-    fn draw_navigator(
-        &mut self,
-        ui: &mut egui::Ui,
-        inventory: &DefinitionInventory,
-        snapshot: &UniverseSnapshot,
-        pending: &mut Vec<RuntimeCommand>,
-    ) {
-        let browser = browser::Browser::new("fields_browser");
-        ui.horizontal(|ui| {
-            ui.selectable_value(
-                &mut self.browser_section,
-                FieldBrowserSection::Fields,
-                "Fields",
-            );
-            ui.selectable_value(
-                &mut self.browser_section,
-                FieldBrowserSection::Contributions,
-                "Contributions",
-            );
-        });
-        ui.separator();
-        let section = self.browser_section;
-        browser.scroll(ui, |ui| match section {
-            FieldBrowserSection::Fields => {
-                ui.weak(format!("{} definitions", inventory.fields.len()));
-                let choices = computed_choices(inventory, snapshot);
-                if snapshot.fields.is_empty() {
-                    ui.label("No Fields are installed at this scale.");
-                }
-                for field in &snapshot.fields {
-                    ui.push_id(("field", field.scale.as_str(), field.id.as_str()), |ui| {
-                        let computed = choices.iter().find(|choice| {
-                            matches!(
-                                choice,
-                                SourceChoice::Computed {
-                                    field_id,
-                                    address,
-                                    ..
-                                } if field_id == &field.id && address == &field.scale
-                            )
-                        });
-                        if let Some(choice) = computed {
-                            let label = format!("{} · {}", field.name, field.value_type);
-                            let response =
-                                ui.selectable_label(self.selected.as_ref() == Some(choice), label);
-                            if response.clicked() {
-                                self.select(choice.clone());
-                            }
-                            response.on_hover_text(format!(
-                                "Scale {} · {}",
-                                field.scale, field.representation
-                            ));
-                        }
-                        let details_label = if computed.is_some() {
-                            "Field details".to_owned()
-                        } else {
-                            format!("{} · {}", field.name, field.value_type)
-                        };
-                        ui.collapsing(details_label, |ui| {
-                            self.draw_field_details(ui, inventory, field);
-                        });
-                    });
-                }
-            }
-            FieldBrowserSection::Contributions => {
-                ui.strong("Field contributions");
-                if snapshot.field_contributions.is_empty() {
-                    ui.weak("This runtime exposes no Field procedures.");
-                }
-                for contribution in &snapshot.field_contributions {
-                    let field_name = snapshot
-                        .fields
-                        .iter()
-                        .find(|field| field.id == contribution.field_id)
-                        .map_or_else(|| contribution.field_id.clone(), |field| field.name.clone());
-                    ui.push_id(
-                        (contribution.field_id.as_str(), contribution.scale.as_str()),
-                        |ui| {
-                            ui.collapsing(field_name, |ui| {
-                                if contribution.procedures.is_empty() {
-                                    ui.weak("This Field exposes no procedures.");
-                                }
-                                for procedure in &contribution.procedures {
-                                    ui.collapsing(format!("Procedure {}", procedure.id), |ui| {
-                                        value_view::draw_read_only(ui, &procedure.value, 4);
-                                        if procedure.id != "root-baseline"
-                                            && ui.small_button("Remove contribution").clicked()
-                                        {
-                                            pending.push(RuntimeCommand::RemoveFieldContribution {
-                                                field_id: contribution.field_id.clone(),
-                                                scale: contribution.scale.clone(),
-                                                procedure_id: procedure.id.clone(),
-                                            });
-                                        }
-                                    });
-                                }
-                            })
-                        },
-                    );
-                }
-            }
-        });
-    }
-
-    fn select(&mut self, choice: SourceChoice) {
-        if self.selected.as_ref() != Some(&choice) {
-            self.selected = Some(choice);
-            self.source_error = None;
-            self.apply_feedback.clear();
-            self.reset_view();
-        }
-    }
-
     fn draw_inspector(
         &mut self,
         ui: &mut egui::Ui,
@@ -426,7 +186,7 @@ impl FieldsPage {
         observation: &ObservationContext,
     ) -> Vec<RuntimeCommand> {
         let pending = Vec::new();
-        let Some(choice) = self.selected.clone() else {
+        let Some(choice) = self.browser.selected().cloned() else {
             ui.label("Choose a Field from the navigator.");
             return pending;
         };
@@ -536,7 +296,7 @@ impl FieldsPage {
         for error in errors {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
-        if matches!(self.selected, Some(SourceChoice::Stored { .. })) {
+        if matches!(self.browser.selected(), Some(SourceChoice::Stored { .. })) {
             painter.text(
                 response.rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -569,79 +329,5 @@ fn draw_source_identity(ui: &mut egui::Ui, source: &SourceIdentity) {
         other => {
             ui.monospace(format!("{other:?}"));
         }
-    }
-}
-
-fn short_value(value: &InspectableValue) -> String {
-    match value {
-        InspectableValue::None => "None".into(),
-        InspectableValue::Scalar(value) => format!("{value:.3}"),
-        InspectableValue::Vector(values) => format!("Vector{}", values.len()),
-        InspectableValue::Text(value) => value.clone(),
-        InspectableValue::Sequence(values) => format!("{} items", values.len()),
-        InspectableValue::Record { type_name, .. } => type_name.clone(),
-        InspectableValue::PhenomenonRef(id) => format!("Phenomenon #{}", id.get()),
-        InspectableValue::Opaque { type_name, .. } => type_name.clone(),
-    }
-}
-
-fn source_choices(
-    inventory: &DefinitionInventory,
-    snapshot: &UniverseSnapshot,
-) -> Vec<SourceChoice> {
-    computed_choices(inventory, snapshot)
-        .into_iter()
-        .chain(snapshot.fields.iter().flat_map(|field| {
-            field.entries.iter().map(move |entry| SourceChoice::Stored {
-                field_id: field.id.clone(),
-                address: entry.address.clone(),
-            })
-        }))
-        .collect()
-}
-
-fn computed_choices(
-    inventory: &DefinitionInventory,
-    snapshot: &UniverseSnapshot,
-) -> Vec<SourceChoice> {
-    inventory
-        .fields
-        .iter()
-        .filter_map(|definition| {
-            if definition.kind != usf_core::definition::FieldDefinitionKind::Computed {
-                return None;
-            }
-            let value_kind = provider_config::computed_field_value_kind(&definition.value_type)?;
-            Some((definition.id.as_str(), value_kind))
-        })
-        .flat_map(|(field_id, value_kind)| {
-            snapshot
-                .fields
-                .iter()
-                .filter(move |field| field.id == field_id)
-                .map(move |field| SourceChoice::Computed {
-                    value_kind,
-                    field_id: field_id.to_owned(),
-                    address: field.scale.clone(),
-                })
-        })
-        .collect()
-}
-
-fn choice_exists(choice: &SourceChoice, snapshot: &UniverseSnapshot) -> bool {
-    match choice {
-        SourceChoice::Stored { field_id, address } => snapshot.fields.iter().any(|field| {
-            field.id == *field_id && field.entries.iter().any(|entry| entry.address == *address)
-        }),
-        SourceChoice::Computed {
-            value_kind,
-            field_id,
-            address,
-        } => snapshot.fields.iter().any(|field| {
-            field.id == *field_id
-                && field.scale == *address
-                && provider_config::computed_field_value_kind(&field.value_type)
-                    == Some(*value_kind)
-        }),
     }
 }
