@@ -11,6 +11,6 @@ mod shapes;
 pub use bounds::Aabb3;
 pub use mesh::TriangleMesh3;
 pub use plane::{Frustum3, Plane3};
-pub use shapes::{Cuboid3, OrientedBox3, OrientedRectangle3, Sphere3};
+pub use shapes::{OrientedBox3, OrientedRectangle3, Sphere3};
 
 pub mod hyperbolic3;

@@ -1,5 +1,5 @@
 use super::super::{Basis3, Point3, Vec2, Vec3};
-use super::{Aabb3, Frustum3, TriangleMesh3};
+use super::{Aabb3, Frustum3};
 
 fn intersects_frustum_support(
     center: Point3,
@@ -97,39 +97,6 @@ impl OrientedBox3 {
                 .sum()
         }));
         Aabb3::from_center_half_extent(self.center, extent)
-    }
-}
-
-/// A cuboid in one local chart. It is geometric data only; physical meaning
-/// such as density belongs to authored simulation content.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cuboid3 {
-    pub center: Point3,
-    pub half_extent: Vec3,
-}
-
-impl Cuboid3 {
-    pub fn is_valid(self) -> bool {
-        self.center.is_finite()
-            && self.half_extent.is_finite()
-            && self.half_extent.0.iter().all(|extent| *extent > 0.0)
-    }
-
-    pub fn contains(self, point: Point3) -> bool {
-        self.is_valid()
-            && point.is_finite()
-            && (0..3)
-                .all(|axis| (point.0[axis] - self.center.0[axis]).abs() <= self.half_extent.0[axis])
-    }
-
-    pub fn bounds(self) -> Option<Aabb3> {
-        self.is_valid()
-            .then(|| Aabb3::from_center_half_extent(self.center, self.half_extent))
-            .flatten()
-    }
-
-    pub fn mesh(self) -> Option<TriangleMesh3> {
-        self.bounds().and_then(TriangleMesh3::cuboid)
     }
 }
 

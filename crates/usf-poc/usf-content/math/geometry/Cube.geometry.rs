@@ -2,9 +2,7 @@ use std::num::NonZeroU8;
 
 use crate::math::{
     Basis3, Point3, Vec2, Vec3,
-    geometry::{
-        Aabb3, Frustum3, OrientedBox3, OrientedRectangle3, TriangleMesh3,
-    },
+    geometry::{Aabb3, Frustum3, OrientedBox3, OrientedRectangle3, TriangleMesh3},
 };
 use crate::usf_content::capabilities::mesh_partition::{MeshPartition, MeshPartitionCapability};
 
@@ -272,9 +270,42 @@ impl CubeGeometry {
     }
 
     pub fn mesh(self) -> Option<TriangleMesh3> {
-        TriangleMesh3::cuboid(self.bounds)
+        cube_mesh(self.bounds)
     }
+}
 
+fn cube_mesh(bounds: Aabb3) -> Option<TriangleMesh3> {
+    if !bounds.is_valid() || (0..3).any(|axis| bounds.min.0[axis] >= bounds.max.0[axis]) {
+        return None;
+    }
+    let [x0, y0, z0] = bounds.min.0;
+    let [x1, y1, z1] = bounds.max.0;
+    Some(TriangleMesh3 {
+        vertices: vec![
+            Point3([x0, y0, z0]),
+            Point3([x1, y0, z0]),
+            Point3([x1, y1, z0]),
+            Point3([x0, y1, z0]),
+            Point3([x0, y0, z1]),
+            Point3([x1, y0, z1]),
+            Point3([x1, y1, z1]),
+            Point3([x0, y1, z1]),
+        ],
+        triangles: vec![
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ],
+    })
 }
 
 impl MeshPartitionCapability for CubeGeometry {

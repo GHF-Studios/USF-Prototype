@@ -3943,6 +3943,14 @@ adjacent unit ratio and creates only demanded chart/mesh residency. That is a
 plausible spatial encoding, but it does not yet carry a canonical scale-local
 Phenomenon identity or parent relation for each meaningful region.
 
+The common math/content boundary was tightened during the current migration:
+`TriangleMesh3` remains a generic digital mesh value, while the eight-vertex,
+twelve-triangle cuboid construction lives with `CubeGeometry` in
+`usf-content/math/geometry/Cube.geometry.rs`. The common `Cuboid3` wrapper and
+its one-consumer mesh constructor were removed. The current proof does not yet
+justify a reusable box-solid abstraction; add one only when a second concrete
+content consumer needs the same representation and operations.
+
 `BoxProcedure` and accepted `SolidGeometry` keep exact `Aabb3` bounds; their
 point addresses and vectors are typed separately. The cube proof's active
 partition path is the authored Cube surface address/refinement plus shared
