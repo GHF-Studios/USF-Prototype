@@ -3,10 +3,10 @@ use crate::usf_content::kernels::cube_surface_partition::{
     CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
 };
 use usf_core::{
-    Kernel,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
+    Kernel,
 };
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
@@ -41,6 +41,23 @@ pub(crate) fn service_view(
     if !demand.is_valid() {
         return Ok(false);
     }
+    let scale_floor = match demand.scale_floor.as_deref() {
+        Some(label) => {
+            let Ok(floor) = label.parse::<i32>() else {
+                return Ok(false);
+            };
+            if !state
+                .definition
+                .scale_domains()
+                .iter()
+                .any(|domain| domain.label() == floor)
+            {
+                return Ok(false);
+            }
+            Some(floor)
+        }
+        None => None,
+    };
     let root = state.geometry_content().root.clone();
     let partition = state.geometry_content().partition;
     let finest_scale = state.geometry_content().finest_scale;
@@ -126,8 +143,31 @@ pub(crate) fn service_view(
                 i32::MIN
             }
         });
-    if parent_scale <= finest_scale.label() || (parent.is_none() && anchor != root_chart) {
+    if parent.is_none() && anchor != root_chart {
         return Ok(false);
+    }
+
+    if parent_scale <= finest_scale.label()
+        || scale_floor.is_some_and(|floor| parent_scale <= floor)
+    {
+        let next = CubeSurfaceResidency {
+            patches: retained,
+            last_demand: Some(demand.clone()),
+        };
+        let changed = state
+            .app
+            .world()
+            .get_resource::<CubeSurfaceResidency>()
+            .is_none_or(|old| old.patches != next.patches);
+        let demand_changed = state
+            .app
+            .world()
+            .get_resource::<CubeSurfaceResidency>()
+            .is_none_or(|old| old.last_demand.as_ref() != Some(demand));
+        if changed || demand_changed {
+            state.app.world_mut().insert_resource(next);
+        }
+        return Ok(changed);
     }
 
     let child_scale = PocScale::new(parent_scale - 1);

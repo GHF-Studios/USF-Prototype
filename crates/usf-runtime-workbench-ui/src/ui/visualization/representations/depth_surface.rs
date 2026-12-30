@@ -308,7 +308,14 @@ struct PackedGroup {
 #[derive(Clone, Copy)]
 struct DepthEncoding {
     perspective: bool,
-    max_depth: f32,
+    // Perspective vertices store depth / depth_scale in both clip.w and the
+    // depth varying. The geometric midpoint keeps the full accepted depth span
+    // balanced around 1 instead of forcing the nearest depth toward zero.
+    depth_scale: f64,
+    log_depth_scale: f32,
+    log_far_depth: f32,
+    near: f64,
+    far: f64,
     ortho_min: f64,
     ortho_span: f64,
 }
@@ -392,13 +399,21 @@ fn prepare_group(
         line_count,
         selected_line_start,
         selected_line_count,
-        max_depth,
+        depth_scale,
+        log_depth_scale,
+        log_far_depth,
+        near,
+        far,
         ortho_min_depth,
         ortho_depth_span,
     ) = prepare_vertices(group, &local_view, rect);
     let own_depth = DepthEncoding {
         perspective: local_view.mode == ViewMode::Perspective,
-        max_depth,
+        depth_scale,
+        log_depth_scale,
+        log_far_depth,
+        near,
+        far,
         ortho_min: ortho_min_depth,
         ortho_span: ortho_depth_span,
     };
@@ -674,7 +689,16 @@ fn clip_polygon_to_convex_polygon(mut subject: Vec<[f64; 2]>, clip: &[[f64; 2]])
 }
 
 fn projected_xy(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<[f64; 2]> {
-    let clip = world_to_clip(point, view, rect, 0.01, 1.0e12)?;
+    let near = 0.01;
+    let far = viewport::VIEW_DEMAND_FAR;
+    let clip = world_to_clip(
+        point,
+        view,
+        rect,
+        near,
+        far,
+        projection_depth_scale(near, far),
+    )?;
     if !clip.iter().all(|coordinate| coordinate.is_finite()) || clip[3] <= 0.0 {
         return None;
     }
@@ -795,7 +819,21 @@ fn prepare_vertices(
     group: &SurfaceGroup,
     view: &ViewState,
     rect: Rect,
-) -> (Vec<f32>, i32, i32, i32, i32, i32, f32, f64, f64) {
+) -> (
+    Vec<f32>,
+    i32,
+    i32,
+    i32,
+    i32,
+    i32,
+    f64,
+    f32,
+    f32,
+    f64,
+    f64,
+    f64,
+    f64,
+) {
     let perspective = view.mode == ViewMode::Perspective;
     let depths = group
         .triangles
@@ -824,9 +862,16 @@ fn prepare_vertices(
     let ortho_min = depths.iter().copied().fold(f64::INFINITY, f64::min);
     let ortho_max = depths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let ortho_span = (ortho_max - ortho_min).max(f64::EPSILON);
+    // Center the projected depth interval in f32's exponent range. For the
+    // supported 70-decade local span, both near and far clip.w remain normal
+    // f32 values, so perspective division and the log-depth input retain
+    // relative precision at both ends.
+    let depth_scale = projection_depth_scale(near, far);
+    let log_depth_scale = depth_scale.log2() as f32;
+    let log_far_depth = (1.0 + far).log2() as f32;
     let depth_for = |point: [f64; 3]| {
         if perspective {
-            view_depth(point, view).max(0.0) as f32
+            (view_depth(point, view).max(0.0) / depth_scale) as f32
         } else {
             ((ortho_max - view_depth(point, view)) / ortho_span) as f32
         }
@@ -837,7 +882,7 @@ fn prepare_vertices(
             .points
             .into_iter()
             .filter_map(|point| {
-                world_to_clip(point, view, rect, near, far).map(|clip| Vertex {
+                world_to_clip(point, view, rect, near, far, depth_scale).map(|clip| Vertex {
                     clip,
                     color: rgba(triangle.color),
                     depth: depth_for(point),
@@ -853,8 +898,8 @@ fn prepare_vertices(
     let mut selected = Vec::new();
     for edge in &group.edges {
         let (Some(start), Some(end)) = (
-            world_to_clip(edge.start, view, rect, near, far),
-            world_to_clip(edge.end, view, rect, near, far),
+            world_to_clip(edge.start, view, rect, near, far, depth_scale),
+            world_to_clip(edge.end, view, rect, near, far, depth_scale),
         ) else {
             continue;
         };
@@ -895,10 +940,24 @@ fn prepare_vertices(
         line_count,
         selected_line_start,
         selected_line_count,
-        far.max(1.0) as f32,
+        depth_scale,
+        log_depth_scale,
+        log_far_depth,
+        near,
+        far,
         ortho_min,
         ortho_span,
     )
+}
+
+fn projection_depth_scale(near: f64, far: f64) -> f64 {
+    if near.is_finite() && far.is_finite() && near > 0.0 && far >= near {
+        // Avoid near * far: their product can overflow even when the geometric
+        // midpoint itself is representable.
+        ((near.ln() + far.ln()) * 0.5).exp()
+    } else {
+        far.max(1.0)
+    }
 }
 
 fn aperture_vertices(
@@ -907,7 +966,7 @@ fn aperture_vertices(
     rect: Rect,
     depth: DepthEncoding,
 ) -> Option<Vec<f32>> {
-    let (near, far) = (0.01, 1.0e12);
+    let (near, far) = (depth.near, depth.far);
     let corners = (0..8)
         .map(|bits| {
             std::array::from_fn(|row| {
@@ -942,12 +1001,12 @@ fn aperture_vertices(
     for triangle in TRIANGLES {
         for corner in triangle {
             let point = corners[corner];
-            let clip = world_to_clip(point, view, rect, near, far)?;
+            let clip = world_to_clip(point, view, rect, near, far, depth.depth_scale)?;
             packed.extend_from_slice(&clip);
             packed.extend_from_slice(&color);
             let point_depth = view_depth(point, view);
-            let encoded_depth = if depth.perspective {
-                point_depth.max(0.0) as f32
+            let encoded_depth = if view.mode == ViewMode::Perspective {
+                (point_depth.max(0.0) / depth.depth_scale) as f32
             } else {
                 ((depth.ortho_min + depth.ortho_span - point_depth) / depth.ortho_span) as f32
             };
@@ -994,6 +1053,7 @@ fn world_to_clip(
     rect: Rect,
     near: f64,
     far: f64,
+    depth_scale: f64,
 ) -> Option<[f32; 4]> {
     if !point.iter().all(|coordinate| coordinate.is_finite())
         || rect.width() <= 0.0
@@ -1013,17 +1073,26 @@ fn world_to_clip(
             let depth = dot(forward);
             let tangent = (viewport::vertical_fov_radians(view) * 0.5).tan();
             let aspect = rect.width() as f64 / rect.height() as f64;
-            if !depth.is_finite() || !tangent.is_finite() || tangent <= 0.0 || aspect <= 0.0 {
+            if !depth.is_finite()
+                || !tangent.is_finite()
+                || tangent <= 0.0
+                || aspect <= 0.0
+                || depth <= 0.0
+                || depth > far
+            {
                 return None;
             }
             let z_scale = (far + near) / (far - near);
             let z_offset = (2.0 * far * near) / (far - near);
-            Some([
-                (dot(right) / (tangent * aspect)) as f32,
-                (dot(up) / tangent) as f32,
-                (depth * z_scale - z_offset) as f32,
-                depth as f32,
-            ])
+            let clip = [
+                (dot(right) / (tangent * aspect * depth_scale)) as f32,
+                (dot(up) / (tangent * depth_scale)) as f32,
+                ((depth * z_scale - z_offset) / depth_scale) as f32,
+                (depth / depth_scale) as f32,
+            ];
+            clip.iter()
+                .all(|coordinate| coordinate.is_finite())
+                .then_some(clip)
         }
         mode => {
             let relative = std::array::from_fn::<_, 3, _>(|axis| point[axis] - view.position[axis]);
@@ -1035,7 +1104,10 @@ fn world_to_clip(
             };
             let range = view.range.abs().max(1.0e-3);
             let aspect = rect.width() as f64 / rect.height() as f64;
-            Some([(x / (range * aspect)) as f32, (y / range) as f32, 0.0, 1.0])
+            let clip = [(x / (range * aspect)) as f32, (y / range) as f32, 0.0, 1.0];
+            clip.iter()
+                .all(|coordinate| coordinate.is_finite())
+                .then_some(clip)
         }
     }
 }
@@ -1053,7 +1125,8 @@ struct GlObjects {
     buffer: glow::Buffer,
     buffer_capacity: std::cell::Cell<usize>,
     perspective_uniform: Option<glow::UniformLocation>,
-    log_far_uniform: Option<glow::UniformLocation>,
+    log_depth_scale_uniform: Option<glow::UniformLocation>,
+    log_far_depth_uniform: Option<glow::UniformLocation>,
 }
 
 impl Drop for GlObjects {
@@ -1131,6 +1204,22 @@ impl GlRenderer {
     }
 }
 
+fn set_depth_encoding(objects: &GlObjects, depth: &DepthEncoding) {
+    unsafe {
+        objects.gl.uniform_1_i32(
+            objects.perspective_uniform.as_ref(),
+            i32::from(depth.perspective),
+        );
+        objects.gl.uniform_1_f32(
+            objects.log_depth_scale_uniform.as_ref(),
+            depth.log_depth_scale,
+        );
+        objects
+            .gl
+            .uniform_1_f32(objects.log_far_depth_uniform.as_ref(), depth.log_far_depth);
+    }
+}
+
 fn draw_group(objects: &GlObjects, group: &PackedGroup, stencil_ref: u8) {
     let gl = &objects.gl;
     unsafe {
@@ -1152,16 +1241,7 @@ fn draw_group(objects: &GlObjects, group: &PackedGroup, stencil_ref: u8) {
             gl.stencil_mask(0xff);
             gl.stencil_func(glow::EQUAL, i32::from(stencil_ref), 0xff);
             gl.stencil_op(glow::KEEP, glow::KEEP, glow::INCR);
-            gl.uniform_1_i32(
-                objects.perspective_uniform.as_ref(),
-                i32::from(group.depth.perspective),
-            );
-            if let Some(location) = objects.log_far_uniform.as_ref() {
-                gl.uniform_1_f32(
-                    Some(location),
-                    (1.0 + group.depth.max_depth.max(1.0)).log2(),
-                );
-            }
+            set_depth_encoding(objects, &group.depth);
             gl.draw_arrays(glow::TRIANGLES, child.aperture_start, child.aperture_count);
 
             gl.color_mask(true, true, true, true);
@@ -1229,16 +1309,7 @@ fn restore_parent_depth(
         // own. Its depth must still be removed before the next sibling chart
         // uses the shared depth attachment; only the parent replay is optional.
         if parent.triangle_count > 0 {
-            gl.uniform_1_i32(
-                objects.perspective_uniform.as_ref(),
-                i32::from(parent.depth.perspective),
-            );
-            if let Some(location) = objects.log_far_uniform.as_ref() {
-                gl.uniform_1_f32(
-                    Some(location),
-                    (1.0 + parent.depth.max_depth.max(1.0)).log2(),
-                );
-            }
+            set_depth_encoding(objects, &parent.depth);
             gl.depth_func(glow::LESS);
             gl.draw_arrays(
                 glow::TRIANGLES,
@@ -1260,16 +1331,7 @@ fn draw_geometry(objects: &GlObjects, group: &PackedGroup) {
         if group.triangle_count == 0 && group.line_count == 0 && group.selected_line_count == 0 {
             return;
         }
-        gl.uniform_1_i32(
-            objects.perspective_uniform.as_ref(),
-            i32::from(group.depth.perspective),
-        );
-        if let Some(location) = objects.log_far_uniform.as_ref() {
-            gl.uniform_1_f32(
-                Some(location),
-                (1.0 + group.depth.max_depth.max(1.0)).log2(),
-            );
-        }
+        set_depth_encoding(objects, &group.depth);
         if group.triangle_count > 0 {
             gl.disable(glow::BLEND);
             gl.color_mask(false, false, false, false);
@@ -1330,7 +1392,6 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         in vec4 a_clip;\n\
         in vec4 a_color;\n\
         in float a_depth;\n\
-        uniform int u_perspective;\n\
         out vec4 v_color;\n\
         out float v_depth;\n\
         void main() { gl_Position = a_clip; v_color = a_color; v_depth = a_depth; }";
@@ -1338,12 +1399,17 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         in vec4 v_color;\n\
         in float v_depth;\n\
         uniform int u_perspective;\n\
+        uniform float u_log_depth_scale;\n\
         uniform float u_log_far;\n\
         out vec4 out_color;\n\
         void main() {\n\
             out_color = v_color;\n\
             if (u_perspective != 0) {\n\
-                gl_FragDepth = clamp(log2(1.0 + max(v_depth, 0.0)) / max(u_log_far, 1.0e-6), 0.0, 1.0);\n\
+                float depth_log = log2(max(v_depth, 1.0e-38)) + u_log_depth_scale;\n\
+                float log_one_plus_depth = depth_log >= 0.0\n\
+                    ? depth_log + log2(1.0 + exp2(-depth_log))\n\
+                    : log2(1.0 + exp2(depth_log));\n\
+                gl_FragDepth = clamp(log_one_plus_depth / max(u_log_far, 1.0e-6), 0.0, 1.0);\n\
             } else {\n\
                 gl_FragDepth = clamp(v_depth, 0.0, 1.0);\n\
             }\n\
@@ -1381,7 +1447,8 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         gl.vertex_attrib_pointer_f32(2, 1, glow::FLOAT, false, stride, 8 * 4);
         gl.bind_vertex_array(None);
         let perspective_uniform = gl.get_uniform_location(program, "u_perspective");
-        let log_far_uniform = gl.get_uniform_location(program, "u_log_far");
+        let log_depth_scale_uniform = gl.get_uniform_location(program, "u_log_depth_scale");
+        let log_far_depth_uniform = gl.get_uniform_location(program, "u_log_far");
         Ok(GlObjects {
             gl,
             program,
@@ -1389,7 +1456,8 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
             buffer,
             buffer_capacity: std::cell::Cell::new(4096),
             perspective_uniform,
-            log_far_uniform,
+            log_depth_scale_uniform,
+            log_far_depth_uniform,
         })
     }
 }

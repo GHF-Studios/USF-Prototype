@@ -11,6 +11,7 @@ use usf_core::{
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
+pub(crate) const VIEW_DEMAND_FAR: f64 = 1.0e15;
 /// Hard radius in chunk centers: at most 343 candidates, fewer after spherical culling.
 const WORLD_GRID_CHUNK_RADIUS: i64 = 3;
 const WORLD_GRID_FADE_START_DISTANCE: f64 = 10.0;
@@ -130,7 +131,7 @@ impl ViewState {
         };
         let camera = finite_center(self.position);
         let near = 0.01;
-        let far = 1.0e15;
+        let far = VIEW_DEMAND_FAR;
         let planes = match self.mode {
             ViewMode::Perspective => {
                 let half_vertical = (vertical_fov_radians(self) * 0.5).clamp(1.0e-4, 1.5);
