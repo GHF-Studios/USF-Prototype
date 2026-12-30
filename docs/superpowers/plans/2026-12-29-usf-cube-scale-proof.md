@@ -1,5 +1,7 @@
 # Cube scale proof implementation sequence
 
+> **Superseded sequence:** This earlier proposal includes four cube variants and a broader initial POC migration. The current proof is the single Cosmic Cube in `docs/superpowers/plans/2026-12-30-one-cube-scale-refinement.md`; retain this file as design history, not as the active task list.
+
 1. **Correct scale direction.** Make the existing nested proof use a coarser positive label as parent and a finer label as child; keep the local chart/clock data attached to the same roles. Update its initial workbench scale and inspect all label-dependent logic.
 2. **Define identity and relation values in POC content.** Separate same-identity scale refinement from distinct Phenomenon containment/part membership. Add bounded parent-chart region data to scale mappings and validate ancestry, labels, and region bounds at composition construction.
 3. **Add authored geometry content.** Introduce box geometry procedures, classifier output, semantic state, and Phenomenon manifestation modules. Build the four solid/fractal and cosmic/ordinary scenario variants from shared content constructors, with explicit pass-through ancestors where required.

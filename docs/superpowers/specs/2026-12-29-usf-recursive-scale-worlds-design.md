@@ -1,5 +1,7 @@
 # Recursive Scale Worlds: Design
 
+> **Historical proposal:** The recursive world-generation design below is not the current cube proof. The active acceptance target is one canonical cube with view-scoped surface partitions, as specified in `docs/superpowers/specs/2026-12-30-one-cube-scale-refinement.md`. Do not infer recursive Phenomenon generation from the historical proposal.
+
 ## Goal
 
 Replace the cube demo's repeated per-scale arrangement with two explicit demonstrations:
