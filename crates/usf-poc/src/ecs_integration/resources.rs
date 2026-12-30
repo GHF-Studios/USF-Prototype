@@ -20,7 +20,9 @@ pub(crate) struct PocScaleComposition {
     pub(crate) canonical_step: f64,
     pub(crate) scales: Vec<PocScale>,
     pub(crate) gravity_relations: Vec<PocGravityScaleRelation>,
-    pub(crate) parents: BTreeMap<PocScale, Option<PocScale>>,
+    /// Runtime copy of authored `PocScaleDomain::parent` topology. This is
+    /// distinct from content-authored, domain-specific scale relations.
+    pub(crate) scale_parents: BTreeMap<PocScale, Option<PocScale>>,
     pub(crate) spacetime: BTreeMap<PocScale, ScaleSpacetime>,
 }
 

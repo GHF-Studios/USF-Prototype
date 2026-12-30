@@ -118,7 +118,7 @@ pub(crate) fn install(
         canonical_step: definition.content().canonical_step,
         scales: gravity_scales,
         gravity_relations: definition.gravity_scale_relations().to_vec(),
-        parents: definition
+        scale_parents: definition
             .scale_domains()
             .iter()
             .map(|&scale| {

@@ -33,7 +33,7 @@ fn prepare_and_publish_tick(world: &mut WorldMut<'_>) -> Result<(), OrbitalTrans
     let snapshots = transition_snapshots(&world.as_ref(), &composition.scales)?;
     let (candidates, next_epoch) = transition_tick::prepare(
         &composition.scales,
-        &composition.parents,
+        &composition.scale_parents,
         &composition.gravity_relations,
         &composition.spacetime,
         composition.canonical_step,
