@@ -16,10 +16,13 @@ through these values. Box Field sampling delegates its containment query to a
 geometric cuboid; Cube mesh construction no longer comes from the Box Field.
 The spherical Mass Field uses the Sphere geometry content for its existing
 containment calculation without changing mass procedure state or the
-uniform-sphere law. Bounds now provide a shared center/half-extent constructor,
-overlap, intersection, and union operations; planes and frusta query AABBs and
-spheres using their support against each boundary plane, keeping culling math
-reusable and independent of the workbench renderer.
+uniform-sphere law. Bounds now provide point aggregation, a shared
+center/half-extent constructor, center/extent access, overlap, intersection,
+and union operations; planes and frusta query AABBs and spheres using their
+support against each boundary plane. POC observation projections now use the
+same bounds code for mesh and sphere groups, rather than maintaining separate
+min/max loops. This keeps the geometry math reusable and independent of the
+workbench renderer.
 
 The H³ geometry source now contains manifold points/tangents and geometric
 operations only. Its point-mass gravity equation moved into the H³ Gravity

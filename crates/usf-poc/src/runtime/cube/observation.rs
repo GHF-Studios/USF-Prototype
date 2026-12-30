@@ -1,4 +1,5 @@
 use super::*;
+use crate::math::{Vec3, geometry::Aabb3};
 
 pub(super) fn belongs_to_scale(entity: &usf_ecs::EntityRef<'_>, scale: PocScale) -> bool {
     entity
@@ -367,19 +368,16 @@ fn aggregate_extent(
     if meshes.is_empty() {
         return None;
     }
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    for point in meshes.iter().flat_map(|mesh| mesh.vertices.iter()) {
-        for axis in 0..3 {
-            minimum[axis] = minimum[axis].min(point[axis]);
-            maximum[axis] = maximum[axis].max(point[axis]);
-        }
+    let bounds = Aabb3::from_points(
+        meshes
+            .iter()
+            .flat_map(|mesh| mesh.vertices.iter().copied().map(Vec3)),
+    )?;
+    let center = bounds.center()?.0;
+    let radius = bounds.half_extent()?.magnitude();
+    if !radius.is_finite() {
+        return None;
     }
-    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-    let radius = (0..3)
-        .map(|axis| (maximum[axis] - center[axis]).powi(2))
-        .sum::<f64>()
-        .sqrt();
     Some(SpatialExtent {
         chart_id,
         center,

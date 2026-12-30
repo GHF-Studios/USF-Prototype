@@ -8,6 +8,30 @@ pub struct Aabb3 {
 }
 
 impl Aabb3 {
+    pub fn from_points(points: impl IntoIterator<Item = Vec3>) -> Option<Self> {
+        let mut points = points.into_iter();
+        let first = points.next()?;
+        if !first.is_finite() {
+            return None;
+        }
+        let mut bounds = Self {
+            min: first,
+            max: first,
+        };
+        for point in points {
+            if !point.is_finite() {
+                return None;
+            }
+            bounds.min = Vec3(std::array::from_fn(|axis| {
+                bounds.min.0[axis].min(point.0[axis])
+            }));
+            bounds.max = Vec3(std::array::from_fn(|axis| {
+                bounds.max.0[axis].max(point.0[axis])
+            }));
+        }
+        Some(bounds)
+    }
+
     pub fn from_center_half_extent(center: Vec3, half_extent: Vec3) -> Option<Self> {
         if !center.is_finite()
             || !half_extent.is_finite()
@@ -20,6 +44,22 @@ impl Aabb3 {
             max: center.add(half_extent),
         };
         bounds.is_valid().then_some(bounds)
+    }
+
+    pub fn center(self) -> Option<Vec3> {
+        self.is_valid().then(|| {
+            Vec3(std::array::from_fn(|axis| {
+                self.min.0[axis] * 0.5 + self.max.0[axis] * 0.5
+            }))
+        })
+    }
+
+    pub fn half_extent(self) -> Option<Vec3> {
+        self.is_valid().then(|| {
+            Vec3(std::array::from_fn(|axis| {
+                self.max.0[axis] * 0.5 - self.min.0[axis] * 0.5
+            }))
+        })
     }
 
     pub fn is_valid(self) -> bool {

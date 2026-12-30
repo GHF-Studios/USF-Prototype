@@ -1,5 +1,6 @@
 //! Semantic State and Phenomenon projections for gravity-domain observations.
 
+use crate::math::{Vec3, geometry::Sphere3};
 use usf_core::runtime::{
     InspectableValue, PhenomenonPropertySnapshot, PhenomenonSnapshot, SemanticStateSnapshot,
     SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent,
@@ -180,33 +181,38 @@ pub(super) fn phenomenon_snapshots(
 }
 
 pub(super) fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<SpatialExtent> {
-    let mut spheres = phenomena.iter().filter_map(|item| item.spatial_extent);
-    let first = spheres.next()?;
+    let spheres = phenomena
+        .iter()
+        .filter_map(|item| item.spatial_extent)
+        .collect::<Vec<_>>();
+    let first = *spheres.first()?;
     if spheres
-        .clone()
+        .iter()
         .any(|sphere| sphere.chart_id != first.chart_id)
     {
         return None;
     }
-    let mut minimum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] - first.radius);
-    let mut maximum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] + first.radius);
-    for sphere in spheres {
-        for axis in 0..3 {
-            minimum[axis] = minimum[axis].min(sphere.center[axis] - sphere.radius);
-            maximum[axis] = maximum[axis].max(sphere.center[axis] + sphere.radius);
-        }
+    let mut bounds = Sphere3 {
+        center: Vec3(first.center),
+        radius: first.radius,
     }
-    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-    let radius = phenomena
+    .bounds()?;
+    for sphere in spheres.iter().skip(1) {
+        let sphere_bounds = Sphere3 {
+            center: Vec3(sphere.center),
+            radius: sphere.radius,
+        }
+        .bounds()?;
+        bounds = bounds.union(sphere_bounds)?;
+    }
+    let center = bounds.center()?.0;
+    let radius = spheres
         .iter()
-        .filter_map(|item| item.spatial_extent)
-        .map(|sphere| {
-            let distance_squared: f64 = (0..3)
-                .map(|axis| (sphere.center[axis] - center[axis]).powi(2))
-                .sum();
-            distance_squared.sqrt() + sphere.radius
-        })
+        .map(|sphere| Vec3(sphere.center).subtract(Vec3(center)).magnitude() + sphere.radius)
         .fold(0.0, f64::max);
+    if !radius.is_finite() {
+        return None;
+    }
     Some(SpatialExtent {
         chart_id: first.chart_id,
         center,
