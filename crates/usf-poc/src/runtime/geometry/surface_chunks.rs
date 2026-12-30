@@ -35,14 +35,39 @@ pub(crate) fn service_view(
     }
     let content = state.geometry_content().clone();
     let root = content.root.clone();
-    let root_chart = root.procedure.chart_id;
-    let anchor = demand.chart_anchor.unwrap_or(root_chart);
     let old = state
         .app
         .world()
         .get_resource::<CubeSurfaceResidency>()
         .cloned()
         .unwrap_or_default();
+    let root_procedure = {
+        let world = state.app.world();
+        if realization_entity(&world, root.id).is_some() {
+            field_entity(&world, root.scale).and_then(|entity| {
+                world
+                    .entity(entity)
+                    .get::<FieldRepresentation<BoxField>, TableStorage>()
+                    .and_then(|field| {
+                        field
+                            .representation()
+                            .procedures()
+                            .iter()
+                            .find(|procedure| procedure.id == root.procedure.id)
+                            .cloned()
+                    })
+            })
+        } else {
+            None
+        }
+    };
+    let Some(root_procedure) = root_procedure else {
+        let changed = old != CubeSurfaceResidency::default();
+        clear(state);
+        return Ok(changed);
+    };
+    let root_chart = root_procedure.chart_id;
+    let anchor = demand.chart_anchor.unwrap_or(root_chart);
     let parent = if anchor == root_chart {
         None
     } else {
@@ -86,10 +111,10 @@ pub(crate) fn service_view(
 
     let input = CubeSurfacePartitionInput {
         parent: parent.as_ref().map(|patch| patch.address.clone()),
-        center: parent.as_ref().map_or(root.procedure.center, |_| [0.0; 3]),
+        center: parent.as_ref().map_or(root_procedure.center, |_| [0.0; 3]),
         half_extent: parent
             .as_ref()
-            .map_or(root.procedure.half_extent, |_| [1.0; 3]),
+            .map_or(root_procedure.half_extent, |_| [1.0; 3]),
         child_units_in_parent,
     };
     let mut kernel = content.partition;

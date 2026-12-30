@@ -181,7 +181,10 @@ universal policies imposed by USF Core or USF ECS.
 - The Bevy-owned `CubeSurfaceResidency` stores the active surface patch charts
   and their parent mappings. Servicing a valid frustum demand may update this
   presentation resource only. It cannot change canonical Phenomenon, Semantic
-  State, or Field membership and does not advance the Universe tick.
+  State, or Field membership and does not advance the Universe tick. Patch
+  geometry is derived from the accepted root Box procedure, so accepted edits
+  are reflected; if the root realization or its procedure is removed, residency
+  is cleared rather than showing stale geometry.
 - Only the root chart currently has a Box procedure. Other scale-local Box
   Fields are empty, and there is no detailed Field/Semantic-State/Phenomenon
   chain at every scale. The proof currently addresses nested geometric
