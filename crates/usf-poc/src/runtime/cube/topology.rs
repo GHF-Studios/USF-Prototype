@@ -7,7 +7,7 @@ pub(super) struct CubeRuntimeTopology {
     charts: BTreeMap<SpatialChartId, RuntimeCubeChart>,
     chart_by_realization: BTreeMap<RealizationId, SpatialChartId>,
     next_realization_id: u64,
-    next_chart_id: Option<u64>,
+    next_realization_chart_id: Option<u64>,
 }
 
 /// Runtime chart record derived from accepted geometry realizations. It is
@@ -39,7 +39,7 @@ impl CubeRuntimeTopology {
                 content.root.procedure.chart_id,
             )]),
             next_realization_id: content.root.id.get().saturating_add(1),
-            next_chart_id: content.root.procedure.chart_id.get().checked_add(1),
+            next_realization_chart_id: content.root.procedure.chart_id.get().checked_add(1),
         }
     }
 
@@ -60,13 +60,18 @@ impl CubeRuntimeTopology {
         Ok(id)
     }
 
-    /// Allocates from the shared namespace for authored and view-resident
-    /// charts. IDs are intentionally not reused after a resident patch leaves.
-    pub(super) fn allocate_chart_id(&mut self) -> Result<SpatialChartId, RuntimeError> {
+    /// Canonical realization charts are restricted to the lower ID range;
+    /// view-resident surface patches own the upper range independently.
+    pub(super) fn allocate_realization_chart_id(&mut self) -> Result<SpatialChartId, RuntimeError> {
         let id = self
-            .next_chart_id
+            .next_realization_chart_id
             .ok_or_else(|| RuntimeError("spatial chart ID space exhausted".into()))?;
-        self.next_chart_id = id.checked_add(1);
+        if id >= crate::usf_content::geometry_content::CANONICAL_CHART_ID_LIMIT {
+            return Err(RuntimeError(
+                "canonical spatial chart ID space exhausted".into(),
+            ));
+        }
+        self.next_realization_chart_id = id.checked_add(1);
         Ok(SpatialChartId::new(id))
     }
 

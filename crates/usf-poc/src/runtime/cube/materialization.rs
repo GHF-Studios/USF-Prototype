@@ -17,7 +17,7 @@ impl PocUniverseState {
                 .expect("cube app installs runtime topology");
             (
                 topology.allocate_realization_id()?,
-                topology.allocate_chart_id()?,
+                topology.allocate_realization_chart_id()?,
             )
         };
         let field_entity = field_entity(&self.app.world(), scale)

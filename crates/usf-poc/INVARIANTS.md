@@ -241,9 +241,14 @@ universal policies imposed by USF Core or USF ECS.
   interval used for depth-surface triangles before projection. A mapped box
   crossing either plane remains partially visible; one out-of-range corner
   must not discard the entire aperture and its child chart.
-- Canonical realization charts and temporary surface-patch charts share one
-  monotonically allocated POC chart-ID space. Evicting a view patch does not
-  recycle its ID. A patch's local mesh and chart bounds are derived from the
+- Canonical realization charts and temporary surface-patch charts use
+  disjoint halves of the opaque `SpatialChartId` range. Canonical IDs occupy
+  the lower half; view-only patch IDs occupy the upper half and their
+  high-water mark survives residency replacement and clear. View servicing
+  therefore cannot consume an ID later assigned to a canonical realization.
+  A full Universe reset restarts both run-local allocators. Patch IDs may
+  change after eviction; stable face/tile addresses, not patch IDs, identify
+  patch content. A patch's local mesh and chart bounds are derived from the
   same parent-space partition region divided by the authored unit ratio;
   recursive patch partitions use that child chart's local XY plane and bounds.
   Field sampling may address a currently resident patch chart, but an empty

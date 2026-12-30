@@ -3,6 +3,11 @@ use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::scales::{PocScale, PocScaleDomain};
 use usf_core::{PhenomenonId, RealizationId, definition::DefinitionInventory};
 
+/// Canonical chart IDs use the lower half of the `SpatialChartId` range.
+/// Runtime-only surface patches reserve the upper half so view residency
+/// cannot consume IDs later used by authored realizations.
+pub const CANONICAL_CHART_ID_LIMIT: u64 = 1 << 63;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CubeRealizationDefinition {
     pub id: RealizationId,
@@ -61,9 +66,10 @@ impl CubeContent {
         }
         if self.root.id.get() == 0
             || self.root.phenomenon.get() == 0
+            || self.root.procedure.chart_id.get() >= CANONICAL_CHART_ID_LIMIT
             || !self.root.procedure.is_valid()
         {
-            return Err("invalid canonical cube root");
+            return Err("invalid canonical cube root or chart ID");
         }
         Ok(())
     }

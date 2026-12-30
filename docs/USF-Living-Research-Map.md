@@ -3618,3 +3618,37 @@ and residency publication. The partition math and rendering behavior are
 unchanged. This narrows the current proof's claim; it does not solve the
 broader POC issue that content-specific geometry adapters remain in the
 runtime host.
+
+## Canonical and resident chart identity ownership — 30 December 2026
+
+The chart registry had one monotonically increasing allocator for both
+canonical realization charts and temporary surface-patch charts. Since view
+service allocated patch IDs from that registry, camera/frustum history could
+change the ID assigned by a later canonical realization command. This crossed
+presentation demand into canonical identity allocation even though patches
+were not registered as canonical charts.
+
+The POC now reserves the lower half of `SpatialChartId` for canonical
+realizations and the upper half for view-resident patches. Authored root IDs
+are checked against the canonical range; canonical allocation cannot cross
+into the patch range. The patch allocator is owned by `CubeSurfaceResidency`,
+keeps its high-water mark across residency replacement and clear, and prepares
+candidate IDs locally before publishing the replacement residency. A full
+Universe reset recreates both allocators, matching the existing run-local
+identity lifetime. This removes view-service consumption of canonical IDs; it
+does not make patch IDs stable across eviction, which remains a separate
+inspection/persistence question in `docs/usf-todo.md`.
+
+## Orbital Classifier input metadata — 30 December 2026
+
+The generic mechanism-input audit also has a concrete orbital case.
+`OrbitalClassifier::definition()` lists the Mass Field as an input, but the
+classifier's executable input is a Field ID, a slice of `PointMassBody`
+projections, and gravitational constant. It uses that Field ID to retain or
+reset classification evidence; orbital calculations use the body projections
+and constant, not a sampled or procedural Field value. This may mean the
+metadata names provenance/association rather than a direct data dependency.
+The contract currently does not distinguish those meanings, so no change to
+the descriptor or execution signature is implied until that distinction is
+settled. This is now called out beside the Mass Classifier and N-body
+projection mismatch in `docs/usf-todo.md`.

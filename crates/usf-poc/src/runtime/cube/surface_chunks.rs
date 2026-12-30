@@ -13,10 +13,23 @@ use usf_core::{
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
 /// procedures, semantic state, or canonical world-generation results.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CubeSurfaceResidency {
     pub(crate) patches: Vec<ResidentSurfacePatch>,
     last_demand: Option<ViewDemand>,
+    next_patch_chart_id: Option<u64>,
+}
+
+impl Default for CubeSurfaceResidency {
+    fn default() -> Self {
+        Self {
+            patches: Vec::new(),
+            last_demand: None,
+            next_patch_chart_id: Some(
+                crate::usf_content::geometry_content::CANONICAL_CHART_ID_LIMIT,
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +51,7 @@ struct ResidencyBase {
     parent: Option<ParentPatch>,
     existing_chart_ids: BTreeMap<CubeSurfaceAddress, SpatialChartId>,
     retained_patches: Vec<ResidentSurfacePatch>,
+    next_patch_chart_id: Option<u64>,
 }
 
 pub(crate) fn service_view(
@@ -96,6 +110,7 @@ pub(crate) fn service_view(
         let next = CubeSurfaceResidency {
             patches: base.retained_patches,
             last_demand: Some(demand.clone()),
+            next_patch_chart_id: base.next_patch_chart_id,
         };
         return Ok(publish_residency_if_changed(state, next));
     }
@@ -113,6 +128,7 @@ pub(crate) fn service_view(
                 parent_scale.label()
             ))
         })?;
+    let mut next_patch_chart_id = base.next_patch_chart_id;
     let child_patches = build_child_patches(
         state,
         &root,
@@ -122,11 +138,13 @@ pub(crate) fn service_view(
         anchor,
         demand,
         &base.existing_chart_ids,
+        &mut next_patch_chart_id,
         base.parent.as_ref(),
     )?;
     let mut next = CubeSurfaceResidency {
         patches: base.retained_patches,
         last_demand: Some(demand.clone()),
+        next_patch_chart_id,
     };
     next.patches.extend(child_patches);
     next.patches.sort_by_key(|patch| patch.chart.id);
@@ -211,6 +229,10 @@ fn retained_ancestry(
         .flat_map(|residency| &residency.patches)
         .map(|patch| (patch.address.clone(), patch.chart.id))
         .collect();
+    let next_patch_chart_id = residency.map_or_else(
+        || CubeSurfaceResidency::default().next_patch_chart_id,
+        |residency| residency.next_patch_chart_id,
+    );
     let retained_patches = residency
         .into_iter()
         .flat_map(|residency| &residency.patches)
@@ -225,11 +247,12 @@ fn retained_ancestry(
         parent,
         existing_chart_ids,
         retained_patches,
+        next_patch_chart_id,
     })
 }
 
 fn build_child_patches(
-    state: &mut PocUniverseState,
+    state: &PocUniverseState,
     root: &crate::usf_content::geometry_content::CubeRealizationDefinition,
     root_procedure: &BoxProcedure,
     parent_scale: PocScale,
@@ -237,6 +260,7 @@ fn build_child_patches(
     anchor: SpatialChartId,
     demand: &ViewDemand,
     existing_chart_ids: &BTreeMap<CubeSurfaceAddress, SpatialChartId>,
+    next_patch_chart_id: &mut Option<u64>,
     parent: Option<&ParentPatch>,
 ) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
     let scale_unit = |scale: PocScale| {
@@ -272,12 +296,7 @@ fn build_child_patches(
         let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
             *chart
         } else {
-            state
-                .app
-                .world_mut()
-                .get_resource_mut::<CubeRuntimeTopology>()
-                .expect("cube app installs runtime topology")
-                .allocate_chart_id()?
+            allocate_patch_chart_id(next_patch_chart_id)?
         };
         let local_half_extent = candidate
             .region_in_parent
@@ -318,6 +337,17 @@ fn build_child_patches(
     Ok(patches)
 }
 
+fn allocate_patch_chart_id(next: &mut Option<u64>) -> Result<SpatialChartId, RuntimeError> {
+    let id = next.ok_or_else(|| RuntimeError("view-resident chart ID space exhausted".into()))?;
+    if id < crate::usf_content::geometry_content::CANONICAL_CHART_ID_LIMIT {
+        return Err(RuntimeError(
+            "view-resident chart ID range exhausted".into(),
+        ));
+    }
+    *next = id.checked_add(1);
+    Ok(SpatialChartId::new(id))
+}
+
 /// Frustum intersection controls runtime residency, not the content-authored
 /// set or identity of geometrically possible surface patches.
 fn intersects_view_demand(demand: &ViewDemand, region: ScaleRegion) -> bool {
@@ -344,15 +374,16 @@ fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
 /// Publish view residency only after its complete replacement is assembled.
 /// The returned flag tracks observable patch changes, not demand bookkeeping.
 fn publish_residency_if_changed(state: &mut PocUniverseState, next: CubeSurfaceResidency) -> bool {
-    let (patches_changed, demand_changed) = {
+    let (patches_changed, demand_changed, allocator_changed) = {
         let world = state.app.world();
         let old = world.get_resource::<CubeSurfaceResidency>();
         (
             old.is_none_or(|old| old.patches != next.patches),
             old.is_none_or(|old| old.last_demand != next.last_demand),
+            old.is_none_or(|old| old.next_patch_chart_id != next.next_patch_chart_id),
         )
     };
-    if patches_changed || demand_changed {
+    if patches_changed || demand_changed || allocator_changed {
         state.app.world_mut().insert_resource(next);
     }
     patches_changed
@@ -365,10 +396,18 @@ fn is_ancestor(ancestor: &CubeSurfaceAddress, child: &CubeSurfaceAddress) -> boo
 }
 
 pub(crate) fn clear(state: &mut PocUniverseState) {
-    state
+    let next_patch_chart_id = state
         .app
-        .world_mut()
-        .insert_resource(CubeSurfaceResidency::default());
+        .world()
+        .get_resource::<CubeSurfaceResidency>()
+        .map_or_else(
+            || CubeSurfaceResidency::default().next_patch_chart_id,
+            |residency| residency.next_patch_chart_id,
+        );
+    state.app.world_mut().insert_resource(CubeSurfaceResidency {
+        next_patch_chart_id,
+        ..Default::default()
+    });
 }
 
 fn clear_residency(state: &mut PocUniverseState) -> bool {
