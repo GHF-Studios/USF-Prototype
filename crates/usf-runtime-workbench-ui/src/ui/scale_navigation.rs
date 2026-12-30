@@ -1,7 +1,7 @@
 //! Observer navigation through content-authored coordinate-chart mappings.
 use crate::runtime::UniverseSnapshot;
-use crate::ui::chart_transform::{ChartTransform, apply_linear, inverse_linear};
-use crate::ui::viewport::{ViewMode, ViewState, camera_basis};
+use crate::ui::chart_transform::{apply_linear, inverse_linear, ChartTransform};
+use crate::ui::viewport::{camera_basis, ViewMode, ViewState};
 use usf_core::phenomenon::SpatialChartId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -17,14 +17,20 @@ pub fn anchor_for_scale(
         .spatial_charts
         .iter()
         .filter(|chart| chart.scale == scale)
-        .map(|chart| {
+        .filter_map(|chart| {
             let center = snapshot
                 .spatial_geometry
                 .iter()
                 .find(|geometry| geometry.chart_id == Some(chart.id))
                 .and_then(|geometry| geometry_bounds(geometry))
                 .map_or([0.0; 3], |(center, _)| center);
-            (chart.id, squared_distance(center, origin))
+            let center = view.chart_anchor.map_or(Some(center), |anchor| {
+                crate::ui::visualization::providers::chart_projection_in_chart(
+                    snapshot, chart.id, anchor,
+                )
+                .point(center)
+            })?;
+            Some((chart.id, squared_distance(center, origin)))
         })
         .min_by(|left, right| left.1.total_cmp(&right.1))
         .map(|(id, _)| id)
@@ -38,14 +44,14 @@ pub fn reconcile_anchor(view: &mut ViewState, snapshot: &UniverseSnapshot, aspec
         .as_deref()
         .and_then(parse_scale_label)
         .unwrap_or(i32::MIN);
-    if view.composite_chart_anchor.is_some_and(|anchor| {
+    if view.chart_anchor.is_some_and(|anchor| {
         chart_scale(snapshot, anchor)
             .and_then(|scale| parse_scale_label(&scale))
             .is_some_and(|scale| scale >= floor)
     }) {
         return true;
     }
-    let had_chart = view.composite_chart_anchor.is_some();
+    let had_chart = view.chart_anchor.is_some();
     let Some(chart) = snapshot
         .spatial_charts
         .iter()
@@ -57,7 +63,7 @@ pub fn reconcile_anchor(view: &mut ViewState, snapshot: &UniverseSnapshot, aspec
     else {
         return !had_chart;
     };
-    view.composite_chart_anchor = Some(chart.1);
+    view.chart_anchor = Some(chart.1);
     let (center, radius) = chart_extent(snapshot, chart.1).unwrap_or(([0.0; 3], 1.0));
     view.focus_extent(center, radius, aspect.max(0.01));
     true
@@ -70,7 +76,7 @@ pub fn step(
     snapshot: &UniverseSnapshot,
     toward_finer: bool,
 ) -> Option<String> {
-    let anchor = view.composite_chart_anchor?;
+    let anchor = view.chart_anchor?;
     let current_scale = chart_scale(snapshot, anchor)?;
     let current_scale_number = parse_scale_label(&current_scale)?;
     if toward_finer {
@@ -101,7 +107,7 @@ pub fn step(
             .map(|(mapping, _)| mapping)?;
         let transform = ChartTransform::from_chart_mapping(mapping)?;
         apply_view_transform(view, transform.inverse()?)?;
-        view.composite_chart_anchor = Some(mapping.source);
+        view.chart_anchor = Some(mapping.source);
         chart_scale(snapshot, mapping.source)
     } else {
         let mapping = snapshot.spatial_chart_mappings.iter().find(|mapping| {
@@ -112,7 +118,7 @@ pub fn step(
         })?;
         let transform = ChartTransform::from_chart_mapping(mapping)?;
         apply_view_transform(view, transform)?;
-        view.composite_chart_anchor = Some(mapping.target);
+        view.chart_anchor = Some(mapping.target);
         chart_scale(snapshot, mapping.target)
     }
 }

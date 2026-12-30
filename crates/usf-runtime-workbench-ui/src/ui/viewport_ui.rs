@@ -8,8 +8,8 @@ use usf_core::phenomenon::{PhenomenonId, RealizationId};
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
-        translate_camera_rig,
+        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
+        ViewState,
     },
 };
 
@@ -24,7 +24,7 @@ fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
         .is_none_or(|selected| selected == scale)
 }
 
-use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
+use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -255,7 +255,7 @@ fn draw_scale_context_hud(
 ) {
     if observation.scale.is_all() {
         let active_scale = view
-            .composite_chart_anchor
+            .chart_anchor
             .and_then(|anchor| crate::ui::scale_navigation::chart_scale(snapshot, anchor));
         let label = active_scale.map_or_else(
             || "All scales".to_owned(),
@@ -546,11 +546,18 @@ fn hit_geometry(
                 let Some([a, b, c]) = points
                     .into_iter()
                     .map(|point| {
-                        let projection = crate::ui::visualization::providers::geometry_projection(
-                            snapshot,
-                            mesh,
-                            scale_selection.is_all(),
-                        );
+                        let projection = match (scale_selection.is_all(), view.chart_anchor) {
+                            (false, Some(anchor)) => {
+                                crate::ui::visualization::providers::geometry_projection_in_chart(
+                                    snapshot, mesh, anchor,
+                                )
+                            }
+                            (all_scales, _) => {
+                                crate::ui::visualization::providers::geometry_projection(
+                                    snapshot, mesh, all_scales,
+                                )
+                            }
+                        };
                         projection
                             .point(*point)
                             .and_then(|point| project_world(point, view, rect))

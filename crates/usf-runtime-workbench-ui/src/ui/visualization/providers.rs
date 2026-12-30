@@ -10,12 +10,13 @@ use std::sync::Arc;
 #[path = "spatial_projection.rs"]
 mod spatial_projection;
 use spatial_projection::{
-    SpatialChartIndex, chart_for_scale, chart_region, identity_basis, phenomenon_projection,
-    scale_region,
+    chart_for_scale, chart_region, identity_basis, phenomenon_projection,
+    phenomenon_projection_in_chart, scale_region, SpatialChartIndex,
 };
 pub use spatial_projection::{
-    geometry_projection, scale_chart_offsets, scale_composite_extent, scale_extent,
-    scale_projection,
+    chart_projection_in_chart, geometry_projection, geometry_projection_in_chart,
+    scale_chart_offsets, scale_composite_extent, scale_composite_extent_in_chart, scale_extent,
+    scale_extent_in_chart, scale_projection,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -733,7 +734,39 @@ fn provide_with_camera(
                     })
                     .filter(|point| phenomenon_id.is_none_or(|id| point.phenomenon_id == Some(id)))
                     .filter_map(|mut point| {
-                        if composite && active_composite_scale.is_none() {
+                        let anchor = context
+                            .view_demand
+                            .as_ref()
+                            .and_then(|demand| demand.chart_anchor)
+                            .filter(|_| !composite || active_composite_scale.is_some());
+                        if let Some(anchor) = anchor {
+                            let projection = point
+                                .phenomenon_id
+                                .map(|id| {
+                                    phenomenon_projection_in_chart(
+                                        snapshot,
+                                        id,
+                                        point.realization_id,
+                                        &point.scale,
+                                        anchor,
+                                    )
+                                })
+                                .unwrap_or_else(|| {
+                                    chart_projection_in_chart(snapshot, anchor, anchor)
+                                });
+                            point.position = projection.point(point.position)?;
+                            if let Some(radius) = point.radius {
+                                let largest_axis = (0..3)
+                                    .map(|column| {
+                                        (0..3)
+                                            .map(|row| projection.linear[row][column].powi(2))
+                                            .sum::<f64>()
+                                            .sqrt()
+                                    })
+                                    .fold(0.0_f64, f64::max);
+                                point.radius = Some(radius * largest_axis);
+                            }
+                        } else if composite && active_composite_scale.is_none() {
                             let projection = point
                                 .phenomenon_id
                                 .map(|id| {
@@ -779,7 +812,36 @@ fn provide_with_camera(
             }
             samples
                 .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
-            if composite && active_composite_scale.is_none() {
+            let anchor = context
+                .view_demand
+                .as_ref()
+                .and_then(|demand| demand.chart_anchor)
+                .filter(|_| !composite || active_composite_scale.is_some());
+            if let Some(anchor) = anchor {
+                samples.retain_mut(|sample| {
+                    let Some(phenomenon_id) = sample.phenomenon_id else {
+                        return false;
+                    };
+                    let projection = phenomenon_projection_in_chart(
+                        snapshot,
+                        phenomenon_id,
+                        sample.realization_id,
+                        sample.scale.as_deref().unwrap_or("0"),
+                        anchor,
+                    );
+                    let Some(position) = projection.point(sample.position) else {
+                        return false;
+                    };
+                    let value = std::mem::replace(&mut sample.value, Ok([0.0; 3]));
+                    sample.value = value.and_then(|value| {
+                        projection
+                            .vector(value)
+                            .ok_or_else(|| "Vector projection is not finite.".to_owned())
+                    });
+                    sample.position = position;
+                    true
+                });
+            } else if composite && active_composite_scale.is_none() {
                 for sample in &mut samples {
                     let Some(scale) = sample.scale.as_deref() else {
                         continue;
@@ -842,12 +904,10 @@ fn provide_with_camera(
                             .collect::<Vec<_>>()
                     })
             } else {
-                vec![
-                    selected_address
-                        .as_deref()
-                        .or(context.scale.specific())
-                        .unwrap_or("0"),
-                ]
+                vec![selected_address
+                    .as_deref()
+                    .or(context.scale.specific())
+                    .unwrap_or("0")]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
@@ -870,6 +930,16 @@ fn provide_with_camera(
                 let center = region.map_or(fallback_center, |(center, _)| center);
                 let radius = region.map(|(_, radius)| radius);
                 let locations = sampling.locations(center, radius);
+                let anchored_projection = anchor
+                    .zip(chart)
+                    .map(|(anchor, chart)| chart_projection_in_chart(snapshot, chart, anchor));
+                if anchor.is_some()
+                    && !anchored_projection
+                        .as_ref()
+                        .is_some_and(|projection| projection.visible)
+                {
+                    continue;
+                }
                 let addresses = locations
                     .iter()
                     .map(|location| &location[..])
@@ -877,11 +947,13 @@ fn provide_with_camera(
                 let sampled = state
                     .sample_field_batch(field_id, scale, FieldSampleContext { chart }, &addresses)
                     .map_err(|error| error.to_string())?;
-                let projection = scale_projection(
-                    snapshot,
-                    scale,
-                    all_scales && active_composite_scale.is_none(),
-                );
+                let projection = anchored_projection.unwrap_or_else(|| {
+                    scale_projection(
+                        snapshot,
+                        scale,
+                        all_scales && active_composite_scale.is_none(),
+                    )
+                });
                 for (location, sample) in locations.into_iter().zip(sampled) {
                     let Some(location) = projection.point(location) else {
                         continue;
@@ -935,7 +1007,36 @@ fn provide_with_camera(
                     active_composite_scale.is_none_or(|scale| path.snapshot.scale == scale)
                 });
             }
-            if context.scale.is_all() && active_composite_scale.is_none() {
+            let anchor = context
+                .view_demand
+                .as_ref()
+                .and_then(|demand| demand.chart_anchor)
+                .filter(|_| !context.scale.is_all() || active_composite_scale.is_some());
+            if let Some(anchor) = anchor {
+                paths.retain_mut(|path| {
+                    let projection = phenomenon_projection_in_chart(
+                        snapshot,
+                        path.snapshot.phenomenon_id,
+                        None,
+                        &path.snapshot.scale,
+                        anchor,
+                    );
+                    if !projection.visible {
+                        return false;
+                    }
+                    for point in &mut path.snapshot.points {
+                        if let Ok(position) = vector(&point.position) {
+                            let Some(projected) = projection.point(position) else {
+                                return false;
+                            };
+                            point.position = projected.to_vec();
+                        } else {
+                            return false;
+                        }
+                    }
+                    true
+                });
+            } else if context.scale.is_all() && active_composite_scale.is_none() {
                 for path in &mut paths {
                     let projection = phenomenon_projection(
                         snapshot,
@@ -964,6 +1065,10 @@ fn provide_with_camera(
             if all_scales {
                 description = "Nested realization view. Direct authored regions open apertures into child-local geometry charts.".into();
             }
+            let chart_anchor = context
+                .view_demand
+                .as_ref()
+                .and_then(|demand| demand.chart_anchor);
             let mut geometry = snapshot
                 .spatial_geometry
                 .iter()
@@ -991,6 +1096,13 @@ fn provide_with_camera(
                             visible: true,
                             omission_reason: None,
                         }
+                    } else if !all_scales {
+                        chart_anchor.map_or_else(
+                            || geometry_projection(snapshot, geometry_snapshot, false),
+                            |anchor| {
+                                geometry_projection_in_chart(snapshot, geometry_snapshot, anchor)
+                            },
+                        )
                     } else {
                         geometry_projection(snapshot, geometry_snapshot, all_scales)
                     };

@@ -104,13 +104,13 @@ fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, s
         return;
     }
 
-    if view.composite_chart_anchor.is_none() {
+    if view.chart_anchor.is_none() {
         if let Some(scale) = view
             .composite_scale_floor
             .as_deref()
             .or_else(|| snapshot.scales.last().map(String::as_str))
         {
-            view.composite_chart_anchor =
+            view.chart_anchor =
                 crate::ui::scale_navigation::anchor_for_scale(view, snapshot, scale);
         }
     }

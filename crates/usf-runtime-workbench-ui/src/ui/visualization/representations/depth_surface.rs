@@ -124,7 +124,7 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         .collect::<BTreeSet<_>>();
     let group_tree = SurfaceGroupTree::build(&batch.groups);
     let anchored_views = view
-        .composite_chart_anchor
+        .chart_anchor
         .map(|anchor| anchored_chart_views(view, anchor, &batch.groups))
         .unwrap_or_default();
     let mut prepared = Vec::new();

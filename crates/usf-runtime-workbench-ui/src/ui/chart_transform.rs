@@ -9,6 +9,13 @@ pub(crate) struct ChartTransform {
 }
 
 impl ChartTransform {
+    pub(crate) fn identity() -> Self {
+        Self {
+            linear: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation: [0.0; 3],
+        }
+    }
+
     /// Coordinate transform is defined by chart metadata. Geometry is an
     /// optional occupant of a chart and must not determine its scale mapping.
     pub(crate) fn from_chart_mapping(mapping: &SpatialChartMappingSnapshot) -> Option<Self> {
@@ -57,6 +64,17 @@ impl ChartTransform {
             linear,
             translation,
         })
+    }
+
+    /// Compose `inner` followed by `self`.
+    pub(crate) fn compose(self, inner: Self) -> Self {
+        Self {
+            linear: multiply_linear(self.linear, inner.linear),
+            translation: add(
+                apply_linear(self.linear, inner.translation),
+                self.translation,
+            ),
+        }
     }
 
     pub(crate) fn point(self, point: [f64; 3]) -> [f64; 3] {

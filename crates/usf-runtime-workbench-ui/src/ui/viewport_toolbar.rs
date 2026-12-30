@@ -21,27 +21,7 @@ pub fn draw_controls(
     }
     if view.observed_scale != observation.scale {
         view.composite_scale_scroll = 0.0;
-        view.composite_chart_anchor = None;
         view.observed_scale.clone_from(&observation.scale);
-        let extent = if observation.scale.is_all() {
-            crate::ui::visualization::providers::scale_composite_extent(snapshot)
-        } else {
-            observation
-                .scale
-                .specific()
-                .and_then(|scale| {
-                    crate::ui::visualization::providers::scale_extent(snapshot, scale)
-                })
-                .or(snapshot.spatial_extent)
-        };
-        if let Some(extent) = extent {
-            let rect = ui.ctx().content_rect();
-            view.focus_extent(
-                extent.center,
-                extent.radius,
-                rect.width() / rect.height().max(1.0),
-            );
-        }
         if observation.scale.is_all() {
             // Preserve the last selected scale when entering composite mode.
             // If the caller entered All directly, begin at the coarsest chart.
@@ -62,10 +42,101 @@ pub fn draw_controls(
                     .max_by_key(|scale| crate::ui::scale_navigation::parse_scale_label(scale))
                     .cloned();
             }
-            if let Some(active_scale) = view.composite_scale_floor.as_deref() {
-                view.composite_chart_anchor =
-                    crate::ui::scale_navigation::anchor_for_scale(view, snapshot, active_scale);
+            view.chart_anchor = view.composite_scale_floor.as_deref().and_then(|scale| {
+                crate::ui::scale_navigation::anchor_for_scale(view, snapshot, scale).or_else(|| {
+                    snapshot
+                        .spatial_charts
+                        .iter()
+                        .filter(|chart| chart.scale == scale)
+                        .map(|chart| chart.id)
+                        .min()
+                })
+            });
+            let extent = view.chart_anchor.map_or_else(
+                || {
+                    crate::ui::visualization::providers::scale_composite_extent(
+                        snapshot,
+                        view.composite_scale_floor.as_deref(),
+                    )
+                },
+                |anchor| {
+                    crate::ui::visualization::providers::scale_composite_extent_in_chart(
+                        snapshot,
+                        anchor,
+                        view.composite_scale_floor.as_deref(),
+                    )
+                },
+            );
+            if let Some(extent) = extent {
+                let rect = ui.ctx().content_rect();
+                view.focus_extent(
+                    extent.center,
+                    extent.radius,
+                    rect.width() / rect.height().max(1.0),
+                );
             }
+        } else if let Some(scale) = observation.scale.specific() {
+            if let Some(anchor) =
+                crate::ui::scale_navigation::anchor_for_scale(view, snapshot, scale)
+            {
+                view.chart_anchor = Some(anchor);
+                if let Some(extent) = crate::ui::visualization::providers::scale_extent_in_chart(
+                    snapshot, scale, anchor,
+                ) {
+                    let rect = ui.ctx().content_rect();
+                    view.focus_extent(
+                        extent.center,
+                        extent.radius,
+                        rect.width() / rect.height().max(1.0),
+                    );
+                }
+            } else if let Some(anchor) = snapshot
+                .spatial_charts
+                .iter()
+                .filter(|chart| chart.scale == scale)
+                .map(|chart| chart.id)
+                .min()
+            {
+                // A specific-scale view may switch into a disconnected chart
+                // tree. Start in that chart's own frame rather than retaining
+                // an unrelated anchor that would hide all of its geometry.
+                view.chart_anchor = Some(anchor);
+                if let Some(extent) = crate::ui::visualization::providers::scale_extent_in_chart(
+                    snapshot, scale, anchor,
+                ) {
+                    let rect = ui.ctx().content_rect();
+                    view.focus_extent(
+                        extent.center,
+                        extent.radius,
+                        rect.width() / rect.height().max(1.0),
+                    );
+                }
+            } else {
+                view.chart_anchor = None;
+                if let Some(extent) =
+                    crate::ui::visualization::providers::scale_extent(snapshot, scale)
+                        .or(snapshot.spatial_extent)
+                {
+                    let rect = ui.ctx().content_rect();
+                    view.focus_extent(
+                        extent.center,
+                        extent.radius,
+                        rect.width() / rect.height().max(1.0),
+                    );
+                }
+            }
+        } else if let Some(extent) = snapshot.spatial_extent {
+            view.chart_anchor = None;
+            let rect = ui.ctx().content_rect();
+            view.focus_extent(
+                extent.center,
+                extent.radius,
+                rect.width() / rect.height().max(1.0),
+            );
+        } else {
+            // Default scale has no explicit chart contract. Do not retain an
+            // anchor from the previous specific or composite view.
+            view.chart_anchor = None;
         }
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {

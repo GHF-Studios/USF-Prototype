@@ -34,6 +34,152 @@ pub fn geometry_projection(
     project_chart(snapshot, chart, composite)
 }
 
+/// Project a chart into another chart connected by authored mappings.
+/// Disconnected charts are omitted instead of being overlaid at local origin.
+pub fn geometry_projection_in_chart(
+    snapshot: &UniverseSnapshot,
+    geometry: &SpatialGeometrySnapshot,
+    anchor: SpatialChartId,
+) -> GeometryViewProjection {
+    let Some(source) = geometry.chart_id else {
+        return GeometryViewProjection {
+            visible: false,
+            omission_reason: Some("Geometry has no chart mapping to the view anchor.".into()),
+            ..identity_projection()
+        };
+    };
+    chart_projection_in_chart(snapshot, source, anchor)
+}
+
+pub fn scale_extent_in_chart(
+    snapshot: &UniverseSnapshot,
+    scale: &str,
+    anchor: SpatialChartId,
+) -> Option<SpatialExtent> {
+    geometry_extent_in_chart(
+        snapshot,
+        anchor,
+        snapshot
+            .spatial_geometry
+            .iter()
+            .filter(|geometry| geometry.scale == scale),
+        0.01,
+    )
+}
+
+pub fn scale_composite_extent_in_chart(
+    snapshot: &UniverseSnapshot,
+    anchor: SpatialChartId,
+    scale_floor: Option<&str>,
+) -> Option<SpatialExtent> {
+    let floor = scale_floor.and_then(crate::ui::scale_navigation::parse_scale_label);
+    geometry_extent_in_chart(
+        snapshot,
+        anchor,
+        snapshot.spatial_geometry.iter().filter(|geometry| {
+            floor.is_none_or(|floor| {
+                crate::ui::scale_navigation::parse_scale_label(&geometry.scale)
+                    .is_none_or(|scale| scale >= floor)
+            })
+        }),
+        1.0,
+    )
+}
+
+fn geometry_extent_in_chart<'a>(
+    snapshot: &UniverseSnapshot,
+    anchor: SpatialChartId,
+    geometries: impl Iterator<Item = &'a SpatialGeometrySnapshot>,
+    minimum_radius: f64,
+) -> Option<SpatialExtent> {
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    let mut found = false;
+    for geometry in geometries {
+        let projection = geometry_projection_in_chart(snapshot, geometry, anchor);
+        if !projection.visible {
+            continue;
+        }
+        for vertex in &geometry.vertices {
+            let Some(point) = projection.point(*vertex) else {
+                continue;
+            };
+            found = true;
+            for axis in 0..3 {
+                minimum[axis] = minimum[axis].min(point[axis]);
+                maximum[axis] = maximum[axis].max(point[axis]);
+            }
+        }
+    }
+    if !found {
+        return None;
+    }
+    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+    let radius = (0..3)
+        .map(|axis| (maximum[axis] - center[axis]).powi(2))
+        .sum::<f64>()
+        .sqrt()
+        .max(minimum_radius);
+    Some(SpatialExtent {
+        chart_id: Some(anchor),
+        center,
+        radius,
+    })
+}
+
+pub fn chart_projection_in_chart(
+    snapshot: &UniverseSnapshot,
+    source: SpatialChartId,
+    anchor: SpatialChartId,
+) -> GeometryViewProjection {
+    chart_transform_between(snapshot, source, anchor).map_or_else(
+        || GeometryViewProjection {
+            visible: false,
+            omission_reason: Some("Spatial chart has no authored path to the view anchor.".into()),
+            ..identity_projection()
+        },
+        |transform| GeometryViewProjection {
+            linear: transform.linear,
+            translation: transform.translation,
+            draw_order: 0,
+            visible: true,
+            omission_reason: None,
+        },
+    )
+}
+
+fn chart_transform_between(
+    snapshot: &UniverseSnapshot,
+    source: SpatialChartId,
+    anchor: SpatialChartId,
+) -> Option<ChartTransform> {
+    let mut queue = std::collections::VecDeque::from([(source, ChartTransform::identity())]);
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some((current, source_to_current)) = queue.pop_front() {
+        if current == anchor {
+            return Some(source_to_current);
+        }
+        if !visited.insert(current) {
+            continue;
+        }
+        for mapping in &snapshot.spatial_chart_mappings {
+            let (next, step) = if mapping.source == current {
+                (mapping.target, ChartTransform::from_chart_mapping(mapping))
+            } else if mapping.target == current {
+                (
+                    mapping.source,
+                    ChartTransform::from_chart_mapping(mapping).and_then(ChartTransform::inverse),
+                )
+            } else {
+                continue;
+            };
+            let Some(step) = step else { continue };
+            queue.push_back((next, step.compose(source_to_current)));
+        }
+    }
+    None
+}
+
 pub(super) struct SpatialChartIndex<'a> {
     mappings_by_source: std::collections::BTreeMap<
         SpatialChartId,
@@ -127,6 +273,38 @@ pub(super) fn phenomenon_projection(
     chart.map_or_else(
         || disconnected_projection(snapshot, scale, composite),
         |chart| project_chart(snapshot, chart, composite),
+    )
+}
+
+pub(super) fn phenomenon_projection_in_chart(
+    snapshot: &UniverseSnapshot,
+    phenomenon_id: usf_core::phenomenon::PhenomenonId,
+    realization_id: Option<usf_core::phenomenon::RealizationId>,
+    scale: &str,
+    anchor: SpatialChartId,
+) -> GeometryViewProjection {
+    let chart = realization_id
+        .and_then(|realization| {
+            snapshot.spatial_geometry.iter().find(|geometry| {
+                geometry.realization_id == Some(realization)
+                    && geometry.phenomenon_id == phenomenon_id
+            })
+        })
+        .and_then(|geometry| geometry.chart_id)
+        .or_else(|| {
+            snapshot
+                .spatial_geometry
+                .iter()
+                .find(|geometry| geometry.phenomenon_id == phenomenon_id && geometry.scale == scale)
+                .and_then(|geometry| geometry.chart_id)
+        });
+    chart.map_or_else(
+        || GeometryViewProjection {
+            visible: false,
+            omission_reason: Some("Phenomenon has no authored spatial chart.".into()),
+            ..identity_projection()
+        },
+        |chart| chart_projection_in_chart(snapshot, chart, anchor),
     )
 }
 
@@ -261,7 +439,7 @@ pub(super) fn chart_for_scale(
             }
         }
     }
-    candidates.into_iter().next()
+    None
 }
 
 pub(super) fn chart_region(
@@ -354,11 +532,20 @@ pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialE
     })
 }
 
-pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
+pub fn scale_composite_extent(
+    snapshot: &UniverseSnapshot,
+    scale_floor: Option<&str>,
+) -> Option<SpatialExtent> {
+    let floor = scale_floor.and_then(crate::ui::scale_navigation::parse_scale_label);
     let mut minimum = [f64::INFINITY; 3];
     let mut maximum = [f64::NEG_INFINITY; 3];
     let mut found = false;
-    for geometry in &snapshot.spatial_geometry {
+    for geometry in snapshot.spatial_geometry.iter().filter(|geometry| {
+        floor.is_none_or(|floor| {
+            crate::ui::scale_navigation::parse_scale_label(&geometry.scale)
+                .is_none_or(|scale| scale >= floor)
+        })
+    }) {
         let projection = geometry_projection(snapshot, geometry, true);
         if !projection.visible {
             continue;

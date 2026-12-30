@@ -11,11 +11,11 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, FieldSamplingLayout, SourceIdentity,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
         },
+        Dataset, FieldSamplingLayout, SourceIdentity,
     },
     ui::{browser, workspace_layout},
 };
@@ -87,8 +87,18 @@ impl SourceChoice {
                     .find(|field| field.id == *field_id)
                     .map(|field| field.name.as_str())
                     .unwrap_or(field_id);
+                let value_type = snapshot
+                    .fields
+                    .iter()
+                    .find(|field| field.id == *field_id)
+                    .map(|field| field.value_type.as_str());
                 let representation = match provider {
                     ProviderId::ComputedVectors => "vector Field",
+                    ProviderId::ComputedScalars
+                        if value_type == Some(std::any::type_name::<bool>()) =>
+                    {
+                        "sampled occupancy"
+                    }
                     ProviderId::ComputedScalars => "scalar Field",
                     _ => "computed Field",
                 };
@@ -622,7 +632,9 @@ fn computed_choices(
             if definition.kind != usf_core::definition::FieldDefinitionKind::Computed {
                 return None;
             }
-            let provider = if definition.value_type == std::any::type_name::<f64>() {
+            let provider = if definition.value_type == std::any::type_name::<f64>()
+                || definition.value_type == std::any::type_name::<bool>()
+            {
                 ProviderId::ComputedScalars
             } else if definition.value_type.ends_with("Vec3") {
                 ProviderId::ComputedVectors

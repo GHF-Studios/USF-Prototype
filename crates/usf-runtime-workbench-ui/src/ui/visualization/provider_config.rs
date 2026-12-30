@@ -103,7 +103,9 @@ pub fn field_request(field: &FieldSnapshot) -> Option<ProviderRequest> {
             address: None,
             sampling,
         })
-    } else if field.value_type == std::any::type_name::<f64>() {
+    } else if field.value_type == std::any::type_name::<f64>()
+        || field.value_type == std::any::type_name::<bool>()
+    {
         Some(ProviderRequest::ComputedScalars {
             field_id: field.id.clone(),
             address: None,
@@ -240,7 +242,10 @@ fn draw_computed_field(
         .filter(|field| seen.insert(field.id.clone()))
         .filter(|field| match kind {
             DatasetKind::WorldVectors => field.value_type.ends_with("Vec3"),
-            DatasetKind::WorldScalars => field.value_type == std::any::type_name::<f64>(),
+            DatasetKind::WorldScalars => {
+                field.value_type == std::any::type_name::<f64>()
+                    || field.value_type == std::any::type_name::<bool>()
+            }
             _ => false,
         })
         .collect();
@@ -377,12 +382,23 @@ pub fn source_label(request: &ProviderRequest, snapshot: &UniverseSnapshot) -> S
     match request {
         ProviderRequest::CoordinateFrame => "World".into(),
         ProviderRequest::StoredField { field_id, .. }
-        | ProviderRequest::ComputedVectors { field_id, .. }
-        | ProviderRequest::ComputedScalars { field_id, .. } => snapshot
+        | ProviderRequest::ComputedVectors { field_id, .. } => snapshot
             .fields
             .iter()
             .find(|field| field.id == *field_id)
             .map(|field| field.name.clone())
+            .unwrap_or_else(|| "Unavailable Field".into()),
+        ProviderRequest::ComputedScalars { field_id, .. } => snapshot
+            .fields
+            .iter()
+            .find(|field| field.id == *field_id)
+            .map(|field| {
+                if field.value_type == std::any::type_name::<bool>() {
+                    format!("{} · sampled occupancy", field.name)
+                } else {
+                    field.name.clone()
+                }
+            })
             .unwrap_or_else(|| "Unavailable Field".into()),
         ProviderRequest::PhenomenonPoints { property_id, .. }
         | ProviderRequest::PhenomenonVectors { property_id, .. } => property_label(property_id),

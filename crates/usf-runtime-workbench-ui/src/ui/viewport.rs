@@ -1,13 +1,12 @@
 use crate::runtime::{ScaleSelection, SpatialExtent, UniverseSnapshot};
-use crate::ui::chart_transform::ChartTransform;
-pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewportComposition;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
 use usf_core::{
-    SemanticStateId,
     phenomenon::{PhenomenonId, SpatialChartId},
     runtime::{ObservationContext, ViewDemand},
+    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
@@ -55,9 +54,9 @@ pub struct ViewState {
     /// zoom moves this with the active local chart without changing the
     /// simulation clock or scale definitions.
     pub composite_scale_floor: Option<String>,
-    /// Scale-local chart that currently anchors the composite observer.
+    /// Scale-local chart used as the observer's coordinate frame.
     /// Scale navigation follows one authored spatial mapping at a time.
-    pub composite_chart_anchor: Option<SpatialChartId>,
+    pub chart_anchor: Option<SpatialChartId>,
     /// Smooth-scroll remainder used to move the composite view's detail floor
     /// one authored scale at a time.
     pub composite_scale_scroll: f64,
@@ -92,7 +91,7 @@ impl Default for ViewState {
             mode: ViewMode::Perspective,
             observed_scale: ScaleSelection::Default,
             composite_scale_floor: None,
-            composite_chart_anchor: None,
+            chart_anchor: None,
             composite_scale_scroll: 0.0,
             cursor_locked: false,
             tracking_enabled: true,
@@ -163,11 +162,7 @@ impl ViewState {
             }
         };
         ViewDemand {
-            chart_anchor: if selection.is_all() {
-                self.composite_chart_anchor
-            } else {
-                None
-            },
+            chart_anchor: self.chart_anchor,
             scale_floor: match selection {
                 ScaleSelection::All => self.composite_scale_floor.clone(),
                 ScaleSelection::Specific(scale) => Some(scale.clone()),
@@ -230,7 +225,7 @@ impl ViewState {
         let Some(mut extent) = target_extent(snapshot, target) else {
             return;
         };
-        if let Some(anchor) = self.composite_chart_anchor {
+        if let Some(anchor) = self.chart_anchor {
             let Some(mapped) = extent_in_chart(snapshot, extent, anchor) else {
                 return;
             };
@@ -361,51 +356,25 @@ fn extent_in_chart(
     target: SpatialChartId,
 ) -> Option<SpatialExtent> {
     let source = extent.chart_id?;
-    if source == target {
-        return Some(extent);
+    let projection =
+        crate::ui::visualization::providers::chart_projection_in_chart(snapshot, source, target);
+    if !projection.visible {
+        return None;
     }
-    let mut queue = std::collections::VecDeque::from([(source, extent)]);
-    let mut visited = std::collections::BTreeSet::new();
-    while let Some((chart, current)) = queue.pop_front() {
-        if !visited.insert(chart) {
-            continue;
-        }
-        for mapping in &snapshot.spatial_chart_mappings {
-            let (next, transform) = if mapping.source == chart {
-                (mapping.target, ChartTransform::from_chart_mapping(mapping))
-            } else if mapping.target == chart {
-                (
-                    mapping.source,
-                    ChartTransform::from_chart_mapping(mapping).and_then(ChartTransform::inverse),
-                )
-            } else {
-                continue;
-            };
-            let Some(transform) = transform else { continue };
-            let center = transform.point(current.center);
-            let radius = current.radius * transform_radius_factor(transform);
-            if !center.iter().all(|coordinate| coordinate.is_finite()) || !radius.is_finite() {
-                continue;
-            }
-            let mapped = SpatialExtent {
-                chart_id: Some(next),
-                center,
-                radius,
-            };
-            if next == target {
-                return Some(mapped);
-            }
-            queue.push_back((next, mapped));
-        }
-    }
-    None
+    let center = projection.point(extent.center)?;
+    let radius = extent.radius * transform_radius_factor(projection.linear);
+    (radius.is_finite()).then_some(SpatialExtent {
+        chart_id: Some(target),
+        center,
+        radius,
+    })
 }
 
-fn transform_radius_factor(transform: ChartTransform) -> f64 {
+fn transform_radius_factor(linear: [[f64; 3]; 3]) -> f64 {
     (0..3)
         .map(|column| {
             (0..3)
-                .map(|row| transform.linear[row][column].powi(2))
+                .map(|row| linear[row][column].powi(2))
                 .sum::<f64>()
                 .sqrt()
         })

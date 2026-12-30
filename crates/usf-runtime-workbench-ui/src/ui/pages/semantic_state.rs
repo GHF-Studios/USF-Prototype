@@ -79,8 +79,6 @@ impl SemanticStatePage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            let mut view_observation = observation.clone();
-            view_observation.selected_phenomenon = None;
             if let Some(view) = &mut self.view {
                 let frame = crate::ui::viewport_canvas::begin(
                     ui,
@@ -92,7 +90,6 @@ impl SemanticStatePage {
                 );
                 let rect = frame.rect;
                 let response = &frame.response;
-                view_observation.location = observation.location.clone();
                 let output = canvas::draw_composition_with_selection(
                     &frame.painter,
                     rect,
