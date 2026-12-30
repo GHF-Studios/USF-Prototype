@@ -12,9 +12,12 @@ UI presents the Core exchange without depending on Bevy or POC types.
 
 - `Field` defines both address sampling and typed procedure access as peer
   operations. Every concrete Field implements both through the same contract.
-- Core does not prescribe procedure behavior, combination, storage, indexing, or
-  acceleration. A Field implementation decides how its procedures produce its
-  address samples.
+- Core does not prescribe procedure behavior, combination, storage, indexing,
+  acceleration, or a required correspondence between exposed procedures and
+  samples. Each Field implementation/content defines that correspondence,
+  including whether samples are derived from procedures, approximate them, or
+  are maintained independently. Core exposes both access paths but does not
+  validate their coherence.
 - `FieldInstance<R>` keeps the logical `FieldId` separate from its concrete
   representation and forwards both operations.
 - `Ok(Some(value))` means a value is present, including numeric zero;
