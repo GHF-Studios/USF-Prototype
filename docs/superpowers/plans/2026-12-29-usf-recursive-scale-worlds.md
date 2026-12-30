@@ -1,5 +1,7 @@
 # Recursive Scale Worlds: Implementation Plan
 
+> **Superseded plan:** This recursive-generation proposal predates the approved one-cube refinement proof. It is retained as design history, not as the active implementation sequence. Follow `docs/superpowers/plans/2026-12-30-one-cube-scale-refinement.md` and `docs/usf-todo.md` for current requirements.
+
 ## Stage 1 — Replace repeated cube authoring with recursive content
 
 - Define the cube child rule as a focused content function: parent procedure + direct finer scale + stable seed/path -> six child procedures and bounded mappings.

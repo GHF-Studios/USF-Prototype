@@ -1,6 +1,8 @@
 # One POC Universe Implementation Plan
 
-> **For agentic workers:** Execute this plan task-by-task in the existing USF Prototype branch. Do not create another POC, Universe host, or wrapper over independent runtime implementations.
+> **Historical execution plan:** The one-Universe migration described here is implemented in the current source and recorded in the later Living Research Map entry. Its unchecked boxes were not kept as a live queue. Do not resume this plan; current remaining requirements are in `docs/usf-todo.md`.
+
+> **Original execution note:** This instruction applied before the migration was completed; the status note above takes precedence.
 
 **Goal:** Make every POC scenario, including cube geometry, instantiate and run through one `PocUniverseDefinition`, one `PocUniverseState`, and one Bevy `App`.
 
