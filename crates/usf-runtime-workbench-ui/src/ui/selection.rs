@@ -12,6 +12,13 @@ pub struct SelectionState {
     semantic_state: Option<SemanticStateId>,
 }
 
+/// Clear page selection and every observation identity derived from it.
+pub fn clear(selection: &mut SelectionState, observation: &mut ObservationContext) {
+    selection.clear();
+    observation.selected_phenomenon = None;
+    observation.selected_realization = None;
+}
+
 /// Shared workbench selection menu. Selection remains independent of camera
 /// state; camera tracking consumes these selected identities.
 pub fn draw_menu(
@@ -61,9 +68,7 @@ pub fn draw_menu(
                 .add_enabled(has_selection, egui::Button::new("Clear selection"))
                 .clicked()
             {
-                observation.selected_phenomenon = None;
-                observation.selected_realization = None;
-                selection.clear();
+                clear(selection, observation);
             }
         },
     );

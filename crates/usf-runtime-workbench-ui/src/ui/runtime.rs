@@ -31,6 +31,13 @@ enum Page {
 }
 
 impl Page {
+    fn has_viewport(self) -> bool {
+        matches!(
+            self,
+            Self::Universe | Self::Fields | Self::Phenomena | Self::SemanticState
+        )
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Universe => "Universe",
@@ -186,20 +193,32 @@ impl WorkbenchApp {
         }
         let previous_observation = self.session.context().clone();
         if context_wants_clear(&context) {
-            self.selections[self.page.selection_index()].clear();
+            crate::ui::selection::clear(
+                &mut self.selections[self.page.selection_index()],
+                self.session.context_mut(),
+            );
         }
-        self.session.service_view_demand();
+        if self.page.has_viewport() {
+            self.session.service_view_demand();
+        } else if self.session.context().view_demand.is_some() {
+            // A non-viewport page must not keep servicing its predecessor's
+            // camera request. Service one empty demand to release any view-only
+            // residency, then leave the runtime alone until a viewport returns.
+            self.session.context_mut().view_demand = None;
+            self.session.service_view_demand();
+        }
         let current = self.session.observe();
         let current_phenomena = current
             .phenomena
             .iter()
             .map(|item| item.id)
             .collect::<Vec<_>>();
-        for selection in &mut self.selections {
-            selection.reconcile(&current_phenomena);
-            selection.reconcile_semantic_state(&current);
-        }
         let selection = &mut self.selections[self.page.selection_index()];
+        // A snapshot can be scale-scoped. Reconcile only the active page's
+        // selection so an unrelated page does not lose remembered IDs merely
+        // because they are absent from this page's observation.
+        selection.reconcile(&current_phenomena);
+        selection.reconcile_semantic_state(&current);
         self.session.context_mut().selected_phenomenon = selection.focused();
         // Reuse this frame's projection. A selection-dependent content view
         // gets a follow-up repaint below instead of triggering a second full
