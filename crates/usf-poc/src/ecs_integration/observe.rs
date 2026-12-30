@@ -45,10 +45,7 @@ pub(crate) fn point_masses_from_semantics(
             }
             let accepted = entity_ref
                 .get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()?;
-            Some(PointMassBody::new(
-                *accepted.state().subject(),
-                *accepted.state().state(),
-            ))
+            Some(point_mass_from_semantic(accepted))
         })
         .collect::<Vec<_>>();
     masses.sort_by_key(PointMassBody::id);
@@ -92,10 +89,7 @@ pub(crate) fn transition_snapshots(
         if let Some(accepted) =
             entity.get::<AcceptedSemanticState<SphericalMass, PhenomenonId>, TableStorage>()
         {
-            snapshot.masses.push(PointMassBody::new(
-                *accepted.state().subject(),
-                *accepted.state().state(),
-            ));
+            snapshot.masses.push(point_mass_from_semantic(accepted));
         }
         if let Some(accepted) = entity.get::<
             AcceptedSemanticState<OrbitalClassification, OrbitalClassificationSubject>,
@@ -127,6 +121,12 @@ pub(crate) fn transition_snapshots(
         snapshot.masses.sort_by_key(PointMassBody::id);
     }
     Ok(snapshots)
+}
+
+fn point_mass_from_semantic(
+    accepted: &AcceptedSemanticState<SphericalMass, PhenomenonId>,
+) -> PointMassBody {
+    PointMassBody::new(*accepted.state().subject(), *accepted.state().state())
 }
 
 pub(crate) fn point_mass_names(

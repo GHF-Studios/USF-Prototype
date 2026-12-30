@@ -9,7 +9,6 @@ mod solar_system;
 #[path = "../../usf-content/scenarios/TwoMassDemo.scenario.rs"]
 mod two_mass_demo;
 
-use super::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
 use usf_core::{RuntimeAccess, UniverseDefinition};
 
 /// Concrete development starting compositions shipped by the POC.
@@ -54,7 +53,7 @@ impl PocScenario {
     pub fn runtime(self, seed: u64) -> Box<dyn RuntimeAccess> {
         match self {
             Self::CosmicCube => Box::new(
-                cube_definition()
+                cubes::definition()
                     .expect("the selected geometry POC scenario is valid")
                     .instantiate(seed),
             ),
@@ -75,21 +74,4 @@ impl PocScenario {
             ),
         }
     }
-}
-
-/// Compose one authored scenario bucket into the single POC Universe.
-/// Scenario content defines its geometry and scale domains; this catalog owns
-/// only the choice of which homogeneous buckets enter the composition.
-fn cube_definition() -> Result<PocUniverseDefinition, PocUniverseError> {
-    let (scale_domains, geometry) = cubes::CubeContent::scenario();
-    let default_scale = geometry.root.scale;
-    PocUniverseDefinition::from_content(PocContent {
-        canonical_step: 1.0,
-        canonical_time_unit: "s",
-        scale_domains,
-        default_scale,
-        gravity_scales: Vec::new(),
-        geometry: Some(geometry),
-        gravity_scale_relations: Vec::new(),
-    })
 }

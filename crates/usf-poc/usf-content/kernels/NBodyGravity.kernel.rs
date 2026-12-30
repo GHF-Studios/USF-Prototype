@@ -5,7 +5,7 @@ use crate::{
     },
     usf_content::{
         gravity_model::{GravityError, GravitySettings},
-        kernels::gravity::{mass_procedures_from_bodies, GravityKernel},
+        kernels::gravity::{mass_procedures_from_semantics, GravityKernel},
         phenomena::point_mass::{PointMassBody, POINT_MASS_TYPE_ID},
     },
 };
@@ -110,7 +110,7 @@ fn evolve_direct(
     if !baseline_acceleration.is_finite() {
         return Err(GravityError::InvalidFieldBaseline);
     }
-    let initial_procedures = mass_procedures_from_bodies(sources);
+    let initial_procedures = mass_procedures_from_semantics(sources);
     let target_positions = targets
         .iter()
         .map(|body| body.state().position)
@@ -167,7 +167,7 @@ fn evolve_direct(
             })
             .collect::<Vec<_>>()
     };
-    let next_procedures = mass_procedures_from_bodies(&moved_sources);
+    let next_procedures = mass_procedures_from_semantics(&moved_sources);
     let drifted_positions = drifted
         .iter()
         .map(|target| target.body.state().position)

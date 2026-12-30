@@ -2,6 +2,7 @@ use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::kernels::cube_surface_partition::CubeSurfacePartitionKernel;
 use crate::usf_content::scales::{PocScale, PocScaleDomain, ScaleSpacetime};
+use crate::usf_content::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
 use usf_core::{definition::DefinitionInventory, PhenomenonId, RealizationId, SpatialChartId};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,4 +109,19 @@ impl CubeContent {
         }
         Ok(())
     }
+}
+
+/// Compose this authored geometry and its scale chain into the POC Universe.
+pub fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
+    let (scale_domains, geometry) = CubeContent::scenario();
+    let default_scale = geometry.root.scale;
+    PocUniverseDefinition::from_content(PocContent {
+        canonical_step: 1.0,
+        canonical_time_unit: "s",
+        scale_domains,
+        default_scale,
+        gravity_scales: Vec::new(),
+        geometry: Some(geometry),
+        gravity_scale_relations: Vec::new(),
+    })
 }

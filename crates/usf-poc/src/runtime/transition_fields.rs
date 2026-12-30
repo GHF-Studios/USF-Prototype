@@ -6,13 +6,14 @@ use crate::{
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
+        gravity::PocGravityKernels,
         gravity_model::{GravityError, GravitySettings},
         kernels::{
             gravity::GravityFieldInputs,
             scale_gravity::{ScaleGravityEnvironment, ScaleGravityInputs},
         },
         relations::gravity_scale::PocGravityScaleRelation,
-        universes::poc::{PocGravityKernels, ScaleSpacetime},
+        universes::poc::ScaleSpacetime,
     },
 };
 

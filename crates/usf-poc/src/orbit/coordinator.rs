@@ -7,12 +7,12 @@ use super::evolution;
 use crate::{
     transition_error::{OrbitalTransitionError, TransitionStateError},
     usf_content::{
+        gravity::PocGravityKernels,
         gravity_model::GravitySettings,
         kernels::gravity::GravityKernel,
         kernels::kepler_pair_evolution::KeplerPairState,
         phenomena::point_mass::PointMassBody,
         semantic_states::orbit::{OrbitPair, OrbitalElements},
-        universes::poc::PocGravityKernels,
     },
 };
 use usf_core::classifier::Classifier;
@@ -32,29 +32,29 @@ use crate::usf_content::semantic_states::orbit::{
 /// Runtime diagnostics about an orbital classification process. This is not
 /// part of the accepted orbital Semantic State value.
 #[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalDiagnostics {
+pub(crate) struct OrbitalDiagnostics {
     /// Differential external acceleration divided by the pair's mutual
     /// acceleration when a pair was evaluated; `None` means no pair metric
     /// was computed for this observation.
-    pub perturbation_ratio: Option<f64>,
-    pub reason: String,
+    pub(crate) perturbation_ratio: Option<f64>,
+    pub(crate) reason: String,
 }
 
 /// Runtime time and trajectory-segment provenance for the coordinator.
 #[derive(Clone, Debug, PartialEq)]
-pub struct OrbitalProvenance {
-    pub simulation_time: f64,
-    pub segment_id: u64,
+pub(crate) struct OrbitalProvenance {
+    pub(crate) simulation_time: f64,
+    pub(crate) segment_id: u64,
 }
 
 /// POC integration coordinator joining classification, model selection, and
 /// candidate evolution at the state-transition boundary.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OrbitalCoordinator {
-    pub classifier: OrbitalClassifier,
+    pub(crate) classifier: OrbitalClassifier,
     kernels: PocGravityKernels,
-    pub diagnostics: OrbitalDiagnostics,
-    pub provenance: OrbitalProvenance,
+    pub(crate) diagnostics: OrbitalDiagnostics,
+    pub(crate) provenance: OrbitalProvenance,
     active_model: ActiveModel,
 }
 
@@ -63,13 +63,13 @@ pub(crate) struct OrbitalCoordinator {
 /// Fields together only after preparation succeeds.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PreparedOrbitalStep {
-    pub masses: Vec<PointMassBody>,
-    pub coordinator: OrbitalCoordinator,
-    pub semantic_state: OrbitalSemanticStateInstance,
+    pub(crate) masses: Vec<PointMassBody>,
+    pub(crate) coordinator: OrbitalCoordinator,
+    pub(crate) semantic_state: OrbitalSemanticStateInstance,
 }
 
 impl OrbitalCoordinator {
-    pub fn new(
+    pub(crate) fn new(
         classifier_definition: OrbitalClassifierDefinition,
         kernels: PocGravityKernels,
     ) -> Self {
@@ -141,7 +141,7 @@ impl OrbitalCoordinator {
 
     /// Prepare one physical and semantic transition without changing this
     /// coordinator. The caller owns the publication decision.
-    pub fn prepare_step(
+    pub(crate) fn prepare_step(
         &self,
         semantic_state: &OrbitalSemanticStateInstance,
         masses: &[PointMassBody],
@@ -355,7 +355,7 @@ impl OrbitalCoordinator {
         }
     }
 
-    pub fn prepare_element_edit(
+    pub(crate) fn prepare_element_edit(
         &self,
         semantic_state: &OrbitalSemanticStateInstance,
         masses: &[PointMassBody],
@@ -455,7 +455,7 @@ impl OrbitalCoordinator {
         self.provenance.segment_id = self.provenance.segment_id.saturating_add(1);
     }
 
-    pub fn reset_for_discontinuity(
+    pub(crate) fn reset_for_discontinuity(
         &mut self,
         semantic_state: &mut OrbitalSemanticStateInstance,
         reason: &str,

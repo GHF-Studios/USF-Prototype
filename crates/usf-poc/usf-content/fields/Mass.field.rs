@@ -1,6 +1,7 @@
 use crate::{
     math::Vec3,
     usf_content::fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
+    usf_content::semantic_states::spherical_mass::SphericalMass,
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::{Field, FieldId, FieldInstance};
@@ -25,6 +26,24 @@ pub struct MassContribution {
     pub velocity: Vec3,
     pub radius: f64,
     pub average_density: f64,
+}
+
+impl MassContribution {
+    /// Project spherical-mass semantics into this Field's procedure
+    /// representation. This is a POC-authored cross-layer mapping; it does not
+    /// make the Field a container for the Phenomenon manifestation.
+    pub fn from_spherical_mass(
+        identity: usf_core::phenomenon::PhenomenonId,
+        state: &SphericalMass,
+    ) -> Self {
+        Self {
+            identity,
+            position: state.position,
+            velocity: state.velocity,
+            radius: state.radius,
+            average_density: state.average_density,
+        }
+    }
 }
 
 /// A complete authored procedure in the POC Mass Field.
@@ -95,10 +114,6 @@ pub struct MassField {
 impl MassField {
     /// Stable content identity shared with the authored definition inventory.
     pub const DEFINITION_ID: &'static str = "mass";
-
-    pub fn new(contributions: Vec<MassContribution>) -> Result<Self, MassFieldError> {
-        Self::with_baseline(0.0, contributions)
-    }
 
     pub fn with_baseline(
         baseline_density: f64,

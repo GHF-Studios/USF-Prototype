@@ -10,6 +10,7 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
+        provider_config::{self, ComputedFieldValueKind},
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{
             canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
@@ -94,7 +95,8 @@ impl SourceChoice {
                 let representation = match provider {
                     ProviderId::ComputedVectors => "vector Field",
                     ProviderId::ComputedScalars
-                        if value_type == Some(std::any::type_name::<bool>()) =>
+                        if value_type.and_then(provider_config::computed_field_value_kind)
+                            == Some(ComputedFieldValueKind::BooleanOccupancy) =>
                     {
                         "sampled occupancy"
                     }
@@ -617,14 +619,12 @@ fn computed_choices(
             if definition.kind != usf_core::definition::FieldDefinitionKind::Computed {
                 return None;
             }
-            let provider = if definition.value_type == std::any::type_name::<f64>()
-                || definition.value_type == std::any::type_name::<bool>()
+            let provider = match provider_config::computed_field_value_kind(&definition.value_type)?
             {
-                ProviderId::ComputedScalars
-            } else if definition.value_type.ends_with("Vec3") {
-                ProviderId::ComputedVectors
-            } else {
-                return None;
+                ComputedFieldValueKind::Vector3 => ProviderId::ComputedVectors,
+                ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
+                    ProviderId::ComputedScalars
+                }
             };
             Some((definition.id.as_str(), provider))
         })

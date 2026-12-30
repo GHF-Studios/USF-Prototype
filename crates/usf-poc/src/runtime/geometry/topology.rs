@@ -4,7 +4,7 @@ use super::*;
 /// View-resident surface patches live separately and never enter this registry.
 #[derive(Clone, Debug)]
 pub(super) struct CubeRuntimeTopology {
-    charts: BTreeMap<SpatialChartId, CubeChartDefinition>,
+    charts: BTreeMap<SpatialChartId, RuntimeCubeChart>,
     chart_by_realization: BTreeMap<RealizationId, SpatialChartId>,
     next_realization_id: u64,
 }
@@ -17,13 +17,13 @@ pub(super) struct CubeChartIds {
 }
 
 impl CubeChartIds {
-    pub fn after(chart: SpatialChartId) -> Self {
+    pub(super) fn after(chart: SpatialChartId) -> Self {
         Self {
             next: chart.get().checked_add(1),
         }
     }
 
-    pub fn allocate(&mut self) -> Result<SpatialChartId, RuntimeError> {
+    pub(super) fn allocate(&mut self) -> Result<SpatialChartId, RuntimeError> {
         let id = self
             .next
             .ok_or_else(|| RuntimeError("spatial chart ID space exhausted".into()))?;
@@ -33,35 +33,35 @@ impl CubeChartIds {
 }
 
 impl CubeRuntimeTopology {
-    pub fn from_definition(definition: &CubeContent) -> Self {
+    pub(super) fn from_content(content: &CubeContent) -> Self {
         Self {
             charts: BTreeMap::from([(
-                definition.root.procedure.chart_id,
-                CubeChartDefinition {
-                    id: definition.root.procedure.chart_id,
-                    scale: definition.root.scale,
-                    name: definition.root.name.clone(),
-                    local_center: definition.root.procedure.center,
-                    local_half_extent: definition.root.procedure.half_extent,
+                content.root.procedure.chart_id,
+                RuntimeCubeChart {
+                    id: content.root.procedure.chart_id,
+                    scale: content.root.scale,
+                    name: content.root.name.clone(),
+                    local_center: content.root.procedure.center,
+                    local_half_extent: content.root.procedure.half_extent,
                 },
             )]),
             chart_by_realization: BTreeMap::from([(
-                definition.root.id,
-                definition.root.procedure.chart_id,
+                content.root.id,
+                content.root.procedure.chart_id,
             )]),
-            next_realization_id: definition.root.id.get().saturating_add(1),
+            next_realization_id: content.root.id.get().saturating_add(1),
         }
     }
 
-    pub fn chart_definitions(&self) -> impl Iterator<Item = &CubeChartDefinition> {
+    pub(super) fn charts(&self) -> impl Iterator<Item = &RuntimeCubeChart> {
         self.charts.values()
     }
 
-    pub fn chart_scale(&self, chart: SpatialChartId) -> Option<PocScale> {
+    pub(super) fn chart_scale(&self, chart: SpatialChartId) -> Option<PocScale> {
         self.charts.get(&chart).map(|definition| definition.scale)
     }
 
-    pub fn allocate_realization_id(&mut self) -> Result<RealizationId, RuntimeError> {
+    pub(super) fn allocate_realization_id(&mut self) -> Result<RealizationId, RuntimeError> {
         let id = RealizationId::new(self.next_realization_id);
         self.next_realization_id = self
             .next_realization_id
@@ -70,16 +70,16 @@ impl CubeRuntimeTopology {
         Ok(id)
     }
 
-    pub fn register_realization_chart(
+    pub(super) fn register_realization_chart(
         &mut self,
         realization: RealizationId,
-        chart: CubeChartDefinition,
+        chart: RuntimeCubeChart,
     ) {
         self.chart_by_realization.insert(realization, chart.id);
         self.charts.insert(chart.id, chart);
     }
 
-    pub fn remove_realizations(&mut self, removed: &BTreeSet<RealizationId>) {
+    pub(super) fn remove_realizations(&mut self, removed: &BTreeSet<RealizationId>) {
         for id in removed {
             if let Some(chart) = self.chart_by_realization.remove(id) {
                 self.charts.remove(&chart);

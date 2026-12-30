@@ -48,7 +48,6 @@ use usf_ecs::{
 use crate::usf_content::{
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
-    geometry::cube_chart::CubeChartDefinition,
     phenomena::cube::{
         self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
         RealizationSubject,
@@ -57,6 +56,17 @@ use crate::usf_content::{
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
 };
+
+/// Runtime chart record derived from accepted geometry realizations. It is
+/// registry state, not an independently authored geometry definition.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct RuntimeCubeChart {
+    id: SpatialChartId,
+    scale: PocScale,
+    name: String,
+    local_center: [f64; 3],
+    local_half_extent: [f64; 3],
+}
 
 struct RealizationAddition {
     phenomenon: PhenomenonId,

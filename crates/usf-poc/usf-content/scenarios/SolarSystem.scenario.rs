@@ -3,12 +3,15 @@ use crate::{
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         fields::mass::MassContribution,
+        gravity::{
+            PocClassifiers, PocFields, PocGravityKernels, PocGravityScaleContent, PocPhenomena,
+            PocSemanticStates, SphericalMassCreation,
+        },
         gravity_model::GravitySettings,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            POC_SCALE, PocClassifiers, PocContent, PocFields, PocGravityKernels,
-            PocGravityScaleContent, PocPhenomena, PocScaleDomain, PocSemanticStates,
-            PocUniverseDefinition, PocUniverseError, ScaleSpacetime, SphericalMassCreation,
+            PocContent, PocScaleDomain, PocUniverseDefinition, PocUniverseError, ScaleSpacetime,
+            POC_SCALE,
         },
     },
 };

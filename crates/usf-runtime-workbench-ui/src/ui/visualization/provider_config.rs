@@ -4,6 +4,25 @@ use super::{DatasetKind, FieldSamplingLayout, SamplingPlane};
 use crate::runtime::{FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot};
 use eframe::egui;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ComputedFieldValueKind {
+    Vector3,
+    Scalar,
+    BooleanOccupancy,
+}
+
+pub(crate) fn computed_field_value_kind(value_type: &str) -> Option<ComputedFieldValueKind> {
+    if value_type.ends_with("Vec3") {
+        Some(ComputedFieldValueKind::Vector3)
+    } else if value_type == std::any::type_name::<f64>() {
+        Some(ComputedFieldValueKind::Scalar)
+    } else if value_type == std::any::type_name::<bool>() {
+        Some(ComputedFieldValueKind::BooleanOccupancy)
+    } else {
+        None
+    }
+}
+
 pub fn coordinate_frame_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
     vec![("World grid".into(), ProviderRequest::CoordinateFrame)]
 }
@@ -97,22 +116,19 @@ pub fn default_request(id: ProviderId, snapshot: &UniverseSnapshot) -> Option<Pr
 
 pub fn field_request(field: &FieldSnapshot) -> Option<ProviderRequest> {
     let sampling = FieldSamplingLayout::default();
-    if field.value_type.ends_with("Vec3") {
-        Some(ProviderRequest::ComputedVectors {
+    match computed_field_value_kind(&field.value_type)? {
+        ComputedFieldValueKind::Vector3 => Some(ProviderRequest::ComputedVectors {
             field_id: field.id.clone(),
             address: None,
             sampling,
-        })
-    } else if field.value_type == std::any::type_name::<f64>()
-        || field.value_type == std::any::type_name::<bool>()
-    {
-        Some(ProviderRequest::ComputedScalars {
-            field_id: field.id.clone(),
-            address: None,
-            sampling,
-        })
-    } else {
-        None
+        }),
+        ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
+            Some(ProviderRequest::ComputedScalars {
+                field_id: field.id.clone(),
+                address: None,
+                sampling,
+            })
+        }
     }
 }
 
@@ -240,14 +256,16 @@ fn draw_computed_field(
         .fields
         .iter()
         .filter(|field| seen.insert(field.id.clone()))
-        .filter(|field| match kind {
-            DatasetKind::WorldVectors => field.value_type.ends_with("Vec3"),
-            DatasetKind::WorldScalars => {
-                field.value_type == std::any::type_name::<f64>()
-                    || field.value_type == std::any::type_name::<bool>()
-            }
-            _ => false,
-        })
+        .filter(
+            |field| match (kind, computed_field_value_kind(&field.value_type)) {
+                (DatasetKind::WorldVectors, Some(ComputedFieldValueKind::Vector3)) => true,
+                (
+                    DatasetKind::WorldScalars,
+                    Some(ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy),
+                ) => true,
+                _ => false,
+            },
+        )
         .collect();
     if fields.is_empty() {
         ui.weak("No compatible computed Field is available.");
@@ -393,7 +411,9 @@ pub fn source_label(request: &ProviderRequest, snapshot: &UniverseSnapshot) -> S
             .iter()
             .find(|field| field.id == *field_id)
             .map(|field| {
-                if field.value_type == std::any::type_name::<bool>() {
+                if computed_field_value_kind(&field.value_type)
+                    == Some(ComputedFieldValueKind::BooleanOccupancy)
+                {
                     format!("{} · sampled occupancy", field.name)
                 } else {
                     field.name.clone()

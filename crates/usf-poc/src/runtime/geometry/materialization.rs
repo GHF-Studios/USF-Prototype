@@ -148,7 +148,7 @@ impl PocUniverseState {
                 .expect("cube app installs runtime topology")
                 .register_realization_chart(
                     addition.realization,
-                    CubeChartDefinition {
+                    RuntimeCubeChart {
                         id: addition.chart_id,
                         scale: addition.scale,
                         name: addition.name.clone(),

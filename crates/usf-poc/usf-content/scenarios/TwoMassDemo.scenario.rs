@@ -4,13 +4,16 @@ use crate::{
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::MassContribution,
+        gravity::{
+            PocClassifiers, PocFields, PocGravityKernels, PocGravityScaleContent, PocPhenomena,
+            PocSemanticStates, SphericalMassCreation,
+        },
         gravity_model::GravitySettings,
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            POC_SCALE, PocClassifiers, PocContent, PocFields, PocGravityKernels,
-            PocGravityScaleContent, PocPhenomena, PocScaleDomain, PocSemanticStates,
-            PocUniverseDefinition, PocUniverseError, ScaleSpacetime, SphericalMassCreation,
+            PocContent, PocScaleDomain, PocUniverseDefinition, PocUniverseError, ScaleSpacetime,
+            POC_SCALE,
         },
     },
 };

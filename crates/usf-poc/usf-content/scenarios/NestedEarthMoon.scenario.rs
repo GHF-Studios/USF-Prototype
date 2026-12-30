@@ -4,18 +4,21 @@ use crate::{
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
         fields::mass::MassContribution,
+        gravity::{
+            PocClassifiers, PocFields, PocGravityKernels, PocGravityScaleContent, PocPhenomena,
+            PocSemanticStates, SphericalMassCreation,
+        },
         gravity_model::GravitySettings,
         phenomena::point_mass::PhenomenonId,
         semantic_states::orbit::OrbitalClassification,
         universes::poc::{
-            PocClassifiers, PocContent, PocFields, PocGravityKernels, PocGravityScaleContent,
-            PocPhenomena, PocScale, PocScaleDomain, PocSemanticStates, PocUniverseDefinition,
-            PocUniverseError, ScaleSpacetime, SphericalMassCreation,
+            PocContent, PocScale, PocScaleDomain, PocUniverseDefinition, PocUniverseError,
+            ScaleSpacetime,
         },
     },
 };
 
-use super::solar_system::{AU_KM, BODIES, SOLAR_G_AU3_PER_DAY2, SOLAR_GM_KM3_PER_S2};
+use super::solar_system::{AU_KM, BODIES, SOLAR_GM_KM3_PER_S2, SOLAR_G_AU3_PER_DAY2};
 
 const PARENT: PocScale = PocScale::new(1);
 const EARTH_MOON: PocScale = PocScale::new(0);

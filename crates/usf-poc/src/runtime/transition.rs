@@ -6,13 +6,13 @@ use crate::{
     usf_content::{
         classifiers::mass::MassClassifier,
         fields::mass::MassContribution,
+        gravity::PocGravityKernels,
         gravity_model::GravitySettings,
         phenomena::point_mass::PointMassBody,
         semantic_states::{
             orbit::OrbitalSemanticStateInstance,
             spherical_mass::{self, SphericalMass, SphericalMassSemanticState},
         },
-        universes::poc::{PocGravityKernels, PocUniverseDefinition},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,13 +22,13 @@ use usf_core::{classifier::Classifier, field::FieldId, phenomenon::PhenomenonId}
 mod fields;
 
 pub(crate) use fields::{
-    PreparedFieldInstances, RelatedScaleGravityInput, prepare_related_scale_environment,
-    prepare_scale_field_instances,
+    prepare_related_scale_environment, prepare_scale_field_instances, PreparedFieldInstances,
+    RelatedScaleGravityInput,
 };
 
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]
-pub struct PocTransitionState {
+pub(crate) struct PocTransitionState {
     coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
     settings: GravitySettings,
@@ -37,18 +37,18 @@ pub struct PocTransitionState {
 }
 
 /// A prepared POC transition awaiting destination preflight and publication.
-pub struct PreparedPocTransition {
-    pub mass_changes: Vec<MassParticipantChange>,
-    pub semantic_state: OrbitalSemanticStateInstance,
-    pub coordinator: OrbitalCoordinator,
+pub(crate) struct PreparedPocTransition {
+    pub(crate) mass_changes: Vec<MassParticipantChange>,
+    pub(crate) semantic_state: OrbitalSemanticStateInstance,
+    pub(crate) coordinator: OrbitalCoordinator,
     mass_classifier: MassClassifier,
-    pub masses: Vec<PointMassBody>,
+    pub(crate) masses: Vec<PointMassBody>,
 }
 
 /// A POC-authored accepted change to one logical mass participant and the
 /// corresponding Mass Field procedure. The two values are prepared together.
 #[derive(Clone, Debug, PartialEq)]
-pub enum MassParticipantChange {
+pub(crate) enum MassParticipantChange {
     Upsert {
         semantic_state: SphericalMassSemanticState,
         procedure: MassContribution,
@@ -127,35 +127,19 @@ impl PreparedPocTransition {
 }
 
 impl PocTransitionState {
-    pub fn new(
-        definition: &PocUniverseDefinition,
-        scale: crate::usf_content::universes::poc::PocScale,
+    pub(crate) fn new(
+        content: &crate::usf_content::gravity::PocGravityScaleContent,
+        local_time_at_epoch: f64,
     ) -> Self {
-        let content = definition
-            .scale_content(scale)
-            .expect("POC scale domain exists");
         let kernels = content.kernels;
         let mut coordinator = OrbitalCoordinator::new(content.classifiers.orbital, kernels);
-        coordinator.provenance.simulation_time = definition
-            .scale_domain(scale)
-            .expect("gravity content has a shared scale domain")
-            .spacetime
-            .local_time(0.0)
-            .expect("validated POC clock maps canonical epoch zero");
+        coordinator.provenance.simulation_time = local_time_at_epoch;
         Self {
             coordinator,
             mass_classifier: content.classifiers.mass.clone(),
-            settings: definition.settings_at(scale),
-            mass_baseline_density: definition
-                .scale_content(scale)
-                .expect("POC scale domain exists")
-                .fields
-                .mass_baseline_density,
-            gravity_baseline_acceleration: definition
-                .scale_content(scale)
-                .expect("POC scale domain exists")
-                .fields
-                .gravity_baseline_acceleration,
+            settings: content.gravity,
+            mass_baseline_density: content.fields.mass_baseline_density,
+            gravity_baseline_acceleration: content.fields.gravity_baseline_acceleration,
         }
     }
 
@@ -177,7 +161,7 @@ impl PocTransitionState {
             .collect()
     }
 
-    pub fn coordinator(&self) -> &OrbitalCoordinator {
+    pub(crate) fn coordinator(&self) -> &OrbitalCoordinator {
         &self.coordinator
     }
 
@@ -231,7 +215,7 @@ impl PocTransitionState {
     /// Resolve a Phenomenon edit by producing a candidate semantic state and
     /// matching Field procedures. The transition still publishes all affected
     /// accepted Semantic State and Phenomenon state together.
-    pub fn prepare_mass_edit(
+    pub(crate) fn prepare_mass_edit(
         &self,
         current_masses: &[PointMassBody],
         current_semantic_state: &OrbitalSemanticStateInstance,
@@ -309,15 +293,15 @@ impl PocTransitionState {
         )
     }
 
-    pub const fn settings(&self) -> GravitySettings {
+    pub(crate) const fn settings(&self) -> GravitySettings {
         self.settings
     }
 
-    pub const fn mass_baseline_density(&self) -> f64 {
+    pub(crate) const fn mass_baseline_density(&self) -> f64 {
         self.mass_baseline_density
     }
 
-    pub const fn gravity_baseline_acceleration(&self) -> crate::math::Vec3 {
+    pub(crate) const fn gravity_baseline_acceleration(&self) -> crate::math::Vec3 {
         self.gravity_baseline_acceleration
     }
 }
@@ -392,14 +376,7 @@ fn classify_body(
     body: &PointMassBody,
     classifier: &mut MassClassifier,
 ) -> Result<(MassContribution, SphericalMass), OrbitalTransitionError> {
-    let state = *body.state();
-    let procedure = MassContribution {
-        identity: body.id(),
-        position: state.position,
-        velocity: state.velocity,
-        radius: state.radius,
-        average_density: state.average_density,
-    };
+    let procedure = MassContribution::from_spherical_mass(body.id(), body.state());
     let classified = classifier
         .classify(&procedure)
         .ok_or(OrbitalTransitionError::Gravity(

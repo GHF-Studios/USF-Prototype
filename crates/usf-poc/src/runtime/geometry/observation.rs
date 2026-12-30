@@ -336,7 +336,7 @@ pub(crate) fn append(
     snapshot.spatial_geometry.extend(geometry);
     snapshot.spatial_charts.extend(
         topology
-            .chart_definitions()
+            .charts()
             .map(|chart| usf_core::runtime::SpatialChartSnapshot {
                 id: chart.id,
                 scale: chart.scale.label().to_string(),

@@ -53,7 +53,7 @@ impl GravityKernel {
         settings: GravitySettings,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = MassField::instance(0.0, mass_procedures_from_bodies(sources))?;
+        let mass = MassField::instance(0.0, mass_procedures_from_semantics(sources))?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -81,7 +81,7 @@ impl GravityKernel {
         gravitational_constant: f64,
         baseline_acceleration: Vec3,
     ) -> Result<FieldInstance<GravitationalField>, GravityError> {
-        let mass = MassField::instance(0.0, mass_procedures_from_bodies(sources))?;
+        let mass = MassField::instance(0.0, mass_procedures_from_semantics(sources))?;
         self.evaluate(&GravityFieldInputs {
             mass: &mass,
             baseline_acceleration,
@@ -94,19 +94,10 @@ impl GravityKernel {
 
 /// Express accepted PointMass state as the corresponding authored Mass Field
 /// procedures at the Gravity Kernel input boundary.
-pub(crate) fn mass_procedures_from_bodies(bodies: &[PointMassBody]) -> Vec<MassContribution> {
-    bodies
+pub(crate) fn mass_procedures_from_semantics(masses: &[PointMassBody]) -> Vec<MassContribution> {
+    masses
         .iter()
-        .map(|body| {
-            let state = body.state();
-            MassContribution {
-                identity: body.id(),
-                position: state.position,
-                velocity: state.velocity,
-                radius: state.radius,
-                average_density: state.average_density,
-            }
-        })
+        .map(|body| MassContribution::from_spherical_mass(body.id(), body.state()))
         .collect()
 }
 

@@ -2,34 +2,34 @@ use super::*;
 
 pub(crate) fn install(
     world: &mut usf_ecs::WorldMut<'_>,
-    definition: &CubeContent,
+    content: &CubeContent,
     scales: &[PocScaleDomain],
 ) {
-    world.insert_resource(CubeRuntimeTopology::from_definition(definition));
-    world.insert_resource(CubeChartIds::after(definition.root.procedure.chart_id));
+    world.insert_resource(CubeRuntimeTopology::from_content(content));
+    world.insert_resource(CubeChartIds::after(content.root.procedure.chart_id));
     world.insert_resource(surface_chunks::CubeSurfaceResidency::default());
 
     let (realization, state, name, mesh) = prepare_cube_realization(
-        definition.root.id,
-        definition.root.scale,
-        definition.root.name.clone(),
-        definition.root.phenomenon,
-        definition.classifier,
-        &definition.root.procedure,
+        content.root.id,
+        content.root.scale,
+        content.root.name.clone(),
+        content.root.phenomenon,
+        content.classifier,
+        &content.root.procedure,
     );
     world.spawn((
-        Phenomenon::<Cube>::new(definition.root.phenomenon),
-        CubeName(definition.root.name.clone()),
+        Phenomenon::<Cube>::new(content.root.phenomenon),
+        CubeName(content.root.name.clone()),
     ));
     world.spawn((realization, name, mesh));
     world.spawn((
-        RealizationSubject(definition.root.id),
+        RealizationSubject(content.root.id),
         AcceptedSemanticState::new(state),
     ));
 
     for scale in scales {
-        let procedures = if scale.scale == definition.root.scale {
-            vec![definition.root.procedure.clone()]
+        let procedures = if scale.scale == content.root.scale {
+            vec![content.root.procedure.clone()]
         } else {
             Vec::new()
         };

@@ -2,6 +2,12 @@
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
+## Content/runtime boundary cleanup (30 December 2026)
+
+The POC's gravity-scale authoring bucket now lives in `usf-content/Gravity.content.rs`, separate from the Universe composition definition. The Cube scenario composes its own `PocUniverseDefinition` from its authored scenario module; the scenario catalog only selects it. The runtime chart record is derived from accepted geometry, so it lives in runtime integration as `RuntimeCubeChart`, not in the authored geometry inventory as a definition. Transition construction now receives the specific scale-content bucket and its already-validated local epoch, not the whole Universe definition. Semantic State to Mass Field procedure projection has one named POC content mapping; this documents the existing synchronization path and does not settle more general Field/Semantic-State lifecycle or authority.
+
+These are ownership and duplication corrections only. They do not prove generic mechanism composition, independent gravity evolution, or the end-to-end cube traversal gate. Workspace compilation is the validation bar for this slice; no test suite expansion is intended.
+
 ## Active branch acceptance correction — one cosmic cube, S+35 through S-35 (30 December 2026)
 
 The owner clarified that the current branch's multiscale coherence gate is not a broad collection of scenarios. It is one static, non-fractal geometric cube authored at S+35, then navigated by semantic zoom through bounded local charts to S-35. The finer views must reveal linked regions of the same represented geometry, with real partitioning and nested stencil/depth apertures; merely declaring scale charts or repeating copies does not pass. Every intermediate scale must be connected, and a pass-through generation step is acceptable where that scale adds no detail. Keep host tick cadence unchanged; gravity, orbits and fractal repetition are not prerequisites for this proof.

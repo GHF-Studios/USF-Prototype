@@ -12,7 +12,8 @@
 
 The current multiscale branch is not coherent enough to call complete until this deliberately simple case works end to end. The acceptance object is **one static, non-fractal geometric cube authored at S+35**, navigable by semantic zoom through bounded local charts to S-35. This is the proof gate for the current feature branch; other scenarios and mechanisms are supporting material, not substitutes for it.
 
-- [x] Start with one cube at S+35 and no separately authored finer-scale clones. Its represented extent remains the same cube as the observer enters finer regions; refinement reveals bounded parts of that geometry and may add only content-defined detail. Source now has one canonical root; interactively following its extent remains unverified.
+- [x] Start with one cube at S+35 and no separately authored finer-scale clones. Source has one canonical root and no finer-scale clones.
+- [ ] Preserve that same represented extent while the observer enters finer regions; refinement reveals bounded parts of that geometry and may add only content-defined detail. The source has chart mappings and patches, but interactive continuity remains unverified.
 - [x] Establish declared scale ancestry at every intervening integer scale through S-35. Resident chart mappings are created one adjacent level at a time along the demanded view path. This does not yet create a full pass-through world-generation chain.
 - [x] Apply one chart mapping to both geometry and the full perspective observer frame. Navigation now retains transformed camera roll as well as position, heading, and boom; interactive continuity still needs verification.
 - [x] Keep canonical realization charts and temporary patch charts in one collision-free ID namespace. `CubeChartIds` is monotonic across view-residency eviction; patch IDs cannot collide with later realization allocation.

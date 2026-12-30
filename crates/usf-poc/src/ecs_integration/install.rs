@@ -2,13 +2,13 @@
 
 use usf_ecs::semantic::UniverseComposition;
 use usf_ecs::{
-    WorldMut,
     semantic::{AcceptedSemanticState, FieldRepresentation},
+    WorldMut,
 };
 
 use crate::{
     runtime::transition::{
-        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
+        prepare_scale_field_instances, PocTransitionState, RelatedScaleGravityInput,
     },
     usf_content::{
         phenomena::point_mass::PointMass,
@@ -60,7 +60,14 @@ pub(crate) fn install(
         let procedures = procedures_by_scale
             .get(&scale)
             .expect("every declared scale has an authored procedure set");
-        let mut transition = PocTransitionState::new(definition, scale);
+        let scale_domain = definition
+            .scale_domain(scale)
+            .expect("gravity content has a shared scale domain");
+        let local_time_at_epoch = scale_domain
+            .spacetime
+            .local_time(0.0)
+            .expect("validated POC clock maps canonical epoch zero");
+        let mut transition = PocTransitionState::new(content, local_time_at_epoch);
         let initial_model = transition.coordinator().active_model();
         let mass_states = transition
             .classify_initial_procedures(procedures)

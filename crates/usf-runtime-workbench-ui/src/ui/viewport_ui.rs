@@ -258,8 +258,8 @@ fn draw_scale_context_hud(
             .chart_anchor
             .and_then(|anchor| crate::ui::scale_navigation::chart_scale(snapshot, anchor));
         let label = active_scale.map_or_else(
-            || "All scales".to_owned(),
-            |scale| format!("All scales · observing S{scale}"),
+            || "Composite view".to_owned(),
+            |scale| format!("Composite · anchor S{scale}"),
         );
         painter.text(
             rect.left_top() + Vec2::new(12.0, 28.0),

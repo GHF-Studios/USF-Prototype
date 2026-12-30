@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 use commands::apply as apply_command;
 use usf_app::{App, Update};
-use usf_core::{UniverseDefinition, UniverseState};
 use usf_core::{
     definition::DefinitionInventory,
     runtime::{
@@ -10,6 +9,7 @@ use usf_core::{
         RuntimeCommandOutcome, RuntimeError, ScaleSelection, UniverseSnapshot,
     },
 };
+use usf_core::{UniverseDefinition, UniverseState};
 use usf_ecs::semantic::UniverseComposition;
 
 #[path = "commands.rs"]

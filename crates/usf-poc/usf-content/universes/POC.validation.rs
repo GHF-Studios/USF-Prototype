@@ -1,8 +1,9 @@
 use super::{
-    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE, PocContent, PocGravityScaleContent, PocScale,
-    PocUniverseError, relative_balance_error,
+    relative_balance_error, PocContent, PocScale, PocUniverseError,
+    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE,
 };
 use crate::math::Vec3;
+use crate::usf_content::gravity::PocGravityScaleContent;
 use crate::usf_content::{
     fields::mass::MassField, gravity_model::GravityError, kernels::gravity,
     semantic_states::orbit::OrbitalClassification,
@@ -97,7 +98,9 @@ pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(),
             .validate(&content.scale_domains)
             .map_err(PocUniverseError::InvalidGeometry)?;
         if !phenomenon_ids.insert(geometry.root.phenomenon) {
-            return Err(PocUniverseError::DuplicatePhenomenonId(geometry.root.phenomenon));
+            return Err(PocUniverseError::DuplicatePhenomenonId(
+                geometry.root.phenomenon,
+            ));
         }
     }
     for domain in &content.scale_domains {
@@ -328,15 +331,11 @@ fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUni
         }
     }
 
-    let mass_field = MassField::with_baseline(
+    let mass = MassField::instance(
         content.fields.mass_baseline_density,
         mass_procedures.clone(),
     )
     .map_err(|error| PocUniverseError::InvalidFieldConfiguration(error.into()))?;
-    let mass = usf_core::field::FieldInstance::new(
-        usf_core::field::FieldId::new(MassField::DEFINITION_ID),
-        mass_field,
-    );
     let mut gravity_kernel = content.kernels.derive_field;
     let gravity_field = gravity_kernel
         .evaluate(&gravity::GravityFieldInputs {

@@ -167,10 +167,13 @@ impl ScalesPage {
                     } else {
                         crate::ui::inspector::section(
                             ui,
-                            format!("Universe · {} scales", snapshot.scales.len()),
+                            format!("{} declared scale domains", snapshot.scales.len()),
                             false,
                             |ui| {
-                                ui.label(format!("{} Field collections", snapshot.fields.len()));
+                                ui.label(format!(
+                                    "{} Field collections in snapshot",
+                                    snapshot.fields.len()
+                                ));
                             },
                         );
                     }
