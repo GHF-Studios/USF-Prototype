@@ -1,8 +1,8 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::{
-    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
-    translate_camera_rig, ViewMode, ViewState,
+    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
+    screen_delta_to_world, translate_camera_rig,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -77,11 +77,12 @@ pub fn handle_wheel_zoom(
         return;
     }
     let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
-    if !scroll_y.is_finite() || scroll_y == 0.0 {
+    if !scroll_y.is_finite() {
         return;
     }
-    if scroll_y.is_finite() {
-        advance_composite_detail(view, snapshot, f64::from(scroll_y));
+    advance_composite_detail(view, snapshot, f64::from(scroll_y));
+    if scroll_y == 0.0 {
+        return;
     }
     let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
         .exp()
@@ -119,7 +120,12 @@ fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, s
         let toward_finer = view.composite_scale_scroll > 0.0;
         let Some(active_scale) = crate::ui::scale_navigation::step(view, snapshot, toward_finer)
         else {
-            view.composite_scale_scroll = 0.0;
+            // A prior step can change the anchor before the POC has serviced
+            // that chart's next aperture. Preserve remaining wheel movement;
+            // the next frame retries it against the newly observed mapping.
+            if !waiting_for_composite_mapping(view, snapshot, toward_finer) {
+                view.composite_scale_scroll = 0.0;
+            }
             break;
         };
         view.composite_scale_floor = Some(active_scale);
@@ -129,6 +135,43 @@ fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, s
             SCALE_SCROLL_STEP
         };
     }
+}
+
+fn waiting_for_composite_mapping(
+    view: &ViewState,
+    snapshot: &UniverseSnapshot,
+    toward_finer: bool,
+) -> bool {
+    let Some(anchor) = view.chart_anchor else {
+        return false;
+    };
+    let Some(current) = crate::ui::scale_navigation::chart_scale(snapshot, anchor)
+        .and_then(|scale| crate::ui::scale_navigation::parse_scale_label(&scale))
+    else {
+        return false;
+    };
+    let has_next_scale = snapshot.scales.iter().any(|scale| {
+        crate::ui::scale_navigation::parse_scale_label(scale).is_some_and(|scale| {
+            if toward_finer {
+                scale < current
+            } else {
+                scale > current
+            }
+        })
+    });
+    has_next_scale
+        && !snapshot.spatial_chart_mappings.iter().any(|mapping| {
+            mapping.target == anchor
+                && crate::ui::scale_navigation::chart_scale(snapshot, mapping.source)
+                    .and_then(|scale| crate::ui::scale_navigation::parse_scale_label(&scale))
+                    .is_some_and(|scale| {
+                        if toward_finer {
+                            scale < current
+                        } else {
+                            scale > current
+                        }
+                    })
+        })
 }
 
 /// Z over a viewport toggles native cursor lock and fly navigation. Escape or

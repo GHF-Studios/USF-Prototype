@@ -11,6 +11,15 @@ follow. The POC now keeps one adjacent finer aperture/mapping ready below the
 displayed floor. It still services one level at a time, retains the active
 ancestor chain, and writes only the presentation-residency resource; no
 simulation schedule or tick cadence changes.
+Below-floor patch geometry stays out of the observed render geometry until
+the user enters its scale; only its chart/mapping metadata is available to
+the navigation step.
+
+The viewport preserves excess composite wheel movement when one frame's
+snapshot does not yet contain the next mapping. It retries against the next
+observed frame after view servicing, and discards only movement at a declared
+scale boundary. Camera-distance zoom still responds only to the actual wheel
+event.
 
 This removes a source-level first-step dead end, not the acceptance gate. The
 full S+35→S-35 round trip, fine-scale geometry continuity, hidden ancestor
