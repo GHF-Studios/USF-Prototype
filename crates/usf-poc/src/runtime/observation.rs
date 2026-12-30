@@ -31,17 +31,17 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
             return snapshot;
         }
     }
+    let scale = selected_scale.expect("non-All POC observations resolve one authored scale");
     if state.definition.content().geometry.is_none() {
-        return gravity::snapshot(state, context);
+        return gravity::snapshot(state, scale);
     }
 
-    let scale = selected_scale.unwrap_or_else(|| state.definition.scale_domains()[0]);
     let has_gravity = state
         .definition
         .gravity_scale_domains()
         .any(|gravity_scale| gravity_scale == scale);
     let mut snapshot = if has_gravity {
-        gravity::snapshot(state, context)
+        gravity::snapshot(state, scale)
     } else {
         empty_scale_snapshot(state, scale)
     };

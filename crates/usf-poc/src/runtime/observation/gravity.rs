@@ -1,21 +1,15 @@
 //! Gravity-domain projection of accepted POC state into observation values.
 
 use std::collections::VecDeque;
-use usf_core::runtime::{
-    InspectableValue, MechanismStateSnapshot, ObservationContext, UniverseSnapshot,
-};
+use usf_core::runtime::{InspectableValue, MechanismStateSnapshot, UniverseSnapshot};
 
 use crate::orbit::OrbitalCoordinator;
 use crate::usf_content::classifiers::orbit::OrbitalClassifier;
 use crate::usf_content::universes::poc::PocScale;
 
-use super::{PocUniverseState, empty_scale_snapshot, fields, participants};
+use super::{empty_scale_snapshot, fields, participants, PocUniverseState};
 
-pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
-    let scale = state
-        .selected_scale(context)
-        .or_else(|| state.definition.gravity_scale_domains().next())
-        .unwrap_or_else(|| state.definition.scale_domains()[0]);
+pub(super) fn snapshot(state: &PocUniverseState, scale: PocScale) -> UniverseSnapshot {
     let mut snapshot = empty_scale_snapshot(state, scale);
     if let Some(status) = append_content(state, scale, &mut snapshot) {
         snapshot.status = status;

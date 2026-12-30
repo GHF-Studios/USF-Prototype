@@ -3685,7 +3685,9 @@ explicit address and a `Specific` selection ahead of that fallback. Also,
 `ScaleSelection::Specific` promises one exact label; the POC previously fell
 back to its first domain when the label was malformed or unavailable. Such a
 request now returns an empty snapshot with the requested label and an explicit
-status instead of unrelated state.
+status instead of unrelated state. The gravity projection now receives the
+resolved `PocScale` directly, so it cannot independently select a first-scale
+fallback behind the observation owner.
 
 View-only cube residency had the analogous stale-projection issue: a valid
 demand whose chart anchor was outside the resident cube ancestry left old
