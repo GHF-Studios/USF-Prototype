@@ -114,31 +114,7 @@ pub(super) fn prepare_group(
             }
         }
     }
-    let (
-        vertices,
-        triangle_count,
-        line_start,
-        line_count,
-        selected_line_start,
-        selected_line_count,
-        depth_scale,
-        log_depth_scale,
-        log_far_depth,
-        near,
-        far,
-        ortho_min_depth,
-        ortho_depth_span,
-    ) = prepare_vertices(group, &local_view, rect);
-    let own_depth = DepthEncoding {
-        perspective: local_view.mode == ViewMode::Perspective,
-        depth_scale,
-        log_depth_scale,
-        log_far_depth,
-        near,
-        far,
-        ortho_min: ortho_min_depth,
-        ortho_span: ortho_depth_span,
-    };
+    let prepared = prepare_vertices(group, &local_view, rect);
     if let Some(id) = group.chart_id {
         ancestors.push(id);
     }
@@ -189,7 +165,7 @@ pub(super) fn prepare_group(
                 *child_index,
                 group_tree,
                 Some(&local_view),
-                Some(own_depth),
+                Some(prepared.depth),
                 view,
                 anchored_views,
                 rect,
@@ -210,18 +186,18 @@ pub(super) fn prepare_group(
                 mapping,
                 parent_view.unwrap_or(view),
                 rect,
-                parent_depth.unwrap_or(own_depth),
+                parent_depth.unwrap_or(prepared.depth),
             )
         })
         .unwrap_or_default();
     PreparedGroup {
-        vertices,
-        triangle_count,
-        line_start,
-        line_count,
-        selected_line_start,
-        selected_line_count,
-        depth: own_depth,
+        vertices: prepared.vertices,
+        triangle_count: prepared.triangle_count,
+        line_start: prepared.line_start,
+        line_count: prepared.line_count,
+        selected_line_start: prepared.selected_line_start,
+        selected_line_count: prepared.selected_line_count,
+        depth: prepared.depth,
         aperture,
         children,
     }
@@ -532,25 +508,17 @@ fn group_bounds(group: &SurfaceGroup) -> Option<([f64; 3], [f64; 3])> {
     Some((center, half))
 }
 
-fn prepare_vertices(
-    group: &SurfaceGroup,
-    view: &ViewState,
-    rect: Rect,
-) -> (
-    Vec<f32>,
-    i32,
-    i32,
-    i32,
-    i32,
-    i32,
-    f64,
-    f32,
-    f32,
-    f64,
-    f64,
-    f64,
-    f64,
-) {
+struct PreparedGeometry {
+    vertices: Vec<f32>,
+    triangle_count: i32,
+    line_start: i32,
+    line_count: i32,
+    selected_line_start: i32,
+    selected_line_count: i32,
+    depth: DepthEncoding,
+}
+
+fn prepare_vertices(group: &SurfaceGroup, view: &ViewState, rect: Rect) -> PreparedGeometry {
     let perspective = view.mode == ViewMode::Perspective;
     let depths = group
         .triangles
@@ -669,21 +637,24 @@ fn prepare_vertices(
         packed.extend_from_slice(&vertex.color);
         packed.push(vertex.depth);
     }
-    (
-        packed,
+    PreparedGeometry {
+        depth: DepthEncoding {
+            perspective,
+            depth_scale,
+            log_depth_scale,
+            log_far_depth,
+            near,
+            far,
+            ortho_min,
+            ortho_span,
+        },
+        vertices: packed,
         triangle_count,
         line_start,
         line_count,
         selected_line_start,
         selected_line_count,
-        depth_scale,
-        log_depth_scale,
-        log_far_depth,
-        near,
-        far,
-        ortho_min,
-        ortho_span,
-    )
+    }
 }
 
 fn clip_polygon_to_depth(
@@ -823,18 +794,29 @@ fn aperture_vertices(
     let color = [1.0, 1.0, 1.0, 1.0];
     let mut packed = Vec::with_capacity(TRIANGLES.len() * 27);
     for triangle in TRIANGLES {
-        for corner in triangle {
-            let point = corners[corner];
-            let clip = world_to_clip(point, view, rect, near, far, depth.depth_scale)?;
-            packed.extend_from_slice(&clip);
-            packed.extend_from_slice(&color);
-            let point_depth = view_depth(point, view);
-            let encoded_depth = if view.mode == ViewMode::Perspective {
-                (point_depth.max(0.0) / depth.depth_scale) as f32
-            } else {
-                ((depth.ortho_min + depth.ortho_span - point_depth) / depth.ortho_span) as f32
-            };
-            packed.push(encoded_depth);
+        let points = triangle.map(|corner| corners[corner]);
+        let clipped = if depth.perspective {
+            clip_polygon_to_depth(&points, view, near, far)
+        } else {
+            points.to_vec()
+        };
+        if clipped.len() < 3 {
+            continue;
+        }
+        let first = clipped[0];
+        for index in 1..clipped.len() - 1 {
+            for point in [first, clipped[index], clipped[index + 1]] {
+                let clip = world_to_clip(point, view, rect, near, far, depth.depth_scale)?;
+                packed.extend_from_slice(&clip);
+                packed.extend_from_slice(&color);
+                let point_depth = view_depth(point, view);
+                let encoded_depth = if depth.perspective {
+                    (point_depth.max(0.0) / depth.depth_scale) as f32
+                } else {
+                    ((depth.ortho_min + depth.ortho_span - point_depth) / depth.ortho_span) as f32
+                };
+                packed.push(encoded_depth);
+            }
         }
     }
     Some(packed)

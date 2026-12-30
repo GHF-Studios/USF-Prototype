@@ -21,10 +21,7 @@ use usf_core::{classifier::Classifier, field::FieldId, phenomenon::PhenomenonId}
 #[path = "transition_fields.rs"]
 mod fields;
 
-pub(crate) use fields::{
-    PreparedFieldInstances, RelatedScaleGravityInput, prepare_related_scale_environment,
-    prepare_scale_field_instances,
-};
+pub(crate) use fields::{PreparedFieldInstances, prepare_scale_field_instances};
 
 /// Stateful POC mechanisms and update bookkeeping.
 #[derive(Clone)]

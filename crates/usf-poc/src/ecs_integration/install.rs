@@ -7,10 +7,9 @@ use usf_ecs::{
 };
 
 use crate::{
-    runtime::transition::{
-        PocTransitionState, RelatedScaleGravityInput, prepare_scale_field_instances,
-    },
+    runtime::transition::{PocTransitionState, prepare_scale_field_instances},
     usf_content::{
+        gravity::RelatedScaleGravityInput,
         phenomena::point_mass::PointMass,
         universes::poc::{PocScale, PocScaleMembership, PocUniverseDefinition, PocUniverseError},
     },

@@ -11,7 +11,7 @@ use usf_ecs::{
 use crate::{
     runtime::transition::{
         MassParticipantChange, PreparedFieldInstances, PreparedPocTransition,
-        RelatedScaleGravityInput, prepare_scale_field_instances,
+        prepare_scale_field_instances,
     },
     transition_error::OrbitalTransitionError,
     usf_content::{
@@ -19,6 +19,7 @@ use crate::{
             gravity::GravitationalField,
             mass::{MassContribution, MassField},
         },
+        gravity::RelatedScaleGravityInput,
         phenomena::point_mass::{AverageDensity, PointMass, Position, SphericalExtent, Velocity},
         semantic_states::{
             orbit::{OrbitalClassification, OrbitalClassificationSubject},

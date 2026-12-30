@@ -7,30 +7,10 @@ use crate::{
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
-        gravity::{
-            PocGravityKernels, prepare_related_scale_environment as prepare_content_environment,
-            prepare_scale_fields,
-        },
+        gravity::{PocGravityKernels, prepare_scale_fields},
         gravity_model::{GravityError, GravitySettings},
-        kernels::scale_gravity::ScaleGravityEnvironment,
     },
 };
-
-pub(crate) fn prepare_related_scale_environment(
-    kernels: PocGravityKernels,
-    input: RelatedScaleGravityInput<'_>,
-    detail_procedures: &[MassContribution],
-    settings: GravitySettings,
-    authored_baseline: Vec3,
-) -> Result<ScaleGravityEnvironment, GravityError> {
-    prepare_content_environment(
-        kernels,
-        input,
-        detail_procedures,
-        settings,
-        authored_baseline,
-    )
-}
 
 pub(crate) fn prepare_scale_field_instances(
     kernels: PocGravityKernels,

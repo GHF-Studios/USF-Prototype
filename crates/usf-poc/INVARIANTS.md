@@ -232,6 +232,10 @@ universal policies imposed by USF Core or USF ECS.
   Empty synthetic ancestor charts are valid in the current residency path, so
   returning early for an empty parent leaves depth values from one local chart
   in the shared attachment and lets them incorrectly depth-test another chart.
+- Perspective aperture-mask triangles are clipped against the same near/far
+  interval used for depth-surface triangles before projection. A mapped box
+  crossing either plane remains partially visible; one out-of-range corner
+  must not discard the entire aperture and its child chart.
 - Canonical realization charts and temporary surface-patch charts share one
   monotonically allocated POC chart-ID space. Evicting a view patch does not
   recycle its ID. A patch's local mesh and chart bounds are derived from the

@@ -10,7 +10,6 @@ use crate::{
         },
         transition::{
             PocTransitionState, PreparedFieldInstances, PreparedPocTransition,
-            RelatedScaleGravityInput, prepare_related_scale_environment,
             prepare_scale_field_instances,
         },
     },
@@ -18,6 +17,7 @@ use crate::{
     usf_content::universes::poc::{PocScale, ScaleSpacetime},
     usf_content::{fields::mass::MassContribution, phenomena::point_mass::PointMassBody},
     usf_content::{
+        gravity::{RelatedScaleGravityInput, prepare_related_scale_environment},
         relations::gravity_scale::PocGravityScaleRelation,
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -146,27 +146,25 @@ pub(crate) fn prepare(
             } else {
                 None
             };
-            let mut prepared = if let Some(environment) = &environment {
-                working.prepare_step_with_environment(
-                    &masses,
-                    &procedures,
-                    &semantic,
-                    &environment.sources,
-                    &environment.procedures,
-                    environment.baseline_acceleration,
-                    local_dt,
-                )?
-            } else {
-                working.prepare_step_with_environment(
-                    &masses,
-                    &procedures,
-                    &semantic,
-                    &[],
-                    &[],
-                    transition.gravity_baseline_acceleration(),
-                    local_dt,
-                )?
-            };
+            let (sources, field_procedures, baseline_acceleration) =
+                if let Some(environment) = &environment {
+                    (
+                        environment.sources.as_slice(),
+                        environment.procedures.as_slice(),
+                        environment.baseline_acceleration,
+                    )
+                } else {
+                    (&[][..], &[][..], transition.gravity_baseline_acceleration())
+                };
+            let mut prepared = working.prepare_step_with_environment(
+                &masses,
+                &procedures,
+                &semantic,
+                sources,
+                field_procedures,
+                baseline_acceleration,
+                local_dt,
+            )?;
             if let Some(relation) = gravity_relations
                 .iter()
                 .find(|relation| relation.detail_scale == scale)

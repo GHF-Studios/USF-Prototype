@@ -68,6 +68,14 @@ fn vector(values: [f64; 3]) -> InspectableValue {
     InspectableValue::Vector(values.to_vec())
 }
 
+struct CubeObservationProjection {
+    phenomena: Vec<PhenomenonSnapshot>,
+    geometry: Vec<SpatialGeometrySnapshot>,
+    fields: Vec<FieldSnapshot>,
+    contributions: Vec<FieldContributionSnapshot>,
+    semantic_states: Vec<SemanticStateSnapshot>,
+}
+
 /// Build the cube projection from one ECS walk. The former path walked every
 /// scale separately and then rescanned every entity to join a realization to
 /// its logical Phenomenon and accepted Semantic State. In All-scales view that
@@ -75,13 +83,7 @@ fn vector(values: [f64; 3]) -> InspectableValue {
 fn observation_projection(
     world: WorldRef<'_>,
     selected_scales: &[PocScale],
-) -> (
-    Vec<PhenomenonSnapshot>,
-    Vec<SpatialGeometrySnapshot>,
-    Vec<FieldSnapshot>,
-    Vec<FieldContributionSnapshot>,
-    Vec<SemanticStateSnapshot>,
-) {
+) -> CubeObservationProjection {
     let mut logical_names = BTreeMap::new();
     let mut realizations = BTreeMap::new();
     let selected = selected_scales.iter().copied().collect::<BTreeSet<_>>();
@@ -254,13 +256,13 @@ fn observation_projection(
         .filter_map(|scale| contributions_by_scale.get(scale).cloned())
         .collect();
 
-    (
+    CubeObservationProjection {
         phenomena,
-        geometry_snapshots,
-        field_snapshots,
+        geometry: geometry_snapshots,
+        fields: field_snapshots,
         contributions,
-        state_snapshots,
-    )
+        semantic_states: state_snapshots,
+    }
 }
 
 fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContributionSnapshot {
@@ -300,9 +302,8 @@ pub(crate) fn append(
     let topology = world
         .get_resource::<CubeRuntimeTopology>()
         .expect("geometry content installs runtime topology");
-    let (phenomena, geometry, fields, field_contributions, semantic_states) =
-        observation_projection(state.app.world(), &selected_scales);
-    let mut geometry = geometry;
+    let projection = observation_projection(state.app.world(), &selected_scales);
+    let mut geometry = projection.geometry;
     let mut resident_charts = Vec::new();
     let mut resident_mappings = Vec::new();
     if let Some(residency) = residency {
@@ -331,10 +332,12 @@ pub(crate) fn append(
         .or_else(|| (chart_ids.len() == 1).then(|| chart_ids.first().copied().unwrap_or(None)));
     let spatial_extent = extent_chart.and_then(|chart| aggregate_extent(&geometry, chart));
     snapshot.spatial_extent = spatial_extent;
-    snapshot.fields.extend(fields);
-    snapshot.field_contributions.extend(field_contributions);
-    snapshot.semantic_states.extend(semantic_states);
-    snapshot.phenomena.extend(phenomena);
+    snapshot.fields.extend(projection.fields);
+    snapshot
+        .field_contributions
+        .extend(projection.contributions);
+    snapshot.semantic_states.extend(projection.semantic_states);
+    snapshot.phenomena.extend(projection.phenomena);
     snapshot.spatial_geometry.extend(geometry);
     snapshot.spatial_charts.extend(
         topology

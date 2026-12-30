@@ -3538,3 +3538,39 @@ an inspection projection, not the typed Field API.
 Field ID. It does not check compatible address/value types or equivalent
 semantics; the caller owns that proof as part of the content-defined
 transition. The method documentation now says this explicitly.
+
+## Runtime preparation and observation shapes — 30 December 2026
+
+Two internal positional result contracts were made explicit with named
+members: the cube observation projection (Phenomena, geometry, Fields,
+contributions, Semantic State) and depth-surface geometry preparation (packed
+vertices, draw ranges, and depth encoding). The cross-scale transition also
+calls the content-owned related-scale environment builder directly; a POC
+runtime function that forwarded all arguments and the result unchanged was
+removed. This is a readability and ownership clarification: Field/geometry
+data and numerical behavior are unchanged, and the POC still owns when the
+content Kernel output enters a transition. The paired prepared Field result
+wrapper remains because it names the two Field candidates that publication
+preflights together.
+
+The audit also found that the perspective aperture mask used an all-or-nothing
+projection: one corner outside the parent near/far interval dropped the whole
+mask, even though its triangles and LOD silhouette were clipped. Aperture
+triangles now pass through the same depth-plane clipping used for surface
+triangles before projection. This preserves the visible portion when a mapped
+box crosses a clip plane and keeps its child aperture available during camera
+entry/exit. No route, residency, LOD-threshold, or simulation policy changed.
+
+## Runtime preparation and observation shapes — 30 December 2026
+
+Two internal positional result contracts were made explicit with named
+members: the cube observation projection (Phenomena, geometry, Fields,
+contributions, Semantic State) and depth-surface geometry preparation (packed
+vertices, draw ranges, and depth encoding). The cross-scale transition also
+calls the content-owned related-scale environment builder directly; a POC
+runtime function that forwarded all arguments and the result unchanged was
+removed. This is a readability and ownership clarification: Field/geometry
+data and numerical behavior are unchanged, and the POC still owns when the
+content Kernel output enters a transition. The paired prepared Field result
+wrapper remains because it names the two Field candidates that publication
+preflights together.
