@@ -3118,6 +3118,8 @@ The replacement proof is deliberately narrower and smaller: one authored S+35 cu
 
 This changes the prior acceptance assumptions. The old 6-cube/ordinary/fractal scenarios and the `CubePhenomenonRelation` / `CubeSpatialChartMapping` content types have been removed from the current proof. The root `BoxProcedure` supplies the canonical chart ID; child chart mappings are generated from stable resident patch addresses and are presentation-only. This is intentionally not a general chunk loader or a general multi-scale world generator.
 
+This supersedes earlier notes that described `CubeChartDefinition` as current authored topology or described the ordinary-fractal scenario as active. No `CubeChartDefinition` exists in the current POC source. Earlier blanket wording that the All-scales atlas is display-only is also too broad: connected charts use authored mappings; only disconnected charts receive synthetic display offsets.
+
 Evidence is incomplete. Patch mappings now derive adjacent unit ratios from `ScaleSpacetime` values; scale navigation carries the transformed observer pose instead of reframing on entry; and patch geometry reads the accepted root Box procedure, clearing residency when that root disappears. Compilation has not verified mapping continuity, nested stencil depth, all-scale traversal, camera pose preservation, performance, or workbench behavior. Non-root Box Fields are empty, and there is no semantic or physical state at those scales. The user's proof gate remains one cube browsable from S+35 through every intervening scale to S-35 and back, with coherent aperture rendering and unchanged canonical state. `crates/usf-poc/INVARIANTS.md` now records the current contract without the superseded recursive-generation narrative.
 
 

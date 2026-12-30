@@ -100,6 +100,9 @@ fn preflight(
     let current_procedures = current_mass_procedures(world, scale)?;
     let semantic_ids = semantic_by_id.keys().copied().collect::<BTreeSet<_>>();
     let procedures_by_id = procedure_map(&current_procedures)?;
+    // This gravity proof currently models one mass procedure, accepted mass
+    // Semantic State, and PointMass manifestation per logical identity. Keep
+    // this local invariant explicit; Core Fields need not have this cardinality.
     if semantic_by_id.len() != semantic_rows.len()
         || phenomenon_by_id.len() != phenomenon_rows.len()
         || semantic_by_id.keys().ne(phenomenon_by_id.keys())

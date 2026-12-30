@@ -108,6 +108,11 @@ universal policies imposed by USF Core or USF ECS.
   that the Field contains a Phenomenon. A more general contribution identity
   and relation are deferred until content needs one procedure to have an
   independent or many-to-many lifecycle.
+- The current spherical-mass transition requires one Mass Field procedure,
+  one accepted SphericalMass Semantic State, and one PointMass manifestation
+  per logical identity. `ecs_integration::publish::preflight` validates those
+  sets before publication. This is a POC gravity invariant, not a Core Field
+  cardinality rule; independent or multiple contributions remain unmodeled.
 - The Core `Field` contract exposes sampling and a borrow of the Field's typed
   procedure representation as peer operations. Core does not require that
   representation to be a finite enumerable list. Current POC Fields use typed
