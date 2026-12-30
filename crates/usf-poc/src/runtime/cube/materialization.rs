@@ -97,14 +97,7 @@ impl PocUniverseState {
             .world()
             .entity(field_entity)
             .get::<FieldRepresentation<BoxField>, TableStorage>()
-            .map(|field| {
-                field
-                    .representation()
-                    .procedures()
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
+            .map(|field| field.representation().procedures().to_vec())
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
         let mut staged = Vec::with_capacity(additions.len());
         for addition in additions {

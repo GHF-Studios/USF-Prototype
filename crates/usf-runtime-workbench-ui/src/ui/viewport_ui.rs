@@ -200,7 +200,7 @@ pub fn draw(
                     .selected_realization
                     .is_none_or(|id| point.realization_id == Some(id))
         }) {
-            gizmo::draw(&painter, rect, view, point.position);
+            gizmo::draw(painter, rect, view, point.position);
         }
     }
 
@@ -219,7 +219,7 @@ pub fn draw(
         egui::FontId::proportional(12.0),
         Color32::from_rgb(191, 204, 218),
     );
-    draw_scale_context_hud(&painter, rect, snapshot, observation, view);
+    draw_scale_context_hud(painter, rect, snapshot, observation, view);
     if !canvas.errors.is_empty() {
         let text = painter.layout(
             canvas.errors.join(" · "),

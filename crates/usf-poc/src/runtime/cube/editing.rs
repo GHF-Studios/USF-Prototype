@@ -89,9 +89,7 @@ impl PocUniverseState {
                 .ok_or_else(|| RuntimeError("Box Field representation changed during edit".into()))?
                 .representation()
                 .procedures()
-                .iter()
-                .cloned()
-                .collect::<Vec<_>>()
+                .to_vec()
         };
         let procedure = procedures
             .iter_mut()

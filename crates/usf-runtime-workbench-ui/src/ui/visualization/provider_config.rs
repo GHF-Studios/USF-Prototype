@@ -266,16 +266,18 @@ fn draw_computed_field(
         .fields
         .iter()
         .filter(|field| seen.insert(field.id.clone()))
-        .filter(
-            |field| match (kind, computed_field_value_kind(&field.value_type)) {
-                (DatasetKind::WorldVectors, Some(ComputedFieldValueKind::Vector3)) => true,
+        .filter(|field| {
+            matches!(
+                (kind, computed_field_value_kind(&field.value_type)),
                 (
+                    DatasetKind::WorldVectors,
+                    Some(ComputedFieldValueKind::Vector3)
+                ) | (
                     DatasetKind::WorldScalars,
-                    Some(ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy),
-                ) => true,
-                _ => false,
-            },
-        )
+                    Some(ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy)
+                )
+            )
+        })
         .collect();
     if fields.is_empty() {
         ui.weak("No compatible computed Field is available.");

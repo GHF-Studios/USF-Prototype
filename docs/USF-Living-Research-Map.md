@@ -3553,9 +3553,21 @@ removed. This is a readability and ownership clarification: Field/geometry
 data and numerical behavior are unchanged, and the POC still owns when the
 content Kernel output enters a transition. The paired prepared Field result
 wrapper remains because it names the two Field candidates that publication
-preflights together. ECS Field lookup now keeps `FieldId` typed from the
-adapter boundary to the component comparison instead of converting the ID to a
-string and immediately reconstructing it.
+preflights together. The provider boundary parses a request's string Field ID
+once, then carries `FieldId` through `RuntimeAccess`, the POC Field adapters,
+and the ECS component comparison. Snapshot and command IDs remain strings
+because they are currently part of display/command exchange shapes.
+
+A POC/workbench lint pass also found repeated `iter().cloned().collect()`
+copies of authored Box Field procedures, an unnecessary Field-ID string
+round-trip at the POC adapter, redundant deref/borrow operations, a manual
+default implementation, and source literals with inconsistent decimal digit
+grouping. These were simplified without changing the domain algorithms. Solar
+System ephemeris digits remain as published in the data table; the precision
+lint is scoped off there rather than truncating source values to make the
+warning disappear. High-arity transition/orbit and workbench composition
+functions remain tracked for responsibility review: a number-of-arguments
+lint alone is not a reason to create a catch-all context object.
 
 The audit also found that the perspective aperture mask used an all-or-nothing
 projection: one corner outside the parent near/far interval dropped the whole
@@ -3572,6 +3584,13 @@ their depth bounds from child aperture corners, while a chart with no usable
 geometry or child aperture receives finite orthographic fallback bounds. This
 keeps view-only chart transport numerically defined; it does not establish
 full-traversal visual continuity or change simulation state.
+
+The audit also traced unsupported view anchors: `service_view` leaves the last
+valid cube residency in place if demand names a chart outside its retained
+ancestry. This preserves the last usable representation during a failed route,
+but cube observation still appends that residency in mixed-domain views. The
+single-cube path is unaffected; whether inactive view-only residents stay
+observable or are filtered per demand remains a presentation ownership choice.
 
 ## PointMass derived-mass consistency — 30 December 2026
 

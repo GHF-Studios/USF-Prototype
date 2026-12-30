@@ -18,13 +18,13 @@ pub(super) fn field_snapshots(state: &PocUniverseState, scale: PocScale) -> Vec<
     let label = scale.label().to_string();
     let mass = crate::ecs_integration::with_field::<MassField, _>(
         &state.app.world(),
-        FieldId::new(MassField::DEFINITION_ID).as_str(),
+        &FieldId::new(MassField::DEFINITION_ID),
         scale,
         |field| mass_field_snapshot(field, &label),
     );
     let gravity = crate::ecs_integration::with_field::<GravitationalField, _>(
         &state.app.world(),
-        FieldId::new(GravitationalField::DEFINITION_ID).as_str(),
+        &FieldId::new(GravitationalField::DEFINITION_ID),
         scale,
         |_| {
             let definition = GravitationalField::definition();
@@ -48,7 +48,7 @@ pub(super) fn field_contribution_snapshots(
 ) -> Vec<FieldContributionSnapshot> {
     let procedures = crate::ecs_integration::with_field::<MassField, _>(
         &state.app.world(),
-        MassField::DEFINITION_ID,
+        &FieldId::new(MassField::DEFINITION_ID),
         scale,
         |field| {
             field
@@ -106,7 +106,7 @@ pub(super) fn field_contribution_snapshots(
     }];
     if let Some(procedures) = crate::ecs_integration::with_field::<GravitationalField, _>(
         &state.app.world(),
-        GravitationalField::DEFINITION_ID,
+        &FieldId::new(GravitationalField::DEFINITION_ID),
         scale,
         |field| {
             field

@@ -1,15 +1,19 @@
 use super::*;
 use crate::usf_content::universes::poc::PocUniverseDefinition;
+use usf_core::field::FieldId;
 
 pub(crate) fn sample_field_batch(
     state: &PocUniverseState,
-    field_id: &str,
+    field_id: &FieldId,
     scale: &str,
     context: FieldSampleContext,
     locations: &[&[f64]],
 ) -> Result<Vec<Option<InspectableValue>>, RuntimeError> {
-    if field_id != BoxField::DEFINITION_ID {
-        return Err(RuntimeError(format!("unknown Field `{field_id}`")));
+    if field_id.as_str() != BoxField::DEFINITION_ID {
+        return Err(RuntimeError(format!(
+            "unknown Field `{}`",
+            field_id.as_str()
+        )));
     }
     let scale = parse_scale(&state.definition, scale)?;
     let chart_id = context.chart.ok_or_else(|| {
@@ -53,19 +57,15 @@ pub(crate) fn sample_field_batch(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let samples = crate::ecs_integration::sample_field_batch::<BoxField>(
-        &world,
-        BoxField::DEFINITION_ID,
-        addresses,
-        scale,
-    )
-    .ok_or_else(|| {
-        RuntimeError(format!(
-            "Box Field is unavailable at scale {}",
-            scale.label()
-        ))
-    })?
-    .map_err(|error| RuntimeError(format!("Box Field sampling failed: {error:?}")))?;
+    let samples =
+        crate::ecs_integration::sample_field_batch::<BoxField>(&world, field_id, addresses, scale)
+            .ok_or_else(|| {
+                RuntimeError(format!(
+                    "Box Field is unavailable at scale {}",
+                    scale.label()
+                ))
+            })?
+            .map_err(|error| RuntimeError(format!("Box Field sampling failed: {error:?}")))?;
     Ok(samples
         .into_iter()
         .map(|sample| sample.map(|value| InspectableValue::Scalar(if value { 1.0 } else { 0.0 })))

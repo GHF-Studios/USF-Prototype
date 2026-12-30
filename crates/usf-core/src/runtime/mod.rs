@@ -8,6 +8,7 @@ pub use value::{InspectableValue, PhenomenonPropertySnapshot, PhenomenonProperty
 
 use crate::definition::DefinitionInventory;
 use crate::{
+    field::FieldId,
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     semantic_state::SemanticStateId,
     UniverseState,
@@ -114,7 +115,7 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     /// Universe observation contract.
     fn sample_field(
         &self,
-        field_id: &str,
+        field_id: &FieldId,
         scale: &str,
         context: FieldSampleContext,
         location: &[f64],
@@ -122,10 +123,10 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     /// Sample one Field at a batch of addresses, returning one result per
     /// input address in the same order. Hosts with direct access to the Field
     /// representation can resolve it once for the whole batch; the default
-    /// preserves compatibility by forwarding individual samples.
+    /// preserves the single-address behavior by forwarding individual samples.
     fn sample_field_batch(
         &self,
-        field_id: &str,
+        field_id: &FieldId,
         scale: &str,
         context: FieldSampleContext,
         locations: &[&[f64]],

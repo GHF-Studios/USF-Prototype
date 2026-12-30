@@ -34,7 +34,7 @@ pub enum ProviderId {
 pub struct ProviderDescriptor {
     pub id: ProviderId,
     pub category: ProviderCategory,
-    pub choices: Arc<dyn Fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)> + Send + Sync>,
+    pub choices: Arc<ProviderChoices>,
     pub default_in: ProviderDefault,
     pub visible_by_default: bool,
     /// Whether a visible request for this source needs the POC to realize
@@ -43,6 +43,8 @@ pub struct ProviderDescriptor {
     resolve: RegisteredProviderResolver,
     pub controls: Option<ProviderControls>,
 }
+
+pub type ProviderChoices = dyn Fn(&UniverseSnapshot) -> Vec<(String, ProviderRequest)> + Send + Sync;
 
 pub type ProviderResolver = fn(
     &UniverseSnapshot,

@@ -9,12 +9,12 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset, SourceIdentity,
         provider_config::ComputedFieldValueKind,
         providers::{ProviderRegistry, ProviderRequest},
         representations::{
-            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
         },
+        Dataset, SourceIdentity,
     },
     ui::workspace_layout,
 };
@@ -23,24 +23,13 @@ use eframe::egui;
 mod browser;
 use browser::{FieldBrowser, SourceChoice};
 
+#[derive(Default)]
 pub struct FieldsPage {
     browser: FieldBrowser,
     view: Option<ViewState>,
     browser_layer: Option<ViewportLayerId>,
     source_error: Option<String>,
     apply_feedback: ActionFeedback,
-}
-
-impl Default for FieldsPage {
-    fn default() -> Self {
-        Self {
-            browser: FieldBrowser::default(),
-            view: None,
-            browser_layer: None,
-            source_error: None,
-            apply_feedback: ActionFeedback::default(),
-        }
-    }
 }
 
 impl FieldsPage {

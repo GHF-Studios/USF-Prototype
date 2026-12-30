@@ -1,4 +1,4 @@
-use crate::ui::viewport::{ViewMode, ViewState, project_world};
+use crate::ui::viewport::{project_world, ViewMode, ViewState};
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke};
 
 const WORLD_LENGTH: f64 = 1.4;
@@ -16,12 +16,9 @@ pub(super) fn draw(painter: &Painter, rect: Rect, view: &ViewState, origin: [f64
 pub(super) fn hit(pointer: Pos2, origin: [f64; 3], view: &ViewState, rect: Rect) -> Option<usize> {
     visible_axes(view.mode)
         .into_iter()
-        .filter_map(|axis| {
-            let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-            if !enabled {
-                return None;
-            }
-            (distance_to_segment(pointer, start, end) <= HIT_RADIUS).then_some(axis)
+        .filter(|axis| {
+            let (start, end, enabled) = axis_projection(origin, *axis, view, rect);
+            enabled && distance_to_segment(pointer, start, end) <= HIT_RADIUS
         })
         .min_by(|a, b| {
             let (a_start, a_end, _) = axis_projection(origin, *a, view, rect);

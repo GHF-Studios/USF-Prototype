@@ -117,7 +117,7 @@ impl WorkbenchApp {
             viewport,
             viewport_ui: ViewportUiState::default(),
             fields_page: FieldsPage::default(),
-            scales_page: ScalesPage::default(),
+            scales_page: ScalesPage,
             mechanisms_page: MechanismsPage::default(),
             phenomena_page: PhenomenaPage::default(),
             semantic_state_page: SemanticStatePage::default(),
@@ -233,8 +233,7 @@ impl WorkbenchApp {
 
         egui::Panel::top("workbench_header")
             .frame(
-                egui::Frame::side_top_panel(&ui.style())
-                    .inner_margin(egui::Margin::symmetric(0, 0)),
+                egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ui, |ui| {
                 let compact = WorkspaceLayoutState::is_compact_window(ui.available_width());
@@ -353,7 +352,7 @@ impl WorkbenchApp {
             .default_size(workspace_layout::NAVIGATOR_WIDTH)
             .min_size(workspace_layout::NAVIGATOR_WIDTH)
             .frame(
-                egui::Frame::side_top_panel(&ui.style()).inner_margin(egui::Margin::symmetric(
+                egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(
                     crate::ui::menu::TOOLBAR_EDGE_INSET,
                     crate::ui::menu::TOOLBAR_EDGE_INSET,
                 )),

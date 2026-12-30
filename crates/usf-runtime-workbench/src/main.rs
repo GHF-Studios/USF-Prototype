@@ -14,12 +14,11 @@ fn main() {
                 WorkbenchScenario::new(scenario.name(), scenario.description(), move || {
                     scenario.runtime(42)
                 });
-            let workbench_scenario = if scenario == initial_scenario {
+            if scenario == initial_scenario {
                 workbench_scenario.with_active_state()
             } else {
                 workbench_scenario
-            };
-            workbench_scenario
+            }
         })
         .collect();
 

@@ -9,8 +9,8 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    Entity, EntityRef, TableStorage, WorldRef,
 };
 
 use crate::{
@@ -247,33 +247,30 @@ where
 
 pub(crate) fn with_field<R, T>(
     world: &WorldRef<'_>,
-    id: &str,
+    id: &FieldId,
     scale: PocScale,
     inspect: impl FnOnce(&R) -> T,
 ) -> Option<T>
 where
     R: Field + Send + Sync + 'static,
 {
-    let id = FieldId::new(id);
-    let entity = field_entity::<R>(world, &id, scale).ok()?;
+    let entity = field_entity::<R>(world, id, scale).ok()?;
     world
         .entity(entity)
         .get::<FieldRepresentation<R>, TableStorage>()
         .map(|field| inspect(field.representation()))
 }
 
+type FieldBatchResult<R> = Result<Vec<Option<<R as Field>::Value>>, <R as Field>::Error>;
+
 /// Sample a Field at many addresses after resolving its ECS entity once.
-pub(crate) fn sample_field_batch<R: Field>(
+pub(crate) fn sample_field_batch<R: Field + Send + Sync + 'static>(
     world: &WorldRef<'_>,
-    id: &str,
+    id: &FieldId,
     addresses: impl IntoIterator<Item = R::Address>,
     scale: PocScale,
-) -> Option<Result<Vec<Option<R::Value>>, R::Error>>
-where
-    R: Send + Sync + 'static,
-{
-    let field_id = FieldId::new(id);
-    let entity = field_entity::<R>(world, &field_id, scale).ok()?;
+) -> Option<FieldBatchResult<R>> {
+    let entity = field_entity::<R>(world, id, scale).ok()?;
     let entity = world.entity(entity);
     let field = entity.get::<FieldRepresentation<R>, TableStorage>()?;
     Some(

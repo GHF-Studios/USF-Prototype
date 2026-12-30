@@ -1,7 +1,7 @@
 //! Observer navigation through content-authored coordinate-chart mappings.
 use crate::runtime::UniverseSnapshot;
-use crate::ui::chart_transform::{ChartTransform, apply_linear, inverse_linear};
-use crate::ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians};
+use crate::ui::chart_transform::{apply_linear, inverse_linear, ChartTransform};
+use crate::ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState};
 use usf_core::phenomenon::SpatialChartId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -22,7 +22,7 @@ pub fn anchor_for_scale(
                 .spatial_geometry
                 .iter()
                 .find(|geometry| geometry.chart_id == Some(chart.id))
-                .and_then(|geometry| geometry_bounds(geometry))
+                .and_then(geometry_bounds)
                 .map_or([0.0; 3], |(center, _)| center);
             let center = view.chart_anchor.map_or(Some(center), |anchor| {
                 crate::ui::visualization::providers::chart_projection_in_chart(

@@ -99,11 +99,11 @@ pub(super) fn draw(
                         .as_deref()
                         .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
                         .map_or(item.kind.as_str(), |ty| ty.name.as_str());
-                    let scale_label = observation
-                        .scale
-                        .is_all()
-                        .then(|| format!(" · S{}", item.scale))
-                        .unwrap_or_default();
+                    let scale_label = if observation.scale.is_all() {
+                        format!(" · S{}", item.scale)
+                    } else {
+                        String::new()
+                    };
                     let label = format!(
                         "{}{} · {} · #{}{}{}",
                         item.name,

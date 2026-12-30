@@ -290,11 +290,8 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
                 builder.register::<#required_type, ::usf_ecs::TableStorage>();
                     },
             });
-    let (relationship_constants, relationship_impl) = if relationship_target.is_some() {
+    let (relationship_constants, relationship_impl) = if let Some(target) = &relationship_target {
         let member = source_member.expect("validated relationship source field");
-        let target = relationship_target
-            .as_ref()
-            .expect("validated relationship target type");
         let allow_self = allow_self_referential;
         let from_entity = match &member {
             syn::Member::Named(field) => quote!(Self { #field: entity }),
@@ -316,10 +313,7 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
                 }
             },
         )
-    } else if relationship_source.is_some() {
-        let source = relationship_source
-            .as_ref()
-            .expect("validated relationship source type");
+    } else if let Some(source) = &relationship_source {
         let linked = linked_spawn;
         let member = match &input.data {
             syn::Data::Struct(data) => data
@@ -359,10 +353,7 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
     } else {
         (quote!(), quote!())
     };
-    let relationship_hook_dispatch = if relationship_target.is_some() {
-        let target = relationship_target
-            .as_ref()
-            .expect("relationship target type");
+    let relationship_hook_dispatch = if let Some(target) = &relationship_target {
         quote! {
             fn run_relationship_hook<__UsfStorage: ::usf_ecs::Storage>(
                 kind: ::usf_ecs::ComponentLifecycleKind,

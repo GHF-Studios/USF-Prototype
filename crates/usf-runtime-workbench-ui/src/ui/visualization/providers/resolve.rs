@@ -13,7 +13,7 @@ use crate::ui::visualization::{
     Dataset, GeometryViewProjection, SourceIdentity, SpatialGeometry, StoredValue, Trajectory,
     VisualizationData, WorldPoint, WorldSample,
 };
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::{field::FieldId, phenomenon::PhenomenonId};
 
 fn field_value<'a>(
     snapshot: &'a UniverseSnapshot,
@@ -340,6 +340,7 @@ pub(super) fn resolve_builtin_with_camera(
             label = field.name.clone();
             description = field.representation.clone();
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
+            let field_key = FieldId::new(field_id);
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
             let all_scales = selected_address.is_none() && context.scale.is_all();
@@ -402,7 +403,12 @@ pub(super) fn resolve_builtin_with_camera(
                     .map(|location| &location[..])
                     .collect::<Vec<_>>();
                 let sampled = state
-                    .sample_field_batch(field_id, scale, FieldSampleContext { chart }, &addresses)
+                    .sample_field_batch(
+                        &field_key,
+                        scale,
+                        FieldSampleContext { chart },
+                        &addresses,
+                    )
                     .map_err(|error| error.to_string())?;
                 if sampled.len() != locations.len() {
                     return Err(format!(

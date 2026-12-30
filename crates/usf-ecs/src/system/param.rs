@@ -138,12 +138,12 @@ pub struct StaticSystemParam<'w, 's, P: SystemParam + 'static> {
 impl<'w, 's, P: SystemParam + 'static> Deref for StaticSystemParam<'w, 's, P> {
     type Target = <P as bevy_ecs::system::SystemParam>::Item<'w, 's>;
     fn deref(&self) -> &Self::Target {
-        &*self.inner
+        &self.inner
     }
 }
 impl<'w, 's, P: SystemParam + 'static> DerefMut for StaticSystemParam<'w, 's, P> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut *self.inner
+        &mut self.inner
     }
 }
 
