@@ -1,6 +1,5 @@
 use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
-use crate::usf_content::kernels::cube_surface_partition::CubeSurfacePartitionKernel;
 use crate::usf_content::scales::{PocScale, PocScaleDomain};
 use usf_core::{PhenomenonId, RealizationId, definition::DefinitionInventory};
 
@@ -20,7 +19,6 @@ pub struct CubeContent {
     pub classifier: BoxClassifier,
     pub root: CubeRealizationDefinition,
     pub finest_scale: PocScale,
-    pub partition: CubeSurfacePartitionKernel,
 }
 
 impl CubeContent {
@@ -28,7 +26,7 @@ impl CubeContent {
         DefinitionInventory {
             phenomenon_types: vec![crate::usf_content::phenomena::cube::definition()],
             fields: vec![crate::usf_content::fields::boxes::BoxField::definition()],
-            kernels: vec![CubeSurfacePartitionKernel::definition()],
+            kernels: Vec::new(),
             classifiers: vec![self.classifier.definition()],
             semantic_states: vec![
                 crate::usf_content::semantic_states::solid_geometry::definition(),

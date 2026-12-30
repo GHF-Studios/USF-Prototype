@@ -1,7 +1,6 @@
 use crate::usf_content::classifiers::boxes::BoxClassifier;
 use crate::usf_content::fields::boxes::BoxProcedure;
 use crate::usf_content::geometry_content::{CubeContent, CubeRealizationDefinition};
-use crate::usf_content::kernels::cube_surface_partition::CubeSurfacePartitionKernel;
 use crate::usf_content::scales::{PocScale, PocScaleDomain, ScaleSpacetime};
 use crate::usf_content::universes::poc::{PocContent, PocUniverseDefinition, PocUniverseError};
 use usf_core::{PhenomenonId, RealizationId, SpatialChartId};
@@ -40,7 +39,6 @@ fn content() -> (Vec<PocScaleDomain>, CubeContent) {
             classifier: BoxClassifier,
             root,
             finest_scale,
-            partition: CubeSurfacePartitionKernel,
         },
     )
 }

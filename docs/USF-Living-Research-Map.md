@@ -3163,7 +3163,7 @@ This finding described an earlier branch state. The POC now dispatches chart-qua
 
 The current feature branch has removed the earlier canonical recursive cube-generation path. Its view-service code used a generation index, deterministic recipe-path IDs, expandable-parent inventory, scheduling cursors, caps, edit tracking, tombstones, generated Field procedures, accepted Semantic-State materialization, and relation cleanup. That path made camera demand participate in canonical world mutation and carried over 2,500 lines across the service and its neighboring content/validation code.
 
-The replacement proof is deliberately narrower and smaller: one authored S+35 cube, one root Field procedure, a 71-domain scale declaration, a content-owned six-face/10×10 tile partition Kernel, and a Bevy `CubeSurfaceResidency` resource for view-only patches. The frustum selects which bounded patch charts are resident; patches do not become Phenomena, Semantic States, or Field procedures. The runtime prepares one adjacent finer layer for the active chart rather than materializing a complete recursive tree. The new path compiled with `cargo check -p usf-poc` at this checkpoint.
+The replacement proof is deliberately narrower and smaller: one authored S+35 cube, one root Field procedure, a 71-domain scale declaration, a content-owned six-face/10×10 geometry partition rule, and a Bevy `CubeSurfaceResidency` resource for view-only patches. The frustum selects which bounded patch charts are resident; patches do not become Phenomena, Semantic States, or Field procedures. The runtime prepares one adjacent finer layer for the active chart rather than materializing a complete recursive tree. The new path compiled with `cargo check -p usf-poc` at this checkpoint.
 
 This changes the prior acceptance assumptions. The old 6-cube/ordinary/fractal scenarios and the `CubePhenomenonRelation` / `CubeSpatialChartMapping` content types have been removed from the current proof. The root `BoxProcedure` supplies the canonical chart ID; child chart mappings are generated from stable resident patch addresses and are presentation-only. This is intentionally not a general chunk loader or a general multi-scale world generator.
 
@@ -3201,7 +3201,7 @@ The depth-buffered surface renderer previously cast raw camera-space depth and h
 
 This does not solve full-range navigation. `scale_navigation::apply_view_transform` preserves the represented physical camera pose by transforming the full view; each fineward 0.1 unit-ratio transition can therefore multiply local camera offset and orthographic range by 10. After 70 transitions the mapped offset is 10^70 times larger. `ViewState::view_demand` still has a fixed `1e15` far plane, orthographic navigation clamps at `1e6`, and the world-space demand planes can lose useful precision when the chart-local camera position becomes huge. Raising these caps would still violate bounded local coordinates. The outstanding invariant is that camera pose, demand, and the geometry used for culling must be expressed in a bounded active-chart frame at each transition. Whether scale entry preserves physical view or re-centers/rebases around an aperture is a navigation/semantic-zoom decision; keep that separate from the renderer fix.
 
-The POC now honors `ViewDemand.scale_floor` in residency as well as observation: a coarser requested floor prevents finer patch creation and removes finer patches left by a previous demand. An invalid or non-authored floor currently leaves residency untouched, matching the existing invalid-demand no-op behavior. One numerical partition question remains: `CubeSurfacePartitionKernel` converts common tile endpoints back into symmetric center/half extents. A source-level double example produces adjacent reconstructed edges differing by one ULP. That is not evidence of visible cracks, but it does mean exact bit-identical seams are not an established invariant; the region/mapping representation may need to preserve shared endpoints if the visual proof shows a seam.
+The POC now honors `ViewDemand.scale_floor` in residency as well as observation: a coarser requested floor prevents finer patch creation and removes finer patches left by a previous demand. An invalid or non-authored floor currently leaves residency untouched, matching the existing invalid-demand no-op behavior. One numerical partition question remains: `CubeSurfacePartition` converts common tile endpoints back into symmetric center/half extents. A source-level double example produces adjacent reconstructed edges differing by one ULP. That is not evidence of visible cracks, but it does mean exact bit-identical seams are not an established invariant; the region/mapping representation may need to preserve shared endpoints if the visual proof shows a seam.
 
 The cube content remains one root Box Field procedure with empty finer-scale Box Fields and view-only surface patches. This pass does not claim that rendering an aperture creates child Field, Semantic-State, or Phenomenon content.
 
@@ -3603,3 +3603,18 @@ relation validation and publication, and creation/edit parsing reuses the
 Mass Field's checked total-mass calculation instead of duplicating its
 equation. The invariant is specific to this POC's SphericalMass/PointMass
 representation; it does not make Core responsible for derived domain values.
+
+## Cube geometry rule is not a USF simulation Kernel — 30 December 2026
+
+The cube's face/tile subdivision code was stored beside Gravity and evolution
+Kernels, implemented Core's `Kernel` trait, and appeared in the authored Kernel
+inventory. Its output, however, is temporary view-residency patch geometry;
+it never proposes or publishes simulation state. That made the inventory's
+mechanism meaning inaccurate and gave presentation preparation a USF Kernel
+identity. The rule now lives in `usf-content/geometry/` as
+`CubeSurfacePartition`, and `CubeContent` no longer advertises it as a
+simulation Kernel. The POC still owns frustum filtering, chart-ID allocation,
+and residency publication. The partition math and rendering behavior are
+unchanged. This narrows the current proof's claim; it does not solve the
+broader POC issue that content-specific geometry adapters remain in the
+runtime host.

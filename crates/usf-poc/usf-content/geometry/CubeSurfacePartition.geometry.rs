@@ -1,5 +1,3 @@
-use usf_core::{Kernel, definition::KernelDefinition};
-
 use crate::usf_content::geometry::cube_partition::ScaleRegion;
 
 /// A face plus base-ten tile digits identifies one surface region. It is a
@@ -40,23 +38,10 @@ pub struct CubeSurfacePatch {
 /// One adjacent-scale subdivision of a box surface. Each face becomes 100
 /// stable quad patches; no child is another cube.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CubeSurfacePartitionKernel;
+pub struct CubeSurfacePartition;
 
-impl CubeSurfacePartitionKernel {
-    pub const DEFINITION_ID: &'static str = "geometry.cube-surface-partition";
+impl CubeSurfacePartition {
     const TILES: usize = 10;
-
-    pub fn definition() -> KernelDefinition {
-        KernelDefinition {
-            id: Self::DEFINITION_ID.into(),
-            name: "Cube surface partition".into(),
-            rust_type: std::any::type_name::<Self>().into(),
-            description: "Divides a cube surface into stable adjacent-scale patches.".into(),
-            input_field_ids: Vec::new(),
-            input_phenomenon_type_ids: Vec::new(),
-            output_field_ids: Vec::new(),
-        }
-    }
 
     pub fn patch_mesh(half_extent: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
         (
@@ -70,7 +55,19 @@ impl CubeSurfacePartitionKernel {
         )
     }
 
-    fn patches(&self, input: &CubeSurfacePartitionInput) -> Vec<CubeSurfacePatch> {
+    pub fn patches(
+        input: &CubeSurfacePartitionInput,
+    ) -> Result<Vec<CubeSurfacePatch>, &'static str> {
+        if !input.child_units_in_parent.is_finite()
+            || input.child_units_in_parent <= 0.0
+            || input.center.iter().any(|value| !value.is_finite())
+            || input
+                .half_extent
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+        {
+            return Err("invalid cube surface partition input");
+        }
         let faces = input
             .parent
             .as_ref()
@@ -124,26 +121,6 @@ impl CubeSurfacePartitionKernel {
                 }
             }
         }
-        patches
-    }
-}
-
-impl Kernel<CubeSurfacePartitionInput> for CubeSurfacePartitionKernel {
-    type Output = Vec<CubeSurfacePatch>;
-    type Error = &'static str;
-
-    fn evaluate(&mut self, input: &CubeSurfacePartitionInput) -> Result<Self::Output, Self::Error> {
-        if !input.child_units_in_parent.is_finite()
-            || input.child_units_in_parent <= 0.0
-            || input.center.iter().any(|value| !value.is_finite())
-            || input
-                .half_extent
-                .iter()
-                .any(|value| !value.is_finite() || *value <= 0.0)
-        {
-            return Err("invalid cube surface partition input");
-        }
-        let patches = self.patches(input);
         if patches
             .iter()
             .any(|patch| !patch.region_in_parent.is_valid())
@@ -178,7 +155,7 @@ impl CubeFace {
 }
 
 fn tile_bounds(index: usize, half_extent: f64) -> (f64, f64) {
-    let tile_width = 2.0 * half_extent / CubeSurfacePartitionKernel::TILES as f64;
+    let tile_width = 2.0 * half_extent / CubeSurfacePartition::TILES as f64;
     let lower = -half_extent + index as f64 * tile_width;
     let upper = -half_extent + (index + 1) as f64 * tile_width;
     ((lower + upper) * 0.5, (upper - lower) * 0.5)

@@ -1,11 +1,11 @@
 use super::*;
 use crate::usf_content::geometry::cube_partition::ScaleRegion;
-use crate::usf_content::kernels::cube_surface_partition::{
-    CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
+use crate::usf_content::geometry::cube_surface_partition::{
+    CubeSurfaceAddress, CubeSurfacePartition, CubeSurfacePartitionInput,
 };
 use std::collections::BTreeMap;
 use usf_core::{
-    Kernel, SpatialChartId,
+    SpatialChartId,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
@@ -68,7 +68,6 @@ pub(crate) fn service_view(
         None => None,
     };
     let root = state.cube_content().root.clone();
-    let partition = state.cube_content().partition;
     let finest_scale = state.cube_content().finest_scale;
     let root_procedure =
         root_procedure(&state.app.world(), root.id, root.scale, &root.procedure.id);
@@ -118,7 +117,6 @@ pub(crate) fn service_view(
         state,
         &root,
         &root_procedure,
-        partition,
         parent_scale,
         child_scale,
         anchor,
@@ -234,7 +232,6 @@ fn build_child_patches(
     state: &mut PocUniverseState,
     root: &crate::usf_content::geometry_content::CubeRealizationDefinition,
     root_procedure: &BoxProcedure,
-    partition: CubeSurfacePartitionKernel,
     parent_scale: PocScale,
     child_scale: PocScale,
     anchor: SpatialChartId,
@@ -266,9 +263,7 @@ fn build_child_patches(
         half_extent: parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
         child_units_in_parent,
     };
-    let mut kernel = partition;
-    let candidates = kernel
-        .evaluate(&input)
+    let candidates = CubeSurfacePartition::patches(&input)
         .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
         .into_iter()
         .filter(|candidate| intersects_view_demand(demand, candidate.region_in_parent));
@@ -288,7 +283,7 @@ fn build_child_patches(
             .region_in_parent
             .half_extent_in_target
             .map(|extent| extent / candidate.source_units_in_target);
-        let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh(local_half_extent);
+        let (vertices, triangles) = CubeSurfacePartition::patch_mesh(local_half_extent);
         patches.push(ResidentSurfacePatch {
             address: candidate.address,
             scale: child_scale,
