@@ -176,10 +176,10 @@ fn clone_component_payload<T: ComponentType, S: Storage>(
     source: &bevy_ecs::entity::SourceComponent,
     context: &mut bevy_ecs::entity::ComponentCloneCtx,
 ) {
-    if let Some(component) = source.read::<Component<T, S>>() {
-        if let Some(value) = T::clone_payload(component.as_inner()) {
-            context.write_target_component(Component::<T, S>::with_storage(value));
-        }
+    if let Some(component) = source.read::<Component<T, S>>()
+        && let Some(value) = T::clone_payload(component.as_inner())
+    {
+        context.write_target_component(Component::<T, S>::with_storage(value));
     }
 }
 

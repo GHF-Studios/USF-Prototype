@@ -57,17 +57,6 @@ use crate::usf_content::{
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
 };
 
-struct RealizationAddition {
-    phenomenon: PhenomenonId,
-    realization: RealizationId,
-    chart_id: SpatialChartId,
-    scale: PocScale,
-    name: String,
-    center: [f64; 3],
-    half_extent: [f64; 3],
-    spawn_logical: bool,
-}
-
 impl PocUniverseState {
     fn cube_content(&self) -> &CubeContent {
         self.definition
