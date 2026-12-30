@@ -42,6 +42,9 @@ pub(crate) fn install(
     let gravity_scales = definition.gravity_scale_domains().collect::<Vec<_>>();
     if gravity_scales.is_empty() {
         world.insert_resource(seed);
+        if let Some(geometry) = &definition.content().geometry {
+            crate::runtime::install_geometry(world, geometry, &definition.content().scale_domains);
+        }
         return Ok(());
     }
     let procedures_by_scale = gravity_scales
@@ -174,6 +177,9 @@ pub(crate) fn install(
             PocScaleMembership(scale),
             AcceptedSemanticState::new(definition.initial_semantic_state_at(scale)),
         ));
+    }
+    if let Some(geometry) = &definition.content().geometry {
+        crate::runtime::install_geometry(world, geometry, &definition.content().scale_domains);
     }
     Ok(())
 }

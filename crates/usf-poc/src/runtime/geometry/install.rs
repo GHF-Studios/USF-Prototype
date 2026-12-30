@@ -1,7 +1,10 @@
 use super::*;
 
-pub(crate) fn install(app: &mut App, definition: &CubeContent, scales: &[PocScaleDomain]) {
-    let world = &mut app.world_mut();
+pub(crate) fn install(
+    world: &mut usf_ecs::WorldMut<'_>,
+    definition: &CubeContent,
+    scales: &[PocScaleDomain],
+) {
     world.insert_resource(CubeRuntimeTopology::from_definition(definition));
     world.insert_resource(surface_chunks::CubeSurfaceResidency::default());
 

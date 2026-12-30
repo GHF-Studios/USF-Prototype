@@ -8,6 +8,22 @@ The owner clarified that the current branch's multiscale coherence gate is not a
 
 View frustum/anchor demand is information supplied to content-owned refinement policy. It must not itself define geometry or silently let request/service order determine canonical world membership. This does not forbid demand-driven realization; it requires the domain mechanism to own the decision and the same accepted content/demand to produce a coherent result. The concrete acceptance checklist is in [`docs/usf-todo.md`](usf-todo.md#active-acceptance-gate--one-cosmic-cube-across-the-full-scale-range).
 
+## Composition installation now covers the authored geometry bucket — implementation update (30 December 2026)
+
+`UniverseComposition::install` for the POC previously installed gravity only;
+`PocUniverseState::create_runtime` then performed a separate geometry install.
+That meant a direct composition install could produce a valid but incomplete
+geometry-only World. Geometry installation now receives the same `WorldMut`
+and runs inside the POC composition installer; runtime construction no longer
+has a second install path. This fixes scope, not full transactional
+preparation: gravity state is prepared before ECS writes, while geometry
+classification and Box Field construction still happen inline during
+publication. The current Box classifier is infallible and authored procedures
+are validated, so no partial-running-App path is observed. A future fallible
+bucket must be prepared before publication rather than extending this inline
+installer. Targeted `cargo check -p usf-poc -p usf-runtime-workbench-ui` passed;
+no tests were added or run.
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`

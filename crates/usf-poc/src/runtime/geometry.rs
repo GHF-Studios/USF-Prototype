@@ -29,8 +29,8 @@ pub(crate) mod observation;
 use field_sampling::parse_scale;
 use observation::{field_entity, logical_phenomenon_entity, realization_entity, semantic_entity};
 
-use usf_app::App;
 use usf_core::{
+    Classifier,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     runtime::{
@@ -39,11 +39,10 @@ use usf_core::{
         RuntimeCommand, RuntimeCommandOutcome, RuntimeError, ScaleSelection, SemanticStateSnapshot,
         SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
-    Classifier,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::usf_content::{

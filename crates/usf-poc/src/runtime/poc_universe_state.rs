@@ -15,7 +15,7 @@ use usf_ecs::semantic::UniverseComposition;
 #[path = "commands.rs"]
 mod commands;
 #[path = "geometry.rs"]
-mod geometry_runtime;
+pub(crate) mod geometry_runtime;
 #[path = "observation.rs"]
 mod observation;
 #[path = "semantic_state_projection.rs"]
@@ -35,13 +35,6 @@ fn create_runtime(seed: u64, definition: PocUniverseDefinition) -> App {
     definition
         .install(seed, &mut app.world_mut())
         .expect("validated POC composition installs into a fresh USF App");
-    if let Some(geometry) = &definition.content().geometry {
-        geometry_runtime::host_install::install(
-            &mut app,
-            geometry,
-            definition.content().scale_domains.as_slice(),
-        );
-    }
     if definition.gravity_scale_domains().next().is_some() {
         crate::ecs_integration::register(&mut app);
     }

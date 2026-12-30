@@ -247,22 +247,17 @@ universal policies imposed by USF Core or USF ECS.
   bootstrap recognition is deferred across ticks. An invalid required scene
   fails installation, and an invalid scheduled transition panics rather than
   leaving a silently stalled simulation.
-- Gravity Universe installation prepares every scale's classifications and
-  Field instances, including related-scale gravity, before inserting resources
-  or spawning entities. Geometry installation is not yet covered by that
-  guarantee: `host_install::install` registers resources, spawns logical
-  Phenomena, then classifies realizations and installs each Box Field while
-  mutating the fresh private App. Its current classifier is infallible, and a
-  failed `create_runtime` does not return the App, but this is not a
-  prepare-all-domains-before-publish contract. Parent-scale gravity lookup
-  reads authored procedures, not partially installed ECS state.
-- The public `UniverseComposition::install` implementation for
-  `PocUniverseDefinition` only installs gravity content. The actual
-  `PocUniverseState::create_runtime` path must separately call geometry
-  installation afterward. A geometry-only caller of the public composition
-  contract receives a World with the seed but without its authored geometry;
-  therefore the public trait contract and the complete POC host-construction
-  path are not equivalent today.
+- `UniverseComposition::install` for `PocUniverseDefinition` installs every
+  currently authored content bucket into the supplied World, including
+  geometry-only definitions. The host no longer has a second geometry-install
+  step after composition installation. Gravity classifications and Fields are
+  prepared before writes; geometry realization and Box Field construction are
+  still performed inline during publication. Their current classifier is
+  infallible and invalid Box procedures are rejected during definition
+  validation, but a general prepare-all-buckets-before-publish guarantee is
+  still open if installation gains fallible content.
+- Parent-scale gravity lookup reads authored procedures, not partially
+  installed ECS state.
 - The accepted SphericalMass Semantic State is the POC's source for the live
   spherical values. `PointMassBody` is a temporary algorithm/observation
   projection, not a second authoritative collection.
