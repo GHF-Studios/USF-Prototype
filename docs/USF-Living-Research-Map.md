@@ -18,6 +18,14 @@ The spherical Mass Field uses the Sphere geometry content for its existing
 containment calculation without changing mass procedure state or the
 uniform-sphere law.
 
+The H³ geometry source now contains manifold points/tangents and geometric
+operations only. Its point-mass gravity equation moved into the H³ Gravity
+Field, and its mass-bearing participant state moved into
+`HyperbolicPointMass.phenomenon.rs`. This is a useful boundary check for the
+framework: the same H³ geometry can support other authored laws without
+inheriting gravity or mass as geometric assumptions. The H³ proof remains a
+standalone POC experiment rather than a normal hosted `PocScenario`.
+
 Frustum coefficients arrive as a backend-neutral Core view-demand exchange;
 the cube runtime converts them at the geometry boundary to `Frustum3`.
 Geometric intersection code consumes that typed math value rather than raw

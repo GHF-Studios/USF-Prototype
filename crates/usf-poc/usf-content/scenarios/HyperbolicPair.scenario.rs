@@ -4,10 +4,13 @@
 //! manifold into the existing `Vec3` model.
 
 use crate::{
-    math::geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
+    math::geometry::hyperbolic3::{H3Error, Hyperbolic3},
     usf_content::{
-        fields::hyperbolic_gravity::HyperbolicGravityField,
+        fields::hyperbolic_gravity::{
+            HyperbolicGravityError, HyperbolicGravityField, HyperbolicMassProcedure,
+        },
         kernels::hyperbolic_gravity::{HyperbolicGravityInputs, HyperbolicGravityKernel},
+        phenomena::hyperbolic_point_mass::HyperbolicPointMass,
     },
 };
 use usf_core::{kernel::Kernel, phenomenon::PhenomenonId};
@@ -25,8 +28,8 @@ use usf_core::{kernel::Kernel, phenomenon::PhenomenonId};
 #[derive(Clone, Debug, PartialEq)]
 pub struct HyperbolicPairExperiment {
     geometry: Hyperbolic3,
-    first: H3Body,
-    second: H3Body,
+    first: HyperbolicPointMass,
+    second: HyperbolicPointMass,
     identities: [PhenomenonId; 2],
     gravity_field: HyperbolicGravityField,
     gravitational_constant: f64,
@@ -53,9 +56,9 @@ impl HyperbolicPairExperiment {
         samples_per_orbit: u32,
         clock_unit_scale: f64,
         semantic_time_rate: f64,
-    ) -> Result<Self, H3Error> {
+    ) -> Result<Self, HyperbolicGravityError> {
         if !orbit_radius.is_finite() || orbit_radius <= 0.0 {
-            return Err(H3Error::InvalidPoint);
+            return Err(HyperbolicGravityError::Geometry(H3Error::InvalidPoint));
         }
         if !clock_unit_scale.is_finite()
             || clock_unit_scale <= 0.0
@@ -63,38 +66,49 @@ impl HyperbolicPairExperiment {
             || semantic_time_rate <= 0.0
             || !(clock_unit_scale * semantic_time_rate).is_finite()
         {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(HyperbolicGravityError::InvalidTimeStep);
         }
         if samples_per_orbit < 8 {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(HyperbolicGravityError::InvalidTimeStep);
         }
 
         let geometry = Hyperbolic3::new(curvature_radius)?;
         let embedding_radius = curvature_radius * (orbit_radius / curvature_radius).sinh();
         if !embedding_radius.is_finite() {
-            return Err(H3Error::NumericalOverflow);
+            return Err(HyperbolicGravityError::Geometry(H3Error::NumericalOverflow));
         }
         let first_position = geometry.point_from_embedding_xyz([embedding_radius, 0.0, 0.0])?;
         let second_position = geometry.point_from_embedding_xyz([-embedding_radius, 0.0, 0.0])?;
-        let attraction = geometry.point_mass_acceleration(
-            first_position,
-            second_position,
-            mass,
+        let identities = [PhenomenonId::new(1), PhenomenonId::new(2)];
+        let initial_field = HyperbolicGravityField::new(
+            geometry,
             gravitational_constant,
+            [
+                HyperbolicMassProcedure {
+                    identity: identities[0],
+                    center: first_position,
+                    mass,
+                },
+                HyperbolicMassProcedure {
+                    identity: identities[1],
+                    center: second_position,
+                    mass,
+                },
+            ],
         )?;
+        let attraction = initial_field.sample_at(identities[0], first_position)?;
         let speed_squared =
             attraction.magnitude()? * curvature_radius * (orbit_radius / curvature_radius).tanh();
         if !speed_squared.is_finite() || speed_squared <= 0.0 {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(HyperbolicGravityError::InvalidTimeStep);
         }
         let speed = speed_squared.sqrt();
         let first_velocity =
             geometry.tangent_from_embedding_xyz(first_position, [0.0, speed, 0.0])?;
         let second_velocity =
             geometry.tangent_from_embedding_xyz(second_position, [0.0, -speed, 0.0])?;
-        let first = H3Body::new(geometry, mass, first_position, first_velocity)?;
-        let second = H3Body::new(geometry, mass, second_position, second_velocity)?;
-        let identities = [PhenomenonId::new(1), PhenomenonId::new(2)];
+        let first = HyperbolicPointMass::new(geometry, mass, first_position, first_velocity)?;
+        let second = HyperbolicPointMass::new(geometry, mass, second_position, second_velocity)?;
         let gravity_field = HyperbolicGravityField::new(
             geometry,
             gravitational_constant,
@@ -106,7 +120,7 @@ impl HyperbolicPairExperiment {
         let circumference = std::f64::consts::TAU * embedding_radius;
         let local_step = circumference / speed / f64::from(samples_per_orbit);
         if !local_step.is_finite() || local_step <= 0.0 {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(HyperbolicGravityError::InvalidTimeStep);
         }
 
         Ok(Self {
@@ -125,7 +139,7 @@ impl HyperbolicPairExperiment {
     }
 
     /// Advances one equal local-time step and its corresponding canonical time.
-    pub fn step(&mut self) -> Result<(), H3Error> {
+    pub fn step(&mut self) -> Result<(), HyperbolicGravityError> {
         let mut kernel = HyperbolicGravityKernel;
         let candidate = kernel.evaluate(&HyperbolicGravityInputs {
             geometry: self.geometry,
@@ -142,7 +156,7 @@ impl HyperbolicPairExperiment {
         let next_canonical_time =
             next_local_time / (self.clock_unit_scale * self.semantic_time_rate);
         if !next_local_time.is_finite() || !next_canonical_time.is_finite() {
-            return Err(H3Error::NumericalOverflow);
+            return Err(HyperbolicGravityError::Geometry(H3Error::NumericalOverflow));
         }
         self.first = first;
         self.second = second;
@@ -152,7 +166,7 @@ impl HyperbolicPairExperiment {
         Ok(())
     }
 
-    pub const fn bodies(&self) -> [H3Body; 2] {
+    pub const fn bodies(&self) -> [HyperbolicPointMass; 2] {
         [self.first, self.second]
     }
 

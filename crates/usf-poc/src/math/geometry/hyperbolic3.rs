@@ -7,21 +7,10 @@
 //! spatial dimension. A velocity or acceleration is an ambient four-vector
 //! constrained to the tangent space at its corresponding point.
 //!
-//! The gravity law is the rotationally symmetric harmonic point-mass law in
-//! H³. At geodesic distance `r`, its acceleration magnitude is
-//! `G * source_mass / (L² * sinh(r/L)²)` and points along the shortest
-//! geodesic toward the source. It approaches the Euclidean inverse-square law
-//! as `r` approaches zero. This is a Newtonian-style force law on a static
-//! hyperbolic spatial manifold. It is not General Relativity, does not make
-//! the metric respond to mass, and does not model relativistic time.
-//!
-//! The POC's `HyperbolicGravityKernel` performs one velocity-Verlet-like step:
-//! half force kick in the current tangent spaces, exponential-map drift,
-//! parallel transport of velocity along each drift geodesic, then the second
-//! half kick. This module owns only the geometry operations; the content
-//! Kernel obtains acceleration through the H³ Gravity Field. It intentionally
-//! does not interoperate with the POC's Euclidean `Vec3`, orbit classifier, or
-//! cross-scale transport.
+//! This module provides only manifold geometry and tangent-space operations.
+//! Physical laws, such as gravity on H³, belong to authored POC content. It
+//! intentionally does not interoperate with the POC's Euclidean `Vec3`, orbit
+//! classifier, or cross-scale transport.
 
 use std::fmt;
 
@@ -31,10 +20,8 @@ pub enum H3Error {
     InvalidCurvatureRadius,
     InvalidPoint,
     InvalidTangent,
-    InvalidMass,
-    InvalidGravitationalConstant,
-    InvalidTimeStep,
-    CoincidentBodies,
+    InvalidParameter,
+    CoincidentPoints,
     NumericalOverflow,
 }
 
@@ -44,12 +31,8 @@ impl fmt::Display for H3Error {
             Self::InvalidCurvatureRadius => "H³ curvature radius must be finite and positive",
             Self::InvalidPoint => "point is not a finite point on the upper H³ hyperboloid",
             Self::InvalidTangent => "vector is not a finite tangent at the supplied H³ point",
-            Self::InvalidMass => "mass must be finite and nonnegative",
-            Self::InvalidGravitationalConstant => {
-                "gravitational constant must be finite and nonnegative"
-            }
-            Self::InvalidTimeStep => "time step must be finite and positive",
-            Self::CoincidentBodies => "pair force is undefined for coincident point sources",
+            Self::InvalidParameter => "geometric parameter must be finite",
+            Self::CoincidentPoints => "a direction between coincident points is undefined",
             Self::NumericalOverflow => "H³ operation produced a non-finite or invalid result",
         })
     }
@@ -153,7 +136,7 @@ impl Hyperbolic3 {
     pub fn direction_to(self, from: H3Point, to: H3Point) -> Result<H3Tangent, H3Error> {
         let distance = self.distance(from, to)?;
         if distance <= self.curvature_radius * f64::EPSILON {
-            return Err(H3Error::CoincidentBodies);
+            return Err(H3Error::CoincidentPoints);
         }
         let ratio = distance / self.curvature_radius;
         let denominator = self.curvature_radius * ratio.sinh();
@@ -176,7 +159,7 @@ impl Hyperbolic3 {
     ) -> Result<H3Point, H3Error> {
         self.validate_tangent(at, tangent)?;
         if !duration.is_finite() {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(H3Error::InvalidParameter);
         }
         let speed_squared = minkowski_dot(tangent.components, tangent.components);
         if !speed_squared.is_finite() || speed_squared < -tolerance(speed_squared.abs()) {
@@ -223,41 +206,6 @@ impl Hyperbolic3 {
             scale4(add4(from.coordinates, to.coordinates), coefficient),
         );
         self.project_tangent(to, transported)
-            .map_err(|_| H3Error::NumericalOverflow)
-    }
-
-    /// Acceleration of `target` due to a point source at `source` using the
-    /// 3D hyperbolic inverse-`sinh²` law. The returned acceleration is tangent
-    /// at `target`; `source_mass` is the source mass only.
-    pub fn point_mass_acceleration(
-        self,
-        target: H3Point,
-        source: H3Point,
-        source_mass: f64,
-        gravitational_constant: f64,
-    ) -> Result<H3Tangent, H3Error> {
-        if !source_mass.is_finite() || source_mass < 0.0 {
-            return Err(H3Error::InvalidMass);
-        }
-        if !gravitational_constant.is_finite() || gravitational_constant < 0.0 {
-            return Err(H3Error::InvalidGravitationalConstant);
-        }
-        let distance = self.distance(target, source)?;
-        if distance <= self.curvature_radius * f64::EPSILON {
-            return Err(H3Error::CoincidentBodies);
-        }
-        let ratio = distance / self.curvature_radius;
-        let sinh = ratio.sinh();
-        if !sinh.is_finite() || sinh <= 0.0 {
-            return Err(H3Error::NumericalOverflow);
-        }
-        let magnitude = gravitational_constant * source_mass
-            / (self.curvature_radius * self.curvature_radius * sinh * sinh);
-        if !magnitude.is_finite() {
-            return Err(H3Error::NumericalOverflow);
-        }
-        let direction = self.direction_to(target, source)?;
-        self.tangent(target, scale4(direction.components, magnitude))
             .map_err(|_| H3Error::NumericalOverflow)
     }
 
@@ -314,13 +262,6 @@ impl Hyperbolic3 {
         Ok(tangent)
     }
 
-    fn validate_body(self, body: H3Body) -> Result<(), H3Error> {
-        if !body.mass.is_finite() || body.mass < 0.0 {
-            return Err(H3Error::InvalidMass);
-        }
-        self.validate_tangent(body.position, body.velocity)
-    }
-
     /// Add a scaled tangent acceleration to a velocity at the same point.
     pub fn add_tangent(
         self,
@@ -332,6 +273,20 @@ impl Hyperbolic3 {
         self.validate_tangent(at, first)?;
         self.validate_tangent(at, second)?;
         self.project_tangent(at, add4(first.components, scale4(second.components, scale)))
+    }
+
+    /// Scale a tangent vector while preserving its tangent-space constraint.
+    pub fn scale_tangent(
+        self,
+        at: H3Point,
+        tangent: H3Tangent,
+        scale: f64,
+    ) -> Result<H3Tangent, H3Error> {
+        if !scale.is_finite() {
+            return Err(H3Error::NumericalOverflow);
+        }
+        self.validate_tangent(at, tangent)?;
+        self.project_tangent(at, scale4(tangent.components, scale))
     }
 }
 
@@ -369,45 +324,6 @@ impl H3Tangent {
             return Err(H3Error::InvalidTangent);
         }
         Ok(squared.max(0.0).sqrt())
-    }
-}
-
-/// A point mass in the standalone H³ experiment.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct H3Body {
-    mass: f64,
-    position: H3Point,
-    velocity: H3Tangent,
-}
-
-impl H3Body {
-    /// Constructs a body after checking finite nonnegative mass and that its
-    /// velocity is tangent at its position for the provided geometry.
-    pub fn new(
-        geometry: Hyperbolic3,
-        mass: f64,
-        position: H3Point,
-        velocity: H3Tangent,
-    ) -> Result<Self, H3Error> {
-        let body = Self {
-            mass,
-            position,
-            velocity,
-        };
-        geometry.validate_body(body)?;
-        Ok(body)
-    }
-
-    pub const fn mass(self) -> f64 {
-        self.mass
-    }
-
-    pub const fn position(self) -> H3Point {
-        self.position
-    }
-
-    pub const fn velocity(self) -> H3Tangent {
-        self.velocity
     }
 }
 

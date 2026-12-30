@@ -1,15 +1,20 @@
 //! One covariant H³ gravity transition driven by the H³ acceleration Field.
 
 use crate::{
-    math::geometry::hyperbolic3::{H3Body, H3Error, Hyperbolic3},
-    usf_content::fields::hyperbolic_gravity::{HyperbolicGravityField, HyperbolicMassProcedure},
+    math::geometry::hyperbolic3::Hyperbolic3,
+    usf_content::{
+        fields::hyperbolic_gravity::{
+            HyperbolicGravityError, HyperbolicGravityField, HyperbolicMassProcedure,
+        },
+        phenomena::hyperbolic_point_mass::HyperbolicPointMass,
+    },
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel, phenomenon::PhenomenonId};
 
 /// Inputs required to prepare one local H³ gravity transition.
 pub struct HyperbolicGravityInputs<'a> {
     pub geometry: Hyperbolic3,
-    pub bodies: &'a [(PhenomenonId, H3Body)],
+    pub bodies: &'a [(PhenomenonId, HyperbolicPointMass)],
     pub gravitational_constant: f64,
     pub dt: f64,
 }
@@ -17,7 +22,7 @@ pub struct HyperbolicGravityInputs<'a> {
 /// Candidate local state and its matching derived Gravity Field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HyperbolicGravityCandidate {
-    pub bodies: Vec<(PhenomenonId, H3Body)>,
+    pub bodies: Vec<(PhenomenonId, HyperbolicPointMass)>,
     pub gravity_field: HyperbolicGravityField,
 }
 
@@ -43,20 +48,20 @@ impl HyperbolicGravityKernel {
 
 impl Kernel<HyperbolicGravityInputs<'_>> for HyperbolicGravityKernel {
     type Output = HyperbolicGravityCandidate;
-    type Error = H3Error;
+    type Error = HyperbolicGravityError;
 
     fn evaluate(
         &mut self,
         inputs: &HyperbolicGravityInputs<'_>,
     ) -> Result<Self::Output, Self::Error> {
         if !inputs.dt.is_finite() || inputs.dt <= 0.0 {
-            return Err(H3Error::InvalidTimeStep);
+            return Err(HyperbolicGravityError::InvalidTimeStep);
         }
         if !inputs.gravitational_constant.is_finite() || inputs.gravitational_constant < 0.0 {
-            return Err(H3Error::InvalidGravitationalConstant);
+            return Err(HyperbolicGravityError::InvalidGravitationalConstant);
         }
         if inputs.bodies.len() < 2 {
-            return Err(H3Error::InvalidMass);
+            return Err(HyperbolicGravityError::TooFewSources);
         }
         let initial_field = field_for(inputs, inputs.bodies.iter().copied())?;
         let mut drifted = Vec::with_capacity(inputs.bodies.len());
@@ -77,7 +82,7 @@ impl Kernel<HyperbolicGravityInputs<'_>> for HyperbolicGravityKernel {
                     .parallel_transport(body.position(), position, velocity)?;
             drifted.push((
                 identity,
-                H3Body::new(inputs.geometry, body.mass(), position, velocity)?,
+                HyperbolicPointMass::new(inputs.geometry, body.mass(), position, velocity)?,
             ));
         }
 
@@ -93,7 +98,7 @@ impl Kernel<HyperbolicGravityInputs<'_>> for HyperbolicGravityKernel {
             )?;
             bodies.push((
                 identity,
-                H3Body::new(inputs.geometry, body.mass(), body.position(), velocity)?,
+                HyperbolicPointMass::new(inputs.geometry, body.mass(), body.position(), velocity)?,
             ));
         }
         Ok(HyperbolicGravityCandidate {
@@ -105,8 +110,8 @@ impl Kernel<HyperbolicGravityInputs<'_>> for HyperbolicGravityKernel {
 
 fn field_for<'a>(
     inputs: &HyperbolicGravityInputs<'a>,
-    bodies: impl IntoIterator<Item = (PhenomenonId, H3Body)>,
-) -> Result<HyperbolicGravityField, H3Error> {
+    bodies: impl IntoIterator<Item = (PhenomenonId, HyperbolicPointMass)>,
+) -> Result<HyperbolicGravityField, HyperbolicGravityError> {
     HyperbolicGravityField::new(
         inputs.geometry,
         inputs.gravitational_constant,
