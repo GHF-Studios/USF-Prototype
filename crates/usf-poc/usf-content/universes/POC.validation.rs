@@ -1,15 +1,16 @@
 use super::{
-    relative_balance_error, PocContent, PocScale, PocUniverseError,
-    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE,
+    GRAVITY_SCALE_RELATION_RELATIVE_TOLERANCE, PocContent, PocScale, PocUniverseError,
+    relative_balance_error,
 };
 use crate::Vec3;
-use crate::usf_content::gravity::PocGravityScaleContent;
+use crate::usf_content::gravity::{
+    PocGravityScaleContent, RelatedScaleGravityInput, prepare_scale_fields,
+};
 use crate::usf_content::{
-    fields::mass::MassField, gravity_model::GravityError, kernels::gravity,
-    semantic_states::orbit::OrbitalClassification,
+    gravity_model::GravityError, semantic_states::orbit::OrbitalClassification,
 };
 use std::collections::BTreeSet;
-use usf_core::{classifier::Classifier, field::Field, kernel::Kernel};
+use usf_core::{classifier::Classifier, field::Field};
 
 pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(), PocUniverseError> {
     if content.scale_domains.is_empty() {
@@ -268,6 +269,7 @@ pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(),
             return Err(PocUniverseError::InvalidScaleSpacetime(gravity.scale));
         }
     }
+    validate_initial_fields(content)?;
     Ok(())
 }
 
@@ -319,33 +321,77 @@ fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUni
         }
     }
 
-    let mass = MassField::instance(
-        content.fields.mass_baseline_density,
-        mass_procedures.clone(),
-    )
-    .map_err(|error| PocUniverseError::InvalidFieldConfiguration(error.into()))?;
-    let mut gravity_kernel = content.kernels.derive_field;
-    let gravity_field = gravity_kernel
-        .evaluate(&gravity::GravityFieldInputs {
-            mass: &mass,
-            baseline_acceleration: content.fields.gravity_baseline_acceleration,
-            gravitational_constant: settings.gravitational_constant,
-            softening: Some(settings.softening),
-            related_scale_mass: &[],
-        })
-        .map_err(PocUniverseError::InvalidFieldConfiguration)?;
-
-    for procedure in &mass_procedures {
-        gravity_field
-            .sample(&procedure.position)
-            .map_err(PocUniverseError::InvalidFieldConfiguration)?
-            .ok_or(PocUniverseError::InvalidFieldConfiguration(
-                GravityError::MissingMassSample,
-            ))?;
-    }
-
     if content.semantic_states.orbital != OrbitalClassification::GravitationalTrajectory {
         return Err(PocUniverseError::InvalidInitialSemanticState);
+    }
+    Ok(())
+}
+
+/// Validate the same startup Field candidates that installation publishes,
+/// including parent procedures mapped into related detail scales. This keeps
+/// definition validation from accepting a scale map that fails only at install.
+fn validate_initial_fields(content: &PocContent) -> Result<(), PocUniverseError> {
+    let procedures_by_scale = content
+        .gravity_scales
+        .iter()
+        .map(|scale| {
+            (
+                scale.scale,
+                scale.initial_mass_procedures().collect::<Vec<_>>(),
+            )
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+
+    for scale in &content.gravity_scales {
+        let procedures = procedures_by_scale
+            .get(&scale.scale)
+            .expect("authored gravity scale has initial procedures");
+        let related = content
+            .gravity_scale_relations
+            .iter()
+            .find(|relation| relation.detail_scale == scale.scale)
+            .map(|relation| {
+                let parent_procedures = procedures_by_scale
+                    .get(&relation.aggregate_scale)
+                    .expect("validated relation has an aggregate procedure set");
+                let parent_mapping = content
+                    .scale_domains
+                    .iter()
+                    .find(|domain| domain.scale == relation.aggregate_scale)
+                    .expect("validated relation has an aggregate scale domain")
+                    .spacetime;
+                let detail_mapping = content
+                    .scale_domains
+                    .iter()
+                    .find(|domain| domain.scale == relation.detail_scale)
+                    .expect("validated relation has a detail scale domain")
+                    .spacetime;
+                RelatedScaleGravityInput {
+                    relation,
+                    parent_procedures,
+                    parent_mapping,
+                    detail_mapping,
+                    canonical_epoch: 0.0,
+                }
+            });
+        let (_, field) = prepare_scale_fields(
+            scale.kernels,
+            procedures,
+            related,
+            scale.fields.mass_baseline_density,
+            scale.fields.gravity_baseline_acceleration,
+            scale.gravity,
+            Some(scale.gravity.softening),
+        )
+        .map_err(PocUniverseError::InvalidFieldConfiguration)?;
+        for procedure in procedures {
+            field
+                .sample(&procedure.position)
+                .map_err(PocUniverseError::InvalidFieldConfiguration)?
+                .ok_or(PocUniverseError::InvalidFieldConfiguration(
+                    GravityError::MissingMassSample,
+                ))?;
+        }
     }
     Ok(())
 }

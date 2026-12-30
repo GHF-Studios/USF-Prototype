@@ -3498,12 +3498,14 @@ near-plane constant, preventing residency culling and its rendered geometry
 projection from drifting to different clipping planes. The separate large
 grid-coordinate and view-far limits remain distinct because their roles differ.
 
-A further installation audit found that `POC.validation` validates a direct
-gravity derivation but does not pass the parent-scale procedure environment
-used by installation. The checklist records this exact gap: the current
-definition-validation success must not be read as proof that the eventual
-related-scale field is the same candidate. Existing higher-impact open seams
-remain unchanged: PointMass/Semantic-State/Field mirrors have one current
-accepted authority model, and the POC still owns orbital applicability and
-handoff policy. Those require an explicit owner decision before pruning their
-representations or relocating policy.
+Definition validation previously built a local-only candidate while install
+ran the related-scale Kernel as part of Field preparation. Validation and
+runtime now share `Gravity.content::prepare_scale_fields`; the validator
+supplies the same parent procedures, spacetime mappings, epoch, and startup
+softening setting, then checks local samples on that candidate. Validation
+and installation still prepare separate instances, so this guarantees one
+composition algorithm and matching startup inputs, not object identity or
+cached startup data. The separate all-bucket prepare-before-publish question
+remains open: geometry installation still relies on validation to make its
+publication path infallible. Existing PointMass/Semantic-State/Field authority
+and orbital handoff questions are unchanged.

@@ -1,30 +1,20 @@
-use usf_core::{field::FieldInstance, kernel::Kernel};
+use usf_core::field::FieldInstance;
 
+pub(crate) use crate::usf_content::gravity::RelatedScaleGravityInput;
 use crate::{
     math::Vec3,
     orbit::model_selection::ActiveModel,
     usf_content::{
         fields::mass::MassContribution,
         fields::{gravity::GravitationalField, mass::MassField},
-        gravity::PocGravityKernels,
-        gravity_model::{GravityError, GravitySettings},
-        kernels::{
-            gravity::GravityFieldInputs,
-            scale_gravity::{ScaleGravityEnvironment, ScaleGravityInputs},
+        gravity::{
+            PocGravityKernels, prepare_related_scale_environment as prepare_content_environment,
+            prepare_scale_fields,
         },
-        relations::gravity_scale::PocGravityScaleRelation,
-        universes::poc::ScaleSpacetime,
+        gravity_model::{GravityError, GravitySettings},
+        kernels::scale_gravity::ScaleGravityEnvironment,
     },
 };
-
-#[derive(Clone, Copy)]
-pub(crate) struct RelatedScaleGravityInput<'a> {
-    pub relation: &'a PocGravityScaleRelation,
-    pub parent_procedures: &'a [MassContribution],
-    pub parent_mapping: ScaleSpacetime,
-    pub detail_mapping: ScaleSpacetime,
-    pub canonical_epoch: f64,
-}
 
 pub(crate) fn prepare_related_scale_environment(
     kernels: PocGravityKernels,
@@ -33,19 +23,13 @@ pub(crate) fn prepare_related_scale_environment(
     settings: GravitySettings,
     authored_baseline: Vec3,
 ) -> Result<ScaleGravityEnvironment, GravityError> {
-    kernels
-        .relate_scale
-        .expect("POC validation requires the detail scale's relation Kernel")
-        .evaluate(&ScaleGravityInputs {
-            relation: input.relation,
-            parent_contributions: input.parent_procedures,
-            detail_contributions: detail_procedures,
-            parent_mapping: input.parent_mapping,
-            detail_mapping: input.detail_mapping,
-            canonical_epoch: input.canonical_epoch,
-            settings,
-            authored_baseline,
-        })
+    prepare_content_environment(
+        kernels,
+        input,
+        detail_procedures,
+        settings,
+        authored_baseline,
+    )
 }
 
 pub(crate) fn prepare_scale_field_instances(
@@ -57,59 +41,20 @@ pub(crate) fn prepare_scale_field_instances(
     settings: GravitySettings,
     active_model: ActiveModel,
 ) -> Result<PreparedFieldInstances, GravityError> {
-    let environment = related_scale
-        .map(|input| {
-            prepare_related_scale_environment(
-                kernels,
-                input,
-                procedures,
-                settings,
-                gravity_baseline_acceleration,
-            )
-        })
-        .transpose()?;
-    prepare_field_instances(
-        procedures,
-        environment
-            .as_ref()
-            .map_or(&[][..], |value| value.procedures.as_slice()),
-        mass_baseline_density,
-        environment
-            .as_ref()
-            .map_or(gravity_baseline_acceleration, |value| {
-                value.baseline_acceleration
-            }),
-        settings,
-        active_model,
-        kernels,
-    )
-}
-
-fn prepare_field_instances(
-    procedures: &[MassContribution],
-    related_scale_mass: &[(
-        crate::usf_content::universes::poc::PocScale,
-        MassContribution,
-    )],
-    mass_baseline_density: f64,
-    gravity_baseline_acceleration: Vec3,
-    settings: GravitySettings,
-    active_model: ActiveModel,
-    mut kernels: PocGravityKernels,
-) -> Result<PreparedFieldInstances, GravityError> {
-    let mass = MassField::instance(mass_baseline_density, procedures.iter().copied().collect())?;
     let softening = match active_model {
         ActiveModel::KeplerTwoBody => None,
         ActiveModel::SoftenedNBody => Some(settings.softening),
     };
-    let gravity = kernels.derive_field.evaluate(&GravityFieldInputs {
-        mass: &mass,
-        baseline_acceleration: gravity_baseline_acceleration,
-        gravitational_constant: settings.gravitational_constant,
+    prepare_scale_fields(
+        kernels,
+        procedures,
+        related_scale,
+        mass_baseline_density,
+        gravity_baseline_acceleration,
+        settings,
         softening,
-        related_scale_mass,
-    })?;
-    Ok(PreparedFieldInstances(mass, gravity))
+    )
+    .map(|(mass, gravity)| PreparedFieldInstances(mass, gravity))
 }
 
 pub(crate) struct PreparedFieldInstances(
