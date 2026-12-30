@@ -147,3 +147,14 @@ The map has further foundational research on causality, semantic persistence, sp
 ## 6. Evidence limits
 
 Branch counts were calculated from tracked Git blobs. “Code-ish” excludes blank lines and lines beginning with //; it is not a Rust parser and may count block-comment lines as code. Current per-crate/per-file code counts use cloc 2.10. No builds or tests were run for this documentation audit. Findings in the map/TODO are queue items, not fixes.
+
+## 7. Post-audit source checkpoint
+
+**Current branch tip:** `96be9ab` (`usf-multiscale-worlds-and-compositor`). The tables and detailed inventory above remain a snapshot of `4669cd3`; the following source changes supersede its cube and observation descriptions.
+
+- The recursive cube generator, four cube scenarios, child materialization, view-order-dependent membership, generation queue/cap, and cube relation records were removed. The active geometry content is one S+35 cube, 71 declared scale domains, a focused surface-partition Kernel, and transient Bevy-owned surface residency. Residency reads the accepted root Box procedure and clears when the root or procedure is removed.
+- Surface residency is presentation state, not canonical cube content. Lower scale domains do not yet have detailed Box Field, Semantic State, or Phenomenon state. This is a bounded presentation proof path; it is not top-down world generation and it has not passed the user’s S+35-to-S-35 visual acceptance gate.
+- All-scales observation now builds geometry through one all-scale projection instead of re-running the geometry ECS scan for each scale. It forwards the view’s scale floor, filters gravity observations against that floor, and no longer copies chart mappings once per scale. The observer still constructs public DTOs and mixes metadata ownership; the runtime cost has not been measured in the running workbench.
+- Field snapshots inspect stored Mass and Gravity Field representations through a scoped borrow. They no longer clone the complete Field representation and its spatial index just to build observation DTOs.
+- `cloc` 2.10 currently counts **34,864 Rust code lines across `crates/`** (182 files). The `4669cd3` snapshot counted 36,535 across 190 tracked Rust files. The current source count is 1,671 lower by that measure; this is a real reduction, but the POC and workbench remain large and the count does not prove that their boundaries are sound.
+- `cargo check -p usf-poc -p usf-runtime-workbench-ui` passes for the source checkpoint. No tests were added or run. Formatting and whitespace checks pass. Frustum traversal through every transition, camera-pose continuity, crack/overlap behavior, all-scale frame time, and unchanged canonical state under view servicing remain unverified.
