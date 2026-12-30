@@ -13,6 +13,16 @@ pub struct CubeSurfaceAddress {
     pub tiles: Vec<CubeSurfaceTile>,
 }
 
+impl CubeSurfaceAddress {
+    /// Whether this address contains `other` as a finer region on the same
+    /// Cube face.
+    pub fn contains_region(&self, other: &Self) -> bool {
+        self.face == other.face
+            && self.tiles.len() <= other.tiles.len()
+            && other.tiles.starts_with(&self.tiles)
+    }
+}
+
 /// One subdivision coordinate in a surface address. Including the grid size
 /// prevents a tile address from changing meaning when its refinement policy changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

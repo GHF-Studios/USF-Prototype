@@ -231,7 +231,7 @@ fn retained_ancestry(
         .filter(|patch| {
             parent
                 .as_ref()
-                .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
+                .is_some_and(|parent| patch.address.contains_region(&parent.address))
         })
         .cloned()
         .collect();
@@ -379,12 +379,6 @@ fn publish_residency_if_changed(state: &mut PocUniverseState, next: CubeSurfaceR
         state.app.world_mut().insert_resource(next);
     }
     patches_changed
-}
-
-fn is_ancestor(ancestor: &CubeSurfaceAddress, child: &CubeSurfaceAddress) -> bool {
-    ancestor.face == child.face
-        && ancestor.tiles.len() <= child.tiles.len()
-        && child.tiles.starts_with(&ancestor.tiles)
 }
 
 pub(crate) fn clear(state: &mut PocUniverseState) {
