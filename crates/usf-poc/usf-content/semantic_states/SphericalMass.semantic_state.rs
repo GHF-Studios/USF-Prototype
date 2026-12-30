@@ -1,4 +1,4 @@
-use crate::Vec3;
+use crate::{Point3, Vec3};
 use usf_core::{
     definition::{DefinitionProperty, SemanticStateDefinition},
     phenomenon::PhenomenonId,
@@ -11,7 +11,7 @@ pub const DEFINITION_ID: &str = "spherical-mass";
 /// The value is independent of its PointMass ECS manifestation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SphericalMass {
-    pub position: Vec3,
+    pub position: Point3,
     pub velocity: Vec3,
     pub radius: f64,
     pub average_density: f64,
@@ -50,10 +50,10 @@ pub fn definition() -> SemanticStateDefinition {
         id: DEFINITION_ID.into(),
         name: "Spherical mass".into(),
         rust_type: std::any::type_name::<SphericalMass>().into(),
-        description: "Complete accepted semantic interpretation of a uniform spherical mass procedure, including its world position, velocity, extent, density, and derived total mass.".into(),
+        description: "Complete accepted semantic interpretation of a uniform spherical mass procedure, including its scale-local point, local velocity, extent, density, and derived total mass.".into(),
         properties: vec![
-            property("position", std::any::type_name::<Vec3>(), "World-space center."),
-            property("velocity", std::any::type_name::<Vec3>(), "World-space velocity."),
+            property("position", std::any::type_name::<Point3>(), "Center in the local spatial chart."),
+            property("velocity", std::any::type_name::<Vec3>(), "Velocity in the local chart and local time."),
             property("radius", "f64", "Uniform spherical extent."),
             property("average_density", "f64", "Uniform density."),
             property("mass", "f64", "Derived total mass."),

@@ -1,5 +1,5 @@
 use crate::{
-    Vec3,
+    Point3, Vec3,
     usf_content::fields::spherical_mass_index::{
         DIRECT_SOURCE_LIMIT, SphericalMassSource, direct_acceleration_samples,
     },
@@ -129,11 +129,9 @@ fn evolve_direct(
         .zip(initial_acceleration)
         .map(|(body, initial_acceleration)| {
             let mut body = *body;
-            body.state_mut().position = body
-                .state()
-                .position
-                .add(body.state().velocity.scale(settings.dt))
-                .add(initial_acceleration.scale(half_dt_squared));
+            body.state_mut().position = body.state().position
+                + body.state().velocity.scale(settings.dt)
+                + initial_acceleration.scale(half_dt_squared);
             DriftedTarget {
                 body,
                 initial_acceleration,
@@ -207,7 +205,7 @@ fn move_source_procedures(
 
 fn acceleration_samples<S: SphericalMassSource>(
     procedures: &[S],
-    positions: &[Vec3],
+    positions: &[Point3],
     settings: GravitySettings,
     baseline_acceleration: Vec3,
     same_source_and_target_set: bool,
@@ -239,7 +237,7 @@ fn acceleration_samples<S: SphericalMassSource>(
 /// pairs. An overlapping pair falls back to the general directed Field law.
 fn direct_pair_accelerations<S: SphericalMassSource>(
     procedures: &[S],
-    positions: &[Vec3],
+    positions: &[Point3],
     gravitational_constant: f64,
     softening: f64,
     baseline: Vec3,
@@ -266,7 +264,7 @@ fn direct_pair_accelerations<S: SphericalMassSource>(
     let mut accelerations = vec![baseline; positions.len()];
     for first in 0..spheres.len() {
         for second in (first + 1)..spheres.len() {
-            let displacement = positions[second].subtract(positions[first]);
+            let displacement = positions[second] - positions[first];
             let distance_squared = displacement.squared_length();
             if !distance_squared.is_finite() {
                 return Err(GravityError::NumericalOverflow);
@@ -329,11 +327,9 @@ where
         .zip(&acceleration)
         .map(|(body, initial_acceleration)| {
             let mut body = *body;
-            body.state_mut().position = body
-                .state()
-                .position
-                .add(body.state().velocity.scale(dt))
-                .add(initial_acceleration.scale(half_dt_squared));
+            body.state_mut().position = body.state().position
+                + body.state().velocity.scale(dt)
+                + initial_acceleration.scale(half_dt_squared);
             DriftedTarget {
                 body,
                 initial_acceleration: *initial_acceleration,

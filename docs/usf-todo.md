@@ -8,6 +8,14 @@
 
 **30 December 2026 branch cleanup checkpoint:** the earlier geometry audit below describes the superseded recursive cube-generation implementation. The active source now authors one S+35 cube and 71 scale domains, and view demand fills a separate surface-patch residency resource instead of spawning canonical child Phenomena. The old generation recipes, caps, tombstones, scheduling queue, relation records, and four alternate cube scenarios have been removed. Patch mappings derive adjacent unit ratios from the authored scale domains. This is a substantial boundary correction, not completion of the full acceptance gate: Field content beyond S+35 is empty, the real workbench has not been exercised across all 70 transitions, and crack-free nested rendering remains unverified.
 
+## Spatial math and authored capability checkpoint — 30 December 2026
+
+- [x] Use a mathematical point type for local position/address and vectors for displacement, velocity, and acceleration in the spherical-mass path. `Point3` now flows through Mass Field procedures, Mass/Gravity Field addresses, SphericalMass Semantic State, PointMass Position, orbital barycenters, and the spatial index boundary.
+- [x] Make current physical inputs independently reusable ECS capabilities. `Position`, `Velocity`, `SphericalExtent`, and `AverageDensity` are separate statically compiled units under `usf-content/capabilities/`; PointMass composes them instead of defining those components inline.
+- [ ] Make chart association explicit for every spatial participant without treating Scale as chart identity. Cube realizations carry chart IDs; gravity participants currently use their containing scale-domain context. Establish the general chart-to-domain relationship from concrete multi-chart content.
+- [ ] Broaden extent and shape composition from current sphere and cuboid use cases only when another authored domain needs it. Keep mathematical shape construction and partition algorithms reusable, while physical meaning and capability composition remain authored content.
+- [ ] Verify the point/vector migration against the locked workspace build and the S+35→S-35 proof. No source tests were added; interactive chart and geometry continuity remain separate acceptance work.
+
 ## Active acceptance gate — one cosmic cube across the full scale range
 
 The current multiscale branch is not coherent enough to call complete until this deliberately simple case works end to end. The acceptance object is **one static, non-fractal geometric cube authored at S+35**, navigable by semantic zoom through bounded local charts to S-35. This is the proof gate for the current feature branch; other scenarios and mechanisms are supporting material, not substitutes for it.

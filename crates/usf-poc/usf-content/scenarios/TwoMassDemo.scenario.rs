@@ -1,5 +1,5 @@
 use crate::{
-    Vec3,
+    Point3, Vec3,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
     usf_content::{
         classifiers::orbit::OrbitalClassifierDefinition,
@@ -88,7 +88,7 @@ fn creation(
         name: name.into(),
         procedure: MassContribution {
             identity,
-            position,
+            position: Point3(position.0),
             velocity,
             radius,
             average_density,

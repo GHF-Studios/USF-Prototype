@@ -8,7 +8,7 @@ use usf_core::runtime::{
 
 use super::PocUniverseState;
 use crate::{
-    math::Vec3,
+    math::{Point3, Vec3},
     usf_content::{
         fields::mass::MassContribution,
         phenomena::point_mass::{
@@ -307,7 +307,7 @@ pub(super) fn parse_point_mass_properties(
     )?;
     let total_mass = MassContribution {
         identity: phenomenon,
-        position,
+        position: Point3(position.0),
         velocity,
         radius,
         average_density,
@@ -319,7 +319,7 @@ pub(super) fn parse_point_mass_properties(
         crate::usf_content::semantic_states::spherical_mass::SphericalMass {
             radius,
             average_density,
-            position,
+            position: Point3(position.0),
             velocity,
             total_mass,
         },
@@ -339,7 +339,7 @@ fn set_point_mass_property(
             body.state_mut().average_density = parse_density(density)?;
         }
         (POINT_MASS_POSITION_PROPERTY_ID, InspectableValue::Vector(position)) => {
-            body.state_mut().position = parse_vector("position", position)?;
+            body.state_mut().position = Point3(parse_vector("position", position)?.0);
         }
         (POINT_MASS_VELOCITY_PROPERTY_ID, InspectableValue::Vector(velocity)) => {
             body.state_mut().velocity = parse_vector("velocity", velocity)?;

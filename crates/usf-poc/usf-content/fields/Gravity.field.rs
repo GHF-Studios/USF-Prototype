@@ -1,5 +1,5 @@
 use crate::{
-    Vec3,
+    Point3, Vec3,
     usf_content::fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
     usf_content::{gravity_model::GravityError, universes::poc::PocScale},
 };
@@ -65,7 +65,7 @@ impl GravitationalField {
             id: Self::DEFINITION_ID.into(),
             name: "Gravitational acceleration".into(),
             rust_type: std::any::type_name::<Self>().into(),
-            address_type: std::any::type_name::<Vec3>().into(),
+            address_type: std::any::type_name::<Point3>().into(),
             value_type: std::any::type_name::<Vec3>().into(),
             description: "Continuous acceleration Field with a zero-acceleration root baseline, derived from uniform spherical mass procedures through a spatial tree; nearby interactions are exact and distant cells use a Barnes–Hut monopole approximation.".into(),
             kind: FieldDefinitionKind::Computed,
@@ -73,7 +73,7 @@ impl GravitationalField {
         }
     }
 
-    pub fn sample(&self, position: Vec3) -> Result<Vec3, GravityError> {
+    pub fn sample(&self, position: Point3) -> Result<Vec3, GravityError> {
         if !position.is_finite() {
             return Err(GravityError::InvalidSamplePosition);
         }
@@ -90,7 +90,7 @@ impl GravitationalField {
     }
 }
 impl Field for GravitationalField {
-    type Address = Vec3;
+    type Address = Point3;
     type Value = Vec3;
     type Error = GravityError;
     type Procedures = Vec<GravityFieldProcedure>;

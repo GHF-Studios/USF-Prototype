@@ -13,7 +13,7 @@ use crate::{
             POC_SCALE,
         },
     },
-    Vec3,
+    Point3, Vec3,
 };
 use usf_core::phenomenon::PhenomenonId;
 
@@ -114,7 +114,7 @@ pub(crate) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
                 name: body.name.to_owned(),
                 procedure: MassContribution {
                     identity: PhenomenonId::new(index as u64 + 1),
-                    position: Vec3(body.position_au),
+                    position: Point3(body.position_au),
                     velocity: Vec3(body.velocity_au_per_day),
                     radius: radius_au,
                     average_density: mass_in_solar_units / volume,

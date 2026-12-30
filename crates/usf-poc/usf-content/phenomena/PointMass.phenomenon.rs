@@ -1,5 +1,8 @@
-use crate::Vec3;
-use crate::usf_content::semantic_states::spherical_mass::SphericalMass;
+pub use crate::usf_content::capabilities::{
+    average_density::AverageDensity, position::Position, spherical_extent::SphericalExtent,
+    velocity::Velocity,
+};
+use crate::{Point3, usf_content::semantic_states::spherical_mass::SphericalMass};
 use usf_core::definition::{DefinitionProperty, PhenomenonTypeDefinition};
 use usf_ecs::{
     Component,
@@ -7,7 +10,6 @@ use usf_ecs::{
 };
 
 pub use usf_core::phenomenon::PhenomenonId;
-
 pub const POINT_MASS_TYPE_ID: &str = "spherical-mass";
 pub const POINT_MASS_RADIUS_PROPERTY_ID: &str = "radius";
 pub const POINT_MASS_DENSITY_PROPERTY_ID: &str = "average_density";
@@ -66,7 +68,7 @@ impl PointMass {
                 DefinitionProperty {
                     name: POINT_MASS_RADIUS_PROPERTY_ID.into(),
                     rust_type: std::any::type_name::<f64>().into(),
-                    description: "Finite positive spherical radius in world units.".into(),
+                    description: "Finite positive spherical radius in the local chart's length unit.".into(),
                 },
                 DefinitionProperty {
                     name: POINT_MASS_DENSITY_PROPERTY_ID.into(),
@@ -75,34 +77,18 @@ impl PointMass {
                 },
                 DefinitionProperty {
                     name: POINT_MASS_POSITION_PROPERTY_ID.into(),
-                    rust_type: std::any::type_name::<Vec3>().into(),
-                    description: "Position in world coordinates.".into(),
+                    rust_type: std::any::type_name::<Point3>().into(),
+                    description: "Point coordinates interpreted in the containing scale-domain context.".into(),
                 },
                 DefinitionProperty {
                     name: POINT_MASS_VELOCITY_PROPERTY_ID.into(),
-                    rust_type: std::any::type_name::<Vec3>().into(),
-                    description: "Velocity in world coordinates.".into(),
+                    rust_type: std::any::type_name::<crate::Vec3>().into(),
+                    description: "Velocity tangent in the local chart and local time.".into(),
                 },
             ],
         }
     }
 }
-
-/// Position of a point-mass Phenomenon in the POC's spatial model.
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Position(pub Vec3);
-
-/// Velocity of a point-mass Phenomenon in the POC's spatial model.
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Velocity(pub Vec3);
-
-/// Spherical physical extent of a point-mass Phenomenon.
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct SphericalExtent(pub f64);
-
-/// Average density used by the POC's uniform-sphere mass model.
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct AverageDensity(pub f64);
 
 /// Convenience projection used by pair mechanics and workbench observation.
 /// The accepted source remains `SphericalMassSemanticState` in the USF ECS.

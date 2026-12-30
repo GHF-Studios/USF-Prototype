@@ -218,9 +218,9 @@ pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(),
                 .total_mass()
                 .expect("mass procedure was validated");
             detail_mass += mass;
-            weighted_position = weighted_position.add(procedure.position.scale(mass));
+            weighted_position = weighted_position.add(procedure.position.from_origin().scale(mass));
             weighted_velocity = weighted_velocity.add(procedure.velocity.scale(mass));
-            position_moment += mass * procedure.position.magnitude();
+            position_moment += mass * procedure.position.from_origin().magnitude();
             velocity_moment += mass * procedure.velocity.magnitude();
         }
 

@@ -5,7 +5,7 @@ use crate::{
         phenomena::point_mass::PointMassBody,
         semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
     },
-    Vec3,
+    Point3, Vec3,
 };
 use std::num::NonZeroU8;
 use usf_core::definition::ClassifierDefinition;
@@ -42,7 +42,7 @@ pub struct EllipticPairClassification {
     pub source_field: FieldId,
     pub pair: OrbitPair,
     pub elements: OrbitalElements,
-    pub barycenter: Vec3,
+    pub barycenter: Point3,
     pub barycenter_velocity: Vec3,
 }
 
@@ -206,11 +206,7 @@ impl Classifier<OrbitalClassificationInputs<'_>> for OrbitalClassifier {
             }
         };
 
-        let separation = masses[0]
-            .state()
-            .position
-            .subtract(masses[1].state().position)
-            .magnitude();
+        let separation = (masses[0].state().position - masses[1].state().position).magnitude();
         let contact_distance = masses[0].state().radius + masses[1].state().radius;
         if !separation.is_finite() || separation <= contact_distance {
             self.entry_evidence = 0;
@@ -263,7 +259,7 @@ fn elements_from_state(
     pair: OrbitPair,
     masses: &[PointMassBody],
     gravitational_constant: f64,
-) -> Result<(OrbitalElements, Vec3, Vec3), OrbitError> {
+) -> Result<(OrbitalElements, Point3, Vec3), OrbitError> {
     if !gravitational_constant.is_finite() || gravitational_constant <= 0.0 {
         return Err(OrbitError::InvalidInput);
     }
@@ -281,7 +277,7 @@ fn elements_from_state(
         return Err(OrbitError::InvalidInput);
     }
     let mu = gravitational_constant * total_mass;
-    let r = second.state().position.subtract(first.state().position);
+    let r = second.state().position - first.state().position;
     let v = second.state().velocity.subtract(first.state().velocity);
     let radius = r.magnitude();
     if !mu.is_finite() || mu <= 0.0 || !radius.is_finite() || radius <= EPSILON || !v.is_finite() {
@@ -370,8 +366,9 @@ fn elements_from_state(
     let barycenter = first
         .state()
         .position
+        .from_origin()
         .scale(first_mass / total_mass)
-        .add(second.state().position.scale(second_mass / total_mass));
+        .add(second.state().position.from_origin().scale(second_mass / total_mass));
     let barycenter_velocity = first
         .state()
         .velocity
@@ -380,7 +377,7 @@ fn elements_from_state(
     if !barycenter.is_finite() || !barycenter_velocity.is_finite() {
         return Err(OrbitError::NumericalFailure);
     }
-    Ok((elements, barycenter, barycenter_velocity))
+    Ok((elements, Point3(barycenter.0), barycenter_velocity))
 }
 
 fn unique_member(

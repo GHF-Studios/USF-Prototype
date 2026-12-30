@@ -24,7 +24,7 @@ pub struct MassContribution {
     /// Stable logical identity shared with the classification and eventual
     /// Phenomenon manifestation. The Field does not contain a Phenomenon.
     pub identity: usf_core::phenomenon::PhenomenonId,
-    pub position: Vec3,
+    pub position: Point3,
     pub velocity: Vec3,
     pub radius: f64,
     pub average_density: f64,
@@ -67,7 +67,7 @@ impl SphericalMassSource for MassFieldProcedure {
 impl MassContribution {
     pub fn geometry(self) -> SphereGeometry {
         SphereGeometry {
-            center: Point3(self.position.0),
+            center: self.position,
             radius: self.radius,
         }
     }
@@ -167,7 +167,7 @@ impl MassField {
             id: Self::DEFINITION_ID.into(),
             name: "Mass density".into(),
             rust_type: std::any::type_name::<Self>().into(),
-            address_type: std::any::type_name::<Vec3>().into(),
+            address_type: std::any::type_name::<Point3>().into(),
             value_type: std::any::type_name::<f64>().into(),
             description: "Analytical scalar density Field. Uniform spherical sources add where they overlap; no sampled grid is required.".into(),
             kind: FieldDefinitionKind::Computed,
@@ -177,7 +177,7 @@ impl MassField {
 }
 
 impl Field for MassField {
-    type Address = Vec3;
+    type Address = Point3;
     type Value = f64;
     type Error = MassFieldError;
     type Procedures = Vec<MassFieldProcedure>;

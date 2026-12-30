@@ -90,7 +90,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
         let canonical_origin = inputs
             .parent_mapping
             .map_kinematics(
-                LocalPosition(Point3(origin.position.0)),
+                LocalPosition(origin.position),
                 LocalVelocity(origin.velocity),
                 LocalAcceleration(zero),
                 parent_time,
@@ -106,7 +106,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
             let parent_kinematics = inputs
                 .parent_mapping
                 .map_kinematics(
-                    LocalPosition(Point3(parent_procedure.position.0)),
+                    LocalPosition(parent_procedure.position),
                     LocalVelocity(parent_procedure.velocity),
                     LocalAcceleration(zero),
                     parent_time,
@@ -118,6 +118,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                     parent_kinematics.position.0 - canonical_origin.position.0,
                 )
                 .scale(1.0 / inputs.detail_mapping.spatial_unit);
+            let position = Point3(position.0);
             let velocity = inputs
                 .relation
                 .canonical_to_detail_vector(
@@ -182,7 +183,11 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
                 return Err(GravityError::InvalidMassContribution);
             }
             let origin_acceleration =
-                external_acceleration_samples(&contributions, &[zero], inputs.settings)?
+                external_acceleration_samples(
+                    &contributions,
+                    &[Point3::ORIGIN],
+                    inputs.settings,
+                )?
                     .into_iter()
                     .next()
                     .ok_or(GravityError::NumericalOverflow)?;
@@ -236,7 +241,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
 /// correction. These sources belong to the parent scale, not the detail Field.
 fn external_acceleration_samples(
     sources: &[MassContribution],
-    positions: &[Vec3],
+    positions: &[Point3],
     settings: GravitySettings,
 ) -> Result<Vec<Vec3>, GravityError> {
     if !settings.is_valid() {

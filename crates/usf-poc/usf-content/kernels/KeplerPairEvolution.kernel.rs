@@ -6,7 +6,7 @@ use crate::{
     usf_content::kernels::gravity::GravityKernel,
     usf_content::semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
     usf_content::{gravity_model::GravityError, phenomena::point_mass::PointMassBody},
-    Vec3,
+    Point3, Vec3,
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel};
 
@@ -17,7 +17,7 @@ pub const DEFINITION_ID: &str = "kepler-pair-evolution";
 pub struct KeplerPairState {
     pub pair: OrbitPair,
     pub elements: OrbitalElements,
-    pub barycenter: Vec3,
+    pub barycenter: Point3,
     pub barycenter_velocity: Vec3,
 }
 
@@ -123,7 +123,7 @@ impl KeplerPairEvolutionKernel {
         pair: OrbitPair,
         masses: &[PointMassBody],
         elements: OrbitalElements,
-        barycenter: Vec3,
+        barycenter: Point3,
         barycenter_velocity: Vec3,
         gravitational_constant: f64,
         elapsed_seconds: f64,
@@ -168,7 +168,7 @@ impl KeplerPairEvolutionKernel {
             elements.inclination,
             elements.argument_periapsis,
         );
-        let current_barycenter = barycenter.add(barycenter_velocity.scale(elapsed_seconds));
+        let current_barycenter = barycenter + barycenter_velocity.scale(elapsed_seconds);
         let first_mass_fraction = first_mass / total;
         let second_mass_fraction = second_mass / total;
         let first_state = PointMassBody::new(
@@ -176,7 +176,7 @@ impl KeplerPairEvolutionKernel {
             crate::usf_content::semantic_states::spherical_mass::SphericalMass {
                 radius: first.state().radius,
                 average_density: first.state().average_density,
-                position: current_barycenter.subtract(r.scale(second_mass_fraction)),
+                position: current_barycenter - r.scale(second_mass_fraction),
                 velocity: barycenter_velocity.subtract(v.scale(second_mass_fraction)),
                 total_mass: first_mass,
             },
@@ -186,7 +186,7 @@ impl KeplerPairEvolutionKernel {
             crate::usf_content::semantic_states::spherical_mass::SphericalMass {
                 radius: second.state().radius,
                 average_density: second.state().average_density,
-                position: current_barycenter.add(r.scale(first_mass_fraction)),
+                position: current_barycenter + r.scale(first_mass_fraction),
                 velocity: barycenter_velocity.add(v.scale(first_mass_fraction)),
                 total_mass: second_mass,
             },
@@ -247,17 +247,16 @@ impl Kernel<KeplerPairEvolutionInput<'_>> for KeplerPairEvolutionKernel {
             .scale(0.5 * settings.dt * settings.dt);
         let next_state = KeplerPairState {
             elements,
-            barycenter: state
-                .barycenter
-                .add(state.barycenter_velocity.scale(settings.dt))
-                .add(barycenter_displacement),
+            barycenter: state.barycenter
+                + state.barycenter_velocity.scale(settings.dt)
+                + barycenter_displacement,
             barycenter_velocity: state
                 .barycenter_velocity
                 .add(input.baseline_acceleration.scale(settings.dt)),
             ..state
         };
         let translate_pair = |mut body: PointMassBody| {
-            body.state_mut().position = body.state().position.add(barycenter_displacement);
+            body.state_mut().position = body.state().position + barycenter_displacement;
             body.state_mut().velocity = body
                 .state()
                 .velocity

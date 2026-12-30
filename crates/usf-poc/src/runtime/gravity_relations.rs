@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    math::{lerp_vec3, Point3, Vec3},
+    math::{lerp_point3, lerp_vec3, Point3, Vec3},
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     transition_error::PocTransitionError,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
@@ -34,7 +34,7 @@ pub(crate) fn interpolate_scale_contributions(
                 .find(|candidate| candidate.identity == contribution.identity)
                 .ok_or(GravityError::InvalidBody(contribution.identity))?;
             let mut interpolated = *contribution;
-            interpolated.position = lerp_vec3(contribution.position, next.position, fraction);
+            interpolated.position = lerp_point3(contribution.position, next.position, fraction);
             interpolated.velocity = lerp_vec3(contribution.velocity, next.velocity, fraction);
             Ok(interpolated)
         })
@@ -60,9 +60,10 @@ pub(crate) fn recenter_related_detail(
             .mass()
             .ok_or(PocTransitionError::ScaleRelationMismatch)?;
         total_mass += mass;
-        weighted_position = weighted_position.add(body.state().position.scale(mass));
+        weighted_position =
+            weighted_position.add(body.state().position.from_origin().scale(mass));
         weighted_velocity = weighted_velocity.add(body.state().velocity.scale(mass));
-        position_moment += mass * body.state().position.magnitude();
+        position_moment += mass * body.state().position.from_origin().magnitude();
         velocity_moment += mass * body.state().velocity.magnitude();
     }
     if !total_mass.is_finite() || total_mass <= 0.0 {
@@ -83,7 +84,7 @@ pub(crate) fn recenter_related_detail(
             .iter_mut()
             .find(|body| body.id() == *id)
             .ok_or(PocTransitionError::ScaleRelationMismatch)?;
-        body.state_mut().position = body.state().position.subtract(center);
+        body.state_mut().position = body.state().position - center;
         body.state_mut().velocity = body.state().velocity.subtract(center_velocity);
     }
 
@@ -109,14 +110,16 @@ pub(crate) fn recenter_related_detail(
             .state()
             .mass()
             .ok_or(PocTransitionError::ScaleRelationMismatch)?;
-        remaining_position = remaining_position.add(body.state().position.scale(mass));
+        remaining_position =
+            remaining_position.add(body.state().position.from_origin().scale(mass));
         remaining_velocity = remaining_velocity.add(body.state().velocity.scale(mass));
     }
     let anchor = bodies
         .iter_mut()
         .find(|body| body.id() == anchor_id)
         .ok_or(PocTransitionError::ScaleRelationMismatch)?;
-    anchor.state_mut().position = remaining_position.scale(-1.0 / anchor_mass);
+    anchor.state_mut().position =
+        Point3(remaining_position.scale(-1.0 / anchor_mass).0);
     anchor.state_mut().velocity = remaining_velocity.scale(-1.0 / anchor_mass);
     Ok(())
 }
@@ -150,9 +153,9 @@ pub(crate) fn validate_gravity_scale_relations(
                 .mass()
                 .ok_or(PocTransitionError::ScaleRelationMismatch)?;
             total_mass += mass;
-            barycenter = barycenter.add(body.state().position.scale(mass));
+            barycenter = barycenter.add(body.state().position.from_origin().scale(mass));
             barycenter_velocity = barycenter_velocity.add(body.state().velocity.scale(mass));
-            position_moment += mass * body.state().position.magnitude();
+            position_moment += mass * body.state().position.from_origin().magnitude();
             velocity_moment += mass * body.state().velocity.magnitude();
         }
         if !total_mass.is_finite() || total_mass <= 0.0 {
@@ -173,7 +176,7 @@ pub(crate) fn validate_gravity_scale_relations(
         let zero = Vec3([0.0; 3]);
         let _parent_origin = parent_mapping
             .map_kinematics(
-                LocalPosition(Point3(aggregate.state().position.0)),
+                LocalPosition(aggregate.state().position),
                 LocalVelocity(aggregate.state().velocity),
                 LocalAcceleration(zero),
                 parent_time,

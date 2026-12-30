@@ -515,11 +515,7 @@ fn differential_perturbation_ratio(
     let Some(second) = masses.iter().find(|body| body.id() == pair.second) else {
         return f64::INFINITY;
     };
-    let separation = second
-        .state()
-        .position
-        .subtract(first.state().position)
-        .magnitude();
+    let separation = (second.state().position - first.state().position).magnitude();
     let (Some(first_mass), Some(second_mass)) = (first.state().mass(), second.state().mass())
     else {
         return f64::INFINITY;

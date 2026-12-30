@@ -47,6 +47,37 @@ math/geometry library may depend on `usf-core` to provide reusable Field
 implementations or adapters. Core does not depend back on a chosen math
 library, and this pass adds no standalone package before more consumers exist.
 
+### Spatial values and authored capabilities — 30 December 2026
+
+The POC now uses its math distinction at the simulation boundary: `Point3` is
+the address/location type for Mass and Gravity Fields and for spherical mass
+procedures and accepted SphericalMass state; `Vec3` remains the velocity,
+displacement, and acceleration type. Orbital barycenters are points too. The
+spatial index still uses vectors internally for its tree centers and weighted
+moments, converting from points explicitly at that algorithm boundary. This
+keeps an address from silently behaving as a direction while retaining the
+existing local-coordinate calculations.
+
+Reusable ECS pieces are ordinary authored code units under
+`usf-content/capabilities/`: `Position`, `Velocity`, `SphericalExtent`, and
+`AverageDensity` are independent components, and PointMass composes them in its
+manifestation. They do not become properties intrinsically owned by the
+Phenomenon marker. Likewise, `Mesh` remains a reusable component while
+`MeshPartition` remains a data/capability contract implemented by Cube
+geometry. Math values and algorithms stay under `src/math/`; the capability
+files supply USF content meaning and ECS composition. No dynamic loader or
+runtime plugin registry is involved.
+
+This does not settle spatial-chart ownership. `Point3` deliberately carries no
+chart ID. PointMass state is interpreted in the POC scale-domain chart, while
+Cube realizations carry explicit `SpatialChartId` values. Scale identity and
+chart identity are not the same concept, and a general relation between them
+remains open; do not smuggle a chart identifier into a generic Position
+component or make Core depend on POC chart policy. Physical extent is also
+still domain-owned: the reusable component is a sphere radius, while general
+shape and partition algorithms live in geometry math and authored shape
+capabilities.
+
 Cube surface tiling is a source-owned pure geometry algorithm with an explicit
 tile-count input. The POC runtime still owns ViewDemand, frustum selection,
 chart IDs, and residency publication; the workbench still owns projection and

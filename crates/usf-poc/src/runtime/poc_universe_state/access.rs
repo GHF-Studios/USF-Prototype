@@ -62,7 +62,7 @@ impl RuntimeAccess for PocUniverseState {
                         "Field address must be a finite 3D position.".into(),
                     ));
                 }
-                Ok(crate::math::Vec3([location[0], location[1], location[2]]))
+                Ok(crate::Point3([location[0], location[1], location[2]]))
             })
             .collect::<Result<Vec<_>, _>>()?;
         let scale = scale

@@ -1,4 +1,12 @@
+#[path = "../../usf-content/capabilities/AverageDensity.capability.rs"]
+pub mod average_density;
 #[path = "../../usf-content/capabilities/Mesh.capability.rs"]
 pub mod mesh;
 #[path = "../../usf-content/capabilities/MeshPartition.capability.rs"]
 pub mod mesh_partition;
+#[path = "../../usf-content/capabilities/Position.capability.rs"]
+pub mod position;
+#[path = "../../usf-content/capabilities/SphericalExtent.capability.rs"]
+pub mod spherical_extent;
+#[path = "../../usf-content/capabilities/Velocity.capability.rs"]
+pub mod velocity;

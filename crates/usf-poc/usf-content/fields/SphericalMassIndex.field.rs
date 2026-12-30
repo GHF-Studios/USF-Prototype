@@ -52,11 +52,11 @@ struct DirectSphere {
 
 #[derive(Clone)]
 struct Node {
-    center: Vec3,
+    center: Point3,
     half_extent: f64,
     max_radius: f64,
     total_mass: f64,
-    center_of_mass: Vec3,
+    center_of_mass: Point3,
     indices: Vec<usize>,
     children: [Option<Box<Node>>; 8],
 }
@@ -120,17 +120,17 @@ impl SphericalMassIndex {
     pub(crate) fn density_at<S: SphericalMassSource>(
         &self,
         procedures: &[S],
-        position: Vec3,
+        position: Point3,
         baseline_density: f64,
     ) -> Result<f64, SpatialIndexError> {
         let mut density = baseline_density;
         if let Some(spheres) = &self.direct_spheres {
             for sphere in spheres {
-                let distance_squared = sphere.geometry.center.distance_squared(Point3(position.0));
+                let distance_squared = sphere.geometry.center.distance_squared(position);
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if sphere.geometry.contains(Point3(position.0)) {
+                if sphere.geometry.contains(position) {
                     density += sphere.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -151,7 +151,7 @@ impl SphericalMassIndex {
     pub(crate) fn acceleration_at<S: SphericalMassSource>(
         &self,
         procedures: &[S],
-        position: Vec3,
+        position: Point3,
         gravitational_constant: f64,
         softening: Option<f64>,
         opening_angle: f64,
@@ -195,7 +195,7 @@ impl SphericalMassIndex {
 /// preparation once, then do only the exact sphere law per pair.
 pub(crate) fn direct_acceleration_samples<S: SphericalMassSource>(
     procedures: &[S],
-    positions: &[Vec3],
+    positions: &[Point3],
     gravitational_constant: f64,
     softening: Option<f64>,
     baseline: Vec3,
@@ -238,7 +238,7 @@ pub(crate) fn direct_acceleration_samples<S: SphericalMassSource>(
 impl Node {
     fn build<S: SphericalMassSource>(
         procedures: &[S],
-        center: Vec3,
+        center: Point3,
         half_extent: f64,
         indices: Vec<usize>,
         depth: u8,
@@ -252,14 +252,15 @@ impl Node {
                 .total_mass()
                 .ok_or(SpatialIndexError::InvalidContribution)?;
             total_mass += mass;
-            weighted_position = weighted_position.add(contribution.position.scale(mass));
+            weighted_position =
+                weighted_position.add(contribution.position.from_origin().scale(mass));
             max_radius = max_radius.max(contribution.radius);
         }
         if !total_mass.is_finite() || !weighted_position.is_finite() {
             return Err(SpatialIndexError::NumericalOverflow);
         }
         let center_of_mass = if total_mass > 0.0 {
-            weighted_position.scale(total_mass.recip())
+            Point3(weighted_position.scale(total_mass.recip()).0)
         } else {
             center
         };
@@ -292,7 +293,7 @@ impl Node {
                     if bucket.is_empty() {
                         continue;
                     }
-                    let child_center = Vec3(std::array::from_fn(|axis| {
+                    let child_center = Point3(std::array::from_fn(|axis| {
                         center.0[axis]
                             + if octant & (1 << axis) == 0 {
                                 -child_half
@@ -325,7 +326,7 @@ impl Node {
     fn add_density<S: SphericalMassSource>(
         &self,
         procedures: &[S],
-        position: Vec3,
+        position: Point3,
         density: &mut f64,
     ) -> Result<(), SpatialIndexError> {
         let outside_distance_squared =
@@ -340,11 +341,11 @@ impl Node {
         if self.is_leaf() {
             for &index in &self.indices {
                 let contribution = sphere_at(procedures, index);
-                let distance_squared = contribution.position.subtract(position).squared_length();
+                let distance_squared = (contribution.position - position).squared_length();
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if contribution.geometry().contains(Point3(position.0)) {
+                if contribution.geometry().contains(position) {
                     *density += contribution.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -363,7 +364,7 @@ impl Node {
     fn add_acceleration<S: SphericalMassSource>(
         &self,
         procedures: &[S],
-        position: Vec3,
+        position: Point3,
         gravitational_constant: f64,
         softening: Option<f64>,
         opening_angle: f64,
@@ -373,7 +374,7 @@ impl Node {
             return Ok(());
         }
 
-        let to_center_of_mass = self.center_of_mass.subtract(position);
+        let to_center_of_mass = self.center_of_mass - position;
         let distance_squared = to_center_of_mass.squared_length();
         if !distance_squared.is_finite() {
             return Err(SpatialIndexError::NumericalOverflow);
@@ -436,7 +437,7 @@ fn sphere_at<S: SphericalMassSource>(procedures: &[S], index: usize) -> MassCont
 fn root_cube<S: SphericalMassSource>(
     procedures: &[S],
     indices: &[usize],
-) -> Result<(Vec3, f64), SpatialIndexError> {
+) -> Result<(Point3, f64), SpatialIndexError> {
     let first = sphere_at(procedures, indices[0]);
     let mut minimum = first.position.0;
     let mut maximum = minimum;
@@ -449,7 +450,7 @@ fn root_cube<S: SphericalMassSource>(
         }
         largest_radius = largest_radius.max(contribution.radius);
     }
-    let center = Vec3(std::array::from_fn(|axis| {
+    let center = Point3(std::array::from_fn(|axis| {
         minimum[axis] * 0.5 + maximum[axis] * 0.5
     }));
     let span = std::array::from_fn::<_, 3, _>(|axis| maximum[axis] * 0.5 - minimum[axis] * 0.5);
@@ -460,16 +461,16 @@ fn root_cube<S: SphericalMassSource>(
     Ok((center, half_extent))
 }
 
-fn squared_distance_to_cube(position: Vec3, center: Vec3, half_extent: f64) -> f64 {
-    Aabb3::from_center_half_extent(Point3(center.0), Vec3([half_extent; 3]))
-        .and_then(|bounds| bounds.squared_distance_to_point(Point3(position.0)))
+fn squared_distance_to_cube(position: Point3, center: Point3, half_extent: f64) -> f64 {
+    Aabb3::from_center_half_extent(center, Vec3([half_extent; 3]))
+        .and_then(|bounds| bounds.squared_distance_to_point(position))
         .unwrap_or(f64::INFINITY)
 }
 
 fn add_sphere_acceleration(
     acceleration: &mut Vec3,
     contribution: MassContribution,
-    position: Vec3,
+    position: Point3,
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<(), SpatialIndexError> {
@@ -492,11 +493,11 @@ fn add_sphere_acceleration(
 fn add_prepared_sphere_acceleration(
     acceleration: &mut Vec3,
     sphere: DirectSphere,
-    position: Vec3,
+    position: Point3,
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<(), SpatialIndexError> {
-    let displacement = sphere.geometry.center - Point3(position.0);
+    let displacement = sphere.geometry.center - position;
     let distance_squared = displacement.squared_length();
     if !distance_squared.is_finite() {
         return Err(SpatialIndexError::NumericalOverflow);
