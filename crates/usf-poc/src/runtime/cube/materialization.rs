@@ -1,3 +1,4 @@
+use super::topology::RuntimeCubeChart;
 use super::*;
 
 impl PocUniverseState {
@@ -9,18 +10,16 @@ impl PocUniverseState {
         center: [f64; 3],
         half_extent: [f64; 3],
     ) -> Result<(), RuntimeError> {
-        let realization_id = self
-            .app
-            .world_mut()
-            .get_resource_mut::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology")
-            .allocate_realization_id()?;
-        let chart_id = self
-            .app
-            .world_mut()
-            .get_resource_mut::<CubeChartIds>()
-            .expect("cube app installs chart ID allocation")
-            .allocate()?;
+        let (realization_id, chart_id) = {
+            let mut world = self.app.world_mut();
+            let mut topology = world
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology");
+            (
+                topology.allocate_realization_id()?,
+                topology.allocate_chart_id()?,
+            )
+        };
         self.add_realization_with_id(
             id,
             realization_id,

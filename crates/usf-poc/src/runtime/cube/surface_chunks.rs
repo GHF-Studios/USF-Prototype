@@ -280,9 +280,9 @@ fn build_child_patches(
             state
                 .app
                 .world_mut()
-                .get_resource_mut::<CubeChartIds>()
-                .expect("cube app installs chart ID allocation")
-                .allocate()?
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .allocate_chart_id()?
         };
         let local_half_extent = candidate
             .region_in_parent

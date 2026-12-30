@@ -20,7 +20,7 @@ mod materialization;
 mod removal;
 #[path = "cube/topology.rs"]
 mod topology;
-use topology::{CubeChartIds, CubeRuntimeTopology};
+use topology::CubeRuntimeTopology;
 
 #[path = "cube/commands.rs"]
 pub(crate) mod commands;
@@ -56,17 +56,6 @@ use crate::usf_content::{
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
 };
-
-/// Runtime chart record derived from accepted geometry realizations. It is
-/// registry state, not an independently authored geometry definition.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct RuntimeCubeChart {
-    id: SpatialChartId,
-    scale: PocScale,
-    name: String,
-    local_center: [f64; 3],
-    local_half_extent: [f64; 3],
-}
 
 struct RealizationAddition {
     phenomenon: PhenomenonId,
