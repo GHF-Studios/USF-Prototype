@@ -2,10 +2,9 @@
 //! Association labels are never interpreted as ontology.
 use crate::runtime::{
     DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, ScaleSelection, UniverseSnapshot,
+    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, UniverseSnapshot,
 };
 use crate::{
-    ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
     ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
@@ -17,18 +16,15 @@ use crate::{
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui;
-use std::collections::BTreeMap;
 use usf_core::phenomenon::PhenomenonId;
 
 #[path = "phenomena/hierarchy.rs"]
 mod hierarchy;
-use hierarchy::{matches_filter, rows as hierarchy_rows};
 
 #[derive(Default)]
 pub struct PhenomenaPage {
     view: Option<ViewState>,
-    filter: String,
-    apply_feedback: ActionFeedback,
+    hierarchy: hierarchy::State,
 }
 
 impl PhenomenaPage {
@@ -63,13 +59,14 @@ impl PhenomenaPage {
         let panes = layout.begin(ui);
         if let Some(rect) = panes.browse {
             workspace_layout::show_pane(ui, rect, |ui| {
-                self.draw_hierarchy(
+                hierarchy::draw(
                     ui,
                     inventory,
                     snapshot,
                     observation,
                     selection,
                     &mut pending,
+                    &mut self.hierarchy,
                 );
             });
         }
@@ -94,120 +91,13 @@ impl PhenomenaPage {
             });
         }
         if !pending.is_empty() {
-            self.apply_feedback.clear();
+            self.hierarchy.clear_feedback();
         }
         pending
     }
 
     pub fn record_apply_results(&mut self, results: impl IntoIterator<Item = Result<(), String>>) {
-        self.apply_feedback.record(results);
-    }
-
-    fn draw_hierarchy(
-        &mut self,
-        ui: &mut egui::Ui,
-        inventory: &DefinitionInventory,
-        snapshot: &UniverseSnapshot,
-        observation: &mut ObservationContext,
-        selection: &mut SelectionState,
-        pending: &mut Vec<RuntimeCommand>,
-    ) {
-        let rows = hierarchy_rows(&snapshot.phenomena);
-        ui.vertical(|ui| {
-            ui.vertical(|ui| {
-                ui.set_min_width(ui.available_width().min(270.0));
-                let browser = crate::ui::browser::Browser::new("phenomena_hierarchy");
-                draw_selection_toolbar(ui, snapshot, selection, pending);
-                self.apply_feedback.draw(ui, "change");
-                ui.label(
-                    "Display associations supplied by this POC. They do not assert generative parentage.",
-                );
-                ui.horizontal(|ui| {
-                    ui.label("Filter");
-                    ui.text_edit_singleline(&mut self.filter);
-                });
-                browser.scroll(ui, |ui| {
-            let mut duplicate_manifestations = BTreeMap::<(PhenomenonId, String), usize>::new();
-            let mut showed_unattached_group = false;
-            for item in &snapshot.phenomena {
-                *duplicate_manifestations
-                    .entry((item.id, item.scale.clone()))
-                    .or_default() += 1;
-            }
-            let mut displayed = Vec::new();
-            for row in &rows {
-                let item = &snapshot.phenomena[row.index];
-                if matches_filter(item, &self.filter) && !displayed.contains(&item.id) {
-                    displayed.push(item.id);
-                }
-            }
-            for row in &rows {
-                let item = &snapshot.phenomena[row.index];
-                if !matches_filter(item, &self.filter) {
-                    continue;
-                }
-                if row.diagnostic.as_deref() == Some("unattached / cyclic associations")
-                    && !showed_unattached_group
-                {
-                    showed_unattached_group = true;
-                    ui.strong("Unattached / cyclic associations");
-                }
-                let duplicate = duplicate_manifestations
-                    .get(&(item.id, item.scale.clone()))
-                    .copied()
-                    .unwrap_or_default()
-                    > 1;
-                let kind = item
-                    .type_id
-                    .as_deref()
-                    .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
-                    .map_or(item.kind.as_str(), |ty| ty.name.as_str());
-                let scale_label = observation
-                    .scale
-                    .is_all()
-                    .then(|| format!(" · S{}", item.scale))
-                    .unwrap_or_default();
-                let label = format!(
-                    "{}{} · {} · #{}{}{}",
-                    item.name,
-                    scale_label,
-                    kind,
-                    item.id.get(),
-                    if duplicate { " ⚠ duplicate manifestation" } else { "" },
-                    row.diagnostic
-                        .as_deref()
-                        .map_or_else(String::new, |reason| format!(" · {reason}"))
-                );
-                ui.horizontal(|ui| {
-                    ui.add_space(row.depth as f32 * 12.0);
-                    let response = ui.selectable_label(selection.contains(item.id), label);
-                    if response.clicked() {
-                        let modifiers = ui.input(|input| input.modifiers);
-                        if modifiers.shift {
-                            selection.extend_range(item.id, &displayed);
-                        } else if modifiers.command || modifiers.ctrl {
-                            selection.toggle(item.id);
-                        } else {
-                            selection.select_only(item.id);
-                        }
-                        observation.selected_phenomenon = selection.focused();
-                        observation.scale = ScaleSelection::Specific(item.scale.clone());
-                    }
-                });
-            }
-            if snapshot.phenomena.is_empty() {
-                ui.weak("No Phenomena are exposed by this snapshot.");
-            }
-            if rows.iter().any(|row| row.diagnostic.is_some()) {
-                ui.separator();
-                ui.colored_label(
-                    egui::Color32::YELLOW,
-                    "Association diagnostics are display-only; records are shown once without rewriting IDs or parents.",
-                );
-            }
-                });
-            });
-        });
+        self.hierarchy.record_apply_results(results);
     }
 
     fn draw_spatial(
@@ -346,43 +236,6 @@ fn layers_with_selected_phenomena(
             }
         })
         .collect()
-}
-
-fn draw_selection_toolbar(
-    ui: &mut egui::Ui,
-    snapshot: &UniverseSnapshot,
-    selection: &mut SelectionState,
-    pending: &mut Vec<RuntimeCommand>,
-) {
-    let summary = selection.summary();
-    let removable = summary
-        .selected
-        .iter()
-        .filter(|id| {
-            snapshot
-                .phenomena
-                .iter()
-                .any(|item| item.id == **id && item.type_id.is_some())
-        })
-        .copied()
-        .collect::<Vec<_>>();
-    ui.horizontal(|ui| {
-        ui.label(format!("{} selected", summary.count));
-        if !removable.is_empty()
-            && ui
-                .button(format!("Remove {} selected", removable.len()))
-                .clicked()
-        {
-            pending.extend(
-                removable
-                    .into_iter()
-                    .map(|phenomenon_id| RuntimeCommand::RemovePhenomenon { phenomenon_id }),
-            );
-        }
-        if summary.count > 1 {
-            ui.weak("Ctrl/Cmd-click toggles · Shift-click extends the visible range");
-        }
-    });
 }
 
 fn selected_positions(
