@@ -79,18 +79,6 @@ impl GravityKernel {
             related_scale_mass: &[],
         })
     }
-
-    pub(crate) fn sample_unsoftened_field(
-        &mut self,
-        procedures: &[MassContribution],
-        gravitational_constant: f64,
-        baseline_acceleration: Vec3,
-        position: Vec3,
-    ) -> Result<Vec3, GravityError> {
-        self.unsoftened_procedure_field(procedures, gravitational_constant, baseline_acceleration)?
-            .sample(&position)
-            .and_then(|sample| sample.ok_or(GravityError::MissingMassSample))
-    }
 }
 
 /// Carry accepted Field procedures forward with evolved matching bodies while

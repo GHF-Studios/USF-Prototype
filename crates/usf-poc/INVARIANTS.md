@@ -366,7 +366,11 @@ universal policies imposed by USF Core or USF ECS.
   scenario definition.
 - When a runtime command edits a PointMass property, the POC resolves the edit
   through the associated accepted SphericalMass value and publishes all
-  resulting representations together.
+  resulting representations together. PointMass commands currently support
+  logical Phenomenon identity plus scale, not realization-scoped edits; reject
+  a supplied realization ID instead of silently widening its scope. Mass and
+  orbital-element command candidates both publish through the POC state owner,
+  which records the accepted post-edit state for trajectory history.
 - Field procedure inspection is read-only. The Core runtime contract exposes
   procedure identities and values; it does not encode source-Phenomenon
   membership or let the workbench independently toggle Field membership.

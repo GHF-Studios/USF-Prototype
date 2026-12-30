@@ -9,7 +9,7 @@ use crate::{
     usf_content::{
         fields::mass::MassContribution,
         gravity::PocGravityKernels,
-        gravity_model::GravitySettings,
+        gravity_model::{GravityError, GravitySettings},
         kernels::gravity::GravityKernel,
         kernels::kepler_pair_evolution::KeplerPairState,
         phenomena::point_mass::PointMassBody,
@@ -17,7 +17,7 @@ use crate::{
     },
 };
 use usf_core::classifier::Classifier;
-use usf_core::field::FieldId;
+use usf_core::field::{Field, FieldId};
 
 use super::model_selection::{
     self as model_selection, ActiveModel, KeplerSelection, NBodySelection,
@@ -525,18 +525,20 @@ fn differential_perturbation_ratio(
         .filter(|procedure| procedure.identity != pair.first && procedure.identity != pair.second)
         .cloned()
         .collect::<Vec<_>>();
-    let first_acceleration = gravity_kernel.sample_unsoftened_field(
+    let external_field = match gravity_kernel.unsoftened_procedure_field(
         &external_sources,
         gravitational_constant,
         baseline_acceleration,
-        first.state().position,
-    );
-    let second_acceleration = gravity_kernel.sample_unsoftened_field(
-        &external_sources,
-        gravitational_constant,
-        baseline_acceleration,
-        second.state().position,
-    );
+    ) {
+        Ok(field) => field,
+        Err(_) => return f64::INFINITY,
+    };
+    let first_acceleration = external_field
+        .sample(&first.state().position)
+        .and_then(|sample| sample.ok_or(GravityError::MissingMassSample));
+    let second_acceleration = external_field
+        .sample(&second.state().position)
+        .and_then(|sample| sample.ok_or(GravityError::MissingMassSample));
     let (Ok(first_acceleration), Ok(second_acceleration)) =
         (first_acceleration, second_acceleration)
     else {

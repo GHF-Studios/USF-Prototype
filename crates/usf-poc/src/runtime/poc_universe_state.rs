@@ -144,8 +144,37 @@ impl PocUniverseState {
         let prepared = transition
             .prepare_mass_edit(&current_masses, &semantic, masses, discontinuity_reason)
             .map_err(|error| RuntimeError(error.to_string()))?;
+        self.publish_transition(scale, prepared)
+    }
+
+    fn set_orbital_elements(
+        &mut self,
+        scale: PocScale,
+        elements: crate::usf_content::semantic_states::orbit::OrbitalElements,
+    ) -> Result<(), RuntimeError> {
+        let semantic = self
+            .semantic_state_at(scale)
+            .expect("validated orbital Semantic State is installed");
+        let masses = self
+            .point_masses(scale)
+            .expect("validated orbital Semantic State scale is installed");
+        let prepared = self
+            .transition_state_at(scale)
+            .prepare_element_edit(&masses, &semantic, elements)
+            .map_err(|error| RuntimeError(error.to_string()))?;
+        self.publish_transition(scale, prepared)?;
+        Ok(())
+    }
+
+    fn publish_transition(
+        &mut self,
+        scale: PocScale,
+        prepared: crate::runtime::transition::PreparedPocTransition,
+    ) -> Result<(), RuntimeError> {
         crate::ecs_integration::publish_transition(&mut self.app, scale, prepared)
-            .map_err(|error| RuntimeError(error.to_string()))
+            .map_err(|error| RuntimeError(error.to_string()))?;
+        self.record_current_state();
+        Ok(())
     }
 }
 

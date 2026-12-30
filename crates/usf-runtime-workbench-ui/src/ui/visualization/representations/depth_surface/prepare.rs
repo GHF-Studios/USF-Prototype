@@ -255,7 +255,7 @@ fn child_detail_region(
 /// Measure the visible screen silhouette rather than its axis-aligned bounds.
 /// The latter overstates detail demand for a narrow or edge-on region.
 fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> Vec<[f64; 2]> {
-    const NEAR: f64 = 0.01;
+    let near = viewport::VIEW_NEAR_CLIP;
     let far = viewport::VIEW_DEMAND_FAR;
     const EDGES: [[usize; 2]; 12] = [
         [0, 1],
@@ -276,7 +276,7 @@ fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> 
         .iter()
         .filter(|point| {
             view.mode != ViewMode::Perspective
-                || (view_depth(**point, view) >= NEAR && view_depth(**point, view) <= far)
+                || (view_depth(**point, view) >= near && view_depth(**point, view) <= far)
         })
         .filter_map(|point| projected_xy(*point, view, rect))
         .collect::<Vec<_>>();
@@ -290,7 +290,7 @@ fn projected_box_polygon(corners: &[[f64; 3]], view: &ViewState, rect: Rect) -> 
             let b = corners[end];
             let depth_a = view_depth(a, view);
             let depth_b = view_depth(b, view);
-            for clip_depth in [NEAR, far] {
+            for clip_depth in [near, far] {
                 if (depth_a < clip_depth && depth_b > clip_depth)
                     || (depth_b < clip_depth && depth_a > clip_depth)
                 {
@@ -406,7 +406,7 @@ fn clip_polygon_to_convex_polygon(mut subject: Vec<[f64; 2]>, clip: &[[f64; 2]])
 }
 
 fn projected_xy(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<[f64; 2]> {
-    let near = 0.01;
+    let near = viewport::VIEW_NEAR_CLIP;
     let far = viewport::VIEW_DEMAND_FAR;
     let clip = world_to_clip(
         point,

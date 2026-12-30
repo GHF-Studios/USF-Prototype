@@ -139,6 +139,40 @@ impl WorkbenchSession {
         }
     }
 
+    /// Apply a command group in order and retain every failure in the session
+    /// status. Earlier successful commands remain applied if a later command
+    /// fails; the group is deliberately not an atomic transaction.
+    pub fn apply_batch(&mut self, commands: Vec<RuntimeCommand>) -> Vec<Result<(), String>> {
+        if commands.is_empty() {
+            return Vec::new();
+        }
+        let results = commands
+            .into_iter()
+            .map(|command| self.apply(command))
+            .collect::<Vec<_>>();
+        let failures = results
+            .iter()
+            .enumerate()
+            .filter_map(|(index, result)| {
+                result
+                    .as_ref()
+                    .err()
+                    .map(|error| format!("command {}: {error}", index + 1))
+            })
+            .collect::<Vec<_>>();
+        self.operation_error = if failures.is_empty() {
+            None
+        } else {
+            Some(format!(
+                "{} of {} commands failed ({})",
+                failures.len(),
+                results.len(),
+                failures.join("; ")
+            ))
+        };
+        results
+    }
+
     pub fn reset(&mut self) {
         self.state.reset();
         self.operation_error = None;

@@ -1,17 +1,18 @@
 use crate::runtime::{ScaleSelection, SpatialExtent, UniverseSnapshot};
-use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewportComposition;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 use usf_core::{
+    SemanticStateId,
     phenomenon::{PhenomenonId, SpatialChartId},
     runtime::{ObservationContext, ViewDemand},
-    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
 pub(crate) const VIEW_DEMAND_FAR: f64 = 1.0e15;
+pub(crate) const VIEW_NEAR_CLIP: f64 = 0.01;
 /// Hard radius in chunk centers: at most 343 candidates, fewer after spherical culling.
 const WORLD_GRID_CHUNK_RADIUS: i64 = 3;
 const WORLD_GRID_FADE_START_DISTANCE: f64 = 10.0;
@@ -130,7 +131,7 @@ impl ViewState {
             ViewMode::Perspective => camera_basis(self),
         };
         let camera = finite_center(self.position);
-        let near = 0.01;
+        let near = VIEW_NEAR_CLIP;
         let far = VIEW_DEMAND_FAR;
         let planes = match self.mode {
             ViewMode::Perspective => {

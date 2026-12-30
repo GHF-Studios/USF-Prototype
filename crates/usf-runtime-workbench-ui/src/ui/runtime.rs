@@ -497,28 +497,32 @@ impl WorkbenchApp {
             egui::Rangef::new(ui.ctx().content_rect().top(), central_panel_rect.bottom()),
         );
 
+        let pending_command_count = pending_commands.len();
+        let pending_edit = pending_edit.map(|edit| {
+            let resume_after_success = edit.resume_after_success;
+            pending_commands.push(edit.command);
+            resume_after_success
+        });
         if !pending_commands.is_empty() {
-            let results = pending_commands
-                .into_iter()
-                .map(|command| self.session.apply(command))
-                .collect::<Vec<_>>();
+            let results = self.session.apply_batch(pending_commands);
             if self.page == Page::Fields {
-                self.fields_page.record_apply_results(results);
+                self.fields_page
+                    .record_apply_results(results[..pending_command_count].to_vec());
             } else if self.page == Page::Phenomena {
-                self.phenomena_page.record_apply_results(results);
+                self.phenomena_page
+                    .record_apply_results(results[..pending_command_count].to_vec());
+            }
+            if pending_edit.is_some() {
+                let result = results[pending_command_count].clone();
+                if self.page == Page::SemanticState {
+                    self.semantic_state_page.record_apply_result(result.clone());
+                }
+                if pending_edit == Some(true) && result.is_ok() {
+                    self.running = true;
+                    self.next_update = Instant::now() + UPDATE_INTERVAL;
+                }
             }
             context.request_repaint();
-        }
-
-        if let Some(edit) = pending_edit {
-            let result = self.session.apply(edit.command);
-            if self.page == Page::SemanticState {
-                self.semantic_state_page.record_apply_result(result);
-            }
-            if edit.resume_after_success {
-                self.running = true;
-                self.next_update = Instant::now() + UPDATE_INTERVAL;
-            }
         }
 
         if let Some(index) = requested_scenario {

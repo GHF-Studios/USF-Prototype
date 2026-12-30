@@ -11,10 +11,11 @@ use crate::{
     math::Vec3,
     usf_content::{
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
-        semantic_states::orbit::{OrbitalElements, ELEMENTS_PROPERTY_ID},
+        semantic_states::orbit::{ELEMENTS_PROPERTY_ID, OrbitalElements},
     },
 };
 
@@ -25,11 +26,16 @@ pub(super) fn apply(
     match command {
         RuntimeCommand::SetPhenomenonProperty {
             phenomenon_id,
-            realization_id: _,
+            realization_id,
             scale: scale_label,
             property_id,
             value,
         } => {
+            if realization_id.is_some() {
+                return Err(RuntimeError(
+                    "PointMass property edits do not support realization-scoped commands".into(),
+                ));
+            }
             let scale = parse_scale(state, &scale_label)?;
             let mut candidate = state
                 .point_masses(scale)
@@ -37,7 +43,6 @@ pub(super) fn apply(
             if let Some(body) = candidate.iter_mut().find(|body| body.id() == phenomenon_id) {
                 set_point_mass_property(body, &property_id, value)?;
                 state.replace_masses(scale, candidate, None)?;
-                state.record_current_state();
             } else {
                 return Err(RuntimeError(format!(
                     "unknown Phenomenon {}",
@@ -71,7 +76,6 @@ pub(super) fn apply(
                 _ => return Err(RuntimeError(format!("unknown Phenomenon type `{type_id}`"))),
             }
             state.replace_masses(scale, candidate, None)?;
-            state.record_current_state();
             state.next_phenomenon_id = next_id;
             Ok(RuntimeCommandOutcome::PhenomenonCreated(id))
         }
@@ -87,7 +91,6 @@ pub(super) fn apply(
                 .filter(|body| body.id() != phenomenon_id)
                 .collect();
             state.replace_masses(scale, candidate, None)?;
-            state.record_current_state();
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::SetSemanticStateValue {
@@ -118,9 +121,6 @@ pub(super) fn apply(
                 );
             let elements_value = orbital_elements_edit(&current_value, &value)?;
             let elements = parse_orbital_elements(elements_value)?;
-            let masses = state
-                .point_masses(scale)
-                .expect("the selected orbital Semantic State scale is installed");
             if subject
                 != super::super::observation::semantic_subject_snapshot(semantic_state.subject())
                 || semantic_state.subject().pair().is_none()
@@ -129,13 +129,7 @@ pub(super) fn apply(
                     "orbital semantic state edit subjects do not match the active pair".into(),
                 ));
             }
-            let prepared = state
-                .transition_state_at(scale)
-                .prepare_element_edit(&masses, &semantic_state, elements)
-                .map_err(|error| RuntimeError(error.to_string()))?;
-            crate::ecs_integration::publish_transition(&mut state.app, scale, prepared)
-                .map_err(|error| RuntimeError(error.to_string()))?;
-            state.record_current_state();
+            state.set_orbital_elements(scale, elements)?;
             Ok(RuntimeCommandOutcome::Applied)
         }
         RuntimeCommand::RemoveFieldContribution {

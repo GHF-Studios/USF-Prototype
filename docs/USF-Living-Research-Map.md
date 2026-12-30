@@ -3473,3 +3473,37 @@ transition included parent sources. The POC now omits future and ideal-orbit
 paths for related child scales, retains recorded history, and reports that
 future paths are unavailable. A lockstep multi-scale preview remains open; no
 claim is made that the suppressed preview matches accepted child evolution.
+
+## Runtime edit and view-contract cleanup — 30 December 2026
+
+The PointMass command adapter previously ignored `realization_id`, so an
+unsupported realization-scoped edit could silently become a logical
+Phenomenon-wide edit. The POC now rejects that request; the cube path still
+honors exact realization selection. Orbital-element edits previously prepared
+and published through direct `App` access in the command module, while other
+mass edits used `PocUniverseState`. Both now prepare through the state owner and
+publish through one state-owned boundary, which records trajectory history
+only after accepted publication.
+
+The runtime workbench applied frame-submitted commands in order, but success
+cleared the status of an earlier rejected command. A viewport edit in the same
+frame could clear it too, and a rejected drag could resume a simulation that
+had been running before the gesture. Frame command groups now preserve each
+individual result, aggregate failures in session status, retain the prior
+sequential/partial-application semantics, and resume after drag only on
+successful application. Empty command groups leave the current status alone.
+
+View-demand frustum clipping and depth-surface projection now share the same
+near-plane constant, preventing residency culling and its rendered geometry
+projection from drifting to different clipping planes. The separate large
+grid-coordinate and view-far limits remain distinct because their roles differ.
+
+A further installation audit found that `POC.validation` validates a direct
+gravity derivation but does not pass the parent-scale procedure environment
+used by installation. The checklist records this exact gap: the current
+definition-validation success must not be read as proof that the eventual
+related-scale field is the same candidate. Existing higher-impact open seams
+remain unchanged: PointMass/Semantic-State/Field mirrors have one current
+accepted authority model, and the POC still owns orbital applicability and
+handoff policy. Those require an explicit owner decision before pruning their
+representations or relocating policy.
