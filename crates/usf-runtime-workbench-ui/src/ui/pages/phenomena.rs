@@ -12,7 +12,7 @@ use crate::{
     ui::visualization::{
         Dataset,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
-        representations::{canvas, default_world_composition},
+        representations::{ViewportLayer, canvas, default_world_composition},
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -248,15 +248,21 @@ impl PhenomenaPage {
             );
             let rect = frame.rect;
             let response = &frame.response;
-            let render_view =
-                view_with_selected_phenomena(view, &selected_ids, observation.selected_phenomenon);
-            let output = canvas::draw_composition(
+            let render_layers = layers_with_selected_phenomena(
+                &view.composition.layers,
+                &selected_ids,
+                observation.selected_phenomenon,
+            );
+            let output = canvas::draw_layers_with_selection(
                 &frame.painter,
                 rect,
-                &render_view,
+                view,
+                &render_layers,
                 snapshot,
                 observation,
                 state,
+                observation.selected_phenomenon,
+                observation.selected_realization,
                 providers,
             );
             for error in output.errors {
@@ -313,15 +319,12 @@ impl PhenomenaPage {
 /// Clone the persisted page view and expand only per-Phenomenon representations for
 /// a multi-selection. Core observations remain focused on one Phenomenon, while this
 /// local preview can show the full selected set without persisting generated layers.
-fn view_with_selected_phenomena(
-    view: &ViewState,
+fn layers_with_selected_phenomena(
+    layers: &[ViewportLayer],
     selected: &[PhenomenonId],
     focused: Option<PhenomenonId>,
-) -> ViewState {
-    let mut render_view = view.clone();
-    render_view.composition.layers = view
-        .composition
-        .layers
+) -> Vec<ViewportLayer> {
+    layers
         .iter()
         .flat_map(|layer| {
             let is_per_phenomenon = matches!(
@@ -345,8 +348,7 @@ fn view_with_selected_phenomena(
                 vec![focused_layer]
             }
         })
-        .collect();
-    render_view
+        .collect()
 }
 
 fn draw_selection_toolbar(

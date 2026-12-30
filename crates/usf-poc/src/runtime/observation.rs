@@ -37,7 +37,7 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     } else {
         empty_scale_snapshot(state, scale)
     };
-    super::geometry_runtime::observation::append(state, context, &mut snapshot);
+    super::cube_runtime::observation::append(state, context, &mut snapshot);
     if has_gravity {
         // Gravity values and geometry vertices use separate local charts. Until
         // a snapshot carries a common-frame extent, do not invent one.
@@ -84,7 +84,7 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .expect("a running POC Universe has at least one scale");
     let mut combined = empty_scale_snapshot(state, first);
     if state.definition.content().geometry.is_some() {
-        super::geometry_runtime::observation::append(state, context, &mut combined);
+        super::cube_runtime::observation::append(state, context, &mut combined);
         combined.status = "Cosmic cube · geometry".into();
     }
 
@@ -101,7 +101,13 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .iter()
         .filter(|scale| {
             let label = scale.label().to_string();
-            combined.fields.iter().any(|field| field.scale == label)
+            combined
+                .fields
+                .iter()
+                .any(|field| field.scale == label && !field.entries.is_empty())
+                || combined.field_contributions.iter().any(|contribution| {
+                    contribution.scale == label && !contribution.procedures.is_empty()
+                })
                 || combined
                     .semantic_states
                     .iter()
@@ -113,7 +119,7 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
         })
         .count();
     combined.status = format!(
-        "All scales · {} declared · content in {content_scales}",
+        "All scales · {} declared · observed in {content_scales}",
         scales.len()
     );
     combined

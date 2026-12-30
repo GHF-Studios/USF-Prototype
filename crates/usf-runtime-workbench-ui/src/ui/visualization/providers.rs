@@ -140,7 +140,7 @@ impl ProviderRegistry {
             visible_by_default: false,
             requests_spatial_realization: false,
             resolve: RegisteredProviderResolver::Builtin,
-            controls: None,
+            controls: Some(crate::ui::visualization::provider_config::stored_field_controls),
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::CoordinateFrame,
@@ -160,7 +160,7 @@ impl ProviderRegistry {
             visible_by_default: true,
             requests_spatial_realization: true,
             resolve: RegisteredProviderResolver::Builtin,
-            controls: None,
+            controls: Some(crate::ui::visualization::provider_config::phenomenon_point_controls),
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::PhenomenonVectors,
@@ -170,7 +170,7 @@ impl ProviderRegistry {
             visible_by_default: false,
             requests_spatial_realization: false,
             resolve: RegisteredProviderResolver::Builtin,
-            controls: None,
+            controls: Some(crate::ui::visualization::provider_config::phenomenon_vector_controls),
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::ComputedVectors,
@@ -180,7 +180,7 @@ impl ProviderRegistry {
             visible_by_default: true,
             requests_spatial_realization: false,
             resolve: RegisteredProviderResolver::Builtin,
-            controls: None,
+            controls: Some(crate::ui::visualization::provider_config::computed_vector_controls),
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::ComputedScalars,
@@ -190,7 +190,7 @@ impl ProviderRegistry {
             visible_by_default: true,
             requests_spatial_realization: false,
             resolve: RegisteredProviderResolver::Builtin,
-            controls: None,
+            controls: Some(crate::ui::visualization::provider_config::computed_scalar_controls),
         });
         registry.register(ProviderDescriptor {
             id: ProviderId::Trajectories,
@@ -366,20 +366,11 @@ impl ProviderRegistry {
         snapshot: &UniverseSnapshot,
         observation: &ObservationContext,
     ) {
-        if let ProviderRequest::Custom { provider_id, .. } = request {
-            if let Some(controls) = self
-                .get(&ProviderId::Custom(provider_id.clone()))
-                .and_then(|provider| provider.controls)
-            {
-                controls(ui, snapshot, observation, request);
-            }
-        } else {
-            crate::ui::visualization::provider_config::draw_source_controls(
-                ui,
-                request,
-                snapshot,
-                observation,
-            );
+        if let Some(controls) = self
+            .get(&request.id())
+            .and_then(|provider| provider.controls)
+        {
+            controls(ui, snapshot, observation, request);
         }
     }
 

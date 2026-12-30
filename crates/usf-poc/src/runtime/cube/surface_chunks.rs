@@ -21,6 +21,7 @@ pub(crate) struct CubeSurfaceResidency {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ResidentSurfacePatch {
     address: CubeSurfaceAddress,
+    pub(crate) scale: PocScale,
     pub(crate) chart: SpatialChartSnapshot,
     pub(crate) mapping: SpatialChartMappingSnapshot,
     pub(crate) geometry: SpatialGeometrySnapshot,
@@ -28,7 +29,7 @@ pub(crate) struct ResidentSurfacePatch {
 
 struct ParentPatch {
     address: CubeSurfaceAddress,
-    scale: i32,
+    scale: PocScale,
     half_extent: [f64; 3],
 }
 
@@ -65,9 +66,9 @@ pub(crate) fn service_view(
         }
         None => None,
     };
-    let root = state.geometry_content().root.clone();
-    let partition = state.geometry_content().partition;
-    let finest_scale = state.geometry_content().finest_scale;
+    let root = state.cube_content().root.clone();
+    let partition = state.cube_content().partition;
+    let finest_scale = state.cube_content().finest_scale;
     let root_procedure = {
         let world = state.app.world();
         if realization_entity(&world, root.id).is_some() {
@@ -103,12 +104,12 @@ pub(crate) fn service_view(
         .parent
         .as_ref()
         .map(|parent| parent.scale)
-        .unwrap_or_else(|| root.scale.label());
+        .unwrap_or(root.scale);
     // Keep the next finer aperture resident while displaying the selected
     // floor. Composite navigation needs that mapping before the user can step
     // into the child chart; servicing remains view-only and does not tick the
     // simulation.
-    if parent_scale <= finest_scale.label() || scale_floor.is_some_and(|floor| parent_scale < floor)
+    if parent_scale <= finest_scale || scale_floor.is_some_and(|floor| parent_scale.label() < floor)
     {
         let next = CubeSurfaceResidency {
             patches: base.retained_patches,
@@ -117,7 +118,19 @@ pub(crate) fn service_view(
         return Ok(publish_residency_if_changed(state, next));
     }
 
-    let child_scale = PocScale::new(parent_scale - 1);
+    let child_scale = state
+        .definition
+        .content()
+        .scale_domains
+        .iter()
+        .find(|domain| domain.parent == Some(parent_scale))
+        .map(|domain| domain.scale)
+        .ok_or_else(|| {
+            RuntimeError(format!(
+                "cube chart at S{} has no authored child scale",
+                parent_scale.label()
+            ))
+        })?;
     let child_patches = build_child_patches(
         state,
         &root,
@@ -165,7 +178,7 @@ fn retained_ancestry(
                 .and_then(|patch| {
                     Some(ParentPatch {
                         address: patch.address.clone(),
-                        scale: patch.chart.scale.parse::<i32>().ok()?,
+                        scale: patch.scale,
                         half_extent: patch.chart.local_bounds?.half_extent,
                     })
                 })?,
@@ -198,7 +211,7 @@ fn build_child_patches(
     root: &crate::usf_content::scenarios::cubes::CubeRealizationDefinition,
     root_procedure: &BoxProcedure,
     partition: CubeSurfacePartitionKernel,
-    parent_scale: i32,
+    parent_scale: PocScale,
     child_scale: PocScale,
     anchor: SpatialChartId,
     demand: &ViewDemand,
@@ -214,8 +227,8 @@ fn build_child_patches(
             .find(|domain| domain.scale == scale)
             .map(|domain| domain.spacetime.spatial_unit)
     };
-    let parent_unit = scale_unit(PocScale::new(parent_scale))
-        .ok_or_else(|| RuntimeError(format!("missing scale domain S{parent_scale}")))?;
+    let parent_unit = scale_unit(parent_scale)
+        .ok_or_else(|| RuntimeError(format!("missing scale domain S{}", parent_scale.label())))?;
     let child_unit = scale_unit(child_scale)
         .ok_or_else(|| RuntimeError(format!("missing scale domain S{}", child_scale.label())))?;
     let child_units_in_parent = child_unit / parent_unit;
@@ -254,6 +267,7 @@ fn build_child_patches(
         let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh(local_half_extent);
         patches.push(ResidentSurfacePatch {
             address: candidate.address,
+            scale: child_scale,
             chart: SpatialChartSnapshot {
                 id: chart,
                 scale: child_scale.label().to_string(),

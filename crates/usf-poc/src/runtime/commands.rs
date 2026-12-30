@@ -12,7 +12,7 @@ pub(super) fn apply(
     command: RuntimeCommand,
 ) -> Result<RuntimeCommandOutcome, RuntimeError> {
     if geometry_owns_command(state, &command) {
-        return super::geometry_runtime::commands::apply(state, command);
+        return super::cube_runtime::commands::apply(state, command);
     }
     if state.definition.gravity_scale_domains().next().is_some() {
         gravity::apply(state, command)
@@ -34,14 +34,14 @@ fn geometry_owns_command(state: &PocUniverseState, command: &RuntimeCommand) -> 
             }
             RuntimeCommand::SetSemanticStateValue {
                 semantic_state_id, ..
-            } => super::geometry_runtime::observation::owns_semantic_state(
+            } => super::cube_runtime::observation::owns_semantic_state(
                 &state.app.world(),
                 semantic_state_id,
             ),
             RuntimeCommand::SetPhenomenonProperty { phenomenon_id, .. }
             | RuntimeCommand::RemovePhenomenon { phenomenon_id }
             | RuntimeCommand::ReplacePhenomenonRepresentation { phenomenon_id, .. } => {
-                super::geometry_runtime::observation::logical_phenomenon_entity(
+                super::cube_runtime::observation::logical_phenomenon_entity(
                     &state.app.world(),
                     *phenomenon_id,
                 )

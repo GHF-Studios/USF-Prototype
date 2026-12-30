@@ -204,12 +204,16 @@ universal policies imposed by USF Core or USF ECS.
   remain observable even when their geometry is below the selected scale floor,
   allowing the workbench to enter the next chart.
 - Chart navigation and surface projection consume the same affine mapping. A
-  perspective observer's position, heading, and up direction must all pass
-  through it; storing yaw and pitch alone loses roll when a face chart rotates
-  its local axes. Cube face bases are right-handed (`u × v` points outward),
-  and the workbench retains the transformed up direction as camera roll. This
-  is a source-level continuity requirement; interactive transitions and
-  round-trip pose preservation still need GUI verification.
+  perspective observer's position, heading, and up direction must all be
+  expressed in the active chart; storing yaw and pitch alone loses roll when a
+  face chart rotates its local axes. Cube face bases are right-handed
+  (`u × v` points outward), and the workbench retains transformed up direction
+  as camera roll. Repeatedly transforming an ever-growing offset is not a
+  valid full-range navigation strategy: active-chart camera, demand, and cull
+  coordinates must remain bounded while semantic zoom re-expresses observer
+  intent at each aperture. The current source still scales pose/range across
+  transitions and does not meet that invariant; interactive continuity also
+  remains unverified.
 - A `SpatialExtent` carries the chart in which its center and radius are
   expressed. The POC does not combine extents from different charts. Composite
   camera tracking transforms a charted extent only along authored mappings;

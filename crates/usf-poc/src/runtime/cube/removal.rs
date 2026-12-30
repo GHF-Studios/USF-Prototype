@@ -92,10 +92,9 @@ impl PocUniverseState {
             *world
                 .entity_mut(entity)
                 .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
-                .expect("preflight found Box Field") = FieldRepresentation::new(FieldInstance::new(
-                FieldId::new(BoxField::DEFINITION_ID),
-                field,
-            ));
+                .expect("preflight found Box Field") = FieldRepresentation::new(
+                FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), field),
+            );
         }
         for entity in entities {
             world.despawn(entity);

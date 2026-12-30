@@ -40,8 +40,8 @@
 - `crates/usf-poc/usf-content/geometry/CubeChart.geometry.rs`: authored root chart definition; generated patch charts are view residency.
 - `crates/usf-poc/usf-content/kernels/CubeSurfacePartition.kernel.rs`: stable face/tile address and parent-region rule.
 - `crates/usf-poc/src/usf_content/scenarios.rs`: POC scenario inventory and default scale.
-- `crates/usf-poc/src/runtime/geometry/surface_chunks.rs`: view-only resident patch charts/mappings. The old `generation/` module tree has been removed.
-- `crates/usf-poc/src/runtime/geometry/{topology,observation,install}.rs`: canonical root and chart topology, plus residency projection into snapshots.
+- `crates/usf-poc/src/runtime/cube/surface_chunks.rs`: view-only resident patch charts/mappings. The old `generation/` module tree has been removed.
+- `crates/usf-poc/src/runtime/cube/{topology,observation,install}.rs`: canonical root and chart topology, plus residency projection into snapshots.
 - `crates/usf-runtime-workbench-ui/src/ui/{scale_navigation,viewport}.rs`: semantic scale entry/exit and the local camera pose.
 - `crates/usf-runtime-workbench-ui/src/ui/visualization/representations/depth_surface.rs`: existing nested GPU stencil/depth compositor; retain its responsibility and avoid unrelated UI redesign.
 - `crates/usf-poc/INVARIANTS.md`, `docs/usf-todo.md`, and `docs/USF-Living-Research-Map.md`: record what is guaranteed, what remains out of scope, and evidence status.
@@ -61,7 +61,7 @@
 - [x] Remove the extra S0 root realization from Cosmic Solid and make the cosmic cube the only acceptance scenario. Remove obsolete fractal/ordinary cube variants and their scenario-list entries where they exist only to preserve the rejected six-cube path.
 - [x] Author the full `+35..=-35` scale range and deterministic adjacent chart ancestry for the one canonical cube.
 - [x] Set the POC definition's default scale and workbench starting scale to `35` for this scenario.
-- [ ] Record the invariant that scale ancestry is coordinate scope, while the cube remains one canonical object; a scale chart does not imply a duplicated cube.
+- [x] Record the invariant that scale ancestry is coordinate scope, while the cube remains one canonical object; a scale chart does not imply a duplicated cube. View-resident patches are presentation data, not duplicated canonical Phenomena.
 - [x] Run `cargo check -p usf-poc` and record the result in the progress ledger.
 
 ### Task 2: Replace cube attachments with stable surface partition addresses
@@ -78,18 +78,18 @@
 
 - [x] Define the minimal cube-face and tile address needed for stable 10×10 surface subdivision. The address is a face plus a vector of tile indices; no generic spatial-key framework was added.
 - [ ] Replace six outside-face attached cubes with face-aligned mesh patches that partition the existing cube surface. Use one shared coordinate calculation for adjacent patch edges so boundary vertices match exactly.
-- [ ] Keep candidate enumeration content-owned and deterministic; apply frustum culling as a query over candidates rather than letting it change the authored partition definition.
+- [x] Keep candidate enumeration content-owned and deterministic; apply frustum culling as a query over candidates rather than letting it change the authored partition definition.
 - [x] Remove the old six-face attachment Kernel and the now-unreferenced recipe/relation helpers.
-- [ ] Check adjacent scale ratio against authored `ScaleSpacetime` rather than leaving 0.1 as an unchecked assumption.
+- [x] Check adjacent scale ratio against authored `ScaleSpacetime` rather than leaving 0.1 as an unchecked assumption.
 - [x] Run `cargo check -p usf-poc`; rerun after final source cleanup and record the result.
 
 ### Task 3: Make chunk service view-scoped, bounded, and repeatable
 
-**Files:**
-- Remove: `crates/usf-poc/src/runtime/geometry/generation/{service,index,realization,state,presentation,schedule,chart}.rs`
-- Add: `crates/usf-poc/src/runtime/geometry/surface_chunks.rs`
-- Modify: `crates/usf-poc/src/runtime/geometry/{install,topology,materialization,observation}.rs`
-- Modify: `crates/usf-poc/src/runtime/poc_universe_state.rs`
+**Current files:**
+- `crates/usf-poc/src/runtime/cube.rs` owns cube-runtime orchestration.
+- `crates/usf-poc/src/runtime/cube/{surface_chunks,install,topology,materialization,observation}.rs` own view residency and cube ECS projections.
+- `crates/usf-poc/src/runtime/poc_universe_state.rs` owns the hosted POC state and imports the cube runtime.
+- The old `runtime/geometry/generation/` tree and the ambiguous `runtime/geometry` module path are removed.
 
 **Interfaces:**
 - Consumes: `ViewDemand`, the authored cube partition rule, and the current `SpatialChartId` anchor.
@@ -101,7 +101,7 @@
 - [x] Ensure servicing or changing view demand cannot call Phenomenon materialization, classifier acceptance, Field procedure mutation, Semantic State mutation, or canonical relationship mutation.
 - [x] Project local meshes, resident chart mappings, and scale labels into `UniverseSnapshot`; patch-address identity is stable, while allocated chart IDs are resident-instance IDs.
 - [x] Remove dead generation code and obsolete relation/recipe modules rather than preserving them as alternate implementations.
-- [x] `cargo check -p usf-poc` passed before the latest authoring-model deduplication; rerun after final edits.
+- [x] Workspace `cargo check` passes after the module-path cleanup; no tests were added or run.
 
 ### Task 4: Preserve camera pose while traversing the chart chain
 

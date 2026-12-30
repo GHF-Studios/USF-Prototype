@@ -43,7 +43,7 @@ pub(crate) fn install(
     if gravity_scales.is_empty() {
         world.insert_resource(seed);
         if let Some(geometry) = &definition.content().geometry {
-            crate::runtime::geometry_runtime::host_install::install(
+            crate::runtime::cube_runtime::host_install::install(
                 world,
                 geometry,
                 &definition.content().scale_domains,
@@ -190,7 +190,7 @@ pub(crate) fn install(
         ));
     }
     if let Some(geometry) = &definition.content().geometry {
-        crate::runtime::geometry_runtime::host_install::install(
+        crate::runtime::cube_runtime::host_install::install(
             world,
             geometry,
             &definition.content().scale_domains,

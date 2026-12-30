@@ -10,12 +10,12 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        provider_config::{self, ComputedFieldValueKind},
-        providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
-        representations::{
-            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
-        },
         Dataset, FieldSamplingLayout, SourceIdentity,
+        provider_config::{self, ComputedFieldValueKind},
+        providers::{self, ProviderRegistry, ProviderRequest},
+        representations::{
+            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+        },
     },
     ui::{browser, workspace_layout},
 };
@@ -35,7 +35,7 @@ enum SourceChoice {
         address: String,
     },
     Computed {
-        provider: ProviderId,
+        value_kind: ComputedFieldValueKind,
         field_id: String,
         address: String,
     },
@@ -49,21 +49,22 @@ impl SourceChoice {
                 address: address.clone(),
             },
             Self::Computed {
-                provider,
+                value_kind,
                 field_id,
                 address,
-            } => match provider {
-                ProviderId::ComputedVectors => ProviderRequest::ComputedVectors {
+            } => match value_kind {
+                ComputedFieldValueKind::Vector3 => ProviderRequest::ComputedVectors {
                     field_id: field_id.clone(),
                     address: Some(address.clone()),
                     sampling: FieldSamplingLayout::default(),
                 },
-                ProviderId::ComputedScalars => ProviderRequest::ComputedScalars {
-                    field_id: field_id.clone(),
-                    address: Some(address.clone()),
-                    sampling: FieldSamplingLayout::default(),
-                },
-                _ => unreachable!("Field source choices only contain computed providers"),
+                ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
+                    ProviderRequest::ComputedScalars {
+                        field_id: field_id.clone(),
+                        address: Some(address.clone()),
+                        sampling: FieldSamplingLayout::default(),
+                    }
+                }
             },
         }
     }
@@ -77,7 +78,7 @@ impl SourceChoice {
                 .map(|field| format!("{} · {address}", field.name))
                 .unwrap_or_else(|| format!("{field_id} · {address}")),
             Self::Computed {
-                provider,
+                value_kind,
                 field_id,
                 address,
             } => {
@@ -87,21 +88,10 @@ impl SourceChoice {
                     .find(|field| field.id == *field_id)
                     .map(|field| field.name.as_str())
                     .unwrap_or(field_id);
-                let value_type = snapshot
-                    .fields
-                    .iter()
-                    .find(|field| field.id == *field_id)
-                    .map(|field| field.value_type.as_str());
-                let representation = match provider {
-                    ProviderId::ComputedVectors => "vector Field",
-                    ProviderId::ComputedScalars
-                        if value_type.and_then(provider_config::computed_field_value_kind)
-                            == Some(ComputedFieldValueKind::BooleanOccupancy) =>
-                    {
-                        "sampled occupancy"
-                    }
-                    ProviderId::ComputedScalars => "scalar Field",
-                    _ => "computed Field",
+                let representation = match value_kind {
+                    ComputedFieldValueKind::Vector3 => "vector Field",
+                    ComputedFieldValueKind::Scalar => "scalar Field",
+                    ComputedFieldValueKind::BooleanOccupancy => "sampled occupancy",
                 };
                 format!("{field_name} · scale {address} · {representation}")
             }
@@ -197,12 +187,13 @@ impl FieldsPage {
 
     fn reset_view(&mut self) {
         let selected_source = self.selected.as_ref().and_then(|choice| match choice {
-            SourceChoice::Computed { provider, .. } => Some((
+            SourceChoice::Computed { value_kind, .. } => Some((
                 choice.request(),
-                match provider {
-                    ProviderId::ComputedVectors => MethodId::Vectors,
-                    ProviderId::ComputedScalars => MethodId::Scalars,
-                    _ => unreachable!("Field source choices only contain computed providers"),
+                match value_kind {
+                    ComputedFieldValueKind::Vector3 => MethodId::Vectors,
+                    ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
+                        MethodId::Scalars
+                    }
                 },
             )),
             SourceChoice::Stored { .. } => None,
@@ -511,15 +502,10 @@ impl FieldsPage {
         );
         let response = &frame.response;
         let painter = &frame.painter;
-        let all_scale_composition = if observation.scale.is_all() {
-            let mut composition = view.clone();
+        let all_scale_layers = if observation.scale.is_all() {
+            let mut layers = view.composition.layers.clone();
             if let Some(layer_id) = self.browser_layer {
-                if let Some(layer) = composition
-                    .composition
-                    .layers
-                    .iter_mut()
-                    .find(|layer| layer.id() == layer_id)
-                {
+                if let Some(layer) = layers.iter_mut().find(|layer| layer.id() == layer_id) {
                     match &mut layer.source {
                         ProviderRequest::ComputedVectors { address, .. }
                         | ProviderRequest::ComputedScalars { address, .. } => *address = None,
@@ -527,18 +513,23 @@ impl FieldsPage {
                     }
                 }
             }
-            Some(composition)
+            Some(layers)
         } else {
             None
         };
-        let render_view = all_scale_composition.as_ref().unwrap_or(view);
-        let errors = canvas::draw_composition(
+        let render_layers = all_scale_layers
+            .as_deref()
+            .unwrap_or(&view.composition.layers);
+        let errors = canvas::draw_layers_with_selection(
             painter,
             response.rect,
-            render_view,
+            view,
+            render_layers,
             snapshot,
             observation,
             state,
+            observation.selected_phenomenon,
+            observation.selected_realization,
             providers,
         )
         .errors;
@@ -620,22 +611,16 @@ fn computed_choices(
             if definition.kind != usf_core::definition::FieldDefinitionKind::Computed {
                 return None;
             }
-            let provider = match provider_config::computed_field_value_kind(&definition.value_type)?
-            {
-                ComputedFieldValueKind::Vector3 => ProviderId::ComputedVectors,
-                ComputedFieldValueKind::Scalar | ComputedFieldValueKind::BooleanOccupancy => {
-                    ProviderId::ComputedScalars
-                }
-            };
-            Some((definition.id.as_str(), provider))
+            let value_kind = provider_config::computed_field_value_kind(&definition.value_type)?;
+            Some((definition.id.as_str(), value_kind))
         })
-        .flat_map(|(field_id, provider)| {
+        .flat_map(|(field_id, value_kind)| {
             snapshot
                 .fields
                 .iter()
                 .filter(move |field| field.id == field_id)
                 .map(move |field| SourceChoice::Computed {
-                    provider: provider.clone(),
+                    value_kind,
                     field_id: field_id.to_owned(),
                     address: field.scale.clone(),
                 })

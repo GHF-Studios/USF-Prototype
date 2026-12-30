@@ -5,4 +5,4 @@ mod poc_universe_state;
 pub(crate) mod transition;
 pub(crate) mod transition_tick;
 pub use poc_universe_state::PocUniverseState;
-pub(crate) use poc_universe_state::geometry_runtime;
+pub(crate) use poc_universe_state::cube_runtime;

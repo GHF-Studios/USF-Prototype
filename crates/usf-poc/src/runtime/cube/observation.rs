@@ -288,7 +288,7 @@ pub(crate) fn append(
     context: &ObservationContext,
     snapshot: &mut UniverseSnapshot,
 ) {
-    let selected_scales = state.selected_geometry_scales(context);
+    let selected_scales = state.selected_cube_scales(context);
     let world = state.app.world();
     let residency = world.get_resource::<surface_chunks::CubeSurfaceResidency>();
     let topology = world
@@ -301,11 +301,7 @@ pub(crate) fn append(
     let mut resident_mappings = Vec::new();
     if let Some(residency) = residency {
         for patch in &residency.patches {
-            let selected = patch.chart.scale.parse::<i32>().is_ok_and(|patch_scale| {
-                selected_scales
-                    .iter()
-                    .any(|scale| scale.label() == patch_scale)
-            });
+            let selected = selected_scales.contains(&patch.scale);
             resident_charts.push(patch.chart.clone());
             resident_mappings.push(patch.mapping.clone());
             // Resident patches contribute view geometry and chart mappings only.

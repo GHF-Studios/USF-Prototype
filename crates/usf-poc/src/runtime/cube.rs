@@ -5,31 +5,32 @@
 use super::PocUniverseState;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "geometry/surface_chunks.rs"]
+#[path = "cube/surface_chunks.rs"]
 pub(crate) mod surface_chunks;
 
-#[path = "geometry/editing.rs"]
+#[path = "cube/editing.rs"]
 mod editing;
-#[path = "geometry/field_sampling.rs"]
+#[path = "cube/field_sampling.rs"]
 pub(crate) mod field_sampling;
-#[path = "geometry/install.rs"]
+#[path = "cube/install.rs"]
 pub(crate) mod host_install;
-#[path = "geometry/materialization.rs"]
+#[path = "cube/materialization.rs"]
 mod materialization;
-#[path = "geometry/removal.rs"]
+#[path = "cube/removal.rs"]
 mod removal;
-#[path = "geometry/topology.rs"]
+#[path = "cube/topology.rs"]
 mod topology;
 use topology::{CubeChartIds, CubeRuntimeTopology};
 
-#[path = "geometry/commands.rs"]
+#[path = "cube/commands.rs"]
 pub(crate) mod commands;
-#[path = "geometry/observation.rs"]
+#[path = "cube/observation.rs"]
 pub(crate) mod observation;
 use field_sampling::parse_scale;
 use observation::{field_entity, logical_phenomenon_entity, realization_entity, semantic_entity};
 
 use usf_core::{
+    Classifier,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     runtime::{
@@ -38,11 +39,10 @@ use usf_core::{
         RuntimeCommand, RuntimeCommandOutcome, RuntimeError, ScaleSelection, SemanticStateSnapshot,
         SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
-    Classifier,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::usf_content::{
@@ -80,7 +80,7 @@ struct RealizationAddition {
 }
 
 impl PocUniverseState {
-    fn geometry_content(&self) -> &CubeContent {
+    fn cube_content(&self) -> &CubeContent {
         self.definition
             .content()
             .geometry
@@ -88,11 +88,11 @@ impl PocUniverseState {
             .expect("geometry runtime exists only when geometry content is authored")
     }
 
-    fn selected_geometry_scale(&self, context: &ObservationContext) -> Option<PocScale> {
+    fn selected_cube_scale(&self, context: &ObservationContext) -> Option<PocScale> {
         self.selected_scale(context)
     }
 
-    fn selected_geometry_scales(&self, context: &ObservationContext) -> Vec<PocScale> {
+    fn selected_cube_scales(&self, context: &ObservationContext) -> Vec<PocScale> {
         match &context.scale {
             ScaleSelection::All => {
                 let floor = context
@@ -124,7 +124,7 @@ impl PocUniverseState {
                     .collect()
             }
             ScaleSelection::Default | ScaleSelection::Specific(_) => {
-                self.selected_geometry_scale(context).into_iter().collect()
+                self.selected_cube_scale(context).into_iter().collect()
             }
         }
     }

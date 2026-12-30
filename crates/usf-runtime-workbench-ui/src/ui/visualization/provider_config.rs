@@ -132,42 +132,64 @@ pub fn field_request(field: &FieldSnapshot) -> Option<ProviderRequest> {
     }
 }
 
-pub fn draw_source_controls(
+pub fn stored_field_controls(
     ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
+    _observation: &ObservationContext,
     request: &mut ProviderRequest,
+) {
+    if let ProviderRequest::StoredField { field_id, address } = request {
+        draw_stored_field(ui, snapshot, field_id, address);
+    }
+}
+
+pub fn phenomenon_point_controls(
+    ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
+    _observation: &ObservationContext,
+    request: &mut ProviderRequest,
+) {
+    if let ProviderRequest::PhenomenonPoints { property_id, .. } = request {
+        choose_property(
+            ui,
+            "Position property",
+            &observed_vector_properties(snapshot),
+            property_id,
+        );
+    }
+}
+
+pub fn phenomenon_vector_controls(
+    ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
+    _observation: &ObservationContext,
+    request: &mut ProviderRequest,
+) {
+    if let ProviderRequest::PhenomenonVectors {
+        position_property_id,
+        property_id,
+        ..
+    } = request
+    {
+        let properties = observed_vector_properties(snapshot);
+        choose_property(ui, "Position property", &properties, position_property_id);
+        choose_property(ui, "Vector property", &properties, property_id);
+    }
+}
+
+pub fn computed_vector_controls(
+    ui: &mut egui::Ui,
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
+    request: &mut ProviderRequest,
 ) {
-    match request {
-        ProviderRequest::CoordinateFrame
-        | ProviderRequest::Trajectories { .. }
-        | ProviderRequest::SpatialGeometry
-        | ProviderRequest::Custom { .. } => {}
-        ProviderRequest::StoredField { field_id, address } => {
-            draw_stored_field(ui, snapshot, field_id, address);
-        }
-        ProviderRequest::PhenomenonPoints { property_id, .. } => {
-            choose_property(
-                ui,
-                "Position property",
-                &observed_vector_properties(snapshot),
-                property_id,
-            );
-        }
-        ProviderRequest::PhenomenonVectors {
-            position_property_id,
-            property_id,
-            ..
-        } => {
-            let properties = observed_vector_properties(snapshot);
-            choose_property(ui, "Position property", &properties, position_property_id);
-            choose_property(ui, "Vector property", &properties, property_id);
-        }
-        ProviderRequest::ComputedVectors {
-            field_id,
-            address,
-            sampling,
-        } => draw_computed_field(
+    if let ProviderRequest::ComputedVectors {
+        field_id,
+        address,
+        sampling,
+    } = request
+    {
+        draw_computed_field(
             ui,
             snapshot,
             observation,
@@ -175,12 +197,23 @@ pub fn draw_source_controls(
             address,
             sampling,
             DatasetKind::WorldVectors,
-        ),
-        ProviderRequest::ComputedScalars {
-            field_id,
-            address,
-            sampling,
-        } => draw_computed_field(
+        );
+    }
+}
+
+pub fn computed_scalar_controls(
+    ui: &mut egui::Ui,
+    snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
+    request: &mut ProviderRequest,
+) {
+    if let ProviderRequest::ComputedScalars {
+        field_id,
+        address,
+        sampling,
+    } = request
+    {
+        draw_computed_field(
             ui,
             snapshot,
             observation,
@@ -188,7 +221,7 @@ pub fn draw_source_controls(
             address,
             sampling,
             DatasetKind::WorldScalars,
-        ),
+        );
     }
 }
 

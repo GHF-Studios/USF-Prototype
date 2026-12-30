@@ -27,8 +27,7 @@ pub(crate) fn sample_field_batch(
                         .patches
                         .iter()
                         .find(|patch| patch.chart.id == chart_id)
-                        .and_then(|patch| patch.chart.scale.parse::<i32>().ok())
-                        .map(PocScale::new)
+                        .map(|patch| patch.scale)
                 })
         })
         .ok_or_else(|| RuntimeError("Box Field chart is not declared.".into()))?;

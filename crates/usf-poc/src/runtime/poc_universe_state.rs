@@ -9,8 +9,8 @@ use usf_ecs::semantic::UniverseComposition;
 mod access;
 #[path = "commands.rs"]
 mod commands;
-#[path = "geometry.rs"]
-pub(crate) mod geometry_runtime;
+#[path = "cube.rs"]
+pub(crate) mod cube_runtime;
 #[path = "observation.rs"]
 mod observation;
 #[path = "semantic_state_projection.rs"]

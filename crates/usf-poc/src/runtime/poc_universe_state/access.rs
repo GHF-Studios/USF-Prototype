@@ -1,6 +1,6 @@
 //! Core host-exchange implementation for the POC's concrete runtime.
 
-use super::{commands, geometry_runtime, observation, PocUniverseState};
+use super::{PocUniverseState, commands, cube_runtime, observation};
 use crate::usf_content::universes::poc::PocScale;
 use usf_core::{
     definition::DefinitionInventory,
@@ -17,7 +17,7 @@ impl RuntimeAccess for PocUniverseState {
 
     fn service_view(&mut self, context: &ObservationContext) -> Result<bool, RuntimeError> {
         if self.definition.content().geometry.is_some() {
-            geometry_runtime::surface_chunks::service_view(self, context)
+            cube_runtime::surface_chunks::service_view(self, context)
         } else {
             Ok(false)
         }
@@ -48,7 +48,7 @@ impl RuntimeAccess for PocUniverseState {
         if field_id == crate::usf_content::fields::boxes::BoxField::DEFINITION_ID
             && self.definition.content().geometry.is_some()
         {
-            return geometry_runtime::field_sampling::sample_field_batch(
+            return cube_runtime::field_sampling::sample_field_batch(
                 self, field_id, scale, context, locations,
             );
         }

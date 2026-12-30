@@ -8,30 +8,29 @@ use std::sync::Arc;
 pub struct WorkbenchSession {
     state: Box<dyn RuntimeAccess>,
     context: ObservationContext,
-    last_error: Option<SessionError>,
+    operation_error: Option<String>,
+    view_service_error: Option<String>,
     state_revision: u64,
     cached_observation: Option<CachedObservation>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum SessionError {
-    Operation(String),
-    ViewService(String),
-}
-
-impl SessionError {
-    fn message(&self) -> &str {
-        match self {
-            Self::Operation(message) | Self::ViewService(message) => message,
-        }
-    }
 }
 
 struct CachedObservation {
     state_revision: u64,
     context: ObservationContext,
-    last_error: Option<SessionError>,
+    operation_error: Option<String>,
+    view_service_error: Option<String>,
     snapshot: Arc<UniverseSnapshot>,
+}
+
+fn initial_context() -> ObservationContext {
+    ObservationContext {
+        scale: ScaleSelection::Default,
+        location: vec![0.0, 0.0, 0.0],
+        radius: 2.0,
+        view_demand: None,
+        selected_phenomenon: None,
+        selected_realization: None,
+    }
 }
 
 impl WorkbenchSession {
@@ -42,15 +41,9 @@ impl WorkbenchSession {
     pub fn from_state(state: Box<dyn RuntimeAccess>) -> Self {
         Self {
             state,
-            context: ObservationContext {
-                scale: ScaleSelection::Default,
-                location: vec![0.0, 0.0, 0.0],
-                radius: 2.0,
-                view_demand: None,
-                selected_phenomenon: None,
-                selected_realization: None,
-            },
-            last_error: None,
+            context: initial_context(),
+            operation_error: None,
+            view_service_error: None,
             state_revision: 0,
             cached_observation: None,
         }
@@ -60,21 +53,29 @@ impl WorkbenchSession {
         if let Some(cached) = &self.cached_observation {
             if cached.state_revision == self.state_revision
                 && cached.context == self.context
-                && cached.last_error == self.last_error
+                && cached.operation_error == self.operation_error
+                && cached.view_service_error == self.view_service_error
             {
                 return Arc::clone(&cached.snapshot);
             }
         }
 
         let mut snapshot = self.state.observe(&self.context);
-        if let Some(error) = &self.last_error {
-            snapshot.status = error.message().to_owned();
+        match (&self.operation_error, &self.view_service_error) {
+            (Some(operation), Some(view)) => {
+                snapshot.status =
+                    format!("Operation failed: {operation} · View update failed: {view}");
+            }
+            (Some(error), None) => snapshot.status = format!("Operation failed: {error}"),
+            (None, Some(error)) => snapshot.status = format!("View update failed: {error}"),
+            (None, None) => {}
         }
         let snapshot = Arc::new(snapshot);
         self.cached_observation = Some(CachedObservation {
             state_revision: self.state_revision,
             context: self.context.clone(),
-            last_error: self.last_error.clone(),
+            operation_error: self.operation_error.clone(),
+            view_service_error: self.view_service_error.clone(),
             snapshot: Arc::clone(&snapshot),
         });
         snapshot
@@ -89,11 +90,9 @@ impl WorkbenchSession {
                 if changed {
                     self.state_revision = self.state_revision.wrapping_add(1);
                 }
-                if matches!(&self.last_error, Some(SessionError::ViewService(_))) {
-                    self.last_error = None;
-                }
+                self.view_service_error = None;
             }
-            Err(error) => self.last_error = Some(SessionError::ViewService(error.to_string())),
+            Err(error) => self.view_service_error = Some(error.to_string()),
         }
     }
 
@@ -110,11 +109,7 @@ impl WorkbenchSession {
     }
 
     pub fn step(&mut self) {
-        self.last_error = self
-            .state
-            .step()
-            .err()
-            .map(|error| SessionError::Operation(error.to_string()));
+        self.operation_error = self.state.step().err().map(|error| error.to_string());
         self.state_revision = self.state_revision.wrapping_add(1);
     }
 
@@ -133,12 +128,12 @@ impl WorkbenchSession {
                 } else if removed.is_some() && self.context.selected_phenomenon == removed {
                     self.context.selected_phenomenon = None;
                 }
-                self.last_error = None;
+                self.operation_error = None;
                 Ok(())
             }
             Err(error) => {
                 let message = error.to_string();
-                self.last_error = Some(SessionError::Operation(message.clone()));
+                self.operation_error = Some(message.clone());
                 Err(message)
             }
         }
@@ -146,7 +141,8 @@ impl WorkbenchSession {
 
     pub fn reset(&mut self) {
         self.state.reset();
-        self.last_error = None;
+        self.operation_error = None;
+        self.view_service_error = None;
         self.state_revision = self.state_revision.wrapping_add(1);
     }
 
@@ -156,14 +152,8 @@ impl WorkbenchSession {
     pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>) {
         self.state = state;
         self.state_revision = self.state_revision.wrapping_add(1);
-        self.context = ObservationContext {
-            scale: ScaleSelection::Default,
-            location: vec![0.0, 0.0, 0.0],
-            radius: 2.0,
-            view_demand: None,
-            selected_phenomenon: None,
-            selected_realization: None,
-        };
-        self.last_error = None;
+        self.context = initial_context();
+        self.operation_error = None;
+        self.view_service_error = None;
     }
 }
