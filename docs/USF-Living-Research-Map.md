@@ -3364,3 +3364,13 @@ The installer still reaches geometry hosting through the internal
 remove that module façade. This is a small internal dependency path to revisit
 only if a clearer owning module emerges, not evidence that installation has a
 second public authority.
+
+## Acceptance priority correction — 30 December 2026
+
+The measured sub-millisecond 36-body transition remains a useful performance
+target, but the owner clarified that performance is secondary to correct,
+coherent behavior in the current multi-scale work. The checklist now records
+that timing as eventual and non-blocking, and the active acceptance sequence
+does not require another timing run before the functional and visual proof.
+This changes priority only; it does not change the simulation cadence or erase
+the existing baseline.
