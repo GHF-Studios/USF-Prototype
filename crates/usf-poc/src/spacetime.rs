@@ -21,7 +21,7 @@
 //! These are coordinate derivatives only. A non-Euclidean physical model needs
 //! a metric/connection and domain-specific dynamical laws in addition.
 
-use crate::math::Vec3;
+use crate::math::{Point3, Vec3};
 
 /// Time in the POC's canonical reference coordinate.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -33,11 +33,11 @@ pub struct LocalTime(pub f64);
 
 /// Position in a scale-local spatial chart.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LocalPosition(pub Vec3);
+pub struct LocalPosition(pub Point3);
 
 /// Position in the canonical spatial chart.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CanonicalPosition(pub Vec3);
+pub struct CanonicalPosition(pub Point3);
 
 /// Velocity with respect to the local chart's local time.
 #[derive(Clone, Copy, Debug, PartialEq)]

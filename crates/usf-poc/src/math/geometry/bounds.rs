@@ -1,14 +1,14 @@
-use super::super::Vec3;
+use super::super::{Point3, Vec3};
 
 /// Axis-aligned bounds in one local coordinate chart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb3 {
-    pub min: Vec3,
-    pub max: Vec3,
+    pub min: Point3,
+    pub max: Point3,
 }
 
 impl Aabb3 {
-    pub fn from_points(points: impl IntoIterator<Item = Vec3>) -> Option<Self> {
+    pub fn from_points(points: impl IntoIterator<Item = Point3>) -> Option<Self> {
         let mut points = points.into_iter();
         let first = points.next()?;
         if !first.is_finite() {
@@ -22,17 +22,17 @@ impl Aabb3 {
             if !point.is_finite() {
                 return None;
             }
-            bounds.min = Vec3(std::array::from_fn(|axis| {
+            bounds.min = Point3(std::array::from_fn(|axis| {
                 bounds.min.0[axis].min(point.0[axis])
             }));
-            bounds.max = Vec3(std::array::from_fn(|axis| {
+            bounds.max = Point3(std::array::from_fn(|axis| {
                 bounds.max.0[axis].max(point.0[axis])
             }));
         }
         Some(bounds)
     }
 
-    pub fn from_center_half_extent(center: Vec3, half_extent: Vec3) -> Option<Self> {
+    pub fn from_center_half_extent(center: Point3, half_extent: Vec3) -> Option<Self> {
         if !center.is_finite()
             || !half_extent.is_finite()
             || half_extent.0.iter().any(|extent| *extent < 0.0)
@@ -40,15 +40,15 @@ impl Aabb3 {
             return None;
         }
         let bounds = Self {
-            min: center.subtract(half_extent),
-            max: center.add(half_extent),
+            min: center - half_extent,
+            max: center + half_extent,
         };
         bounds.is_valid().then_some(bounds)
     }
 
-    pub fn center(self) -> Option<Vec3> {
+    pub fn center(self) -> Option<Point3> {
         self.is_valid().then(|| {
-            Vec3(std::array::from_fn(|axis| {
+            Point3(std::array::from_fn(|axis| {
                 self.min.0[axis] * 0.5 + self.max.0[axis] * 0.5
             }))
         })
@@ -62,13 +62,27 @@ impl Aabb3 {
         })
     }
 
+    pub fn squared_distance_to_point(self, point: Point3) -> Option<f64> {
+        if !self.is_valid() || !point.is_finite() {
+            return None;
+        }
+        let mut distance_squared = 0.0;
+        for axis in 0..3 {
+            let offset = (point.0[axis] - self.max.0[axis])
+                .max(self.min.0[axis] - point.0[axis])
+                .max(0.0);
+            distance_squared += offset * offset;
+        }
+        distance_squared.is_finite().then_some(distance_squared)
+    }
+
     pub fn is_valid(self) -> bool {
         self.min.is_finite()
             && self.max.is_finite()
             && (0..3).all(|axis| self.min.0[axis] <= self.max.0[axis])
     }
 
-    pub fn contains(self, point: Vec3) -> bool {
+    pub fn contains(self, point: Point3) -> bool {
         self.is_valid()
             && point.is_finite()
             && (0..3)
@@ -85,10 +99,10 @@ impl Aabb3 {
 
     pub fn intersection(self, other: Self) -> Option<Self> {
         self.intersects(other).then(|| Self {
-            min: Vec3(std::array::from_fn(|axis| {
+            min: Point3(std::array::from_fn(|axis| {
                 self.min.0[axis].max(other.min.0[axis])
             })),
-            max: Vec3(std::array::from_fn(|axis| {
+            max: Point3(std::array::from_fn(|axis| {
                 self.max.0[axis].min(other.max.0[axis])
             })),
         })
@@ -96,10 +110,10 @@ impl Aabb3 {
 
     pub fn union(self, other: Self) -> Option<Self> {
         (self.is_valid() && other.is_valid()).then(|| Self {
-            min: Vec3(std::array::from_fn(|axis| {
+            min: Point3(std::array::from_fn(|axis| {
                 self.min.0[axis].min(other.min.0[axis])
             })),
-            max: Vec3(std::array::from_fn(|axis| {
+            max: Point3(std::array::from_fn(|axis| {
                 self.max.0[axis].max(other.max.0[axis])
             })),
         })

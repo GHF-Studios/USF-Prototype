@@ -9,4 +9,4 @@ pub use scenarios::PocScenario;
 mod transition_error;
 pub mod usf_content;
 
-pub use math::Vec3;
+pub use math::{Point3, Vec3};

@@ -1,4 +1,4 @@
-use crate::math::{geometry::Cuboid3, Vec3};
+use crate::math::{geometry::Cuboid3, Point3, Vec3};
 use usf_core::{
     definition::{FieldDefinition, FieldDefinitionKind},
     field::Field,
@@ -25,15 +25,15 @@ pub struct BoxProcedure {
 impl BoxProcedure {
     pub fn contains(&self, point: [f64; 3]) -> bool {
         Cuboid3 {
-            center: Vec3(self.center),
+            center: Point3(self.center),
             half_extent: Vec3(self.half_extent),
         }
-        .contains(Vec3(point))
+        .contains(Point3(point))
     }
 
     pub fn is_valid(&self) -> bool {
         Cuboid3 {
-            center: Vec3(self.center),
+            center: Point3(self.center),
             half_extent: Vec3(self.half_extent),
         }
         .is_valid()

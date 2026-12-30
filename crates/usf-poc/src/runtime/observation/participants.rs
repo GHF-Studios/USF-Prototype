@@ -1,6 +1,6 @@
 //! Semantic State and Phenomenon projections for gravity-domain observations.
 
-use crate::math::{Vec3, geometry::Sphere3};
+use crate::math::{geometry::Sphere3, Point3};
 use usf_core::runtime::{
     InspectableValue, PhenomenonPropertySnapshot, PhenomenonSnapshot, SemanticStateSnapshot,
     SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent,
@@ -10,9 +10,8 @@ use crate::usf_content::semantic_states::orbit::ORBITAL_CLASSIFICATION_DEFINITIO
 use crate::usf_content::universes::poc::PocScale;
 use crate::usf_content::{
     phenomena::point_mass::{
-        POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+        PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
         POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
-        PointMassBody,
     },
     semantic_states::orbit::OrbitalSemanticStateInstance,
 };
@@ -193,13 +192,13 @@ pub(super) fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<Spati
         return None;
     }
     let mut bounds = Sphere3 {
-        center: Vec3(first.center),
+        center: Point3(first.center),
         radius: first.radius,
     }
     .bounds()?;
     for sphere in spheres.iter().skip(1) {
         let sphere_bounds = Sphere3 {
-            center: Vec3(sphere.center),
+            center: Point3(sphere.center),
             radius: sphere.radius,
         }
         .bounds()?;
@@ -208,7 +207,7 @@ pub(super) fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<Spati
     let center = bounds.center()?.0;
     let radius = spheres
         .iter()
-        .map(|sphere| Vec3(sphere.center).subtract(Vec3(center)).magnitude() + sphere.radius)
+        .map(|sphere| Point3(sphere.center).distance(Point3(center)) + sphere.radius)
         .fold(0.0, f64::max);
     if !radius.is_finite() {
         return None;

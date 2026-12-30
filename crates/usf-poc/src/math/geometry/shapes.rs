@@ -1,10 +1,27 @@
-use super::super::{Vec2, Vec3};
-use super::{Aabb3, Basis3, Frustum3, TriangleMesh3};
+use super::super::{Basis3, Point3, Vec2, Vec3};
+use super::{Aabb3, Frustum3, TriangleMesh3};
+
+fn intersects_frustum_support(
+    center: Point3,
+    axes: &[Vec3],
+    half_extents: &[f64],
+    frustum: &Frustum3,
+) -> bool {
+    frustum.planes().iter().all(|plane| {
+        let support = axes
+            .iter()
+            .zip(half_extents)
+            .map(|(axis, extent)| plane.normal.dot(*axis).abs() * extent)
+            .sum::<f64>();
+        let distance = plane.evaluate(center);
+        support.is_finite() && distance.is_finite() && distance + support >= 0.0
+    })
+}
 
 /// A finite planar rectangle in one target chart with local x/y axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrientedRectangle3 {
-    pub center: Vec3,
+    pub center: Point3,
     pub half_extent: Vec2,
     pub basis_in_target: Basis3,
 }
@@ -22,16 +39,12 @@ impl OrientedRectangle3 {
 
     pub fn intersects_frustum(self, frustum: &Frustum3) -> bool {
         self.is_valid()
-            && frustum.planes().iter().all(|plane| {
-                let distance = plane.evaluate(self.center);
-                let support = (0..2)
-                    .map(|axis| {
-                        plane.normal.dot(self.basis_in_target.0[axis]).abs()
-                            * self.half_extent.0[axis]
-                    })
-                    .sum::<f64>();
-                distance + support >= 0.0
-            })
+            && intersects_frustum_support(
+                self.center,
+                &self.basis_in_target.0[..2],
+                &self.half_extent.0,
+                frustum,
+            )
     }
 
     /// Add a mapping envelope around a surface. This gives chart navigation a
@@ -49,7 +62,7 @@ impl OrientedRectangle3 {
 /// A positive-half-extent box with an orthonormal basis in its target chart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrientedBox3 {
-    pub center: Vec3,
+    pub center: Point3,
     pub half_extent: Vec3,
     pub basis_in_target: Basis3,
 }
@@ -64,16 +77,12 @@ impl OrientedBox3 {
 
     pub fn intersects_frustum(self, frustum: &Frustum3) -> bool {
         self.is_valid()
-            && frustum.planes().iter().all(|plane| {
-                let distance = plane.evaluate(self.center);
-                let support = (0..3)
-                    .map(|axis| {
-                        plane.normal.dot(self.basis_in_target.0[axis]).abs()
-                            * self.half_extent.0[axis]
-                    })
-                    .sum::<f64>();
-                distance + support >= 0.0
-            })
+            && intersects_frustum_support(
+                self.center,
+                &self.basis_in_target.0,
+                &self.half_extent.0,
+                frustum,
+            )
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
@@ -95,7 +104,7 @@ impl OrientedBox3 {
 /// such as density belongs to authored simulation content.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cuboid3 {
-    pub center: Vec3,
+    pub center: Point3,
     pub half_extent: Vec3,
 }
 
@@ -106,7 +115,7 @@ impl Cuboid3 {
             && self.half_extent.0.iter().all(|extent| *extent > 0.0)
     }
 
-    pub fn contains(self, point: Vec3) -> bool {
+    pub fn contains(self, point: Point3) -> bool {
         self.is_valid()
             && point.is_finite()
             && (0..3)
@@ -136,7 +145,7 @@ impl Cuboid3 {
                 [cx + x, cy + y, cz + z],
                 [cx - x, cy + y, cz + z],
             ]
-            .map(Vec3);
+            .map(Point3);
             TriangleMesh3 {
                 vertices: vertices.to_vec(),
                 triangles: vec![
@@ -165,7 +174,7 @@ impl Cuboid3 {
 /// A sphere in one local chart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sphere3 {
-    pub center: Vec3,
+    pub center: Point3,
     pub radius: f64,
 }
 
@@ -177,10 +186,10 @@ impl Sphere3 {
             && self.radius.powi(2).is_finite()
     }
 
-    pub fn contains(self, point: Vec3) -> bool {
+    pub fn contains(self, point: Point3) -> bool {
         self.is_valid()
             && point.is_finite()
-            && point.subtract(self.center).squared_length() <= self.radius * self.radius
+            && point.distance_squared(self.center) <= self.radius * self.radius
     }
 
     pub fn bounds(self) -> Option<Aabb3> {

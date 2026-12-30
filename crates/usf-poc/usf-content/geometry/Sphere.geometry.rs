@@ -1,10 +1,10 @@
-use crate::math::{geometry::Sphere3, Vec3};
+use crate::math::{geometry::Sphere3, Point3};
 
 /// A local spherical shape. Position is a chart-local center; radius is a
 /// geometric extent and carries no mass or density by itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SphereGeometry {
-    pub center: Vec3,
+    pub center: Point3,
     pub radius: f64,
 }
 
@@ -20,7 +20,7 @@ impl SphereGeometry {
         self.primitive().is_valid()
     }
 
-    pub fn contains(self, point: Vec3) -> bool {
+    pub fn contains(self, point: Point3) -> bool {
         self.primitive().contains(point)
     }
 }

@@ -1,11 +1,12 @@
 //! Candidate evolution for an accepted isolated elliptic pair.
 
 use crate::{
-    Vec3,
+    math::bisect_root,
     usf_content::fields::mass::MassContribution,
     usf_content::kernels::gravity::GravityKernel,
     usf_content::semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
     usf_content::{gravity_model::GravityError, phenomena::point_mass::PointMassBody},
+    Vec3,
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel};
 
@@ -357,29 +358,18 @@ fn unique_member(
 }
 
 fn solve_kepler(mean: f64, eccentricity: f64) -> Result<f64, OrbitError> {
-    const MAX_ITERATIONS: usize = 64;
     if mean == 0.0 {
         return Ok(0.0);
     }
-    let mut lower = 0.0;
-    let mut upper = std::f64::consts::TAU;
-    let mut eccentric_anomaly = std::f64::consts::PI;
-    for _ in 0..MAX_ITERATIONS {
-        eccentric_anomaly = 0.5 * (lower + upper);
-        let residual = eccentric_anomaly - eccentricity * eccentric_anomaly.sin() - mean;
-        if residual.abs() <= 1.0e-13 {
-            return Ok(eccentric_anomaly);
-        }
-        if residual < 0.0 {
-            lower = eccentric_anomaly;
-        } else {
-            upper = eccentric_anomaly;
-        }
-    }
-    let residual = eccentric_anomaly - eccentricity * eccentric_anomaly.sin() - mean;
-    (residual.abs() <= 1.0e-11)
-        .then_some(eccentric_anomaly)
-        .ok_or(OrbitError::NumericalFailure)
+    bisect_root(
+        |eccentric_anomaly| eccentric_anomaly - eccentricity * eccentric_anomaly.sin() - mean,
+        0.0,
+        std::f64::consts::TAU,
+        1.0e-14,
+        1.0e-13,
+        64,
+    )
+    .map_err(|_| OrbitError::NumericalFailure)
 }
 
 fn rotate_perifocal(

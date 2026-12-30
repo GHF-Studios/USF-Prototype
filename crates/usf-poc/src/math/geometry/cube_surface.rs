@@ -1,7 +1,7 @@
 use std::num::NonZeroU8;
 
-use super::{Basis3, OrientedRectangle3};
-use crate::math::{Vec2, Vec3};
+use super::OrientedRectangle3;
+use crate::math::{Basis3, Point3, Vec2, Vec3};
 
 /// Stable address of a quad region on one cube face. This is geometric
 /// identity only; it is not a chart, entity, Field, or Phenomenon ID.
@@ -50,7 +50,7 @@ pub struct CubeSurfaceGridInput {
     /// `None` partitions the canonical cube; `Some` subdivides one resident
     /// face patch in that patch's own local chart.
     pub parent: Option<CubeSurfaceAddress>,
-    pub center: Vec3,
+    pub center: Point3,
     pub half_extent: Vec3,
     pub child_units_in_parent: f64,
 }
@@ -112,7 +112,7 @@ impl CubeSurfaceGrid {
                     let (v_center, v_half_extent) =
                         tile_bounds(row, input.half_extent.0[v_axis], tiles);
                     let center = if input.parent.is_some() {
-                        Vec3([u_center, v_center, 0.0])
+                        Point3([u_center, v_center, 0.0])
                     } else {
                         let mut center = input.center;
                         center.0[normal_axis] += normal_sign * input.half_extent.0[normal_axis];

@@ -1,5 +1,5 @@
 use super::*;
-use crate::math::{Vec3, geometry::Aabb3};
+use crate::math::{geometry::Aabb3, Point3};
 
 pub(super) fn belongs_to_scale(entity: &usf_ecs::EntityRef<'_>, scale: PocScale) -> bool {
     entity
@@ -371,7 +371,7 @@ fn aggregate_extent(
     let bounds = Aabb3::from_points(
         meshes
             .iter()
-            .flat_map(|mesh| mesh.vertices.iter().copied().map(Vec3)),
+            .flat_map(|mesh| mesh.vertices.iter().copied().map(Point3)),
     )?;
     let center = bounds.center()?.0;
     let radius = bounds.half_extent()?.magnitude();

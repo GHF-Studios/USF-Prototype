@@ -134,7 +134,7 @@ impl PocUniverseState {
         let next_semantic =
             classify_box_procedure(self.cube_content().classifier, &changed_procedure);
         let mesh = crate::usf_content::geometry::cube::CubeGeometry {
-            center: crate::Vec3(changed_procedure.center),
+            center: crate::Point3(changed_procedure.center),
             half_extent: crate::Vec3(changed_procedure.half_extent),
         }
         .mesh()

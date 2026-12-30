@@ -3,7 +3,7 @@ use crate::{
         fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
         geometry::sphere::SphereGeometry,
     },
-    Vec3,
+    Point3, Vec3,
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::{Field, FieldId, FieldInstance};
@@ -67,7 +67,7 @@ impl SphericalMassSource for MassFieldProcedure {
 impl MassContribution {
     pub fn geometry(self) -> SphereGeometry {
         SphereGeometry {
-            center: self.position,
+            center: Point3(self.position.0),
             radius: self.radius,
         }
     }

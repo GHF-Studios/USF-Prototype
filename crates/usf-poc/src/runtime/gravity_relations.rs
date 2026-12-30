@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    math::Vec3,
+    math::{lerp_vec3, Point3, Vec3},
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     transition_error::PocTransitionError,
     usf_content::relations::gravity_scale::PocGravityScaleRelation,
@@ -34,14 +34,8 @@ pub(crate) fn interpolate_scale_contributions(
                 .find(|candidate| candidate.identity == contribution.identity)
                 .ok_or(GravityError::InvalidBody(contribution.identity))?;
             let mut interpolated = *contribution;
-            interpolated.position = contribution
-                .position
-                .scale(1.0 - fraction)
-                .add(next.position.scale(fraction));
-            interpolated.velocity = contribution
-                .velocity
-                .scale(1.0 - fraction)
-                .add(next.velocity.scale(fraction));
+            interpolated.position = lerp_vec3(contribution.position, next.position, fraction);
+            interpolated.velocity = lerp_vec3(contribution.velocity, next.velocity, fraction);
             Ok(interpolated)
         })
         .collect()
@@ -179,7 +173,7 @@ pub(crate) fn validate_gravity_scale_relations(
         let zero = Vec3([0.0; 3]);
         let _parent_origin = parent_mapping
             .map_kinematics(
-                LocalPosition(aggregate.state().position),
+                LocalPosition(Point3(aggregate.state().position.0)),
                 LocalVelocity(aggregate.state().velocity),
                 LocalAcceleration(zero),
                 parent_time,
@@ -187,7 +181,7 @@ pub(crate) fn validate_gravity_scale_relations(
             .map_err(|_| PocTransitionError::ScaleRelationMismatch)?;
         let detail_offset = detail_mapping
             .map_kinematics(
-                LocalPosition(barycenter),
+                LocalPosition(Point3(barycenter.0)),
                 LocalVelocity(barycenter_velocity),
                 LocalAcceleration(zero),
                 detail_time,
@@ -198,7 +192,7 @@ pub(crate) fn validate_gravity_scale_relations(
         // conversion. Normalize residuals by weighted magnitude so this
         // invariant does not depend on chart units.
         let detail_position_in_canonical =
-            relation.detail_to_canonical_vector(detail_offset.position.0);
+            relation.detail_to_canonical_vector(detail_offset.position.0.from_origin());
         let detail_velocity_in_canonical =
             relation.detail_to_canonical_vector(detail_offset.velocity.0);
         let position_balance = relative_balance_error(

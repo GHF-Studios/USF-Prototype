@@ -1,4 +1,7 @@
-use super::{super::Vec3, Aabb3};
+use super::{
+    super::{Point3, Vec3},
+    Aabb3,
+};
 
 /// A half-space boundary in one coordinate chart.
 ///
@@ -27,11 +30,11 @@ impl Plane3 {
             && self.offset.is_finite()
     }
 
-    pub fn evaluate(self, point: Vec3) -> f64 {
-        self.normal.dot(point) + self.offset
+    pub fn evaluate(self, point: Point3) -> f64 {
+        self.normal.dot(point.from_origin()) + self.offset
     }
 
-    pub fn intersects_sphere(self, center: Vec3, radius: f64) -> bool {
+    pub fn intersects_sphere(self, center: Point3, radius: f64) -> bool {
         if !self.is_valid() || !center.is_finite() || !radius.is_finite() || radius < 0.0 {
             return false;
         }
@@ -44,7 +47,7 @@ impl Plane3 {
         if !self.is_valid() || !bounds.is_valid() {
             return false;
         }
-        let positive_vertex = Vec3(std::array::from_fn(|axis| {
+        let positive_vertex = Point3(std::array::from_fn(|axis| {
             if self.normal.0[axis] >= 0.0 {
                 bounds.max.0[axis]
             } else {

@@ -3809,3 +3809,25 @@ happens to serialize position before velocity. The workbench can let users
 choose among observed properties, but its initial choice is not justified by
 the Core contract. The checklist records this as an open metadata-versus-
 explicit-selection decision; no Core API change was made.
+
+## POC math ownership and first cross-domain uses — 30 December 2026
+
+`usf-poc/src/math/` now owns its authoring types instead of re-exporting a
+backend's vector/matrix API. Mathematical points and vectors are distinct:
+geometry uses `Point3` for locations and `Vec3` for displacements, bounds,
+mesh vertices, and chart positions; translation applies to points only. This
+does not give a point a physical role or unit. Content still owns meanings
+such as mass position, velocity, density, and gravity. The POC's
+`src/spacetime.rs` remains its coordinate/kinematics integration contract and
+uses the math-owned point type; authored scale mappings remain in content.
+
+The framework's first non-shape consumers now include an affine scale mapping,
+shared vector interpolation for related-scale procedure values, and a
+bounded bisection routine used by Kepler content. The equation, valid domain,
+bracket, and tolerances remain with the Kepler implementation. The
+spherical-mass acceleration index also uses shared AABB point-distance logic;
+its tree layout and gravity approximation remain content-owned. Matrix and
+affine operations are authored APIs with no glam type leakage. These changes
+demonstrate concrete breadth, not a finished math standard library: dimensions,
+integration families, additional root solvers, spatial structures, and
+function composition remain candidates pending real consumers.

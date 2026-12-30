@@ -1,7 +1,6 @@
 //! Gravity procedures imported from a parent-scale Mass representation.
 
 use crate::{
-    Vec3,
     spacetime::{CanonicalTime, LocalAcceleration, LocalPosition, LocalVelocity, SpacetimeMap},
     usf_content::fields::spherical_mass_index::direct_acceleration_samples,
     usf_content::{
@@ -12,6 +11,7 @@ use crate::{
         semantic_states::spherical_mass::SphericalMass,
         universes::poc::{PocScale, ScaleSpacetime},
     },
+    Point3, Vec3,
 };
 use usf_core::{definition::KernelDefinition, kernel::Kernel};
 
@@ -90,7 +90,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
         let canonical_origin = inputs
             .parent_mapping
             .map_kinematics(
-                LocalPosition(origin.position),
+                LocalPosition(Point3(origin.position.0)),
                 LocalVelocity(origin.velocity),
                 LocalAcceleration(zero),
                 parent_time,
@@ -106,7 +106,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
             let parent_kinematics = inputs
                 .parent_mapping
                 .map_kinematics(
-                    LocalPosition(parent_procedure.position),
+                    LocalPosition(Point3(parent_procedure.position.0)),
                     LocalVelocity(parent_procedure.velocity),
                     LocalAcceleration(zero),
                     parent_time,
@@ -115,10 +115,7 @@ impl Kernel<ScaleGravityInputs<'_>> for ScaleGravityKernel {
             let position = inputs
                 .relation
                 .canonical_to_detail_vector(
-                    parent_kinematics
-                        .position
-                        .0
-                        .subtract(canonical_origin.position.0),
+                    parent_kinematics.position.0 - canonical_origin.position.0,
                 )
                 .scale(1.0 / inputs.detail_mapping.spatial_unit);
             let velocity = inputs

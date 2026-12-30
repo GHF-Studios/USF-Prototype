@@ -1,8 +1,9 @@
 use crate::{
-    Vec3,
+    math::AffineTransform3,
     spacetime::{
         CanonicalPosition, CanonicalTime, LocalPosition, LocalTime, SpacetimeMap, TimeDifferential,
     },
+    Vec3,
 };
 use usf_ecs::Component;
 
@@ -144,11 +145,11 @@ impl SpacetimeMap for ScaleSpacetime {
     }
 
     fn map_position(&self, at: LocalPosition, _time: LocalTime) -> CanonicalPosition {
-        CanonicalPosition(at.0.scale(self.spatial_unit))
+        CanonicalPosition(self.spatial_transform().map_point(at.0))
     }
 
     fn map_spatial_tangent(&self, _at: LocalPosition, _time: LocalTime, tangent: Vec3) -> Vec3 {
-        tangent.scale(self.spatial_unit)
+        self.spatial_transform().map_vector(tangent)
     }
     fn spatial_curvature(&self, _at: LocalPosition, _time: LocalTime, _direction: Vec3) -> Vec3 {
         Vec3([0.0; 3])
@@ -161,5 +162,11 @@ impl SpacetimeMap for ScaleSpacetime {
     }
     fn frame_velocity(&self, _at: LocalPosition, _time: LocalTime) -> Vec3 {
         Vec3([0.0; 3])
+    }
+}
+
+impl ScaleSpacetime {
+    fn spatial_transform(&self) -> AffineTransform3 {
+        AffineTransform3::uniform_scale(self.spatial_unit)
     }
 }

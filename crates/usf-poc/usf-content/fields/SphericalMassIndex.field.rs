@@ -7,8 +7,9 @@
 //! cells.
 
 use crate::{
+    math::geometry::Aabb3,
     usf_content::{fields::mass::MassContribution, geometry::sphere::SphereGeometry},
-    Vec3,
+    Point3, Vec3,
 };
 
 const LEAF_CAPACITY: usize = 8;
@@ -125,11 +126,11 @@ impl SphericalMassIndex {
         let mut density = baseline_density;
         if let Some(spheres) = &self.direct_spheres {
             for sphere in spheres {
-                let distance_squared = sphere.geometry.center.subtract(position).squared_length();
+                let distance_squared = sphere.geometry.center.distance_squared(Point3(position.0));
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if sphere.geometry.contains(position) {
+                if sphere.geometry.contains(Point3(position.0)) {
                     density += sphere.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -343,7 +344,7 @@ impl Node {
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if contribution.geometry().contains(position) {
+                if contribution.geometry().contains(Point3(position.0)) {
                     *density += contribution.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -460,14 +461,9 @@ fn root_cube<S: SphericalMassSource>(
 }
 
 fn squared_distance_to_cube(position: Vec3, center: Vec3, half_extent: f64) -> f64 {
-    let mut distance_squared = 0.0;
-    for axis in 0..3 {
-        let offset = (position.0[axis] - center.0[axis]).abs() - half_extent;
-        if offset > 0.0 {
-            distance_squared += offset * offset;
-        }
-    }
-    distance_squared
+    Aabb3::from_center_half_extent(Point3(center.0), Vec3([half_extent; 3]))
+        .and_then(|bounds| bounds.squared_distance_to_point(Point3(position.0)))
+        .unwrap_or(f64::INFINITY)
 }
 
 fn add_sphere_acceleration(
@@ -500,7 +496,7 @@ fn add_prepared_sphere_acceleration(
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<(), SpatialIndexError> {
-    let displacement = sphere.geometry.center.subtract(position);
+    let displacement = sphere.geometry.center - Point3(position.0);
     let distance_squared = displacement.squared_length();
     if !distance_squared.is_finite() {
         return Err(SpatialIndexError::NumericalOverflow);

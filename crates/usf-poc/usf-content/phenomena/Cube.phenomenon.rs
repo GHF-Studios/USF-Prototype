@@ -48,7 +48,7 @@ pub fn manifestation(
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
 ) -> (CubeRealizationName, GeometryMesh) {
     let geometry = CubeGeometry {
-        center: Vec3(geometry.center),
+        center: crate::Point3(geometry.center),
         half_extent: Vec3(geometry.half_extent),
     };
     let mesh = geometry

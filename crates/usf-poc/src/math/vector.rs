@@ -28,7 +28,23 @@ impl Vec2 {
     }
 
     pub fn magnitude(self) -> f64 {
-        self.squared_length().sqrt()
+        self.0[0].hypot(self.0[1])
+    }
+
+    pub fn normalized(self) -> Option<Self> {
+        let scale = self.0[0].abs().max(self.0[1].abs());
+        (scale.is_finite() && scale > 0.0).then(|| {
+            let scaled = Self(self.0.map(|axis| axis / scale));
+            scaled.scale(1.0 / scaled.magnitude())
+        })
+    }
+
+    pub fn distance_squared(self, other: Self) -> f64 {
+        (self - other).squared_length()
+    }
+
+    pub fn distance(self, other: Self) -> f64 {
+        (self - other).magnitude()
     }
 
     pub fn is_finite(self) -> bool {
@@ -103,12 +119,23 @@ impl Vec3 {
     }
 
     pub fn magnitude(self) -> f64 {
-        self.squared_length().sqrt()
+        self.0[0].hypot(self.0[1]).hypot(self.0[2])
     }
 
     pub fn normalized(self) -> Option<Self> {
-        let length = self.magnitude();
-        (length.is_finite() && length > 0.0).then(|| self.scale(1.0 / length))
+        let scale = self.0.iter().map(|axis| axis.abs()).fold(0.0, f64::max);
+        (scale.is_finite() && scale > 0.0).then(|| {
+            let scaled = Self(self.0.map(|axis| axis / scale));
+            scaled.scale(1.0 / scaled.magnitude())
+        })
+    }
+
+    pub fn distance_squared(self, other: Self) -> f64 {
+        (self - other).squared_length()
+    }
+
+    pub fn distance(self, other: Self) -> f64 {
+        (self - other).magnitude()
     }
 
     pub fn is_finite(self) -> bool {

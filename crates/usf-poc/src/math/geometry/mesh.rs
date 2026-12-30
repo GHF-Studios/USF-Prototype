@@ -1,10 +1,10 @@
-use super::super::{Vec2, Vec3};
+use super::super::{Point3, Vec2};
 
 /// Triangle mesh data produced by geometry algorithms and consumed by a
 /// renderer or other representation. It carries no rendering policy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TriangleMesh3 {
-    pub vertices: Vec<Vec3>,
+    pub vertices: Vec<Point3>,
     pub triangles: Vec<[u32; 3]>,
 }
 
@@ -19,10 +19,10 @@ impl TriangleMesh3 {
                 let [x, y] = half_extent.0;
                 Self {
                     vertices: vec![
-                        Vec3([-x, -y, 0.0]),
-                        Vec3([x, -y, 0.0]),
-                        Vec3([x, y, 0.0]),
-                        Vec3([-x, y, 0.0]),
+                        Point3([-x, -y, 0.0]),
+                        Point3([x, -y, 0.0]),
+                        Point3([x, y, 0.0]),
+                        Point3([-x, y, 0.0]),
                     ],
                     triangles: vec![[0, 1, 2], [0, 2, 3]],
                 }

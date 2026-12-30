@@ -293,7 +293,7 @@ fn build_child_patches(
     }
 
     let geometry = CubeGeometry {
-        center: crate::Vec3(parent.map_or(root_procedure.center, |_| [0.0; 3])),
+        center: crate::Point3(parent.map_or(root_procedure.center, |_| [0.0; 3])),
         half_extent: crate::Vec3(
             parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
         ),

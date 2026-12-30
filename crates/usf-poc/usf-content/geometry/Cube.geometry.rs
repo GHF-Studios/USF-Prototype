@@ -3,14 +3,14 @@ use crate::math::{
         CubeSurfaceAddress, CubeSurfaceGrid, CubeSurfaceGridInput, CubeSurfacePatch, Cuboid3,
         TriangleMesh3,
     },
-    Vec3,
+    Point3, Vec3,
 };
 
 /// Local box geometry used by this POC's Cube content. Position and extent are
 /// chart data; mass and other physical meaning live in their own domains.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeGeometry {
-    pub center: Vec3,
+    pub center: Point3,
     pub half_extent: Vec3,
 }
 
