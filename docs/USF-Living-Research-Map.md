@@ -3565,6 +3565,14 @@ triangles before projection. This preserves the visible portion when a mapped
 box crosses a clip plane and keeps its child aperture available during camera
 entry/exit. No route, residency, LOD-threshold, or simulation policy changed.
 
+A follow-up renderer review found that an empty pass-through chart could still
+use the generic 0.1–1.1 perspective range for its descendants, clipping a
+valid nested aperture outside that arbitrary interval. Empty groups now derive
+their depth bounds from child aperture corners, while a chart with no usable
+geometry or child aperture receives finite orthographic fallback bounds. This
+keeps view-only chart transport numerically defined; it does not establish
+full-traversal visual continuity or change simulation state.
+
 ## PointMass derived-mass consistency — 30 December 2026
 
 The audit found that radius/density command edits changed the candidate body

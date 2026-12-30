@@ -1,5 +1,5 @@
 use super::super::screen_space_detail::{ScreenFootprint, ScreenSpaceDetailPolicy};
-use super::{SurfaceGroup, rgba, view_depth, world_to_clip};
+use super::{rgba, view_depth, world_to_clip, SurfaceGroup};
 use crate::ui::chart_transform::ChartTransform;
 use crate::ui::scale_navigation::apply_view_transform;
 use crate::ui::viewport::{self, ViewMode, ViewState};
@@ -114,7 +114,19 @@ pub(super) fn prepare_group(
             }
         }
     }
-    let prepared = prepare_vertices(group, &local_view, rect);
+    // A pass-through chart can have no triangles of its own while still
+    // carrying child apertures. Use those aperture corners to establish its
+    // local depth interval; otherwise the generic empty-geometry fallback can
+    // clip a valid descendant to an arbitrary 0.1–1.1 range.
+    let child_aperture_points = group_tree
+        .children_by_parent
+        .get(&index)
+        .into_iter()
+        .flatten()
+        .filter_map(|child_index| groups[*child_index].mapping.as_ref())
+        .flat_map(mapped_aperture_corners)
+        .collect::<Vec<_>>();
+    let prepared = prepare_vertices(group, &local_view, rect, &child_aperture_points);
     if let Some(id) = group.chart_id {
         ancestors.push(id);
     }
@@ -518,9 +530,14 @@ struct PreparedGeometry {
     depth: DepthEncoding,
 }
 
-fn prepare_vertices(group: &SurfaceGroup, view: &ViewState, rect: Rect) -> PreparedGeometry {
+fn prepare_vertices(
+    group: &SurfaceGroup,
+    view: &ViewState,
+    rect: Rect,
+    pass_through_depth_points: &[[f64; 3]],
+) -> PreparedGeometry {
     let perspective = view.mode == ViewMode::Perspective;
-    let depths = group
+    let mut depths = group
         .triangles
         .iter()
         .flat_map(|triangle| triangle.points)
@@ -528,6 +545,14 @@ fn prepare_vertices(group: &SurfaceGroup, view: &ViewState, rect: Rect) -> Prepa
         .map(|point| view_depth(point, view))
         .filter(|depth| depth.is_finite() && (!perspective || *depth > 0.0))
         .collect::<Vec<_>>();
+    if depths.is_empty() {
+        depths.extend(
+            pass_through_depth_points
+                .iter()
+                .map(|point| view_depth(*point, view))
+                .filter(|depth| depth.is_finite() && (!perspective || *depth > 0.0)),
+        );
+    }
     let closest = depths
         .iter()
         .copied()
@@ -544,8 +569,15 @@ fn prepare_vertices(group: &SurfaceGroup, view: &ViewState, rect: Rect) -> Prepa
         .fold(near + 1.0, f64::max)
         .mul_add(1.01, 0.0)
         .max(near + 1.0);
+    // Empty groups still need a finite encoding because their prepared depth
+    // is passed to descendant charts even when they have no own vertices.
     let ortho_min = depths.iter().copied().fold(f64::INFINITY, f64::min);
     let ortho_max = depths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let (ortho_min, ortho_max) = if ortho_min.is_finite() && ortho_max.is_finite() {
+        (ortho_min, ortho_max)
+    } else {
+        (0.0, 1.0)
+    };
     let ortho_span = (ortho_max - ortho_min).max(f64::EPSILON);
     // Center the projected depth interval in f32's exponent range. For the
     // supported 70-decade local span, both near and far clip.w remain normal
