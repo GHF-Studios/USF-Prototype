@@ -316,6 +316,12 @@ universal policies imposed by USF Core or USF ECS.
 - Field procedure inspection is read-only. The Core runtime contract exposes
   procedure identities and values; it does not encode source-Phenomenon
   membership or let the workbench independently toggle Field membership.
+- One POC observation path owns `UniverseSnapshot` metadata. Gravity and
+  geometry append domain data into it; All-scales observation builds the
+  shared scale labels and clock contexts once, then appends each selected
+  gravity domain. It must not build and merge a complete Universe snapshot per
+  scale. Spatial extents remain chart-qualified and are not unioned across
+  unrelated local frames.
 - Orbital classification remains separate from physical evolution. Entering or
   leaving an orbital model must preserve the current accepted position and
   velocity rather than snapping bodies to fitted geometry.

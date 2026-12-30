@@ -5,8 +5,8 @@ use usf_core::field::{Field, FieldId};
 use usf_core::runtime::{
     FieldContributionSnapshot, FieldEntrySnapshot, FieldProcedureSnapshot, FieldSnapshot,
     InspectableValue, MechanismStateSnapshot, ObservationContext, PhenomenonPropertySnapshot,
-    PhenomenonSnapshot, ScaleObservationContext, ScaleSelection, SemanticStateSnapshot,
-    SemanticSubjectParticipant, SemanticSubjectSnapshot, SpatialExtent, UniverseSnapshot,
+    PhenomenonSnapshot, ScaleObservationContext, SemanticStateSnapshot, SemanticSubjectParticipant,
+    SemanticSubjectSnapshot, SpatialExtent, UniverseSnapshot,
 };
 
 use crate::{
@@ -17,8 +17,9 @@ use crate::{
             mass::{MassField, MassFieldProcedure},
         },
         phenomena::point_mass::{
-            PointMassBody, POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
+            POINT_MASS_DENSITY_PROPERTY_ID, POINT_MASS_POSITION_PROPERTY_ID,
             POINT_MASS_RADIUS_PROPERTY_ID, POINT_MASS_TYPE_ID, POINT_MASS_VELOCITY_PROPERTY_ID,
+            PointMassBody,
         },
         semantic_states::orbit::OrbitalSemanticStateInstance,
     },
@@ -65,9 +66,19 @@ fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> U
         .selected_scale(context)
         .or_else(|| state.definition.gravity_scale_domains().next())
         .unwrap_or_else(|| state.definition.scale_domains()[0]);
-    if state.definition.scale_content(scale).is_none() {
-        return empty_scale_snapshot(state, scale);
+    let mut snapshot = empty_scale_snapshot(state, scale);
+    if let Some(status) = append_gravity_content(state, scale, &mut snapshot) {
+        snapshot.status = status;
     }
+    snapshot
+}
+
+fn append_gravity_content(
+    state: &PocUniverseState,
+    scale: PocScale,
+    snapshot: &mut UniverseSnapshot,
+) -> Option<String> {
+    state.definition.scale_content(scale)?;
     let transition = state.transition_state_at(scale);
     let semantic = transition.coordinator();
     let semantic_state = state
@@ -79,33 +90,22 @@ fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> U
     let names = crate::ecs_integration::point_mass_names(state.app.world(), scale);
     let empty_history = VecDeque::new();
     let history = state.history.get(&scale).unwrap_or(&empty_history);
-    let scale_labels = state
-        .definition
-        .scale_domains()
-        .iter()
-        .map(|scale| scale.label().to_string())
-        .collect();
     let phenomena = phenomenon_snapshots(scale, &masses, &names);
-    let spatial_extent = aggregate_extent(&phenomena);
-
-    UniverseSnapshot {
-        seed: state.seed,
-        update_count: state.update_count,
-        status: simulation_status(semantic),
-        scales: scale_labels,
-        scale_contexts: scale_contexts(state),
-        selected_scale: Some(scale.label().to_string()),
-        spatial_extent,
-        fields: field_snapshots(state, scale),
-        field_contributions: field_contribution_snapshots(state, scale),
-        semantic_states: semantic_state_snapshots(scale, &semantic_state, &masses),
-        mechanism_states: mechanism_state_snapshots(scale, &transition),
-        phenomena,
-        spatial_geometry: Vec::new(),
-        phenomenon_relations: Vec::new(),
-        spatial_charts: Vec::new(),
-        spatial_chart_mappings: Vec::new(),
-        trajectories: super::trajectory_observation::snapshots(
+    snapshot.spatial_extent = aggregate_extent(&phenomena);
+    snapshot.fields.extend(field_snapshots(state, scale));
+    snapshot
+        .field_contributions
+        .extend(field_contribution_snapshots(state, scale));
+    snapshot
+        .semantic_states
+        .extend(semantic_state_snapshots(scale, &semantic_state, &masses));
+    snapshot
+        .mechanism_states
+        .extend(mechanism_state_snapshots(scale, &transition));
+    snapshot.phenomena.extend(phenomena);
+    snapshot
+        .trajectories
+        .extend(super::trajectory_observation::snapshots(
             history,
             scale.label().to_string(),
             &masses,
@@ -113,8 +113,8 @@ fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> U
             semantic,
             &semantic_state,
             transition.gravity_baseline_acceleration(),
-        ),
-    }
+        ));
+    Some(simulation_status(semantic))
 }
 
 fn empty_scale_snapshot(state: &PocUniverseState, scale: PocScale) -> UniverseSnapshot {
@@ -161,34 +161,12 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .gravity_scale_domains()
         .filter(|scale| scale_meets_composite_floor(*scale, context))
     {
-        let next = gravity_snapshot(
-            state,
-            &ObservationContext {
-                scale: ScaleSelection::Specific(scale.label().to_string()),
-                ..ObservationContext::default()
-            },
-        );
-        append_snapshot_content(&mut combined, next);
+        let _ = append_gravity_content(state, scale, &mut combined);
     }
     combined.selected_scale = None;
     combined.spatial_extent = None;
     combined.status = format!("{} · all {} scale domains", combined.status, scales.len());
     combined
-}
-
-fn append_snapshot_content(target: &mut UniverseSnapshot, mut source: UniverseSnapshot) {
-    target.fields.append(&mut source.fields);
-    target
-        .field_contributions
-        .append(&mut source.field_contributions);
-    target.semantic_states.append(&mut source.semantic_states);
-    target.mechanism_states.append(&mut source.mechanism_states);
-    target.phenomena.append(&mut source.phenomena);
-    target.spatial_geometry.append(&mut source.spatial_geometry);
-    target
-        .phenomenon_relations
-        .append(&mut source.phenomenon_relations);
-    target.trajectories.append(&mut source.trajectories);
 }
 
 fn scale_meets_composite_floor(scale: PocScale, context: &ObservationContext) -> bool {

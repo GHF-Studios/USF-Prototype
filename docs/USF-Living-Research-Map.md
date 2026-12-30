@@ -24,6 +24,19 @@ bucket must be prepared before publication rather than extending this inline
 installer. Targeted `cargo check -p usf-poc -p usf-runtime-workbench-ui` passed;
 no tests were added or run.
 
+## All-scales observation has one metadata owner — implementation update (30 December 2026)
+
+The All-scales path used to call the complete gravity snapshot builder once per
+gravity scale, which rebuilt Universe-wide scale labels and clock contexts
+every time, then discarded those duplicate metadata fields while merging
+content. Gravity now appends domain collections into the one base snapshot
+already owned by POC observation. This makes shared metadata construction
+linear in declared scales instead of repeated for every gravity scale. It
+removes duplicated snapshot assembly and that avoidable metadata work; no
+wall-time claim is made for total observation or interactive frame latency.
+Targeted compilation passed, no tests were added or run, and the full
+interactive cube acceptance remains unverified.
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`
