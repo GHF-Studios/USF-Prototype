@@ -3228,6 +3228,8 @@ The POC's cube-specific host implementation is now `runtime/cube.rs` with helper
 
 The Phenomena page's hierarchy projection, browser rendering, filtering, selection/removal controls, and association diagnostics now live in page-private `phenomena/hierarchy.rs`; `PhenomenaPage` retains the module's state alongside its shared viewport and inspector. This moves the complete hierarchy interaction slice together without turning it into a generic hierarchy framework or changing displayed association semantics.
 
+Page-specific Phenomenon detail rendering, selection framing, property editing, and reference display now live in `phenomena/inspector.rs`. The page delegates the inspector pane while retaining viewport composition and drawing. The property-control renderer remains re-exported internally because the runtime command panel also uses it; this is shared UI behavior, not POC/Core authority.
+
 Temporary Field All-scale and Phenomenon multi-selection projections now pass a layer slice to the shared canvas while retaining the page's persisted camera/view. They no longer clone the entire `ViewState` just to alter ephemeral layer requests, and the temporary layer set is not written back to the user's composition.
 
 All-scales status now distinguishes declared scale domains from scales with observed canonical content. Resident cube patches contribute geometry/chart data only; they do not become Field, Semantic State, or Phenomenon observations. The one-cube proof is still a static S+35 root plus view-resident surface refinement, not 71 populated scales, a fractal world, or a general chunk loader. The cube's time mapping is identity; temporal behavior remains a separate scenario.
