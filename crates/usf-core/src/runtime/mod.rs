@@ -38,10 +38,11 @@ pub struct FieldSampleContext {
     pub chart: Option<SpatialChartId>,
 }
 
-/// A bounded view volume expressed as six inward-facing planes in a local
-/// chart. Points inside the volume satisfy `normal · point + offset >= 0` for
-/// every plane. The anchor identifies the coordinate chart, independently of
-/// whether a Phenomenon has a realization in it.
+/// A caller-supplied set of six planes intended to describe a view volume in a
+/// local chart. The intended inward-facing convention is that points inside
+/// satisfy `normal · point + offset >= 0` for every plane. The anchor identifies
+/// the coordinate chart, independently of whether a Phenomenon has a
+/// realization in it.
 ///
 /// Frustum planes keep this contract independent of a particular camera or
 /// rendering backend while supporting perspective and orthographic views.
@@ -56,12 +57,14 @@ pub struct ViewDemand {
 }
 
 impl ViewDemand {
-    /// A valid bounded view has six finite planes with nonzero normals. Plane
-    /// orientation and chart meaning remain the responsibility of the caller.
+    /// Checks that every plane has finite coefficients and a nonzero normal.
+    /// This does not prove that the planes are inward-facing, bounded, or form
+    /// a nonempty volume; those geometric properties remain the caller's
+    /// responsibility.
     pub fn is_valid(&self) -> bool {
         self.planes.iter().all(|plane| {
             plane.iter().all(|value| value.is_finite())
-                && plane[0].hypot(plane[1]).hypot(plane[2]) > f64::MIN_POSITIVE
+                && plane[..3].iter().any(|component| *component != 0.0)
         })
     }
 }

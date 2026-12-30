@@ -104,7 +104,11 @@ pub struct PhenomenonRelationSnapshot {
 /// chart; half-extents are measured along source-chart axes, in target-chart
 /// units, and `source_basis_in_target` maps those axes into the target chart.
 /// This mapping says nothing about whether the Phenomena are the same object
-/// or whether one is part of the other.
+/// or whether one is part of the other. The optional center and half-extents
+/// carry region information; consumers that need a bounded region require
+/// both. The optional basis describes the orientation needed to transform
+/// coordinates. Missing values mean that the mapping does not provide that
+/// information, not that it is zero or identity.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialChartMappingSnapshot {
     pub source: SpatialChartId,

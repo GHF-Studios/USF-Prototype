@@ -56,7 +56,11 @@ impl<R: Field> FieldInstance<R> {
 /// means the implementation could not provide a sample, such as because the
 /// request is invalid or the Field is unavailable. The error type belongs to
 /// the implementation and may distinguish those failure reasons. Address and
-/// value requirements also belong to the concrete implementation.
+/// value requirements also belong to the concrete implementation. Sampling
+/// and procedure access are two access paths on one Field implementation. The
+/// content defines how their results correspond, including any approximation
+/// or update timing; Core does not require samples to be computed from the
+/// exposed procedures.
 pub trait Field {
     type Address;
     type Value;
