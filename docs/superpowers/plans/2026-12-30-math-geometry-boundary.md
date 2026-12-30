@@ -64,4 +64,4 @@ one.
 - [x] Make content module wiring match the new shape files and remove obsolete aliases/path imports.
 - [x] Record what is implemented and explicitly list remaining multiscale/rendering limitations.
 - [x] Run `cargo check --locked -p usf-poc -j 2` and inspect the final diff for geometry ownership, stale paths, and accidental behavior changes.
-- [ ] Commit the final integration slice and push the branch.
+- [x] Commit the final integration slice (`9dcb669`) and push the branch.
