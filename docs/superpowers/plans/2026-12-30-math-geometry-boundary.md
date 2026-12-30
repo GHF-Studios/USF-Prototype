@@ -26,36 +26,42 @@
 - Hyperbolic geometry stays distinct from Euclidean vector/shape assumptions while living under the unified math/geometry namespace.
 - Workbench drawing remains downstream and must not become a dependency of the geometry API.
 
+**Boundary ruling:** Pure math values remain independent of `usf-core`, while a
+math/geometry library may depend on Core to implement reusable Field behavior.
+Core does not depend on that library. This pass keeps the code in the existing
+POC crate and does not add a package boundary before multiple consumers justify
+one.
+
 ---
 
 ### Task 1: Source-side math tree
 
 **Files:** `crates/usf-poc/src/math.rs`, `crates/usf-poc/src/geometry.rs`, `crates/usf-poc/src/geometry/hyperbolic3.rs`, `crates/usf-poc/src/lib.rs`, new `crates/usf-poc/src/math/` modules.
 
-- [ ] Move `Vec3` into `math/` without changing numerical behavior; expose the operations used by content through the public `math` surface.
-- [ ] Establish `math::geometry`; move hyperbolic geometry beneath it while preserving its independent model boundary.
-- [ ] Add source-owned `Cuboid3`, `Sphere3`, `OrientedBox3`, and `TriangleMesh3` types with only the validity, containment, bounds, and mesh operations required by current Cube/Box/Sphere use.
-- [ ] Run `cargo check --locked -p usf-poc -j 2`.
-- [ ] Commit this structural slice.
+- [x] Move `Vec3` into `math/` without changing numerical behavior; expose the operations used by content through the public `math` surface.
+- [x] Establish `math::geometry`; move hyperbolic geometry beneath it while preserving its independent model boundary.
+- [x] Add source-owned `Cuboid3`, `Sphere3`, `OrientedBox3`, and `TriangleMesh3` types with the validity, containment, bounds, frustum, and mesh operations exercised by current Cube/Box/Sphere use.
+- [x] Run `cargo check --locked -p usf-poc -j 2`.
+- [x] Commit this structural slice (`e14244f`).
 
 ### Task 2: Shape and Field ownership
 
 **Files:** `usf-content/geometry/CubePartition.geometry.rs`, `CubeSurfacePartition.geometry.rs`, `fields/Box.field.rs`, `phenomena/Cube.phenomenon.rs`, `runtime/cube/editing.rs`, `runtime/cube/surface_chunks.rs`, new `Cube.geometry.rs` and `Sphere.geometry.rs`.
 
-- [ ] Put Cube/Sphere shape data in focused content files backed by source-owned geometry types.
-- [ ] Move box containment and mesh construction out of `Box.field.rs`; keep `BoxProcedure` responsible only for Box Field contribution data and sampling semantics.
-- [ ] Change Cube manifestation and edits to consume geometry/semantic input directly instead of calling a Box Field procedure.
-- [ ] Move cube surface patch mathematics and its geometric region type behind `math::geometry`; keep frustum culling, chart ID allocation, and resident patch publication in runtime.
-- [ ] Make patch subdivision count an explicit input to reusable partitioning rather than an implicit fixed algorithm constant.
-- [ ] Remove old content files once all callers use the new owners.
-- [ ] Run `cargo check --locked -p usf-poc -j 2`.
-- [ ] Commit the ownership change.
+- [x] Put Cube/Sphere shape data in focused content files backed by source-owned geometry types.
+- [x] Move box containment and mesh construction out of `Box.field.rs`; keep `BoxProcedure` responsible only for Box Field contribution data and sampling semantics.
+- [x] Change Cube manifestation and edits to consume geometry/semantic input directly instead of calling a Box Field procedure.
+- [x] Move cube surface patch mathematics and its geometric region type behind `math::geometry`; keep frustum culling, chart ID allocation, and resident patch publication in runtime.
+- [x] Make patch subdivision count an explicit input to reusable partitioning rather than an implicit fixed algorithm constant.
+- [x] Remove old content files once all callers use the new owners.
+- [x] Run `cargo check --locked -p usf-poc -j 2`.
+- [x] Commit the ownership change with the final integration slice.
 
 ### Task 3: Repository coherence and record
 
 **Files:** `crates/usf-poc/src/usf_content/geometry.rs`, `docs/USF-Living-Research-Map.md`, `docs/usf-todo.md`.
 
-- [ ] Make content module wiring match the new shape files and remove obsolete aliases/path imports.
-- [ ] Record what is implemented and explicitly list remaining multiscale/rendering limitations.
-- [ ] Run `cargo check --locked -p usf-poc -j 2` and inspect the final diff for geometry ownership, stale paths, and accidental behavior changes.
+- [x] Make content module wiring match the new shape files and remove obsolete aliases/path imports.
+- [x] Record what is implemented and explicitly list remaining multiscale/rendering limitations.
+- [x] Run `cargo check --locked -p usf-poc -j 2` and inspect the final diff for geometry ownership, stale paths, and accidental behavior changes.
 - [ ] Commit the final integration slice and push the branch.

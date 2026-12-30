@@ -133,8 +133,16 @@ impl PocUniverseState {
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic =
             classify_box_procedure(self.cube_content().classifier, &changed_procedure);
-        let (vertices, triangles) =
-            BoxProcedure::mesh_for(changed_procedure.center, changed_procedure.half_extent);
+        let mesh = crate::usf_content::geometry::cube::CubeGeometry {
+            center: crate::Vec3(changed_procedure.center),
+            half_extent: crate::Vec3(changed_procedure.half_extent),
+        }
+        .mesh()
+        .expect("validated Box procedure has finite positive extents");
+        let mesh = GeometryMesh {
+            vertices: mesh.vertices.into_iter().map(|vertex| vertex.0).collect(),
+            triangles: mesh.triangles,
+        };
         let mut next_topology = self
             .app
             .world()
@@ -182,10 +190,7 @@ impl PocUniverseState {
             *world
                 .entity_mut(realization_entity)
                 .get_mut::<GeometryMesh, TableStorage>()
-                .expect("preflight found geometry mesh") = GeometryMesh {
-                vertices,
-                triangles,
-            };
+                .expect("preflight found geometry mesh") = mesh;
             *world
                 .entity_mut(semantic_entity)
                 .get_mut::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()

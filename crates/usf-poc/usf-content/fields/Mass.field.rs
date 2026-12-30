@@ -1,6 +1,9 @@
 use crate::{
+    usf_content::{
+        fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
+        geometry::sphere::SphereGeometry,
+    },
     Vec3,
-    usf_content::fields::spherical_mass_index::{SphericalMassIndex, SphericalMassSource},
 };
 use usf_core::definition::{FieldDefinition, FieldDefinitionKind};
 use usf_core::field::{Field, FieldId, FieldInstance};
@@ -62,11 +65,17 @@ impl SphericalMassSource for MassFieldProcedure {
 }
 
 impl MassContribution {
+    pub fn geometry(self) -> SphereGeometry {
+        SphereGeometry {
+            center: self.position,
+            radius: self.radius,
+        }
+    }
+
     pub fn total_mass(self) -> Option<f64> {
         let total_mass =
             (4.0 / 3.0) * std::f64::consts::PI * self.radius.powi(3) * self.average_density;
-        (self.radius.is_finite()
-            && self.radius > 0.0
+        (self.geometry().is_valid()
             && self.average_density.is_finite()
             && self.average_density >= 0.0
             && total_mass.is_finite())
@@ -74,11 +83,8 @@ impl MassContribution {
     }
 
     pub fn is_valid(self) -> bool {
-        self.position.is_finite()
+        self.geometry().is_valid()
             && self.velocity.is_finite()
-            && self.radius.is_finite()
-            && self.radius > 0.0
-            && self.radius.powi(2).is_finite()
             && self.average_density.is_finite()
             && self.average_density >= 0.0
             && self.total_mass().is_some()

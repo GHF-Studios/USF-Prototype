@@ -1,9 +1,12 @@
-use crate::usf_content::scales::PocScale;
-use usf_core::{
-    PhenomenonId, RealizationId, SpatialChartId,
-    definition::{DefinitionProperty, PhenomenonTypeDefinition},
+use crate::{
+    math::Vec3,
+    usf_content::{geometry::cube::CubeGeometry, scales::PocScale},
 };
-use usf_ecs::{Component, semantic::PhenomenonKind};
+use usf_core::{
+    definition::{DefinitionProperty, PhenomenonTypeDefinition},
+    PhenomenonId, RealizationId, SpatialChartId,
+};
+use usf_ecs::{semantic::PhenomenonKind, Component};
 
 pub const TYPE_ID: &str = "geometry.cube";
 
@@ -44,15 +47,18 @@ pub fn manifestation(
     name: String,
     geometry: &crate::usf_content::semantic_states::solid_geometry::SolidGeometry,
 ) -> (CubeRealizationName, GeometryMesh) {
-    let (vertices, triangles) = crate::usf_content::fields::boxes::BoxProcedure::mesh_for(
-        geometry.center,
-        geometry.half_extent,
-    );
+    let geometry = CubeGeometry {
+        center: Vec3(geometry.center),
+        half_extent: Vec3(geometry.half_extent),
+    };
+    let mesh = geometry
+        .mesh()
+        .expect("accepted solid geometry has finite positive extents");
     (
         CubeRealizationName(name),
         GeometryMesh {
-            vertices,
-            triangles,
+            vertices: mesh.vertices.into_iter().map(|vertex| vertex.0).collect(),
+            triangles: mesh.triangles,
         },
     )
 }

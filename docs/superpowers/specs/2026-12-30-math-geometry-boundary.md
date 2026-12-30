@@ -18,6 +18,18 @@ Geometry has no stable owner. `src/math.rs` contains a small Vec3 with crate-pri
 - The workbench keeps projection and drawing. The geometry API returns mathematical geometry; it does not know about egui, wgpu, camera UI, or rendering policy.
 - No new crate or broad shape framework is introduced in this pass. Shared APIs are introduced only where the current cube, box-field, and sphere-mass use cases demonstrate reuse.
 
+## Dependency direction
+
+Pure mathematical values do not need to import `usf-core`. A math or geometry
+library may depend on `usf-core` when it provides reusable Field
+implementations or adapters against the Core Field contract. Core does not
+depend on that library. This keeps Field integration available without
+bringing Bevy, an application, or a runtime host into the math modules. The
+current POC content already follows that shape: authored Field code uses both
+Core contracts and POC math values. This pass does not create a separate math
+crate; that package boundary should be chosen when shared math and Field
+integrations have enough real consumers to justify it.
+
 ## Scope
 
 Move/restructure current geometry and math ownership, remove Field-to-mesh coupling, and keep behavior stable. Add the simplest useful Cube and Sphere shape content using shared primitives; do not broaden USF Core or change physical-domain semantics. Update the living research map and checklist to record the boundary and any remaining gaps.

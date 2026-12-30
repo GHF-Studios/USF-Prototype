@@ -6,7 +6,10 @@
 //! gravity uses exact leaf interactions and Barnes–Hut monopoles for distant
 //! cells.
 
-use crate::{Vec3, usf_content::fields::mass::MassContribution};
+use crate::{
+    usf_content::{fields::mass::MassContribution, geometry::sphere::SphereGeometry},
+    Vec3,
+};
 
 const LEAF_CAPACITY: usize = 8;
 const MAX_DEPTH: u8 = 32;
@@ -41,8 +44,7 @@ pub(crate) struct SphericalMassIndex {
 
 #[derive(Clone, Copy)]
 struct DirectSphere {
-    position: Vec3,
-    radius: f64,
+    geometry: SphereGeometry,
     average_density: f64,
     total_mass: f64,
 }
@@ -83,8 +85,7 @@ impl SphericalMassIndex {
                         .total_mass()
                         .ok_or(SpatialIndexError::InvalidContribution)?;
                     Ok(DirectSphere {
-                        position: contribution.position,
-                        radius: contribution.radius,
+                        geometry: contribution.geometry(),
                         average_density: contribution.average_density,
                         total_mass,
                     })
@@ -124,11 +125,11 @@ impl SphericalMassIndex {
         let mut density = baseline_density;
         if let Some(spheres) = &self.direct_spheres {
             for sphere in spheres {
-                let distance_squared = sphere.position.subtract(position).squared_length();
+                let distance_squared = sphere.geometry.center.subtract(position).squared_length();
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if distance_squared <= sphere.radius * sphere.radius {
+                if sphere.geometry.contains(position) {
                     density += sphere.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -206,8 +207,7 @@ pub(crate) fn direct_acceleration_samples<S: SphericalMassSource>(
                 .total_mass()
                 .ok_or(SpatialIndexError::InvalidContribution)?;
             Ok(DirectSphere {
-                position: contribution.position,
-                radius: contribution.radius,
+                geometry: contribution.geometry(),
                 average_density: contribution.average_density,
                 total_mass,
             })
@@ -343,7 +343,7 @@ impl Node {
                 if !distance_squared.is_finite() {
                     return Err(SpatialIndexError::NumericalOverflow);
                 }
-                if distance_squared <= contribution.radius * contribution.radius {
+                if contribution.geometry().contains(position) {
                     *density += contribution.average_density;
                     if !density.is_finite() {
                         return Err(SpatialIndexError::NumericalOverflow);
@@ -483,8 +483,7 @@ fn add_sphere_acceleration(
     add_prepared_sphere_acceleration(
         acceleration,
         DirectSphere {
-            position: contribution.position,
-            radius: contribution.radius,
+            geometry: contribution.geometry(),
             average_density: contribution.average_density,
             total_mass: mass,
         },
@@ -501,14 +500,14 @@ fn add_prepared_sphere_acceleration(
     gravitational_constant: f64,
     softening: Option<f64>,
 ) -> Result<(), SpatialIndexError> {
-    let displacement = sphere.position.subtract(position);
+    let displacement = sphere.geometry.center.subtract(position);
     let distance_squared = displacement.squared_length();
     if !distance_squared.is_finite() {
         return Err(SpatialIndexError::NumericalOverflow);
     }
-    let enclosed_mass = if distance_squared < sphere.radius * sphere.radius {
+    let enclosed_mass = if distance_squared < sphere.geometry.radius * sphere.geometry.radius {
         let distance = distance_squared.sqrt();
-        sphere.total_mass * (distance / sphere.radius).powi(3)
+        sphere.total_mass * (distance / sphere.geometry.radius).powi(3)
     } else {
         sphere.total_mass
     };

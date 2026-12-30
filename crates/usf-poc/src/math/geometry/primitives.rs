@@ -1,11 +1,10 @@
 use super::super::Vec3;
 
-/// Row-major matrix whose columns are the local x, y, and z axes in a target
-/// coordinate system.
+/// Orthonormal local x, y, and z axes expressed in a target coordinate system.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Mat3(pub [Vec3; 3]);
+pub struct Basis3(pub [Vec3; 3]);
 
-impl Mat3 {
+impl Basis3 {
     pub const IDENTITY: Self = Self([
         Vec3([1.0, 0.0, 0.0]),
         Vec3([0.0, 1.0, 0.0]),
@@ -17,6 +16,10 @@ impl Mat3 {
             .scale(local.0[0])
             .add(self.0[1].scale(local.0[1]))
             .add(self.0[2].scale(local.0[2]))
+    }
+
+    pub fn rows(self) -> [[f64; 3]; 3] {
+        std::array::from_fn(|row| std::array::from_fn(|column| self.0[column].0[row]))
     }
 
     pub fn is_orthonormal(self, tolerance: f64) -> bool {
@@ -48,9 +51,52 @@ impl Aabb3 {
     pub fn contains(self, point: Vec3) -> bool {
         self.is_valid()
             && point.is_finite()
-            && (0..3).all(|axis| {
-                point.0[axis] >= self.min.0[axis] && point.0[axis] <= self.max.0[axis]
+            && (0..3)
+                .all(|axis| point.0[axis] >= self.min.0[axis] && point.0[axis] <= self.max.0[axis])
+    }
+}
+
+/// A finite planar rectangle in one target chart with local x/y axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrientedRectangle3 {
+    pub center: Vec3,
+    pub half_extent: [f64; 2],
+    pub basis_in_target: Basis3,
+}
+
+impl OrientedRectangle3 {
+    pub fn is_valid(self) -> bool {
+        self.center.is_finite()
+            && self
+                .half_extent
+                .iter()
+                .all(|extent| extent.is_finite() && *extent > 0.0)
+            && self.basis_in_target.is_orthonormal(1.0e-9)
+    }
+
+    pub fn intersects_frustum(self, planes: &[[f64; 4]]) -> bool {
+        self.is_valid()
+            && planes.iter().all(|plane| {
+                let normal = Vec3([plane[0], plane[1], plane[2]]);
+                let distance = normal.dot(self.center) + plane[3];
+                let support = (0..2)
+                    .map(|axis| {
+                        normal.dot(self.basis_in_target.0[axis]).abs() * self.half_extent[axis]
+                    })
+                    .sum::<f64>();
+                distance + support >= 0.0
             })
+    }
+
+    /// Add a mapping envelope around a surface. This gives chart navigation a
+    /// bounded three-dimensional region without pretending the surface itself
+    /// has physical thickness.
+    pub fn with_depth(self, half_depth: f64) -> Option<OrientedBox3> {
+        (self.is_valid() && half_depth.is_finite() && half_depth > 0.0).then_some(OrientedBox3 {
+            center: self.center,
+            half_extent: Vec3([self.half_extent[0], self.half_extent[1], half_depth]),
+            basis_in_target: self.basis_in_target,
+        })
     }
 }
 
@@ -59,7 +105,7 @@ impl Aabb3 {
 pub struct OrientedBox3 {
     pub center: Vec3,
     pub half_extent: Vec3,
-    pub basis_in_target: Mat3,
+    pub basis_in_target: Basis3,
 }
 
 impl OrientedBox3 {
@@ -77,8 +123,7 @@ impl OrientedBox3 {
                 let distance = normal.dot(self.center) + plane[3];
                 let support = (0..3)
                     .map(|axis| {
-                        normal.dot(self.basis_in_target.0[axis]).abs()
-                            * self.half_extent.0[axis]
+                        normal.dot(self.basis_in_target.0[axis]).abs() * self.half_extent.0[axis]
                     })
                     .sum::<f64>();
                 distance + support >= 0.0
@@ -86,19 +131,21 @@ impl OrientedBox3 {
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
-        self.is_valid().then(|| {
-            let extent = Vec3(std::array::from_fn(|axis| {
-                (0..3)
-                    .map(|basis| {
-                        self.basis_in_target.0[basis].0[axis].abs() * self.half_extent.0[basis]
-                    })
-                    .sum()
-            }));
-            Aabb3 {
-                min: self.center.subtract(extent),
-                max: self.center.add(extent),
-            }
-        })
+        if !self.is_valid() {
+            return None;
+        }
+        let extent = Vec3(std::array::from_fn(|axis| {
+            (0..3)
+                .map(|basis| {
+                    self.basis_in_target.0[basis].0[axis].abs() * self.half_extent.0[basis]
+                })
+                .sum()
+        }));
+        let bounds = Aabb3 {
+            min: self.center.subtract(extent),
+            max: self.center.add(extent),
+        };
+        bounds.is_valid().then_some(bounds)
     }
 }
 
@@ -120,20 +167,26 @@ impl Cuboid3 {
     pub fn contains(self, point: Vec3) -> bool {
         self.is_valid()
             && point.is_finite()
-            && (0..3).all(|axis| {
-                (point.0[axis] - self.center.0[axis]).abs() <= self.half_extent.0[axis]
-            })
+            && (0..3)
+                .all(|axis| (point.0[axis] - self.center.0[axis]).abs() <= self.half_extent.0[axis])
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
-        self.is_valid().then(|| Aabb3 {
+        if !self.is_valid() {
+            return None;
+        }
+        let bounds = Aabb3 {
             min: self.center.subtract(self.half_extent),
             max: self.center.add(self.half_extent),
-        })
+        };
+        bounds.is_valid().then_some(bounds)
     }
 
     pub fn mesh(self) -> Option<TriangleMesh3> {
-        self.is_valid().then(|| {
+        if !self.is_valid() {
+            return None;
+        }
+        let mesh = {
             let [x, y, z] = self.half_extent.0;
             let [cx, cy, cz] = self.center.0;
             let vertices = [
@@ -150,11 +203,25 @@ impl Cuboid3 {
             TriangleMesh3 {
                 vertices: vertices.to_vec(),
                 triangles: vec![
-                    [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
-                    [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7],
+                    [0, 2, 1],
+                    [0, 3, 2],
+                    [4, 5, 6],
+                    [4, 6, 7],
+                    [0, 1, 5],
+                    [0, 5, 4],
+                    [1, 2, 6],
+                    [1, 6, 5],
+                    [2, 3, 7],
+                    [2, 7, 6],
+                    [3, 0, 4],
+                    [3, 4, 7],
                 ],
             }
-        })
+        };
+        mesh.vertices
+            .iter()
+            .all(|vertex| vertex.is_finite())
+            .then_some(mesh)
     }
 }
 
@@ -167,7 +234,10 @@ pub struct Sphere3 {
 
 impl Sphere3 {
     pub fn is_valid(self) -> bool {
-        self.center.is_finite() && self.radius.is_finite() && self.radius > 0.0
+        self.center.is_finite()
+            && self.radius.is_finite()
+            && self.radius > 0.0
+            && self.radius.powi(2).is_finite()
     }
 
     pub fn contains(self, point: Vec3) -> bool {
@@ -177,13 +247,15 @@ impl Sphere3 {
     }
 
     pub fn bounds(self) -> Option<Aabb3> {
-        self.is_valid().then(|| {
-            let radius = Vec3([self.radius; 3]);
-            Aabb3 {
-                min: self.center.subtract(radius),
-                max: self.center.add(radius),
-            }
-        })
+        if !self.is_valid() {
+            return None;
+        }
+        let radius = Vec3([self.radius; 3]);
+        let bounds = Aabb3 {
+            min: self.center.subtract(radius),
+            max: self.center.add(radius),
+        };
+        bounds.is_valid().then_some(bounds)
     }
 }
 
@@ -193,4 +265,34 @@ impl Sphere3 {
 pub struct TriangleMesh3 {
     pub vertices: Vec<Vec3>,
     pub triangles: Vec<[u32; 3]>,
+}
+
+impl TriangleMesh3 {
+    /// A quad in the local XY plane, centered at the origin.
+    pub fn quad(half_extent: [f64; 2]) -> Option<Self> {
+        half_extent
+            .iter()
+            .all(|extent| extent.is_finite() && *extent > 0.0)
+            .then(|| {
+                let [x, y] = half_extent;
+                Self {
+                    vertices: vec![
+                        Vec3([-x, -y, 0.0]),
+                        Vec3([x, -y, 0.0]),
+                        Vec3([x, y, 0.0]),
+                        Vec3([-x, y, 0.0]),
+                    ],
+                    triangles: vec![[0, 1, 2], [0, 2, 3]],
+                }
+            })
+    }
+
+    pub fn is_valid(&self) -> bool {
+        self.vertices.iter().all(|vertex| vertex.is_finite())
+            && self
+                .triangles
+                .iter()
+                .flatten()
+                .all(|index| usize::try_from(*index).is_ok_and(|index| index < self.vertices.len()))
+    }
 }

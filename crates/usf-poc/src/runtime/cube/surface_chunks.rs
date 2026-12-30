@@ -1,15 +1,22 @@
 use super::*;
-use crate::usf_content::geometry::cube_partition::ScaleRegion;
-use crate::usf_content::geometry::cube_surface_partition::{
-    CubeSurfaceAddress, CubeSurfacePartition, CubeSurfacePartitionInput,
+use crate::{
+    math::geometry::{
+        cube_surface::{CubeSurfaceAddress, CubeSurfaceGrid},
+        TriangleMesh3,
+    },
+    usf_content::geometry::cube::CubeGeometry,
 };
 use std::collections::BTreeMap;
 use usf_core::{
-    SpatialChartId,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
+    SpatialChartId,
 };
+
+// The chart mapping needs a finite depth envelope for navigation through a
+// surface aperture; the shape patch itself remains a zero-thickness rectangle.
+const APERTURE_HALF_DEPTH_IN_CHILD_UNITS: f64 = 0.005;
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
 /// procedures, semantic state, or canonical world-generation results.
@@ -283,28 +290,42 @@ fn build_child_patches(
         return Err(RuntimeError("invalid adjacent spatial unit ratio".into()));
     }
 
-    let input = CubeSurfacePartitionInput {
-        parent: parent.map(|parent| parent.address.clone()),
-        center: parent.map_or(root_procedure.center, |_| [0.0; 3]),
-        half_extent: parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
-        child_units_in_parent,
+    let geometry = CubeGeometry {
+        center: crate::Vec3(parent.map_or(root_procedure.center, |_| [0.0; 3])),
+        half_extent: crate::Vec3(
+            parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
+        ),
     };
-    let candidates = CubeSurfacePartition::patches(&input)
-        .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
-        .into_iter()
-        .filter(|candidate| intersects_view_demand(demand, candidate.region_in_parent));
+    let grid = CubeSurfaceGrid::new(10)
+        .ok_or_else(|| RuntimeError("cube surface grid needs a positive tile count".into()))?;
+    let candidates = geometry
+        .surface_patches(
+            grid,
+            parent.map(|parent| parent.address.clone()),
+            child_units_in_parent,
+        )
+        .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?;
     let mut patches = Vec::new();
     for candidate in candidates {
+        let mapping_region = candidate
+            .surface_in_parent
+            .with_depth(APERTURE_HALF_DEPTH_IN_CHILD_UNITS * candidate.source_units_in_target)
+            .ok_or_else(|| RuntimeError("cube surface mapping envelope is invalid".into()))?;
+        if !mapping_region.intersects_frustum(&demand.planes) {
+            continue;
+        }
         let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
             *chart
         } else {
             allocate_patch_chart_id(next_patch_chart_id)?
         };
-        let local_half_extent = candidate
-            .region_in_parent
-            .half_extent_in_target
-            .map(|extent| extent / candidate.source_units_in_target);
-        let (vertices, triangles) = CubeSurfacePartition::patch_mesh(local_half_extent);
+        let local_half_extent = [
+            candidate.surface_in_parent.half_extent[0] / candidate.source_units_in_target,
+            candidate.surface_in_parent.half_extent[1] / candidate.source_units_in_target,
+            APERTURE_HALF_DEPTH_IN_CHILD_UNITS,
+        ];
+        let mesh = TriangleMesh3::quad([local_half_extent[0], local_half_extent[1]])
+            .ok_or_else(|| RuntimeError("cube surface patch has invalid local extent".into()))?;
         patches.push(ResidentSurfacePatch {
             address: candidate.address,
             scale: child_scale,
@@ -321,9 +342,9 @@ fn build_child_patches(
                 source: chart,
                 target: anchor,
                 source_units_in_target: candidate.source_units_in_target,
-                source_region_center: Some(candidate.region_in_parent.center_in_target),
-                source_region_half_extent: Some(candidate.region_in_parent.half_extent_in_target),
-                source_basis_in_target: Some(candidate.region_in_parent.basis_in_target),
+                source_region_center: Some(mapping_region.center.0),
+                source_region_half_extent: Some(mapping_region.half_extent.0),
+                source_basis_in_target: Some(mapping_region.basis_in_target.rows()),
             },
             geometry: SpatialGeometrySnapshot {
                 phenomenon_id: root.phenomenon,
@@ -331,8 +352,8 @@ fn build_child_patches(
                 chart_id: Some(chart),
                 scale: child_scale.label().to_string(),
                 name: format!("Cosmic cube surface · S{}", child_scale.label()),
-                vertices,
-                triangles,
+                vertices: mesh.vertices.into_iter().map(|vertex| vertex.0).collect(),
+                triangles: mesh.triangles,
             },
         });
     }
@@ -348,29 +369,6 @@ fn allocate_patch_chart_id(next: &mut Option<u64>) -> Result<SpatialChartId, Run
     }
     *next = id.checked_add(1);
     Ok(SpatialChartId::new(id))
-}
-
-/// Frustum intersection controls runtime residency, not the content-authored
-/// set or identity of geometrically possible surface patches.
-fn intersects_view_demand(demand: &ViewDemand, region: ScaleRegion) -> bool {
-    demand.planes.iter().all(|plane| {
-        let normal = [plane[0], plane[1], plane[2]];
-        let distance = dot(normal, region.center_in_target) + plane[3];
-        let support = (0..3)
-            .map(|column| {
-                (0..3)
-                    .map(|row| normal[row] * region.basis_in_target[row][column])
-                    .sum::<f64>()
-                    .abs()
-                    * region.half_extent_in_target[column]
-            })
-            .sum::<f64>();
-        distance + support >= 0.0
-    })
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
 }
 
 /// Publish view residency only after its complete replacement is assembled.

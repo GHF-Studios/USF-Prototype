@@ -1,7 +1,8 @@
+use crate::math::{geometry::Cuboid3, Vec3};
 use usf_core::{
-    SpatialChartId,
     definition::{FieldDefinition, FieldDefinitionKind},
     field::Field,
+    SpatialChartId,
 };
 
 /// A point in one scale-local chart. Equal coordinates in two charts are
@@ -23,47 +24,19 @@ pub struct BoxProcedure {
 
 impl BoxProcedure {
     pub fn contains(&self, point: [f64; 3]) -> bool {
-        point.iter().enumerate().all(|(axis, value)| {
-            value.is_finite() && (value - self.center[axis]).abs() <= self.half_extent[axis]
-        })
-    }
-
-    pub fn mesh_for(center: [f64; 3], half_extent: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
-        let [x, y, z] = half_extent;
-        let [cx, cy, cz] = center;
-        let vertices = vec![
-            [cx - x, cy - y, cz - z],
-            [cx + x, cy - y, cz - z],
-            [cx + x, cy + y, cz - z],
-            [cx - x, cy + y, cz - z],
-            [cx - x, cy - y, cz + z],
-            [cx + x, cy - y, cz + z],
-            [cx + x, cy + y, cz + z],
-            [cx - x, cy + y, cz + z],
-        ];
-        let triangles = vec![
-            [0, 2, 1],
-            [0, 3, 2],
-            [4, 5, 6],
-            [4, 6, 7],
-            [0, 1, 5],
-            [0, 5, 4],
-            [1, 2, 6],
-            [1, 6, 5],
-            [2, 3, 7],
-            [2, 7, 6],
-            [3, 0, 4],
-            [3, 4, 7],
-        ];
-        (vertices, triangles)
+        Cuboid3 {
+            center: Vec3(self.center),
+            half_extent: Vec3(self.half_extent),
+        }
+        .contains(Vec3(point))
     }
 
     pub fn is_valid(&self) -> bool {
-        self.center.iter().all(|value| value.is_finite())
-            && self
-                .half_extent
-                .iter()
-                .all(|value| value.is_finite() && *value > 0.0)
+        Cuboid3 {
+            center: Vec3(self.center),
+            half_extent: Vec3(self.half_extent),
+        }
+        .is_valid()
     }
 }
 

@@ -2,6 +2,34 @@
 
 Checkpoint 10 research inventory · living implementation addenda through 30 December 2026
 
+## Reusable math and geometry ownership — 30 December 2026
+
+Geometry now has a source-side home at `usf-poc/src/math/geometry/`; vector
+operations live in the public `math` module, and the standalone H³ model is
+nested under the same geometry namespace while remaining a separate manifold
+model. Shared source values cover axis-aligned bounds, oriented regions,
+cuboids, spheres, and triangle mesh data. Cube and Sphere content files
+express shape data through those values. Box Field sampling delegates its
+containment query to a geometric cuboid; Cube mesh construction no longer
+comes from the Box Field. The spherical Mass Field uses the Sphere geometry
+content for its existing containment calculation without changing mass
+procedure state or the uniform-sphere law.
+
+This also clarifies dependency direction: pure math needs no Core import, but a
+math/geometry library may depend on `usf-core` to provide reusable Field
+implementations or adapters. Core does not depend back on a chosen math
+library, and this pass adds no standalone package before more consumers exist.
+
+Cube surface tiling is now a source-owned pure geometry algorithm with an
+explicit tile-count input. The POC runtime still owns ViewDemand, frustum
+selection, chart IDs, and residency publication; the workbench still owns
+projection and drawing. The current Cube shape data retains per-axis extents,
+so this pass does not redefine or enforce the distinction between an exact
+cube and a general cuboid. It also does not establish curved-surface
+partitioning for Sphere, generic manifold composition, or crack-free nested
+rendering. Locked POC and workspace compilation pass; no tests were added or
+run.
+
 ## Typed Field capability versus runtime inspection exchange — 30 December 2026
 
 The Core `Field` contract permits a content-defined address type and backing
@@ -3201,7 +3229,7 @@ The depth-buffered surface renderer previously cast raw camera-space depth and h
 
 This does not solve full-range navigation. `scale_navigation::apply_view_transform` preserves the represented physical camera pose by transforming the full view; each fineward 0.1 unit-ratio transition can therefore multiply local camera offset and orthographic range by 10. After 70 transitions the mapped offset is 10^70 times larger. `ViewState::view_demand` still has a fixed `1e15` far plane, orthographic navigation clamps at `1e6`, and the world-space demand planes can lose useful precision when the chart-local camera position becomes huge. Raising these caps would still violate bounded local coordinates. The outstanding invariant is that camera pose, demand, and the geometry used for culling must be expressed in a bounded active-chart frame at each transition. Whether scale entry preserves physical view or re-centers/rebases around an aperture is a navigation/semantic-zoom decision; keep that separate from the renderer fix.
 
-The POC now honors `ViewDemand.scale_floor` in residency as well as observation: a coarser requested floor prevents finer patch creation and removes finer patches left by a previous demand. An invalid or non-authored floor currently leaves residency untouched, matching the existing invalid-demand no-op behavior. One numerical partition question remains: `CubeSurfacePartition` converts common tile endpoints back into symmetric center/half extents. A source-level double example produces adjacent reconstructed edges differing by one ULP. That is not evidence of visible cracks, but it does mean exact bit-identical seams are not an established invariant; the region/mapping representation may need to preserve shared endpoints if the visual proof shows a seam.
+The POC now honors `ViewDemand.scale_floor` in residency as well as observation: a coarser requested floor prevents finer patch creation and removes finer patches left by a previous demand. An invalid or non-authored floor currently leaves residency untouched, matching the existing invalid-demand no-op behavior. One numerical partition question remains: cube surface subdivision converts common tile endpoints back into symmetric center/half extents. A source-level double example produces adjacent reconstructed edges differing by one ULP. That is not evidence of visible cracks, but it does mean exact bit-identical seams are not an established invariant; the region/mapping representation may need to preserve shared endpoints if the visual proof shows a seam.
 
 The cube content remains one root Box Field procedure with empty finer-scale Box Fields and view-only surface patches. This pass does not claim that rendering an aperture creates child Field, Semantic-State, or Phenomenon content.
 
@@ -3604,20 +3632,22 @@ Mass Field's checked total-mass calculation instead of duplicating its
 equation. The invariant is specific to this POC's SphericalMass/PointMass
 representation; it does not make Core responsible for derived domain values.
 
-## Cube geometry rule is not a USF simulation Kernel — 30 December 2026
+## Cube geometry rule is not a USF simulation Kernel — earlier checkpoint, superseded 30 December 2026
 
 The cube's face/tile subdivision code was stored beside Gravity and evolution
 Kernels, implemented Core's `Kernel` trait, and appeared in the authored Kernel
 inventory. Its output, however, is temporary view-residency patch geometry;
 it never proposes or publishes simulation state. That made the inventory's
 mechanism meaning inaccurate and gave presentation preparation a USF Kernel
-identity. The rule now lives in `usf-content/geometry/` as
-`CubeSurfacePartition`, and `CubeContent` no longer advertises it as a
-simulation Kernel. The POC still owns frustum filtering, chart-ID allocation,
-and residency publication. The partition math and rendering behavior are
-unchanged. This narrows the current proof's claim; it does not solve the
-broader POC issue that content-specific geometry adapters remain in the
-runtime host.
+identity. At this checkpoint, the rule had been moved to `usf-content/geometry/`
+as `CubeSurfacePartition`, and `CubeContent` no longer advertised it as a
+simulation Kernel. That placement was later superseded by the reusable
+`math::geometry::CubeSurfaceGrid` source API. Shape content now supplies Cube
+geometry data; runtime still chooses view demand, frustum filtering, chart IDs,
+and residency. The geometric patch is planar, while runtime constructs a
+separate finite mapping-depth envelope that preserves the prior 0.005 depth
+policy. This is the current boundary; it still does not establish curved-surface
+partitioning or crack-free nested rendering.
 
 ## Canonical and resident chart identity ownership — 30 December 2026
 

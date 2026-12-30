@@ -185,11 +185,12 @@ universal policies imposed by USF Core or USF ECS.
 - The active geometry scenario contains one canonical cube at S+35 and a
   declared adjacent scale chain down through S-35. It does not author the
   former ordinary, fractal, or attached-cube scenarios.
-- The authored `CubeSurfacePartition` geometry rule divides each cube face
-  into stable 10×10 surface patches. It is not a USF simulation Kernel: its
-  patches are neither Phenomena, Semantic States, nor Field procedures. They
-  are view-resident geometry mapped into a parent chart and never enter
-  accepted simulation state.
+- `math::geometry::CubeSurfaceGrid` divides each cube face into stable
+  surface patches. The subdivision count is an input to the geometry
+  algorithm; the runtime currently chooses 10×10 patches. The algorithm is
+  not a USF simulation Kernel: its patches are neither Phenomena, Semantic
+  States, nor Field procedures. Runtime maps selected patches into parent
+  charts and never inserts them into accepted simulation state.
 - The Bevy-owned `CubeSurfaceResidency` stores the active surface patch charts
   and their parent mappings. Servicing a valid frustum demand may update this
   presentation resource only. It cannot change canonical Phenomenon, Semantic
