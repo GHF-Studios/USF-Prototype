@@ -135,6 +135,22 @@ impl PocUniverseState {
             classify_box_procedure(self.cube_content().classifier, &changed_procedure);
         let (vertices, triangles) =
             BoxProcedure::mesh_for(changed_procedure.center, changed_procedure.half_extent);
+        let mut next_topology = self
+            .app
+            .world()
+            .get_resource::<CubeRuntimeTopology>()
+            .cloned()
+            .ok_or_else(|| RuntimeError("cube runtime topology is unavailable".into()))?;
+        if !next_topology.update_realization_bounds(
+            realization_id,
+            realization.chart_id,
+            changed_procedure.center,
+            changed_procedure.half_extent,
+        ) {
+            return Err(RuntimeError(
+                "geometry realization chart is unavailable during edit".into(),
+            ));
+        }
         {
             let world = self.app.world();
             let field_ready = world
@@ -175,6 +191,9 @@ impl PocUniverseState {
                 .get_mut::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
                 .expect("preflight found accepted geometry Semantic State") =
                 AcceptedSemanticState::new(next_semantic);
+            *world
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("preflight found cube runtime topology") = next_topology;
         }
         surface_chunks::clear(self);
         Ok(())

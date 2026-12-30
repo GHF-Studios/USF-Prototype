@@ -10,16 +10,14 @@ impl PocUniverseState {
         center: [f64; 3],
         half_extent: [f64; 3],
     ) -> Result<(), RuntimeError> {
-        let (realization_id, chart_id) = {
-            let mut world = self.app.world_mut();
-            let mut topology = world
-                .get_resource_mut::<CubeRuntimeTopology>()
-                .expect("cube app installs runtime topology");
-            (
-                topology.allocate_realization_id()?,
-                topology.allocate_realization_chart_id()?,
-            )
-        };
+        let mut next_topology = self
+            .app
+            .world()
+            .get_resource::<CubeRuntimeTopology>()
+            .cloned()
+            .ok_or_else(|| RuntimeError("cube runtime topology is unavailable".into()))?;
+        let realization_id = next_topology.allocate_realization_id()?;
+        let chart_id = next_topology.allocate_realization_chart_id()?;
         let field_entity = field_entity(&self.app.world(), scale)
             .ok_or_else(|| RuntimeError("Box Field is unavailable".into()))?;
         let spawn_logical = logical_phenomenon_entity(&self.app.world(), id).is_none();
@@ -48,6 +46,28 @@ impl PocUniverseState {
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("Box Field update failed: {error:?}")))?;
         {
+            let world = self.app.world();
+            if world
+                .entity(field_entity)
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .is_none()
+            {
+                return Err(RuntimeError(
+                    "Box Field representation changed during creation".into(),
+                ));
+            }
+        }
+        next_topology.register_realization_chart(
+            realization_id,
+            RuntimeCubeChart {
+                id: chart_id,
+                scale,
+                name: name.clone(),
+                local_center: center,
+                local_half_extent: half_extent,
+            },
+        );
+        {
             let mut world = self.app.world_mut();
             *world
                 .entity_mut(field_entity)
@@ -58,19 +78,9 @@ impl PocUniverseState {
             if spawn_logical {
                 world.spawn((Phenomenon::<Cube>::new(id), CubeName(name.clone())));
             }
-            world
+            *world
                 .get_resource_mut::<CubeRuntimeTopology>()
-                .expect("cube app installs runtime topology")
-                .register_realization_chart(
-                    realization_id,
-                    RuntimeCubeChart {
-                        id: chart_id,
-                        scale,
-                        name: name.clone(),
-                        local_center: center,
-                        local_half_extent: half_extent,
-                    },
-                );
+                .expect("preflight found cube runtime topology") = next_topology;
             world.spawn((realization, realization_name, mesh));
             world.spawn((
                 RealizationSubject(realization_id),

@@ -3729,3 +3729,27 @@ content types and their inventory. The Field and gravity Kernel equations did
 not move, and no new registration layer was introduced. The content bucket is
 still a closed gravity-specific POC composition; this change does not claim a
 general composition contract.
+
+## Accepted cube edit and creation atomicity — implementation update (30 December 2026)
+
+Source review found two concrete mismatches at the accepted geometry boundary.
+Editing a cube rebuilt its Box Field, Semantic State, and mesh but left the
+matching `RuntimeCubeChart` bounds copied from the old procedure. Observation
+and camera framing therefore described stale bounds after a valid edit. The
+edit now prepares an updated topology candidate and publishes it alongside the
+other accepted geometry values.
+
+Cube creation previously incremented realization and chart allocators before
+Field validation. A rejected creation could therefore consume hidden IDs and
+change later accepted IDs. Creation now allocates and registers against a
+private topology candidate; it publishes that candidate only after the next
+Box Field is valid and the target representation is preflighted. This does
+not alter the ID scheme or the canonical-versus-resident ID ranges.
+
+The provider audit found a separate UI contract gap: generic Phenomenon point
+and vector providers infer semantic roles from the order of observed 3D
+properties, while Core snapshots expose no role metadata. The current POC
+happens to serialize position before velocity. The workbench can let users
+choose among observed properties, but its initial choice is not justified by
+the Core contract. The checklist records this as an open metadata-versus-
+explicit-selection decision; no Core API change was made.

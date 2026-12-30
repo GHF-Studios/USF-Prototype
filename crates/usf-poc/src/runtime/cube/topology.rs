@@ -84,6 +84,24 @@ impl CubeRuntimeTopology {
         self.charts.insert(chart.id, chart);
     }
 
+    pub(super) fn update_realization_bounds(
+        &mut self,
+        realization: RealizationId,
+        expected_chart: SpatialChartId,
+        center: [f64; 3],
+        half_extent: [f64; 3],
+    ) -> bool {
+        if self.chart_by_realization.get(&realization) != Some(&expected_chart) {
+            return false;
+        }
+        let Some(chart) = self.charts.get_mut(&expected_chart) else {
+            return false;
+        };
+        chart.local_center = center;
+        chart.local_half_extent = half_extent;
+        true
+    }
+
     pub(super) fn remove_realizations(&mut self, removed: &BTreeSet<RealizationId>) {
         for id in removed {
             if let Some(chart) = self.chart_by_realization.remove(id) {
