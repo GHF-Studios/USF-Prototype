@@ -184,7 +184,10 @@ universal policies imposed by USF Core or USF ECS.
   State, or Field membership and does not advance the Universe tick. Patch
   geometry is derived from the accepted root Box procedure, so accepted edits
   are reflected; if the root realization or its procedure is removed, residency
-  is cleared rather than showing stale geometry.
+  is cleared rather than showing stale geometry. An identical consecutive
+  `ViewDemand` is a no-op; changed demand rebuilds only the active chart's
+  retained ancestry plus demanded child patches, not a clone of the full old
+  residency set.
 - Only the root chart currently has a Box procedure. Other scale-local Box
   Fields are empty, and there is no detailed Field/Semantic-State/Phenomenon
   chain at every scale. The proof currently addresses nested geometric

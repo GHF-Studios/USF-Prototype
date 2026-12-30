@@ -3,8 +3,10 @@ use crate::usf_content::kernels::cube_surface_partition::{
     CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
 };
 use usf_core::{
-    runtime::{SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot},
     Kernel,
+    runtime::{
+        SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
+    },
 };
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
@@ -13,6 +15,7 @@ use usf_core::{
 pub(crate) struct CubeSurfaceResidency {
     pub(crate) patches: Vec<ResidentSurfacePatch>,
     next_chart_id: u64,
+    last_demand: Option<ViewDemand>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,14 +36,9 @@ pub(crate) fn service_view(
     if !demand.is_valid() {
         return Ok(false);
     }
-    let content = state.geometry_content().clone();
-    let root = content.root.clone();
-    let old = state
-        .app
-        .world()
-        .get_resource::<CubeSurfaceResidency>()
-        .cloned()
-        .unwrap_or_default();
+    let root = state.geometry_content().root.clone();
+    let partition = state.geometry_content().partition;
+    let finest_scale = state.geometry_content().finest_scale;
     let root_procedure = {
         let world = state.app.world();
         if realization_entity(&world, root.id).is_some() {
@@ -62,31 +60,69 @@ pub(crate) fn service_view(
         }
     };
     let Some(root_procedure) = root_procedure else {
-        let changed = old != CubeSurfaceResidency::default();
+        let changed = state
+            .app
+            .world()
+            .get_resource::<CubeSurfaceResidency>()
+            .is_some_and(|residency| !residency.patches.is_empty());
         clear(state);
         return Ok(changed);
     };
     let root_chart = root_procedure.chart_id;
     let anchor = demand.chart_anchor.unwrap_or(root_chart);
-    let parent = if anchor == root_chart {
-        None
-    } else {
-        old.patches
-            .iter()
-            .find(|patch| patch.chart.id == anchor)
+    let (parent, existing, retained, next_chart_id) = {
+        let world = state.app.world();
+        let residency = world.get_resource::<CubeSurfaceResidency>();
+        if residency.is_some_and(|residency| residency.last_demand.as_ref() == Some(demand)) {
+            return Ok(false);
+        }
+        let parent = if anchor == root_chart {
+            None
+        } else {
+            residency
+                .and_then(|residency| {
+                    residency
+                        .patches
+                        .iter()
+                        .find(|patch| patch.chart.id == anchor)
+                })
+                .and_then(|patch| {
+                    Some((
+                        patch.address.clone(),
+                        patch.chart.scale.parse::<i32>().ok()?,
+                    ))
+                })
+        };
+        let existing = residency
+            .into_iter()
+            .flat_map(|residency| &residency.patches)
+            .map(|patch| (patch.address.clone(), patch.chart.id))
+            .collect::<BTreeMap<_, _>>();
+        let retained = residency
+            .into_iter()
+            .flat_map(|residency| &residency.patches)
+            .filter(|patch| {
+                parent
+                    .as_ref()
+                    .is_some_and(|(address, _)| is_ancestor(&patch.address, address))
+            })
             .cloned()
+            .collect::<Vec<_>>();
+        (
+            parent,
+            existing,
+            retained,
+            residency.map_or(2, |residency| residency.next_chart_id.max(2)),
+        )
     };
-    let parent_scale = parent
-        .as_ref()
-        .and_then(|patch| patch.chart.scale.parse::<i32>().ok())
-        .unwrap_or_else(|| {
-            if anchor == root_chart {
-                root.scale.label()
-            } else {
-                i32::MIN
-            }
-        });
-    if parent_scale <= content.finest_scale.label() || (parent.is_none() && anchor != root_chart) {
+    let parent_scale = parent.as_ref().map(|(_, scale)| *scale).unwrap_or_else(|| {
+        if anchor == root_chart {
+            root.scale.label()
+        } else {
+            i32::MIN
+        }
+    });
+    if parent_scale <= finest_scale.label() || (parent.is_none() && anchor != root_chart) {
         return Ok(false);
     }
 
@@ -110,14 +146,14 @@ pub(crate) fn service_view(
     }
 
     let input = CubeSurfacePartitionInput {
-        parent: parent.as_ref().map(|patch| patch.address.clone()),
+        parent: parent.as_ref().map(|(address, _)| address.clone()),
         center: parent.as_ref().map_or(root_procedure.center, |_| [0.0; 3]),
         half_extent: parent
             .as_ref()
             .map_or(root_procedure.half_extent, |_| [1.0; 3]),
         child_units_in_parent,
     };
-    let mut kernel = content.partition;
+    let mut kernel = partition;
     let candidates = kernel
         .evaluate(&input)
         .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
@@ -126,23 +162,10 @@ pub(crate) fn service_view(
         .collect::<Vec<_>>();
 
     let mut next = CubeSurfaceResidency {
-        patches: old
-            .patches
-            .iter()
-            .filter(|patch| {
-                parent
-                    .as_ref()
-                    .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
-            })
-            .cloned()
-            .collect(),
-        next_chart_id: old.next_chart_id.max(2),
+        patches: retained,
+        next_chart_id,
+        last_demand: Some(demand.clone()),
     };
-    let existing = old
-        .patches
-        .iter()
-        .map(|patch| (patch.address.clone(), patch.chart.id))
-        .collect::<BTreeMap<_, _>>();
     let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh();
     for candidate in candidates {
         let chart = if let Some(chart) = existing.get(&candidate.address) {
@@ -186,8 +209,18 @@ pub(crate) fn service_view(
         });
     }
     next.patches.sort_by_key(|patch| patch.chart.id);
-    let changed = next.patches != old.patches;
-    if changed {
+    let changed = state
+        .app
+        .world()
+        .get_resource::<CubeSurfaceResidency>()
+        .is_none_or(|old| next.patches != old.patches);
+    if changed
+        || state
+            .app
+            .world()
+            .get_resource::<CubeSurfaceResidency>()
+            .is_none_or(|old| old.last_demand.as_ref() != Some(demand))
+    {
         state.app.world_mut().insert_resource(next);
     }
     Ok(changed)

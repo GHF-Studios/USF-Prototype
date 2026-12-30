@@ -42,6 +42,19 @@ default, so the acceptance object is visible at launch rather than hidden
 behind scenario selection. This is a reviewability correction only; no GUI
 surface was available for visual traversal during this pass.
 
+## Repeated cube view demand is a no-op — implementation update (30 December 2026)
+
+`service_view` is called from the runtime workbench's view path, and the same
+frustum can be submitted on many paused redraws. It now remembers the last
+validated `ViewDemand` inside view-only residency and skips exact repeats
+after confirming the accepted root procedure still exists. When demand does
+change, it keeps only patches in the active chart's retained ancestry and
+preserves IDs by stable patch address; it no longer clones the entire prior
+residency resource. Content edit, materialization, and removal paths clear the
+residency, invalidating that demand key. This removes repeated identical view
+work but is not a simulation cache or a measured frame-time claim. Targeted
+compilation passed; interactive workload measurement remains open.
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`
