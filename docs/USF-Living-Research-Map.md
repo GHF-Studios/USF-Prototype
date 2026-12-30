@@ -3363,7 +3363,10 @@ The installer still reaches geometry hosting through the internal
 `runtime::cube_runtime` re-export; the removed forwarding function did not
 remove that module façade. This is a small internal dependency path to revisit
 only if a clearer owning module emerges, not evidence that installation has a
-second public authority.
+second public authority. The nested module also implements geometry handlers
+that currently rely on private `PocUniverseState` fields. Moving it to a sibling
+module would require a deliberate state interface or continued privileged
+extension access; changing the module path alone is not a valid cleanup.
 
 ## Acceptance priority correction — 30 December 2026
 
