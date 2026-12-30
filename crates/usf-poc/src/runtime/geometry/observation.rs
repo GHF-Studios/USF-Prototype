@@ -267,9 +267,12 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
     }
 }
 
-pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
+pub(crate) fn append(
+    state: &PocUniverseState,
+    context: &ObservationContext,
+    snapshot: &mut UniverseSnapshot,
+) {
     let selected_scales = state.selected_geometry_scales(context);
-    let scale = state.selected_geometry_scale(context);
     let world = state.app.world();
     let residency = world.get_resource::<surface_chunks::CubeSurfaceResidency>();
     let topology = world
@@ -306,49 +309,14 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .map(Some)
         .or_else(|| (chart_ids.len() == 1).then(|| chart_ids.first().copied().unwrap_or(None)));
     let spatial_extent = extent_chart.and_then(|chart| aggregate_extent(&geometry, chart));
-    let scale_domains = &state.definition.content().scale_domains;
-    let scales = scale_domains
-        .iter()
-        .map(|item| item.scale.label().to_string())
-        .collect();
-    UniverseSnapshot {
-        seed: state.seed,
-        update_count: state.update_count,
-        status: "Cosmic cube · geometry".into(),
-        scales,
-        scale_contexts: scale_domains
-            .iter()
-            .map(|item| {
-                let mapping = item.spacetime;
-                ScaleObservationContext {
-                    scale: item.scale.label().to_string(),
-                    parent_scale: item.parent.map(|parent| parent.label().to_string()),
-                    canonical_epoch: mapping.canonical_epoch,
-                    local_epoch: mapping.local_time(mapping.canonical_epoch).unwrap_or(0.0),
-                    local_time_rate: mapping.local_time_rate_at(mapping.canonical_epoch),
-                    local_time_rate_acceleration: mapping.local_time_rate_acceleration,
-                    clock_unit_scale: mapping.clock_unit_scale,
-                    semantic_time_rate: mapping.semantic_time_rate,
-                    canonical_length_per_local_unit: mapping.spatial_unit,
-                    coordinate_origin: None,
-                    coordinate_frame: format!("scale-{}", item.scale.label()),
-                    spatial_unit: format!("10^{} m", item.scale.label()),
-                    time_unit: mapping.time_unit_name.into(),
-                    canonical_spatial_unit: "m".into(),
-                    canonical_time_unit: "s".into(),
-                }
-            })
-            .collect(),
-        selected_scale: scale.map(|scale| scale.label().to_string()),
-        spatial_extent,
-        fields,
-        field_contributions,
-        semantic_states,
-        mechanism_states: Vec::new(),
-        phenomena,
-        spatial_geometry: geometry,
-        phenomenon_relations: Vec::new(),
-        spatial_charts: topology
+    snapshot.spatial_extent = spatial_extent;
+    snapshot.fields.extend(fields);
+    snapshot.field_contributions.extend(field_contributions);
+    snapshot.semantic_states.extend(semantic_states);
+    snapshot.phenomena.extend(phenomena);
+    snapshot.spatial_geometry.extend(geometry);
+    snapshot.spatial_charts.extend(
+        topology
             .chart_definitions()
             .map(|chart| usf_core::runtime::SpatialChartSnapshot {
                 id: chart.id,
@@ -359,11 +327,9 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
                     half_extent: chart.local_half_extent,
                 }),
             })
-            .chain(resident_charts)
-            .collect(),
-        spatial_chart_mappings: resident_mappings,
-        trajectories: Vec::new(),
-    }
+            .chain(resident_charts),
+    );
+    snapshot.spatial_chart_mappings.extend(resident_mappings);
 }
 
 fn aggregate_extent(

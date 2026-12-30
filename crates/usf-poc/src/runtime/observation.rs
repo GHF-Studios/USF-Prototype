@@ -32,37 +32,32 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     if context.scale.is_all() {
         return all_scales_snapshot(state, context);
     }
-    let Some(_) = state.definition.content().geometry else {
+    if state.definition.content().geometry.is_none() {
         return gravity_snapshot(state, context);
-    };
-    let mut geometry = super::geometry_runtime::observation::snapshot(state, context);
-    if state.definition.gravity_scale_domains().next().is_none() {
-        return geometry;
     }
-    let mut gravity = gravity_snapshot(state, context);
-    gravity.fields.append(&mut geometry.fields);
-    gravity
-        .field_contributions
-        .append(&mut geometry.field_contributions);
-    gravity
-        .semantic_states
-        .append(&mut geometry.semantic_states);
-    gravity.phenomena.append(&mut geometry.phenomena);
-    gravity
-        .spatial_geometry
-        .append(&mut geometry.spatial_geometry);
-    gravity
-        .phenomenon_relations
-        .append(&mut geometry.phenomenon_relations);
-    gravity
-        .spatial_chart_mappings
-        .append(&mut geometry.spatial_chart_mappings);
-    // Gravity values and geometry vertices use separate local charts. Until a
-    // snapshot carries an explicit common-frame extent, combining these values
-    // would invent a coordinate relationship that the content did not author.
-    gravity.spatial_extent = None;
-    gravity.status = format!("{} · geometry", gravity.status);
-    gravity
+
+    let scale = state
+        .selected_scale(context)
+        .unwrap_or_else(|| state.definition.scale_domains()[0]);
+    let has_gravity = state
+        .definition
+        .gravity_scale_domains()
+        .any(|gravity_scale| gravity_scale == scale);
+    let mut snapshot = if has_gravity {
+        gravity_snapshot(state, context)
+    } else {
+        empty_scale_snapshot(state, scale)
+    };
+    super::geometry_runtime::observation::append(state, context, &mut snapshot);
+    if has_gravity {
+        // Gravity values and geometry vertices use separate local charts. Until
+        // a snapshot carries a common-frame extent, do not invent one.
+        snapshot.spatial_extent = None;
+        snapshot.status = format!("{} · geometry", snapshot.status);
+    } else {
+        snapshot.status = "Cosmic cube · geometry".into();
+    }
+    snapshot
 }
 
 fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
@@ -155,11 +150,11 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .first()
         .copied()
         .expect("a running POC Universe has at least one scale");
-    let mut combined = if state.definition.content().geometry.is_some() {
-        super::geometry_runtime::observation::snapshot(state, context)
-    } else {
-        empty_scale_snapshot(state, first)
-    };
+    let mut combined = empty_scale_snapshot(state, first);
+    if state.definition.content().geometry.is_some() {
+        super::geometry_runtime::observation::append(state, context, &mut combined);
+        combined.status = "Cosmic cube · geometry".into();
+    }
 
     for scale in state
         .definition
@@ -173,23 +168,27 @@ fn all_scales_snapshot(state: &PocUniverseState, context: &ObservationContext) -
                 ..ObservationContext::default()
             },
         );
-        combined.fields.extend(next.fields);
-        combined
-            .field_contributions
-            .extend(next.field_contributions);
-        combined.semantic_states.extend(next.semantic_states);
-        combined.mechanism_states.extend(next.mechanism_states);
-        combined.phenomena.extend(next.phenomena);
-        combined.spatial_geometry.extend(next.spatial_geometry);
-        combined
-            .phenomenon_relations
-            .extend(next.phenomenon_relations);
-        combined.trajectories.extend(next.trajectories);
+        append_snapshot_content(&mut combined, next);
     }
     combined.selected_scale = None;
     combined.spatial_extent = None;
     combined.status = format!("{} · all {} scale domains", combined.status, scales.len());
     combined
+}
+
+fn append_snapshot_content(target: &mut UniverseSnapshot, mut source: UniverseSnapshot) {
+    target.fields.append(&mut source.fields);
+    target
+        .field_contributions
+        .append(&mut source.field_contributions);
+    target.semantic_states.append(&mut source.semantic_states);
+    target.mechanism_states.append(&mut source.mechanism_states);
+    target.phenomena.append(&mut source.phenomena);
+    target.spatial_geometry.append(&mut source.spatial_geometry);
+    target
+        .phenomenon_relations
+        .append(&mut source.phenomenon_relations);
+    target.trajectories.append(&mut source.trajectories);
 }
 
 fn scale_meets_composite_floor(scale: PocScale, context: &ObservationContext) -> bool {

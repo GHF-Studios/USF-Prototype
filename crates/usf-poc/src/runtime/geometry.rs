@@ -31,21 +31,19 @@ use observation::{field_entity, logical_phenomenon_entity, realization_entity, s
 
 use usf_app::App;
 use usf_core::{
-    Classifier,
     field::{Field, FieldId, FieldInstance},
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     runtime::{
         FieldContributionSnapshot, FieldProcedureSnapshot, FieldSampleContext, FieldSnapshot,
-        InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
-        PhenomenonSnapshot, RuntimeCommand, RuntimeCommandOutcome,
-        RuntimeError, ScaleObservationContext, ScaleSelection, SemanticStateSnapshot,
-        SemanticSubjectSnapshot, SpatialExtent,
-        SpatialGeometrySnapshot, UniverseSnapshot,
+        InspectableValue, ObservationContext, PhenomenonPropertySnapshot, PhenomenonSnapshot,
+        RuntimeCommand, RuntimeCommandOutcome, RuntimeError, ScaleSelection, SemanticStateSnapshot,
+        SemanticSubjectSnapshot, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
+    Classifier,
 };
 use usf_ecs::{
-    TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    TableStorage, WorldRef,
 };
 
 use crate::usf_content::{
