@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use usf_app::App;
 use usf_core::{
-    field::{Field, FieldId, FieldInstance},
+    field::{Field, FieldId},
     phenomenon::PhenomenonId,
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    Entity, EntityRef, TableStorage, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
+    Entity, EntityRef, TableStorage, WorldRef,
 };
 
 use crate::{
@@ -246,20 +246,21 @@ where
     .ok_or(OrbitalTransitionError::FieldRepresentationChanged)
 }
 
-pub(crate) fn field_instance<R>(
+pub(crate) fn with_field<R, T>(
     world: &WorldRef<'_>,
     id: &str,
     scale: PocScale,
-) -> Option<FieldInstance<R>>
+    inspect: impl FnOnce(&R) -> T,
+) -> Option<T>
 where
-    R: Field + Clone + Send + Sync + 'static,
+    R: Field + Send + Sync + 'static,
 {
     let id = FieldId::new(id);
     let entity = field_entity::<R>(world, id.as_str(), scale).ok()?;
     world
         .entity(entity)
         .get::<FieldRepresentation<R>, TableStorage>()
-        .map(|field| FieldInstance::new(id, field.representation().clone()))
+        .map(|field| inspect(field.representation()))
 }
 
 /// Sample a Field at many addresses after resolving its ECS entity once.
