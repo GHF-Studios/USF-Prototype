@@ -19,6 +19,18 @@ pub(crate) fn sample_field_batch(
     let chart_scale = world
         .get_resource::<CubeRuntimeTopology>()
         .and_then(|topology| topology.chart_scale(chart_id))
+        .or_else(|| {
+            world
+                .get_resource::<surface_chunks::CubeSurfaceResidency>()
+                .and_then(|residency| {
+                    residency
+                        .patches
+                        .iter()
+                        .find(|patch| patch.chart.id == chart_id)
+                        .and_then(|patch| patch.chart.scale.parse::<i32>().ok())
+                        .map(PocScale::new)
+                })
+        })
         .ok_or_else(|| RuntimeError("Box Field chart is not declared.".into()))?;
     if chart_scale != scale {
         return Err(RuntimeError(format!(

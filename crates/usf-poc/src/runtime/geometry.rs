@@ -20,7 +20,7 @@ mod materialization;
 mod removal;
 #[path = "geometry/topology.rs"]
 mod topology;
-use topology::CubeRuntimeTopology;
+use topology::{CubeChartIds, CubeRuntimeTopology};
 
 #[path = "geometry/commands.rs"]
 pub(crate) mod commands;

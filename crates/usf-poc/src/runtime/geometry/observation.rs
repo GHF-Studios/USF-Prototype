@@ -267,6 +267,10 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
                 value: InspectableValue::Record {
                     type_name: std::any::type_name::<BoxProcedure>().into(),
                     fields: vec![
+                        (
+                            "chart_id".into(),
+                            InspectableValue::Text(procedure.chart_id.get().to_string()),
+                        ),
                         ("center".into(), vector(procedure.center)),
                         ("half_extent".into(), vector(procedure.half_extent)),
                     ],

@@ -14,7 +14,6 @@ use usf_core::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CubeSurfaceResidency {
     pub(crate) patches: Vec<ResidentSurfacePatch>,
-    next_chart_id: u64,
     last_demand: Option<ViewDemand>,
 }
 
@@ -24,6 +23,12 @@ pub(crate) struct ResidentSurfacePatch {
     pub(crate) chart: SpatialChartSnapshot,
     pub(crate) mapping: SpatialChartMappingSnapshot,
     pub(crate) geometry: SpatialGeometrySnapshot,
+}
+
+struct ParentPatch {
+    address: CubeSurfaceAddress,
+    scale: i32,
+    half_extent: [f64; 3],
 }
 
 pub(crate) fn service_view(
@@ -70,7 +75,7 @@ pub(crate) fn service_view(
     };
     let root_chart = root_procedure.chart_id;
     let anchor = demand.chart_anchor.unwrap_or(root_chart);
-    let (parent, existing, retained, next_chart_id) = {
+    let (parent, existing, retained) = {
         let world = state.app.world();
         let residency = world.get_resource::<CubeSurfaceResidency>();
         if residency.is_some_and(|residency| residency.last_demand.as_ref() == Some(demand)) {
@@ -87,10 +92,11 @@ pub(crate) fn service_view(
                         .find(|patch| patch.chart.id == anchor)
                 })
                 .and_then(|patch| {
-                    Some((
-                        patch.address.clone(),
-                        patch.chart.scale.parse::<i32>().ok()?,
-                    ))
+                    Some(ParentPatch {
+                        address: patch.address.clone(),
+                        scale: patch.chart.scale.parse::<i32>().ok()?,
+                        half_extent: patch.chart.local_bounds?.half_extent,
+                    })
                 })
         };
         let existing = residency
@@ -104,24 +110,22 @@ pub(crate) fn service_view(
             .filter(|patch| {
                 parent
                     .as_ref()
-                    .is_some_and(|(address, _)| is_ancestor(&patch.address, address))
+                    .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
             })
             .cloned()
             .collect::<Vec<_>>();
-        (
-            parent,
-            existing,
-            retained,
-            residency.map_or(2, |residency| residency.next_chart_id.max(2)),
-        )
+        (parent, existing, retained)
     };
-    let parent_scale = parent.as_ref().map(|(_, scale)| *scale).unwrap_or_else(|| {
-        if anchor == root_chart {
-            root.scale.label()
-        } else {
-            i32::MIN
-        }
-    });
+    let parent_scale = parent
+        .as_ref()
+        .map(|parent| parent.scale)
+        .unwrap_or_else(|| {
+            if anchor == root_chart {
+                root.scale.label()
+            } else {
+                i32::MIN
+            }
+        });
     if parent_scale <= finest_scale.label() || (parent.is_none() && anchor != root_chart) {
         return Ok(false);
     }
@@ -146,11 +150,11 @@ pub(crate) fn service_view(
     }
 
     let input = CubeSurfacePartitionInput {
-        parent: parent.as_ref().map(|(address, _)| address.clone()),
+        parent: parent.as_ref().map(|parent| parent.address.clone()),
         center: parent.as_ref().map_or(root_procedure.center, |_| [0.0; 3]),
         half_extent: parent
             .as_ref()
-            .map_or(root_procedure.half_extent, |_| [1.0; 3]),
+            .map_or(root_procedure.half_extent, |parent| parent.half_extent),
         child_units_in_parent,
     };
     let mut kernel = partition;
@@ -163,21 +167,24 @@ pub(crate) fn service_view(
 
     let mut next = CubeSurfaceResidency {
         patches: retained,
-        next_chart_id,
         last_demand: Some(demand.clone()),
     };
-    let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh();
     for candidate in candidates {
         let chart = if let Some(chart) = existing.get(&candidate.address) {
             *chart
         } else {
-            let chart = SpatialChartId::new(next.next_chart_id);
-            next.next_chart_id = next
-                .next_chart_id
-                .checked_add(1)
-                .ok_or_else(|| RuntimeError("surface chart ID space exhausted".into()))?;
-            chart
+            state
+                .app
+                .world_mut()
+                .get_resource_mut::<CubeChartIds>()
+                .expect("cube app installs chart ID allocation")
+                .allocate()?
         };
+        let local_half_extent = candidate
+            .region_in_parent
+            .half_extent_in_target
+            .map(|extent| extent / candidate.source_units_in_target);
+        let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh(local_half_extent);
         next.patches.push(ResidentSurfacePatch {
             address: candidate.address,
             chart: SpatialChartSnapshot {
@@ -186,7 +193,7 @@ pub(crate) fn service_view(
                 name: format!("Cube surface · S{}", child_scale.label()),
                 local_bounds: Some(SpatialChartBoundsSnapshot {
                     center: [0.0; 3],
-                    half_extent: [1.0; 3],
+                    half_extent: local_half_extent,
                 }),
             },
             mapping: SpatialChartMappingSnapshot {

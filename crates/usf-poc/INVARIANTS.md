@@ -219,6 +219,13 @@ universal policies imposed by USF Core or USF ECS.
   Empty synthetic ancestor charts are valid in the current residency path, so
   returning early for an empty parent leaves depth values from one local chart
   in the shared attachment and lets them incorrectly depth-test another chart.
+- Canonical realization charts and temporary surface-patch charts share one
+  monotonically allocated POC chart-ID space. Evicting a view patch does not
+  recycle its ID. A patch's local mesh and chart bounds are derived from the
+  same parent-space partition region divided by the authored unit ratio;
+  recursive patch partitions use that child chart's local XY plane and bounds.
+  Field sampling may address a currently resident patch chart, but an empty
+  scale-local Box Field still returns no sample there.
 
 ## Accepted state and authority
 

@@ -58,13 +58,13 @@ impl CubeSurfacePartitionKernel {
         }
     }
 
-    pub fn patch_mesh() -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
+    pub fn patch_mesh(half_extent: [f64; 3]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
         (
             vec![
-                [-1.0, -1.0, 0.0],
-                [1.0, -1.0, 0.0],
-                [1.0, 1.0, 0.0],
-                [-1.0, 1.0, 0.0],
+                [-half_extent[0], -half_extent[1], 0.0],
+                [half_extent[0], -half_extent[1], 0.0],
+                [half_extent[0], half_extent[1], 0.0],
+                [-half_extent[0], half_extent[1], 0.0],
             ],
             vec![[0, 1, 2], [0, 2, 3]],
         )
@@ -98,25 +98,19 @@ impl CubeSurfacePartitionKernel {
         let thin = input.child_units_in_parent * 0.005;
         let mut patches = Vec::with_capacity(faces.len() * Self::TILES * Self::TILES);
         for face in faces {
-            let (normal_axis, normal_sign, u_axis, u_sign, v_axis, v_sign) = face.axes();
             for row in 0..Self::TILES {
                 for column in 0..Self::TILES {
-                    let (u_center, u_half_extent) = tile_bounds(
-                        column,
+                    // A resident patch's local geometry is always in its XY
+                    // plane. Its address retains the canonical cube face, but
+                    // recursive chart subdivision must use that local plane.
+                    let (normal_axis, normal_sign, u_axis, u_sign, v_axis, v_sign) =
                         if input.parent.is_some() {
-                            1.0
+                            (2, 1.0, 0, 1.0, 1, 1.0)
                         } else {
-                            input.half_extent[u_axis]
-                        },
-                    );
-                    let (v_center, v_half_extent) = tile_bounds(
-                        row,
-                        if input.parent.is_some() {
-                            1.0
-                        } else {
-                            input.half_extent[v_axis]
-                        },
-                    );
+                            face.axes()
+                        };
+                    let (u_center, u_half_extent) = tile_bounds(column, input.half_extent[u_axis]);
+                    let (v_center, v_half_extent) = tile_bounds(row, input.half_extent[v_axis]);
                     let mut center = if input.parent.is_some() {
                         [u_center, v_center, 0.0]
                     } else {

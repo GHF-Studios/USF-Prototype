@@ -7,7 +7,29 @@ pub(super) struct CubeRuntimeTopology {
     charts: BTreeMap<SpatialChartId, CubeChartDefinition>,
     chart_by_realization: BTreeMap<RealizationId, SpatialChartId>,
     next_realization_id: u64,
-    next_chart_id: u64,
+}
+
+/// One POC-local namespace for both accepted realization charts and temporary
+/// view-resident charts. IDs are never reused when a patch leaves residency.
+#[derive(Clone, Debug)]
+pub(super) struct CubeChartIds {
+    next: Option<u64>,
+}
+
+impl CubeChartIds {
+    pub fn after(chart: SpatialChartId) -> Self {
+        Self {
+            next: chart.get().checked_add(1),
+        }
+    }
+
+    pub fn allocate(&mut self) -> Result<SpatialChartId, RuntimeError> {
+        let id = self
+            .next
+            .ok_or_else(|| RuntimeError("spatial chart ID space exhausted".into()))?;
+        self.next = id.checked_add(1);
+        Ok(SpatialChartId::new(id))
+    }
 }
 
 impl CubeRuntimeTopology {
@@ -28,7 +50,6 @@ impl CubeRuntimeTopology {
                 definition.root.procedure.chart_id,
             )]),
             next_realization_id: definition.root.id.get().saturating_add(1),
-            next_chart_id: definition.root.procedure.chart_id.get().saturating_add(1),
         }
     }
 
@@ -46,15 +67,6 @@ impl CubeRuntimeTopology {
             .next_realization_id
             .checked_add(1)
             .ok_or_else(|| RuntimeError("realization ID space exhausted".into()))?;
-        Ok(id)
-    }
-
-    pub fn allocate_chart_id(&mut self) -> Result<SpatialChartId, RuntimeError> {
-        let id = SpatialChartId::new(self.next_chart_id);
-        self.next_chart_id = self
-            .next_chart_id
-            .checked_add(1)
-            .ok_or_else(|| RuntimeError("spatial chart ID space exhausted".into()))?;
         Ok(id)
     }
 

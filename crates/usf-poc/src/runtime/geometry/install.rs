@@ -6,6 +6,7 @@ pub(crate) fn install(
     scales: &[PocScaleDomain],
 ) {
     world.insert_resource(CubeRuntimeTopology::from_definition(definition));
+    world.insert_resource(CubeChartIds::after(definition.root.procedure.chart_id));
     world.insert_resource(surface_chunks::CubeSurfaceResidency::default());
 
     let (realization, state, name, mesh) = prepare_cube_realization(

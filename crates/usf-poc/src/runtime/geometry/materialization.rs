@@ -18,9 +18,9 @@ impl PocUniverseState {
         let chart_id = self
             .app
             .world_mut()
-            .get_resource_mut::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology")
-            .allocate_chart_id()?;
+            .get_resource_mut::<CubeChartIds>()
+            .expect("cube app installs chart ID allocation")
+            .allocate()?;
         self.add_realization_with_id(
             id,
             realization_id,
