@@ -3368,6 +3368,31 @@ that currently rely on private `PocUniverseState` fields. Moving it to a sibling
 module would require a deliberate state interface or continued privileged
 extension access; changing the module path alone is not a valid cleanup.
 
+## Runtime observation contract enforcement — 30 December 2026
+
+Core's `sample_field_batch` contract promises one result per input address in
+the same order. The workbench provider previously paired those vectors with
+`zip`, which silently omitted any unmatched tail if a host violated the
+contract. It now checks cardinality first and surfaces a provider error for a
+malformed host response. Conforming hosts are unaffected; this is defensive
+enforcement of an existing exchange promise, not a new sampling policy.
+
+## POC install and selection documentation cleanup — 30 December 2026
+
+The POC composition installer had the same optional geometry installation
+block in its geometry-only early return and normal gravity path. Both now call
+one local operation; gravity-only and geometry-only behavior retain the same
+ordering. A one-call `selected_cube_scale` forwarder was also removed in favor
+of the state method it called. These are narrow deduplication changes; they do
+not alter composition ownership or scale selection.
+
+The December 24 camera/selection spec and plan stated that selection must stay
+out of `ObservationContext`, while current viewport focus is mirrored there to
+feed content observations and anchoring and per-page selections remain stored
+separately. The older documents are now labeled historical so they no longer
+read as current architecture guidance. The actual ownership question remains
+open in the checklist.
+
 ## Acceptance priority correction — 30 December 2026
 
 The measured sub-millisecond 36-body transition remains a useful performance
@@ -3377,3 +3402,20 @@ that timing as eventual and non-blocking, and the active acceptance sequence
 does not require another timing run before the functional and visual proof.
 This changes priority only; it does not change the simulation cadence or erase
 the existing baseline.
+
+## Scale observer transform root cause — 30 December 2026
+
+The adjacent child/parent ratio is correct for exact coordinate conversion:
+one parent-local unit is ten child-local units for the current decade scales.
+The defect is in applying that conversion to persistent observer intent. The
+finerward step already computes the ray/aperture intersection, but discards the
+distance and inverse-transforms the full camera position, focus point, boom and
+orthographic range. `ViewDemand` then publishes that transformed pose directly
+to residency culling. Across 70 steps, the local camera offset can grow by
+`10^70`; clipping limits would only mask the violation. Keep the exact mapping
+for geometry, and define a separate bounded observer rebase around the entered
+aperture. The remaining semantic choice is reverse traversal: restore the
+pre-entry parent pose or return to the aperture boundary. The owner-facing
+checklist now records both the root cause and choice; interactive validation
+must still cover repeated forward/reverse traversal, aperture edges, and demand
+matching the visible patches.

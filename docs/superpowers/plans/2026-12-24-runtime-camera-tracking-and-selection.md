@@ -1,5 +1,11 @@
 # Runtime Camera Tracking and Selection Implementation Plan
 
+> **Status:** Historical plan. Its selection boundary predates the current
+> branch behavior; active focus is also carried through `ObservationContext`.
+> Do not use this plan as current guidance for selection ownership. Current
+> behavior and the open choice are recorded in `docs/usf-todo.md` §6 and the
+> Living Research Map's workbench request and selection lifetime review.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Add reusable camera tracking and selection controls, including semantic-aware viewport picking.

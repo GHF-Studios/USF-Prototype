@@ -404,6 +404,13 @@ pub(super) fn resolve_builtin_with_camera(
                 let sampled = state
                     .sample_field_batch(field_id, scale, FieldSampleContext { chart }, &addresses)
                     .map_err(|error| error.to_string())?;
+                if sampled.len() != locations.len() {
+                    return Err(format!(
+                        "Field `{field_id}` returned {} samples for {} requested addresses.",
+                        sampled.len(),
+                        locations.len()
+                    ));
+                }
                 let projection = anchored_projection.unwrap_or_else(|| {
                     scale_projection(
                         snapshot,

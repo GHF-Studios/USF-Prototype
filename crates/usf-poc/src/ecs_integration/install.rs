@@ -42,13 +42,7 @@ pub(crate) fn install(
     let gravity_scales = definition.gravity_scale_domains().collect::<Vec<_>>();
     if gravity_scales.is_empty() {
         world.insert_resource(seed);
-        if let Some(geometry) = &definition.content().geometry {
-            crate::runtime::cube_runtime::host_install::install(
-                world,
-                geometry,
-                &definition.content().scale_domains,
-            );
-        }
+        install_geometry(world, definition);
         return Ok(());
     }
     let procedures_by_scale = gravity_scales
@@ -189,6 +183,11 @@ pub(crate) fn install(
             AcceptedSemanticState::new(definition.initial_semantic_state_at(scale)),
         ));
     }
+    install_geometry(world, definition);
+    Ok(())
+}
+
+fn install_geometry(world: &mut WorldMut<'_>, definition: &PocUniverseDefinition) {
     if let Some(geometry) = &definition.content().geometry {
         crate::runtime::cube_runtime::host_install::install(
             world,
@@ -196,5 +195,4 @@ pub(crate) fn install(
             &definition.content().scale_domains,
         );
     }
-    Ok(())
 }

@@ -88,10 +88,6 @@ impl PocUniverseState {
             .expect("geometry runtime exists only when geometry content is authored")
     }
 
-    fn selected_cube_scale(&self, context: &ObservationContext) -> Option<PocScale> {
-        self.selected_scale(context)
-    }
-
     fn selected_cube_scales(&self, context: &ObservationContext) -> Vec<PocScale> {
         match &context.scale {
             ScaleSelection::All => {
@@ -124,7 +120,7 @@ impl PocUniverseState {
                     .collect()
             }
             ScaleSelection::Default | ScaleSelection::Specific(_) => {
-                self.selected_cube_scale(context).into_iter().collect()
+                self.selected_scale(context).into_iter().collect()
             }
         }
     }

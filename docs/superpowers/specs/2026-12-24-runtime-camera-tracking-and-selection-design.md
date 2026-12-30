@@ -1,5 +1,12 @@
 # Runtime Camera Tracking and Selection
 
+> **Status:** Historical design note. The current branch mirrors active focus
+> through `ObservationContext` while retaining page-local selection memory;
+> the “selection stays out of ObservationContext” constraint below no longer
+> describes the implementation. See `docs/usf-todo.md` §6 and the Living
+> Research Map's workbench request and selection lifetime review for current
+> behavior and the unresolved realization-focus scope.
+
 ## Intent
 
 Make viewport camera behavior and selection consistent across runtime-workbench tabs. A selected Phenomenon or Semantic State can be tracked while its live spatial extent changes, and viewport picking should select the domain item shown by the active tab.
