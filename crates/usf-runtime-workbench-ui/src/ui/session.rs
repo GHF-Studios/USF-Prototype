@@ -8,15 +8,29 @@ use std::sync::Arc;
 pub struct WorkbenchSession {
     state: Box<dyn RuntimeAccess>,
     context: ObservationContext,
-    last_error: Option<String>,
+    last_error: Option<SessionError>,
     state_revision: u64,
     cached_observation: Option<CachedObservation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SessionError {
+    Operation(String),
+    ViewService(String),
+}
+
+impl SessionError {
+    fn message(&self) -> &str {
+        match self {
+            Self::Operation(message) | Self::ViewService(message) => message,
+        }
+    }
 }
 
 struct CachedObservation {
     state_revision: u64,
     context: ObservationContext,
-    last_error: Option<String>,
+    last_error: Option<SessionError>,
     snapshot: Arc<UniverseSnapshot>,
 }
 
@@ -54,7 +68,7 @@ impl WorkbenchSession {
 
         let mut snapshot = self.state.observe(&self.context);
         if let Some(error) = &self.last_error {
-            snapshot.status = error.clone();
+            snapshot.status = error.message().to_owned();
         }
         let snapshot = Arc::new(snapshot);
         self.cached_observation = Some(CachedObservation {
@@ -71,9 +85,15 @@ impl WorkbenchSession {
     /// content while fulfilling demand.
     pub fn service_view_demand(&mut self) {
         match self.state.service_view(&self.context) {
-            Ok(true) => self.state_revision = self.state_revision.wrapping_add(1),
-            Ok(false) => {}
-            Err(error) => self.last_error = Some(error.to_string()),
+            Ok(changed) => {
+                if changed {
+                    self.state_revision = self.state_revision.wrapping_add(1);
+                }
+                if matches!(&self.last_error, Some(SessionError::ViewService(_))) {
+                    self.last_error = None;
+                }
+            }
+            Err(error) => self.last_error = Some(SessionError::ViewService(error.to_string())),
         }
     }
 
@@ -90,7 +110,11 @@ impl WorkbenchSession {
     }
 
     pub fn step(&mut self) {
-        self.last_error = self.state.step().err().map(|error| error.to_string());
+        self.last_error = self
+            .state
+            .step()
+            .err()
+            .map(|error| SessionError::Operation(error.to_string()));
         self.state_revision = self.state_revision.wrapping_add(1);
     }
 
@@ -114,7 +138,7 @@ impl WorkbenchSession {
             }
             Err(error) => {
                 let message = error.to_string();
-                self.last_error = Some(message.clone());
+                self.last_error = Some(SessionError::Operation(message.clone()));
                 Err(message)
             }
         }
