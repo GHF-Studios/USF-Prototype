@@ -1,7 +1,7 @@
 //! Observer navigation through content-authored coordinate-chart mappings.
 use crate::runtime::UniverseSnapshot;
-use crate::ui::chart_transform::{apply_linear, inverse_linear, ChartTransform};
-use crate::ui::viewport::{camera_basis, ViewMode, ViewState};
+use crate::ui::chart_transform::{ChartTransform, apply_linear, inverse_linear};
+use crate::ui::viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians};
 use usf_core::phenomenon::SpatialChartId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -75,6 +75,7 @@ pub fn step(
     view: &mut ViewState,
     snapshot: &UniverseSnapshot,
     toward_finer: bool,
+    aspect: f32,
 ) -> Option<String> {
     let anchor = view.chart_anchor?;
     let current_scale = chart_scale(snapshot, anchor)?;
@@ -86,7 +87,7 @@ pub fn step(
             ViewMode::Yz => [1.0, 0.0, 0.0],
             ViewMode::Perspective => camera_basis(view).2,
         };
-        let mapping = snapshot
+        let (mapping, distance) = snapshot
             .spatial_chart_mappings
             .iter()
             .filter(|mapping| mapping.target == anchor)
@@ -103,10 +104,22 @@ pub fn step(
                 left_distance
                     .total_cmp(right_distance)
                     .then_with(|| left.source.cmp(&right.source))
-            })
-            .map(|(mapping, _)| mapping)?;
+            })?;
         let transform = ChartTransform::from_chart_mapping(mapping)?;
-        apply_view_transform(view, transform.inverse()?)?;
+        let hit_in_parent =
+            std::array::from_fn(|axis| view.position[axis] + ray_direction[axis] * distance);
+        let inverse = transform.inverse()?;
+        let hit_in_child = inverse.point(hit_in_parent);
+        let child_center = inverse.point(mapping.source_region_center?);
+        let child_half_extent = child_aperture_half_extent(mapping)?;
+        rebase_view(
+            view,
+            inverse,
+            hit_in_child,
+            child_center,
+            child_half_extent,
+            aspect,
+        )?;
         view.chart_anchor = Some(mapping.source);
         chart_scale(snapshot, mapping.source)
     } else {
@@ -117,7 +130,17 @@ pub fn step(
                     .is_some_and(|scale| scale > current_scale_number)
         })?;
         let transform = ChartTransform::from_chart_mapping(mapping)?;
-        apply_view_transform(view, transform)?;
+        let parent_focus = transform.point(view.focus_point);
+        let parent_center = mapping.source_region_center?;
+        let parent_half_extent = parent_aperture_half_extent(mapping)?;
+        rebase_view(
+            view,
+            transform,
+            parent_focus,
+            parent_center,
+            parent_half_extent,
+            aspect,
+        )?;
         view.chart_anchor = Some(mapping.target);
         chart_scale(snapshot, mapping.target)
     }
@@ -200,7 +223,7 @@ fn region_ray_distance(
     let inverse = inverse_linear(basis)?;
     let local_origin = apply_linear(inverse, subtract(origin, center));
     let local_direction = apply_linear(inverse, direction);
-    let mut entry = 0.0_f64;
+    let mut entry = f64::NEG_INFINITY;
     let mut exit = f64::INFINITY;
     for axis in 0..3 {
         if local_direction[axis].abs() <= f64::EPSILON {
@@ -217,7 +240,47 @@ fn region_ray_distance(
             return None;
         }
     }
-    (exit >= 0.0).then_some(entry.max(0.0))
+    if exit < 0.0 {
+        return None;
+    }
+    // When the observer is already inside an aperture, use its forward exit
+    // boundary. A zero-distance “hit” would leave the next chart anchored at
+    // the camera position instead of the visible nested region.
+    let starts_inside = (0..3).all(|axis| local_origin[axis].abs() < half[axis]);
+    Some(if starts_inside { exit } else { entry.max(0.0) })
+}
+
+fn child_aperture_half_extent(mapping: &SpatialChartMappingSnapshot) -> Option<[f64; 3]> {
+    let half = mapping.source_region_half_extent?;
+    let units = mapping.source_units_in_target;
+    if half.iter().any(|value| !value.is_finite())
+        || half.iter().any(|extent| *extent <= 0.0)
+        || !units.is_finite()
+        || units <= 0.0
+    {
+        return None;
+    }
+    let half = half.map(|extent| extent / units);
+    half.iter()
+        .all(|extent| extent.is_finite() && *extent > 0.0)
+        .then_some(half)
+}
+
+fn parent_aperture_half_extent(mapping: &SpatialChartMappingSnapshot) -> Option<[f64; 3]> {
+    let half = mapping.source_region_half_extent?;
+    let basis = mapping.source_basis_in_target?;
+    if half
+        .iter()
+        .any(|extent| !extent.is_finite() || *extent <= 0.0)
+        || basis.iter().flatten().any(|value| !value.is_finite())
+    {
+        return None;
+    }
+    Some(std::array::from_fn(|row| {
+        (0..3)
+            .map(|column| basis[row][column].abs() * half[column])
+            .sum()
+    }))
 }
 
 pub(crate) fn parse_scale_label(label: &str) -> Option<i32> {
@@ -228,10 +291,88 @@ fn squared_distance(left: [f64; 3], right: [f64; 3]) -> f64 {
     (0..3).map(|axis| (left[axis] - right[axis]).powi(2)).sum()
 }
 
+/// Keep observer intent local to the aperture being entered. The affine chart
+/// mapping converts orientation, while the aperture hit stays the focus and
+/// its local bounds determine a finite camera frame.
+fn rebase_view(
+    view: &mut ViewState,
+    transform: ChartTransform,
+    focus: [f64; 3],
+    extent_center: [f64; 3],
+    half_extent: [f64; 3],
+    aspect: f32,
+) -> Option<()> {
+    if focus
+        .iter()
+        .chain(extent_center.iter())
+        .chain(half_extent.iter())
+        .any(|value| !value.is_finite())
+        || half_extent.iter().any(|extent| *extent <= 0.0)
+    {
+        return None;
+    }
+    let mut candidate = view.clone();
+    map_view_orientation(&mut candidate, transform)?;
+    let aspect = if aspect.is_finite() {
+        f64::from(aspect).clamp(0.01, 100.0)
+    } else {
+        1.0
+    };
+    let framed_half_extent =
+        std::array::from_fn(|axis| half_extent[axis] + (focus[axis] - extent_center[axis]).abs());
+    let (half_width, half_height) = match candidate.mode {
+        ViewMode::Xy => (framed_half_extent[0], framed_half_extent[1]),
+        ViewMode::Xz => (framed_half_extent[0], framed_half_extent[2]),
+        ViewMode::Yz => (framed_half_extent[1], framed_half_extent[2]),
+        ViewMode::Perspective => (0.0, 0.0),
+    };
+    match candidate.mode {
+        ViewMode::Perspective => {
+            let vertical_half_fov = vertical_fov_radians(&candidate) * 0.5;
+            let horizontal_half_fov = (vertical_half_fov.tan() * aspect).atan();
+            let limiting_half_fov = vertical_half_fov.min(horizontal_half_fov);
+            let radius = length(framed_half_extent);
+            let distance = (radius * 1.15 / limiting_half_fov.sin()).clamp(0.05, 1.0e6);
+            let (_, _, forward) = camera_basis(&candidate);
+            candidate.focus_point = focus;
+            candidate.boom_length = distance;
+            candidate.position = std::array::from_fn(|axis| focus[axis] - forward[axis] * distance);
+        }
+        ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+            candidate.position = focus;
+            candidate.focus_point = focus;
+            candidate.range = (half_height.max(half_width / aspect) * 1.2).clamp(0.05, 1.0e6);
+        }
+    }
+    if candidate
+        .position
+        .iter()
+        .chain(candidate.focus_point.iter())
+        .chain([candidate.boom_length, candidate.range].iter())
+        .any(|value| !value.is_finite())
+    {
+        return None;
+    }
+    *view = candidate;
+    Some(())
+}
+
+fn map_view_orientation(view: &mut ViewState, transform: ChartTransform) -> Option<()> {
+    let (_, up, forward) = camera_basis(view);
+    let forward = normalize(apply_linear(transform.linear, forward))?;
+    let mapped_up = normalize(apply_linear(transform.linear, up))?;
+    view.yaw = (-forward[1]).atan2(-forward[0]);
+    view.pitch = (-forward[2]).asin().clamp(-1.55, 1.55);
+    view.roll = 0.0;
+    let (right, up, _) = camera_basis(view);
+    view.roll = (-dot(mapped_up, right)).atan2(dot(mapped_up, up));
+    Some(())
+}
+
 /// Apply the same chart transform to position and the full camera frame.
 /// Yaw and pitch determine heading; roll preserves the mapped up direction.
 pub(crate) fn apply_view_transform(view: &mut ViewState, transform: ChartTransform) -> Option<()> {
-    let (_, up, forward) = camera_basis(view);
+    let (_, up, _) = camera_basis(view);
     let position = transform.point(view.position);
     let focus_point = transform.point(view.focus_point);
     if position
@@ -241,7 +382,6 @@ pub(crate) fn apply_view_transform(view: &mut ViewState, transform: ChartTransfo
     {
         return None;
     }
-    let forward = normalize(apply_linear(transform.linear, forward))?;
     let mapped_up = apply_linear(transform.linear, up);
     let scale = length(mapped_up);
     if !scale.is_finite() || scale <= f64::EPSILON {
@@ -249,12 +389,7 @@ pub(crate) fn apply_view_transform(view: &mut ViewState, transform: ChartTransfo
     }
     view.position = position;
     view.focus_point = focus_point;
-    view.yaw = (-forward[1]).atan2(-forward[0]);
-    view.pitch = (-forward[2]).asin().clamp(-1.55, 1.55);
-    view.roll = 0.0;
-    let (right, up, _) = camera_basis(view);
-    let mapped_up = normalize(mapped_up)?;
-    view.roll = (-dot(mapped_up, right)).atan2(dot(mapped_up, up));
+    map_view_orientation(view, transform)?;
     if view.mode == ViewMode::Perspective {
         view.boom_length = length(subtract(view.position, view.focus_point)).max(0.01);
     } else {

@@ -80,7 +80,8 @@ pub fn handle_wheel_zoom(
     if !scroll_y.is_finite() {
         return;
     }
-    advance_composite_detail(view, snapshot, f64::from(scroll_y));
+    let aspect = response.rect.width() / response.rect.height().max(1.0);
+    advance_composite_detail(view, snapshot, f64::from(scroll_y), aspect);
     if scroll_y == 0.0 {
         return;
     }
@@ -98,7 +99,12 @@ pub fn handle_wheel_zoom(
     }
 }
 
-fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, scroll: f64) {
+fn advance_composite_detail(
+    view: &mut ViewState,
+    snapshot: &UniverseSnapshot,
+    scroll: f64,
+    aspect: f32,
+) {
     const SCALE_SCROLL_STEP: f64 = 80.0;
     if !view.observed_scale.is_all() || snapshot.scales.is_empty() {
         view.composite_scale_scroll = 0.0;
@@ -118,7 +124,8 @@ fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, s
     view.composite_scale_scroll += scroll;
     while view.composite_scale_scroll.abs() >= SCALE_SCROLL_STEP {
         let toward_finer = view.composite_scale_scroll > 0.0;
-        let Some(active_scale) = crate::ui::scale_navigation::step(view, snapshot, toward_finer)
+        let Some(active_scale) =
+            crate::ui::scale_navigation::step(view, snapshot, toward_finer, aspect)
         else {
             // A prior step can change the anchor before the POC has serviced
             // that chart's next aperture. Preserve remaining wheel movement;

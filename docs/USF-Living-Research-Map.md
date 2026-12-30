@@ -3416,8 +3416,15 @@ orthographic range. `ViewDemand` then publishes that transformed pose directly
 to residency culling. Across 70 steps, the local camera offset can grow by
 `10^70`; clipping limits would only mask the violation. Keep the exact mapping
 for geometry, and define a separate bounded observer rebase around the entered
-aperture. The remaining semantic choice is reverse traversal: restore the
-pre-entry parent pose or return to the aperture boundary. The owner-facing
-checklist now records both the root cause and choice; interactive validation
-must still cover repeated forward/reverse traversal, aperture edges, and demand
-matching the visible patches.
+aperture. The source now uses the forward ray intersection (or forward exit
+boundary when already inside), reframes the corresponding aperture in the
+destination chart, and maps the current focus back to the parent on reverse.
+This chooses aperture-relative semantic zoom; it does not preserve physical
+camera distance or history. Orthographic framing follows the active plane and
+viewport aspect, and a candidate pose is validated before it is committed.
+Interactive validation must still cover repeated forward/reverse traversal,
+aperture edges, and demand matching the visible patches. The orthographic XY,
+XZ, and YZ projections remain fixed to chart world axes rather than following
+an authored chart basis; a rotated aperture can therefore become edge-on in a
+2D mode. That projection contract remains open and does not invalidate the
+perspective rebase path.

@@ -103,7 +103,7 @@
 - [x] Remove dead generation code and obsolete relation/recipe modules rather than preserving them as alternate implementations.
 - [x] Workspace `cargo check` passes after the module-path cleanup; no tests were added or run.
 
-### Task 4: Preserve camera pose while traversing the chart chain
+### Task 4: Rebase camera intent at each entered aperture
 
 **Files:**
 - Modify: `crates/usf-runtime-workbench-ui/src/ui/scale_navigation.rs`
@@ -112,12 +112,13 @@
 
 **Interfaces:**
 - Consumes: a current chart-local camera pose and an authored adjacent chunk mapping.
-- Produces: the same observer pose transformed into the adjacent local chart, with orientation and normalized distance preserved; reverse traversal applies the inverse mapping.
+- Produces: an aperture-relative observer pose in the adjacent local chart. Fineward entry uses the forward ray/aperture hit (or the forward exit boundary when already inside), maps orientation, and frames the bounded aperture; reverse traversal maps the current focus into the parent chart and frames the corresponding parent aperture. This is semantic zoom, not preservation of physical camera distance.
 
-- [ ] Remove automatic `focus_extent` recentering from each successful scale transition. Keep explicit user framing commands as separate behavior.
-- [ ] Preserve the camera position, look direction, and boom/range under forward and reverse chart conversion, subject only to finite/range validation.
+- [x] Remove whole-rig affine scaling from each successful scale transition. Keep explicit user framing commands as separate behavior.
+- [x] Preserve the mapped look direction while rebasing focus and framing to the entered aperture in each local chart.
+- [ ] Traverse and return across all 70 transitions interactively; confirm the local observer, view demand, and visible aperture remain bounded and stable.
 - [ ] Keep view floor and anchor consistent with the selected chunk path; make a missing child mapping request finer detail without changing canonical state.
-- [ ] Run `cargo check -p usf-runtime-workbench-ui` and record the result.
+- [x] `cargo check --locked --workspace -j 2` passed after the rebase change.
 
 ### Task 5: Present nested face patches through the existing compositor
 
