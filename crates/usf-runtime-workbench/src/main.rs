@@ -2,10 +2,9 @@ use usf_poc::usf_content::scenarios::PocScenario;
 use usf_runtime_workbench_ui::ui::{self, WorkbenchScenario};
 
 fn main() {
-    // Launch into the first scenario that demonstrates actual scale
-    // composition. The compact two-mass case remains available from the
-    // scenario menu as the smallest reference scene.
-    let initial_scenario = PocScenario::NestedEarthMoon;
+    // The branch's acceptance scene is one cube across the full declared
+    // scale range. Keep other POC scenarios available from the scenario menu.
+    let initial_scenario = PocScenario::CosmicCube;
     let state = initial_scenario.runtime(42);
     let scenarios = PocScenario::ALL
         .iter()
