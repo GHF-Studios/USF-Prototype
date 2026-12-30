@@ -1,0 +1,27 @@
+# Math and Geometry Boundary
+
+## Goal
+
+Establish one coherent reusable math surface in the POC source tree, with geometry as a first-class submodule, and keep shape-authored geometry content small and easy to find.
+
+## Current problem
+
+Geometry has no stable owner. `src/math.rs` contains a small Vec3 with crate-private operations; `src/geometry.rs` is a grab bag with a standalone hyperbolic model and `#[path]` imports of content files. `CubePartition.geometry.rs` and `CubeSurfacePartition.geometry.rs` put shape-specific subdivision and mesh operations in `usf-content`. The Box Field owns both spatial occupancy and mesh extraction, and the Cube Phenomenon calls into that Field to obtain its mesh. The runtime then owns frustum filtering and residency. These are separate responsibilities currently connected through the wrong owners.
+
+## Design
+
+- `usf-poc/src/math/` is the reusable mathematical API surface. `math::geometry` owns reusable geometric value types, algorithms, mesh data, shape primitives, and spatial partition operations. Hyperbolic geometry is a model under this math/geometry namespace rather than a sibling catch-all.
+- `usf-poc/usf-content/geometry/` owns authored shape definitions such as `Cube.geometry.rs` and `Sphere.geometry.rs`. These files describe local shape data and compose the math API; they do not implement general tessellation, chart mapping, or partition algorithms.
+- Fields remain Field content. A Field may use a geometric shape/procedure to answer its own queries, but it does not own general mesh or shape algorithms.
+- Phenomena remain Phenomenon content. A Phenomenon manifestation consumes geometry data and reusable geometry operations without depending on a Field implementation to obtain a mesh.
+- POC runtime keeps view-demand policy, frustum selection, chart allocation, and residency lifecycle. It consumes shape partition candidates from math/geometry and does not define the shape or its subdivision mathematics.
+- The workbench keeps projection and drawing. The geometry API returns mathematical geometry; it does not know about egui, wgpu, camera UI, or rendering policy.
+- No new crate or broad shape framework is introduced in this pass. Shared APIs are introduced only where the current cube, box-field, and sphere-mass use cases demonstrate reuse.
+
+## Scope
+
+Move/restructure current geometry and math ownership, remove Field-to-mesh coupling, and keep behavior stable. Add the simplest useful Cube and Sphere shape content using shared primitives; do not broaden USF Core or change physical-domain semantics. Update the living research map and checklist to record the boundary and any remaining gaps.
+
+## Not goals
+
+This does not solve general multiscale geometry, crack-free aperture rendering, arbitrary manifold composition, full physical spacetime geometry, or workbench rendering architecture. Those remain separate questions.
