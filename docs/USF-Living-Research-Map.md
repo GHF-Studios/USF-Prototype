@@ -1,6 +1,6 @@
 # Spacetime Engine / USF — Living Research Map
 
-Checkpoint 10 research inventory · implementation addendum 23 December 2026
+Checkpoint 10 research inventory · living implementation addenda through 30 December 2026
 
 ## Composite zoom can reach the next finer chart — source correction, 30 December 2026
 
@@ -36,7 +36,7 @@ These are ownership and duplication corrections only. They do not prove generic 
 
 The concrete `RuntimeAccess` implementation is now a child module of `PocUniverseState` at `runtime/poc_universe_state/access.rs`. This puts the implementation that exchanges observations, Field samples, and commands beside the private state it operates on, without adding forwarding methods to the host or exposing its `App`/World. The POC and authored content use the `usf_app`/`usf_ecs` surfaces; the current `usf-poc` manifest has no direct `bevy_*` dependency. The 26 December note below records an earlier integration stage and should be read as historical evidence, not the current dependency boundary.
 
-One remaining module-direction smell is visible in geometry installation: `ecs_integration/install.rs` calls a wrapper in `runtime.rs`, which reaches back into the nested `PocUniverseState` geometry module to write ECS resources and entities. The code is small, but the path crosses ownership boundaries twice. A real cleanup should give initial geometry materialization one clear owner while preserving the geometry runtime's private topology and realization preparation; replacing the wrapper with another forwarding function would not solve it. This is now tracked in the POC checklist rather than changed speculatively.
+One remaining module-direction smell is visible in geometry installation: `ecs_integration/install.rs` calls a re-exported module through `runtime.rs`, which reaches back into the nested `PocUniverseState::cube_runtime` module to write ECS resources and entities. The code is small, but the path crosses ownership boundaries twice. A real cleanup should give initial geometry materialization one clear owner while preserving the geometry runtime's private topology and realization preparation; replacing the re-export with another forwarding function would not solve it. This is now tracked in the POC checklist rather than changed speculatively.
 
 A Core contract review found that `ViewDemand::is_valid` checks finite plane coefficients and nonzero normals only; it does not prove a bounded, inward-facing frustum. The API docs now state that limit rather than implying geometric validation, and the normal check accepts every finite nonzero component including subnormal values. `SpatialChartMappingSnapshot` has optional region and basis data; absence means the mapping does not supply that information, never an identity transform. The Field trait exposes sampling and typed procedures as peer access paths, while their correspondence, approximation, and update timing remain content-defined. These are contract clarifications, not stronger geometric runtime validation.
 
@@ -3226,11 +3226,13 @@ The depth surface path now separates CPU chart/frustum preparation from GPU pack
 
 The POC's cube-specific host implementation is now `runtime/cube.rs` with helpers in `runtime/cube/`, and internal references name that module `cube_runtime`. The root `src/geometry.rs` remains the separate H³ math experiment. This removes two unrelated responsibilities sharing the generic `geometry` path/name; it does not decide whether the H³ experiment belongs in this crate, and it does not change runtime behavior.
 
+The Phenomena page's pure hierarchy-row projection and association diagnostics now live in a page-private `phenomena/hierarchy.rs`; the page retains user interaction and rendering. This removes a sizeable data-projection block from the page without turning it into a generic hierarchy framework or changing the displayed association semantics.
+
 Temporary Field All-scale and Phenomenon multi-selection projections now pass a layer slice to the shared canvas while retaining the page's persisted camera/view. They no longer clone the entire `ViewState` just to alter ephemeral layer requests, and the temporary layer set is not written back to the user's composition.
 
 All-scales status now distinguishes declared scale domains from scales with observed canonical content. Resident cube patches contribute geometry/chart data only; they do not become Field, Semantic State, or Phenomenon observations. The one-cube proof is still a static S+35 root plus view-resident surface refinement, not 71 populated scales, a fractal world, or a general chunk loader. The cube's time mapping is identity; temporal behavior remains a separate scenario.
 
-The status count now ignores empty Field slots and includes scales only when the snapshot has Field entries or procedures, Semantic States, or Phenomena. Cube patch residency remains presentation data and therefore does not make a scale count as populated simulation content. Internal cube residency now retains `PocScale` for parent traversal, Field sampling, and scale filtering, and selects the next child from the authored parent edge rather than decrementing a label. String labels are emitted only when building Core observation DTOs.
+The status count now ignores empty Field slots and includes scales only when the snapshot has Field entries or procedures, Semantic States, or Phenomena. Cube patch residency remains presentation data and therefore does not make a scale count as populated simulation content. Internal cube residency now retains `PocScale` for parent traversal, Field sampling, and scale filtering, and selects the next child from the authored parent edge rather than decrementing a label. Scale labels remain part of Core observation and view-demand exchange, and are still parsed at some POC chart and Field boundaries; resident parent/child traversal itself uses typed `PocScale`.
 
 ## Residency and observation boundary review — 30 December 2026
 
