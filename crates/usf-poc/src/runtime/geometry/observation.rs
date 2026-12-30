@@ -231,14 +231,17 @@ fn observation_projection(
     state_snapshots.sort_by_key(|item| item.realization_id);
     let field_snapshots = selected_scales
         .iter()
-        .map(|scale| FieldSnapshot {
-            id: BoxField::DEFINITION_ID.into(),
-            scale: scale.label().to_string(),
-            name: "Box geometry".into(),
-            representation: "Analytical box procedures".into(),
-            address_type: "[f64; 3]".into(),
-            value_type: "bool".into(),
-            entries: Vec::new(),
+        .map(|scale| {
+            let definition = BoxField::definition();
+            FieldSnapshot {
+                id: definition.id,
+                scale: scale.label().to_string(),
+                name: definition.name,
+                representation: definition.description,
+                address_type: definition.address_type,
+                value_type: definition.value_type,
+                entries: Vec::new(),
+            }
         })
         .collect();
     let contributions = selected_scales
