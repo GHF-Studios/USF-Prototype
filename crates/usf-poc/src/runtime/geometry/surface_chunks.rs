@@ -3,10 +3,10 @@ use crate::usf_content::kernels::cube_surface_partition::{
     CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
 };
 use usf_core::{
+    Kernel,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
-    Kernel,
 };
 
 /// View-only surface residency. These patches are not ECS Phenomena, Field
@@ -141,8 +141,11 @@ pub(crate) fn service_view(
         return Ok(false);
     }
 
-    if parent_scale <= finest_scale.label()
-        || scale_floor.is_some_and(|floor| parent_scale <= floor)
+    // Keep the next finer aperture resident while displaying the selected
+    // floor. Composite navigation needs that mapping before the user can step
+    // into the child chart; servicing remains view-only and does not tick the
+    // simulation.
+    if parent_scale <= finest_scale.label() || scale_floor.is_some_and(|floor| parent_scale < floor)
     {
         let next = CubeSurfaceResidency {
             patches: retained,

@@ -2,6 +2,23 @@
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
+## Composite zoom can reach the next finer chart — source correction, 30 December 2026
+
+The one-level view service previously stopped when the active chart equaled the
+displayed scale floor. Composite zoom needs the mapping to the next finer chart
+before it can enter that chart, so starting at S+35 left no S+34 mapping to
+follow. The POC now keeps one adjacent finer aperture/mapping ready below the
+displayed floor. It still services one level at a time, retains the active
+ancestor chain, and writes only the presentation-residency resource; no
+simulation schedule or tick cadence changes.
+
+This removes a source-level first-step dead end, not the acceptance gate. The
+full S+35→S-35 round trip, fine-scale geometry continuity, hidden ancestor
+geometry behavior in specific-scale views, and nested rendering remain to be
+confirmed interactively. Directly selecting a distant unresident scale is not
+implemented by this adjacent-navigation path. Workspace compilation passes;
+no tests were added or run.
+
 ## Content/runtime boundary cleanup (30 December 2026)
 
 The POC's gravity-scale authoring bucket now lives in `usf-content/Gravity.content.rs`, separate from the Universe composition definition. The Cube scenario composes its own `PocUniverseDefinition` from its authored scenario module; the scenario catalog only selects it. The runtime chart record is derived from accepted geometry, so it lives in runtime integration as `RuntimeCubeChart`, not in the authored geometry inventory as a definition. Transition construction now receives the specific scale-content bucket and its already-validated local epoch, not the whole Universe definition. Semantic State to Mass Field procedure projection has one named POC content mapping; this documents the existing synchronization path and does not settle more general Field/Semantic-State lifecycle or authority.
