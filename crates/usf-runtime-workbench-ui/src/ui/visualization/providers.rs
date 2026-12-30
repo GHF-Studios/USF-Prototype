@@ -302,15 +302,6 @@ impl ProviderRegistry {
         })
     }
 
-    pub fn provide(
-        &self,
-        snapshot: &UniverseSnapshot,
-        context: &ObservationContext,
-        request: &ProviderRequest,
-    ) -> Result<VisualizationData, String> {
-        self.provide_with_camera(snapshot, context, request, None, None)
-    }
-
     pub fn provide_with_camera(
         &self,
         snapshot: &UniverseSnapshot,
