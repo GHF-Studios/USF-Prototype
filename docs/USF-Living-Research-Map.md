@@ -2,6 +2,20 @@
 
 Checkpoint 10 research inventory · living implementation addenda through 30 December 2026
 
+## Typed Field capability versus runtime inspection exchange — 30 December 2026
+
+The Core `Field` contract permits a content-defined address type and backing
+procedure type; these are peers of `sample(address)` on one Field. The runtime
+workbench exchange currently accepts sampled addresses as `&[f64]` and projects
+procedures as `FieldProcedureSnapshot { id, value }` inside a flat vector. Those
+DTOs are practical for the current GUI, but cannot express every typed address
+or an arbitrary compositional procedure representation. This is a boundary
+between executable Field access and inspection data, not evidence that the
+underlying Field is stored as a flat list. The checklist now records the open
+question: keep the current DTOs intentionally limited, or add content-owned
+inspection projections for richer Fields without narrowing the Core contract.
+No API or behavior changed in this audit.
+
 ## Composite zoom can reach the next finer chart — source correction, 30 December 2026
 
 The one-level view service previously stopped when the active chart equaled the

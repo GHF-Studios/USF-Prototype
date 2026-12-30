@@ -209,6 +209,7 @@ The recursive cube/fractal variants were removed and are not current experiments
 ## 5. Core boundaries and integration
 
 - [ ] Keep `usf-core` independent of ECS/Bevy and focused on stable identity, the unified Field sampling/procedure contract, mechanism/value contracts, lifecycle, and necessary backend-neutral exchange.
+- [ ] Reconcile the typed Field contract with the runtime inspection exchange. `Field` permits any content-defined `Address` and `Procedures` type, while `RuntimeAccess::sample_field` accepts `&[f64]` and `FieldContributionSnapshot` is a flat display-value list. This is a useful workbench projection, but it cannot transport every valid Field address or expose a compositional procedure tree as-is. Decide whether those are deliberately separate inspection capabilities, and how typed content may provide an adequate observation without presenting the DTO as the Field's complete backing representation. Do not narrow the Core Field contract to fit the current GUI encoding by default.
 - [ ] Keep typed POC content, gravitational laws, orbital classification policy, scenario data, and cross-layer transition decisions out of Core.
 - [ ] Promote a new Core contract only when a concrete content scenario needs it and the contract clarifies a behavior/invariant used beyond one POC implementation.
 - [ ] Keep Bevy ECS/App scheduling and hosting in the USF ECS/App substrate; do not confuse the host runtime with the Universe's domain definition.
