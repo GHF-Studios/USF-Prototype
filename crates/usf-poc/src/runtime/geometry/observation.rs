@@ -276,17 +276,16 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         .get_resource::<CubeRuntimeTopology>()
         .expect("geometry content installs runtime topology");
     let (phenomena, geometry, fields, field_contributions, semantic_states) =
-        observation_projection(
-            state.app.world(),
-            &selected_scales,
-        );
+        observation_projection(state.app.world(), &selected_scales);
     let mut geometry = geometry;
     let mut resident_charts = Vec::new();
     let mut resident_mappings = Vec::new();
     if let Some(residency) = residency {
         for patch in &residency.patches {
             let selected = patch.chart.scale.parse::<i32>().is_ok_and(|patch_scale| {
-                selected_scales.iter().any(|scale| scale.label() == patch_scale)
+                selected_scales
+                    .iter()
+                    .any(|scale| scale.label() == patch_scale)
             });
             resident_charts.push(patch.chart.clone());
             resident_mappings.push(patch.mapping.clone());
@@ -295,7 +294,18 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
             }
         }
     }
-    let spatial_extent = aggregate_extent(&geometry);
+    let chart_ids = geometry
+        .iter()
+        .map(|mesh| mesh.chart_id)
+        .collect::<BTreeSet<_>>();
+    let extent_chart = context
+        .view_demand
+        .as_ref()
+        .and_then(|demand| demand.chart_anchor)
+        .filter(|chart| chart_ids.contains(&Some(*chart)))
+        .map(Some)
+        .or_else(|| (chart_ids.len() == 1).then(|| chart_ids.first().copied().unwrap_or(None)));
+    let spatial_extent = extent_chart.and_then(|chart| aggregate_extent(&geometry, chart));
     let scale_domains = &state.definition.content().scale_domains;
     let scales = scale_domains
         .iter()
@@ -356,7 +366,14 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     }
 }
 
-fn aggregate_extent(meshes: &[SpatialGeometrySnapshot]) -> Option<SpatialExtent> {
+fn aggregate_extent(
+    meshes: &[SpatialGeometrySnapshot],
+    chart_id: Option<usf_core::phenomenon::SpatialChartId>,
+) -> Option<SpatialExtent> {
+    let meshes = meshes
+        .iter()
+        .filter(|mesh| mesh.chart_id == chart_id)
+        .collect::<Vec<_>>();
     if meshes.is_empty() {
         return None;
     }

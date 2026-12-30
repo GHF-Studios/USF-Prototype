@@ -57,36 +57,12 @@ pub(super) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     gravity
         .spatial_chart_mappings
         .append(&mut geometry.spatial_chart_mappings);
-    gravity.spatial_extent = match (gravity.spatial_extent, geometry.spatial_extent) {
-        (Some(gravity), Some(geometry)) => Some(union_extents(gravity, geometry)),
-        (Some(extent), None) | (None, Some(extent)) => Some(extent),
-        (None, None) => None,
-    };
+    // Gravity values and geometry vertices use separate local charts. Until a
+    // snapshot carries an explicit common-frame extent, combining these values
+    // would invent a coordinate relationship that the content did not author.
+    gravity.spatial_extent = None;
     gravity.status = format!("{} · geometry", gravity.status);
     gravity
-}
-
-fn union_extents(left: SpatialExtent, right: SpatialExtent) -> SpatialExtent {
-    let delta = std::array::from_fn::<_, 3, _>(|axis| right.center[axis] - left.center[axis]);
-    let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
-    if left.radius >= distance + right.radius {
-        return left;
-    }
-    if right.radius >= distance + left.radius {
-        return right;
-    }
-    if distance == 0.0 {
-        return SpatialExtent {
-            center: left.center,
-            radius: left.radius.max(right.radius),
-        };
-    }
-    let radius = (distance + left.radius + right.radius) * 0.5;
-    let shift = (radius - left.radius) / distance;
-    SpatialExtent {
-        center: std::array::from_fn(|axis| left.center[axis] + delta[axis] * shift),
-        radius,
-    }
 }
 
 fn gravity_snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {

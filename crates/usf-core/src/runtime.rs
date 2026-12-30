@@ -2,9 +2,9 @@
 
 use crate::definition::DefinitionInventory;
 use crate::{
-    UniverseState,
     phenomenon::{PhenomenonId, RealizationId, SpatialChartId},
     semantic_state::SemanticStateId,
+    UniverseState,
 };
 
 /// A request for a content-defined view of the current Universe State.
@@ -235,7 +235,8 @@ pub struct UniverseSnapshot {
     pub scale_contexts: Vec<ScaleObservationContext>,
     /// The scale selected by this observation request, if any.
     pub selected_scale: Option<String>,
-    /// Bounds of the observed Universe context, if content can derive them.
+    /// Bounds in one coordinate chart, if content can derive them. A mixed
+    /// observation spanning unrelated local charts has no single extent.
     pub spatial_extent: Option<SpatialExtent>,
     pub fields: Vec<FieldSnapshot>,
     pub field_contributions: Vec<FieldContributionSnapshot>,

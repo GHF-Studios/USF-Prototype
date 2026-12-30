@@ -1,5 +1,5 @@
 use crate::runtime::{SpatialExtent, UniverseSnapshot};
-use crate::ui::chart_transform::{ChartTransform, apply_linear, multiply_linear};
+use crate::ui::chart_transform::{apply_linear, multiply_linear, ChartTransform};
 use crate::ui::visualization::{GeometryRenderMapping, GeometryViewProjection};
 use usf_core::{phenomenon::SpatialChartId, runtime::SpatialGeometrySnapshot};
 
@@ -305,14 +305,24 @@ pub(super) fn chart_region(
 }
 
 fn region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    let mut found = false;
-    for geometry in snapshot
+    let geometries = snapshot
         .spatial_geometry
         .iter()
         .filter(|geometry| geometry.scale == scale)
+        .collect::<Vec<_>>();
+    if geometries
+        .iter()
+        .map(|geometry| geometry.chart_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        > 1
     {
+        return None;
+    }
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    let mut found = false;
+    for geometry in geometries {
         for point in &geometry.vertices {
             for axis in 0..3 {
                 minimum[axis] = minimum[axis].min(point[axis]);
@@ -333,7 +343,9 @@ fn region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
 }
 
 pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialExtent> {
-    let (center, radius) = scale_region(snapshot, scale)?;
+    let (center, radius) = chart_for_scale(snapshot, None, scale)
+        .and_then(|chart| chart_region(snapshot, Some(chart)))
+        .or_else(|| scale_region(snapshot, scale))?;
     Some(SpatialExtent { center, radius })
 }
 
