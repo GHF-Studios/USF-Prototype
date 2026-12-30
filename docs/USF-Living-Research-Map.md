@@ -16,6 +16,19 @@ question: keep the current DTOs intentionally limited, or add content-owned
 inspection projections for richer Fields without narrowing the Core contract.
 No API or behavior changed in this audit.
 
+## Provider request surface cleanup — 30 December 2026
+
+The provider registry had an unused `provide` wrapper that supplied no camera
+or runtime state; every in-repository caller used the camera-aware API. The
+provider configuration module also offered a generic `default_request` for all
+provider IDs, while its only callers asked for the two Phenomenon providers
+and each other source already had its own choice function. Those wrappers and
+the unreachable branches are removed; the two Phenomenon choice functions now
+construct their request variants directly. Internal UI behavior is unchanged,
+and the redundant public helper surface is gone. Static formatting and the
+locked workspace compile pass; no tests were added or run. The separate
+selection/context authority question remains open and was not changed.
+
 ## Composite zoom can reach the next finer chart — source correction, 30 December 2026
 
 The one-level view service previously stopped when the active chart equaled the
