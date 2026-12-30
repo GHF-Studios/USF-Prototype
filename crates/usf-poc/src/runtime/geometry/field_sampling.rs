@@ -74,10 +74,10 @@ pub(super) fn parse_scale(
         .geometry
         .as_ref()
         .ok_or_else(|| RuntimeError("geometry content is not authored".into()))?;
-    if scale.label() < geometry.generation.generation_floor.label() {
+    if scale.label() < geometry.finest_scale.label() {
         return Err(RuntimeError(format!(
-            "scale `{label}` is finer than the configured current-scale floor {}",
-            geometry.generation.generation_floor.label()
+            "scale `{label}` is finer than the cube content's declared floor {}",
+            geometry.finest_scale.label()
         )));
     }
     definition

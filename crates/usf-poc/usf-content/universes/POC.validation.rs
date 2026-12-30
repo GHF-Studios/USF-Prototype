@@ -96,15 +96,8 @@ pub(super) fn validate_initial_configuration(content: &PocContent) -> Result<(),
         geometry
             .validate(&content.scale_domains)
             .map_err(PocUniverseError::InvalidGeometry)?;
-        for id in geometry
-            .realizations
-            .iter()
-            .map(|realization| realization.phenomenon)
-            .collect::<BTreeSet<_>>()
-        {
-            if !phenomenon_ids.insert(id) {
-                return Err(PocUniverseError::DuplicatePhenomenonId(id));
-            }
+        if !phenomenon_ids.insert(geometry.root.phenomenon) {
+            return Err(PocUniverseError::DuplicatePhenomenonId(geometry.root.phenomenon));
         }
     }
     for domain in &content.scale_domains {

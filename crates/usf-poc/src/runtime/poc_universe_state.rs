@@ -248,8 +248,7 @@ fn next_phenomenon_id(definition: &PocUniverseDefinition) -> u64 {
         .content()
         .geometry
         .iter()
-        .flat_map(|geometry| &geometry.realizations)
-        .map(|realization| realization.phenomenon.get())
+        .map(|geometry| geometry.root.phenomenon.get())
         .max()
         .unwrap_or(0);
     gravity_max.max(geometry_max).saturating_add(1)
@@ -262,7 +261,7 @@ impl RuntimeAccess for PocUniverseState {
 
     fn service_view(&mut self, context: &ObservationContext) -> Result<bool, RuntimeError> {
         if self.definition.content().geometry.is_some() {
-            geometry_runtime::generation::service_view(self, context)
+            geometry_runtime::surface_chunks::service_view(self, context)
         } else {
             Ok(false)
         }

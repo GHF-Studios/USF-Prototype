@@ -1,0 +1,182 @@
+use super::*;
+use crate::usf_content::kernels::cube_surface_partition::{
+    CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
+};
+use usf_core::{
+    runtime::{SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot},
+    Kernel,
+};
+
+/// View-only surface residency. These patches are not ECS Phenomena, Field
+/// procedures, semantic state, or canonical world-generation results.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CubeSurfaceResidency {
+    pub(crate) patches: Vec<ResidentSurfacePatch>,
+    next_chart_id: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ResidentSurfacePatch {
+    address: CubeSurfaceAddress,
+    pub(crate) chart: SpatialChartSnapshot,
+    pub(crate) mapping: SpatialChartMappingSnapshot,
+    pub(crate) geometry: SpatialGeometrySnapshot,
+}
+
+pub(crate) fn service_view(
+    state: &mut PocUniverseState,
+    context: &ObservationContext,
+) -> Result<bool, RuntimeError> {
+    let Some(demand) = context.view_demand.as_ref() else {
+        return Ok(false);
+    };
+    if !demand.is_valid() {
+        return Ok(false);
+    }
+    let content = state.geometry_content().clone();
+    let root = content.root.clone();
+    let root_chart = root.procedure.chart_id;
+    let anchor = demand.chart_anchor.unwrap_or(root_chart);
+    let old = state
+        .app
+        .world()
+        .get_resource::<CubeSurfaceResidency>()
+        .cloned()
+        .unwrap_or_default();
+    let parent = if anchor == root_chart {
+        None
+    } else {
+        old.patches
+            .iter()
+            .find(|patch| patch.chart.id == anchor)
+            .cloned()
+    };
+    let parent_scale = parent
+        .as_ref()
+        .and_then(|patch| patch.chart.scale.parse::<i32>().ok())
+        .unwrap_or_else(|| {
+            if anchor == root_chart {
+                root.scale.label()
+            } else {
+                i32::MIN
+            }
+        });
+    if parent_scale <= content.finest_scale.label() || (parent.is_none() && anchor != root_chart) {
+        return Ok(false);
+    }
+
+    let child_scale = PocScale::new(parent_scale - 1);
+    let scale_unit = |scale: PocScale| {
+        state
+            .definition
+            .content()
+            .scale_domains
+            .iter()
+            .find(|domain| domain.scale == scale)
+            .map(|domain| domain.spacetime.spatial_unit)
+    };
+    let parent_unit = scale_unit(PocScale::new(parent_scale))
+        .ok_or_else(|| RuntimeError(format!("missing scale domain S{parent_scale}")))?;
+    let child_unit = scale_unit(child_scale)
+        .ok_or_else(|| RuntimeError(format!("missing scale domain S{}", child_scale.label())))?;
+    let child_units_in_parent = child_unit / parent_unit;
+    if !child_units_in_parent.is_finite() || child_units_in_parent <= 0.0 {
+        return Err(RuntimeError("invalid adjacent spatial unit ratio".into()));
+    }
+
+    let input = CubeSurfacePartitionInput {
+        parent: parent.as_ref().map(|patch| patch.address.clone()),
+        center: parent.as_ref().map_or(root.procedure.center, |_| [0.0; 3]),
+        half_extent: parent
+            .as_ref()
+            .map_or(root.procedure.half_extent, |_| [1.0; 3]),
+        child_units_in_parent,
+    };
+    let mut kernel = content.partition;
+    let candidates = kernel
+        .evaluate(&input)
+        .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
+        .into_iter()
+        .filter(|candidate| kernel.intersects(demand, candidate.region_in_parent))
+        .collect::<Vec<_>>();
+
+    let mut next = CubeSurfaceResidency {
+        patches: old
+            .patches
+            .iter()
+            .filter(|patch| {
+                parent
+                    .as_ref()
+                    .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
+            })
+            .cloned()
+            .collect(),
+        next_chart_id: old.next_chart_id.max(2),
+    };
+    let existing = old
+        .patches
+        .iter()
+        .map(|patch| (patch.address.clone(), patch.chart.id))
+        .collect::<BTreeMap<_, _>>();
+    let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh();
+    for candidate in candidates {
+        let chart = if let Some(chart) = existing.get(&candidate.address) {
+            *chart
+        } else {
+            let chart = SpatialChartId::new(next.next_chart_id);
+            next.next_chart_id = next
+                .next_chart_id
+                .checked_add(1)
+                .ok_or_else(|| RuntimeError("surface chart ID space exhausted".into()))?;
+            chart
+        };
+        next.patches.push(ResidentSurfacePatch {
+            address: candidate.address,
+            chart: SpatialChartSnapshot {
+                id: chart,
+                scale: child_scale.label().to_string(),
+                name: format!("Cube surface · S{}", child_scale.label()),
+                local_bounds: Some(SpatialChartBoundsSnapshot {
+                    center: [0.0; 3],
+                    half_extent: [1.0; 3],
+                }),
+            },
+            mapping: SpatialChartMappingSnapshot {
+                source: chart,
+                target: anchor,
+                source_units_in_target: candidate.source_units_in_target,
+                source_region_center: Some(candidate.region_in_parent.center_in_target),
+                source_region_half_extent: Some(candidate.region_in_parent.half_extent_in_target),
+                source_basis_in_target: Some(candidate.region_in_parent.basis_in_target),
+            },
+            geometry: SpatialGeometrySnapshot {
+                phenomenon_id: root.phenomenon,
+                realization_id: None,
+                chart_id: Some(chart),
+                scale: child_scale.label().to_string(),
+                name: format!("Cosmic cube surface · S{}", child_scale.label()),
+                vertices: vertices.clone(),
+                triangles: triangles.clone(),
+            },
+        });
+    }
+    next.patches.sort_by_key(|patch| patch.chart.id);
+    let changed = next.patches != old.patches;
+    if changed {
+        state.app.world_mut().insert_resource(next);
+    }
+    Ok(changed)
+}
+
+fn is_ancestor(ancestor: &CubeSurfaceAddress, child: &CubeSurfaceAddress) -> bool {
+    ancestor.face == child.face
+        && ancestor.tiles.len() <= child.tiles.len()
+        && child.tiles.starts_with(&ancestor.tiles)
+}
+
+pub(crate) fn clear(state: &mut PocUniverseState) {
+    state
+        .app
+        .world_mut()
+        .insert_resource(CubeSurfaceResidency::default());
+}

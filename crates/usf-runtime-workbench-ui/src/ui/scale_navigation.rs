@@ -1,7 +1,7 @@
 //! Observer navigation through content-authored coordinate-chart mappings.
 use crate::runtime::UniverseSnapshot;
-use crate::ui::chart_transform::{ChartTransform, apply_linear, inverse_linear};
-use crate::ui::viewport::{ViewMode, ViewState, camera_basis};
+use crate::ui::chart_transform::{apply_linear, inverse_linear, ChartTransform};
+use crate::ui::viewport::{camera_basis, ViewMode, ViewState};
 use usf_core::phenomenon::SpatialChartId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -69,7 +69,6 @@ pub fn step(
     view: &mut ViewState,
     snapshot: &UniverseSnapshot,
     toward_finer: bool,
-    aspect: f32,
 ) -> Option<String> {
     let anchor = view.composite_chart_anchor?;
     let current_scale = chart_scale(snapshot, anchor)?;
@@ -103,8 +102,6 @@ pub fn step(
         let transform = ChartTransform::from_chart_mapping(mapping)?;
         apply_view_transform(view, transform.inverse()?)?;
         view.composite_chart_anchor = Some(mapping.source);
-        let (center, radius) = chart_extent(snapshot, mapping.source).unwrap_or(([0.0; 3], 1.0));
-        view.focus_extent(center, radius, aspect.max(0.01));
         chart_scale(snapshot, mapping.source)
     } else {
         let mapping = snapshot.spatial_chart_mappings.iter().find(|mapping| {

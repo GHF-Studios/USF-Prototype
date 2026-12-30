@@ -166,146 +166,35 @@ universal policies imposed by USF Core or USF ECS.
   state. The POC therefore has authored Kernel values but not yet a general
   mechanism-composition/transition contract.
 - Core remains ECS-independent. POC uses `usf_ecs` and `usf_app`; the runtime
-  workbench does not author POC definitions or advance the physics tick, but
-  its view demand may request POC-owned materialization of accepted Phenomena,
-  Semantic State, Field procedures, relationships, and mappings. Observation
-  itself is read-only; view servicing is a separate state-changing request.
+  workbench does not author POC definitions or advance the physics tick. For
+  this geometry proof, view demand updates presentation residency only;
+  observation itself is read-only.
 
-## Geometry generation and presentation in the POC Universe
+## Current one-cube geometry proof
 
-- The POC has one `PocUniverseDefinition`, `PocUniverseState`, and Bevy `App`.
-  `PocContent.scale_domains` owns shared scale ancestry and spacetime mappings;
-  `PocContent.gravity_scale_relations` names gravity aggregate/detail mappings;
-  its optional `geometry: CubeContent` bucket owns cube realizations, geometry
-  relations, chart mappings, and recursive generation rules. Geometry-only
-  scales do not install gravity transition resources or gravity schedules.
-  This composition is closed and POC-specific: `PocContent` has concrete
-  gravity and geometry fields, and validation/runtime installation branch on
-  them. Adding another independent domain currently requires changing the
-  composition and its POC integration paths; the module layout alone does not
-  provide open-ended content registration.
-- A view demand supplies a local chart anchor and frustum planes. The POC host
-  maps those planes into each parent realization's chart; the authored
-  `CubeFaceGenerationKernel` first defines the complete six-face candidate set,
-  then its separate domain query decides which regions intersect that demand.
-  The host owns work budgeting, deterministic identity, and ECS materialization.
-  The frustum is input to a content mechanism, not a universal Core or
-  workbench generation rule. Materialization still changes accepted ECS state;
-  this does not establish view-independent recursive Field truth.
-- A non-composite observation resolves one POC scale for all authored content
-  buckets. The reported spatial extent encloses all participating content in
-  that scale's local chart; an All-scales observation does not merge extents
-  across distinct charts.
-- Computed Field sampling carries an optional spatial-chart identity. The
-  geometry Box Field requires an exact chart and only evaluates procedures in
-  that chart; equal local coordinates in other charts do not contribute.
-  Mass and Gravity Fields use scale-local coordinates that do not currently
-  require a separate chart identity.
-- A chart anchor identifies a declared spatial chart and need not identify a
-  physical realization. Chart definitions own optional local bounds, and chart
-  mappings own coordinate conversion independently of geometry. If a chart is
-  removed, workbench reconciliation must choose a surviving chart and reframe
-  before publishing another demand; it must not reinterpret stale planes in a
-  different chart. Composite chart anchors are only published for All scales.
-- Every generated realization is exactly one authored adjacent-scale step
-  below its parent and carries a mapping into that parent's local chart. In
-  Ordinary Fractal, S+35…S+1 currently provide chart/mapping ancestry above
-  the S0 generation root; they do not have pass-through Phenomenon, Field,
-  Semantic-State, or generation steps. Recursive generation proceeds from S0
-  toward finer scales. Chart ancestry is therefore present, but a top-down
-  pass-through world-generation chain is not yet demonstrated.
-- Canonical generated-world identity/history and view-specific service/cache
-  state are separate ECS resources. The former owns accepted generated paths,
-  suppression, and edits; the latter owns the visible-set projection, pending
-  view sweep, and scheduling cursor. View servicing does not advance the
-  simulation tick. Invalid demand is ignored without changing the last
-  accepted visible set. Once materialized,
-  Phenomena, Semantic State, Field procedures, relationships, and mappings are
-  accepted run-local POC state and remain present when they leave the view;
-  moving the camera cannot delete them. However, the current Field and
-  Semantic-State projections contain only branches already materialized by
-  prior view demand. An unvisited region is therefore not yet represented in
-  those ECS facts, and the total generation ceiling makes visitation order
-  affect which branches can materialize. The recursive Kernel defines a
-  deterministic recipe, but this is not yet a camera-history-independent
-  query over the complete procedural Field. Reset returns to the authored
-  initial definition; generated state is not persisted across reset or process
-  restart.
-- A repeated, identical view demand with unchanged POC generation and
-  presentation state is a no-op after its visible generation work settles.
-  Accepted edits and visible-set changes invalidate that no-op condition. This avoids rebuilding
-  the observation and rescanning a settled view on every repaint. The service
-  cache check precedes construction of its temporary ECS lookup index. When a
-  pass budget truncates visible work, round-robin scheduling gives later
-  expandable parents a turn on a subsequent service pass. A demand keeps
-  per-demand sweep progress until one complete expandable-inventory pass has
-  been considered; otherwise a no-op view larger than the budget could never
-  settle after the cursor wrapped.
-- Expandable parents are durable work inventory, not queue entries competing
-  with their child tasks for a fixed number of frontier slots. The content's
-  generated-realization limit bounds canonical generated realizations for the
-  run. Candidate
-  parent tasks are selected from the expandable inventory by a round-robin
-  cursor before view transformation and child planning; a new demand starts at
-  its nearest expandable chart ancestor so unrelated earlier IDs do not delay
-  the active view's direct refinement. The pass budget bounds parent tasks.
-  Per-demand progress records the number of unvisited inventory entries, so a
-  no-op view can settle after one complete sweep even when the inventory is
-  larger than one budget. Building the temporary ECS
-  index still scales with generated content. If the run's generation limit is
-  full, demanded children remain ungenerated and the limit does not free when
-  they leave view. The unchanged view may cache that no-op result because
-  accepted generation or visible-set changes invalidate the key.
-  A saturated unchanged view may be cached immediately because no remaining
-  run-local generation slot can admit children. Otherwise, an unchanged view is
-  cached only after its complete inventory sweep has been considered.
-- An explicit runtime removal of generated content removes that canonical
-  subtree and records a run-local suppression so the parent recipe does not
-  silently undo the user's command. Reset rebuilds generation state and clears
-  these runtime suppressions along with other run-local mutations. Seed-derived
-  IDs remain associated with their parent/scale/face path for the run; if
-  another path hashes to an issued identity, materialization fails instead of
-  silently reusing identity.
-- A geometry edit stages the final edited Box Field, mesh, and classified
-  Semantic State before publishing. Editing a parent invalidates its generated
-  descendants so the authored recipe can rebuild them from the new geometry;
-  the edit is rejected if a descendant has its own accepted runtime edit. This
-  is an explicit content mutation, distinct from leaving the viewport.
-- One parent expansion stages all admitted child procedures and rebuilds its
-  scale's Box Field once before publishing the matching Phenomena, realizations,
-  and accepted geometry Semantic States. Child relationships and chart mappings
-  are added in the same exclusive POC transition. Face-child placement is
-  relative to the parent's current local center so an accepted parent-center
-  edit does not regenerate its children around the chart origin. The authored
-  Kernel owns the placement and intersection rule; the runtime owns allocation,
-  preflight, and publication.
-- Mutable geometry relations and spatial chart mappings are owned by the POC
-  ECS `CubeRuntimeTopology` resource. Logical Phenomenon identity allocation
-  belongs to the single `PocUniverseState` and starts after all authored POC
-  Phenomena; realization identity allocation remains in geometry topology.
-  These records are POC data in a resource, not `usf_ecs::Relationship`
-  components between their participating entities; consistency and cleanup
-  are performed by POC transition code.
-  Authored `CubeContent` is startup/reset input; runtime edits do not mutate
-  that content. Initial installation and live realization creation share
-  one preparation path for classification, accepted geometry Semantic State,
-  realization component, debug name, and mesh.
-- View demand is published only when a visible visualization provider declares
-  that it needs spatial realization. A coordinate frame by itself does not
-  trigger cube generation. The provider declaration is a workbench request
-  capability; the cube POC still interprets the frustum against its own recipe.
-- A runtime-created cube is an independent authored placement for the active
-  run. It does not silently become a recursive-generation root; recursive
-  expansion is rooted in the content-declared `CubeGenerationConfig` entry.
-- All-scales navigation enters a finer chart only when the viewport center ray
-  intersects a direct child mapping. If no region lies on that ray, a zoom
-  request leaves the observer in the current chart rather than picking an
-  unrelated nearest child.
-- This is a cube-specific, bounded generation demonstration. It is not yet a
-  general spatial index, generic chunk loader, persistent world-state contract,
-  or fully Bevy-system-owned transition. The POC host still prepares candidate
-  children and applies accepted entity/relation/Field changes after Bevy
-  schedule selection.
+- The active geometry scenario contains one canonical cube at S+35 and a
+  declared adjacent scale chain down through S-35. It does not author the
+  former ordinary, fractal, or attached-cube scenarios.
+- The authored `CubeSurfacePartitionKernel` divides each cube face into stable
+  10×10 surface patches. Those patches are not Phenomena, Semantic States, or
+  Field procedures. They are view-resident geometry mapped into a parent chart.
+- The Bevy-owned `CubeSurfaceResidency` stores the active surface patch charts
+  and their parent mappings. Servicing a valid frustum demand may update this
+  presentation resource only. It cannot change canonical Phenomenon, Semantic
+  State, or Field membership and does not advance the Universe tick.
+- Only the root chart currently has a Box procedure. Other scale-local Box
+  Fields are empty, and there is no detailed Field/Semantic-State/Phenomenon
+  chain at every scale. The proof currently addresses nested geometric
+  presentation, not general multi-scale physical world generation.
+- The service prepares one adjacent finer chart layer for the active chart;
+  it does not build the full possible surface tree. Resident chart mappings
+  remain observable even when their geometry is below the selected scale floor,
+  allowing the workbench to enter the next chart.
+- Compilation does not prove that the current chart mappings render without
+  cracks or that all 70 transitions work interactively. Those are still open
+  acceptance checks. Patch mappings derive adjacent unit ratios from authored
+  `ScaleSpacetime` values; the resulting transform still needs end-to-end
+  validation through the renderer.
 
 ## Accepted state and authority
 

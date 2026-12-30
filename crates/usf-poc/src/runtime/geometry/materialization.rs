@@ -166,7 +166,7 @@ impl PocUniverseState {
         // Explicit runtime creation changes the observed field and geometry.
         // It is not a recursive-generation root, but the current view must be
         // serviced again so stale residency decisions are not reused.
-        self.invalidate_view_service();
+        surface_chunks::clear(self);
         Ok(())
     }
 }

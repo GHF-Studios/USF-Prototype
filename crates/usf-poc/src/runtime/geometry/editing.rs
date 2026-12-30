@@ -81,21 +81,6 @@ impl PocUniverseState {
                     realization_id.get()
                 ))
             })?;
-        let descendants = self.generated_descendants(realization_id)?;
-        let descendant_ids = descendants.iter().copied().collect::<BTreeSet<_>>();
-        let descendant_procedure_ids = self
-            .app
-            .world()
-            .entities()
-            .filter_map(|entity| {
-                self.app
-                    .world()
-                    .entity(entity)
-                    .get::<CubeRealization, TableStorage>()
-                    .filter(|child| descendant_ids.contains(&child.id))
-                    .map(|child| child.procedure_id.clone())
-            })
-            .collect::<BTreeSet<_>>();
         let mut procedures = {
             let world = self.app.world();
             world
@@ -105,7 +90,6 @@ impl PocUniverseState {
                 .representation()
                 .procedures()
                 .iter()
-                .filter(|procedure| !descendant_procedure_ids.contains(&procedure.id))
                 .cloned()
                 .collect::<Vec<_>>()
         };
@@ -147,35 +131,6 @@ impl PocUniverseState {
         if !changed_procedure.is_valid() {
             return Err(RuntimeError("box edit rejected: invalid geometry".into()));
         }
-        let world = self.app.world();
-        let topology = world
-            .get_resource::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology");
-        for relation in topology.phenomenon_relations().iter().filter(|relation| {
-            relation.kind == CubePhenomenonRelationKind::PartOf
-                && relation.target_realization == realization_id
-        }) {
-            let mapping = topology
-                .spatial_chart_mappings()
-                .iter()
-                .find(|mapping| {
-                    topology.chart_for_realization(relation.source_realization)
-                        == Some(mapping.source)
-                        && topology.chart_for_realization(relation.target_realization)
-                            == Some(mapping.target)
-                })
-                .ok_or_else(|| {
-                    RuntimeError("intrinsic part has no mapping into its parent".into())
-                })?;
-            if !mapping
-                .source_region_in_target
-                .is_contained_in_box(changed_procedure.center, changed_procedure.half_extent)
-            {
-                return Err(RuntimeError(
-                    "geometry edit would move an intrinsic part outside its parent".into(),
-                ));
-            }
-        }
         let next_field = BoxField::new(procedures)
             .map_err(|error| RuntimeError(format!("box edit rejected: {error:?}")))?;
         let next_semantic =
@@ -202,8 +157,6 @@ impl PocUniverseState {
                 ));
             }
         }
-        let roots = descendants.into_iter().collect::<Vec<_>>();
-        self.remove_realizations(&roots, false)?;
         let mut world = self.app.world_mut();
         *world
             .entity_mut(field_entity)
@@ -225,16 +178,7 @@ impl PocUniverseState {
             .expect("preflight found accepted geometry Semantic State") =
             AcceptedSemanticState::new(next_semantic);
         drop(world);
-        if let Some(mut streaming) = self
-            .app
-            .world_mut()
-            .get_resource_mut::<CubeGenerationState>()
-        {
-            if streaming.generated_parent.contains_key(&realization_id) {
-                std::sync::Arc::make_mut(&mut streaming.edited_realizations).insert(realization_id);
-            }
-        }
-        self.invalidate_view_service();
+        surface_chunks::clear(self);
         Ok(())
     }
 }

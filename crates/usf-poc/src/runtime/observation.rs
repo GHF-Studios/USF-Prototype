@@ -203,9 +203,6 @@ fn all_scales_snapshot(state: &PocUniverseState) -> UniverseSnapshot {
         combined
             .phenomenon_relations
             .extend(next.phenomenon_relations);
-        combined
-            .spatial_chart_mappings
-            .extend(next.spatial_chart_mappings);
         combined.trajectories.extend(next.trajectories);
     }
     combined.selected_scale = None;

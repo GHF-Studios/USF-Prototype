@@ -5,9 +5,8 @@
 use super::PocUniverseState;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "geometry/generation.rs"]
-pub(crate) mod generation;
-use generation::{CubeGenerationState, CubePresentationState, register_generation_schedule};
+#[path = "geometry/surface_chunks.rs"]
+pub(crate) mod surface_chunks;
 
 #[path = "geometry/editing.rs"]
 mod editing;
@@ -38,9 +37,9 @@ use usf_core::{
     runtime::{
         FieldContributionSnapshot, FieldProcedureSnapshot, FieldSampleContext, FieldSnapshot,
         InspectableValue, ObservationContext, PhenomenonPropertySnapshot,
-        PhenomenonRelationSnapshot, PhenomenonSnapshot, RuntimeCommand, RuntimeCommandOutcome,
+        PhenomenonSnapshot, RuntimeCommand, RuntimeCommandOutcome,
         RuntimeError, ScaleObservationContext, ScaleSelection, SemanticStateSnapshot,
-        SemanticSubjectSnapshot, SpatialChartMappingSnapshot, SpatialExtent,
+        SemanticSubjectSnapshot, SpatialExtent,
         SpatialGeometrySnapshot, UniverseSnapshot,
     },
 };
@@ -52,10 +51,7 @@ use usf_ecs::{
 use crate::usf_content::{
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
-    geometry::cube_relations::{
-        CubeChartDefinition, CubePhenomenonRelation, CubePhenomenonRelationKind,
-        CubeSpatialChartMapping,
-    },
+    geometry::cube_chart::CubeChartDefinition,
     geometry::cubes::CubeContent,
     phenomena::cube::{
         self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
@@ -77,22 +73,6 @@ struct RealizationAddition {
 }
 
 impl PocUniverseState {
-    fn generation_state(&self) -> CubeGenerationState {
-        self.app
-            .world()
-            .get_resource::<CubeGenerationState>()
-            .cloned()
-            .expect("cube app installs canonical generation state")
-    }
-
-    fn presentation_state(&self) -> CubePresentationState {
-        self.app
-            .world()
-            .get_resource::<CubePresentationState>()
-            .cloned()
-            .expect("cube app installs view-service state")
-    }
-
     fn geometry_content(&self) -> &CubeContent {
         self.definition
             .content()

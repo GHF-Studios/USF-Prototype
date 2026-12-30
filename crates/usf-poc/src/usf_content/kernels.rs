@@ -1,5 +1,5 @@
-#[path = "../../usf-content/kernels/CubeFaceGeneration.kernel.rs"]
-pub mod cube_face_generation;
+#[path = "../../usf-content/kernels/CubeSurfacePartition.kernel.rs"]
+pub mod cube_surface_partition;
 #[path = "../../usf-content/kernels/Gravity.kernel.rs"]
 pub mod gravity;
 #[path = "../../usf-content/kernels/HyperbolicGravity.kernel.rs"]

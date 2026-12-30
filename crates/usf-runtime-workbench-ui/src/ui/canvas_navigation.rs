@@ -1,8 +1,8 @@
 //! Camera-only pointer navigation shared by runtime workbench canvases.
 use crate::runtime::UniverseSnapshot;
 use crate::ui::viewport::{
-    ViewMode, ViewState, camera_basis, keep_focus_on_heading, place_camera_on_boom,
-    screen_delta_to_world, translate_camera_rig,
+    camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
+    translate_camera_rig, ViewMode, ViewState,
 };
 use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
 
@@ -81,12 +81,7 @@ pub fn handle_wheel_zoom(
         return;
     }
     if scroll_y.is_finite() {
-        advance_composite_detail(
-            view,
-            snapshot,
-            f64::from(scroll_y),
-            response.rect.width() / response.rect.height().max(1.0),
-        );
+        advance_composite_detail(view, snapshot, f64::from(scroll_y));
     }
     let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
         .exp()
@@ -102,12 +97,7 @@ pub fn handle_wheel_zoom(
     }
 }
 
-fn advance_composite_detail(
-    view: &mut ViewState,
-    snapshot: &UniverseSnapshot,
-    scroll: f64,
-    aspect: f32,
-) {
+fn advance_composite_detail(view: &mut ViewState, snapshot: &UniverseSnapshot, scroll: f64) {
     const SCALE_SCROLL_STEP: f64 = 80.0;
     if !view.observed_scale.is_all() || snapshot.scales.is_empty() {
         view.composite_scale_scroll = 0.0;
@@ -127,8 +117,7 @@ fn advance_composite_detail(
     view.composite_scale_scroll += scroll;
     while view.composite_scale_scroll.abs() >= SCALE_SCROLL_STEP {
         let toward_finer = view.composite_scale_scroll > 0.0;
-        let Some(active_scale) =
-            crate::ui::scale_navigation::step(view, snapshot, toward_finer, aspect)
+        let Some(active_scale) = crate::ui::scale_navigation::step(view, snapshot, toward_finer)
         else {
             view.composite_scale_scroll = 0.0;
             break;

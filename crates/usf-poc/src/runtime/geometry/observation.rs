@@ -75,8 +75,6 @@ fn vector(values: [f64; 3]) -> InspectableValue {
 fn observation_projection(
     world: WorldRef<'_>,
     selected_scales: &[PocScale],
-    phenomenon_relations: &[CubePhenomenonRelation],
-    presentation_visible: Option<&BTreeSet<RealizationId>>,
 ) -> (
     Vec<PhenomenonSnapshot>,
     Vec<SpatialGeometrySnapshot>,
@@ -90,17 +88,6 @@ fn observation_projection(
     let mut geometry_snapshots = Vec::new();
     let mut semantic_states = BTreeMap::new();
     let mut contributions_by_scale = BTreeMap::new();
-    let mut parents: BTreeMap<RealizationId, BTreeSet<PhenomenonId>> = BTreeMap::new();
-    for relation in phenomenon_relations
-        .iter()
-        .filter(|relation| relation.kind == CubePhenomenonRelationKind::PartOf)
-    {
-        parents
-            .entry(relation.source_realization)
-            .or_default()
-            .insert(relation.target);
-    }
-
     for entity in world.entities() {
         let reference = world.entity(entity);
         if let (Some(phenomenon), Some(name)) = (
@@ -111,9 +98,7 @@ fn observation_projection(
         }
         if let Some(realization) = reference.get::<CubeRealization, TableStorage>() {
             realizations.insert(realization.id, realization.clone());
-            if selected.contains(&realization.scale)
-                && presentation_visible.is_none_or(|visible| visible.contains(&realization.id))
-            {
+            if selected.contains(&realization.scale) {
                 if let (Some(name), Some(mesh)) = (
                     reference.get::<CubeRealizationName, TableStorage>(),
                     reference.get::<GeometryMesh, TableStorage>(),
@@ -223,10 +208,7 @@ fn observation_projection(
                     ],
                     name: name.clone(),
                     kind: "Cube region".into(),
-                    parent_id: parents
-                        .get(&realization.id)
-                        .filter(|parents| parents.len() == 1)
-                        .and_then(|parents| parents.first().copied()),
+                    parent_id: None,
                     spatial_extent: Some(SpatialExtent { center, radius }),
                     representation_targets: Vec::new(),
                 });
@@ -285,46 +267,11 @@ fn contribution_snapshot(field: &BoxField, scale: PocScale) -> FieldContribution
     }
 }
 
-fn relation_snapshots(
-    phenomenon_relations: &[CubePhenomenonRelation],
-) -> Vec<PhenomenonRelationSnapshot> {
-    phenomenon_relations
-        .iter()
-        .map(|relation| PhenomenonRelationSnapshot {
-            kind: relation.kind.as_str().into(),
-            source: relation.source,
-            target: relation.target,
-            source_realization: Some(relation.source_realization),
-            target_realization: Some(relation.target_realization),
-            source_scale: relation.source_scale.label().to_string(),
-            target_scale: relation.target_scale.label().to_string(),
-        })
-        .collect()
-}
-
-fn spatial_chart_mapping_snapshots(
-    mappings: &[CubeSpatialChartMapping],
-) -> Vec<SpatialChartMappingSnapshot> {
-    mappings
-        .iter()
-        .map(|mapping| SpatialChartMappingSnapshot {
-            source: mapping.source,
-            target: mapping.target,
-            source_units_in_target: mapping.source_units_in_target,
-            source_region_center: Some(mapping.source_region_in_target.center_in_target),
-            source_region_half_extent: Some(mapping.source_region_in_target.half_extent_in_target),
-            source_basis_in_target: Some(mapping.source_region_in_target.basis_in_target),
-        })
-        .collect()
-}
-
 pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -> UniverseSnapshot {
     let selected_scales = state.selected_geometry_scales(context);
     let scale = state.selected_geometry_scale(context);
     let world = state.app.world();
-    let presentation_visible = world
-        .get_resource::<CubePresentationState>()
-        .and_then(|streaming| streaming.presentation_visible.as_deref());
+    let residency = world.get_resource::<surface_chunks::CubeSurfaceResidency>();
     let topology = world
         .get_resource::<CubeRuntimeTopology>()
         .expect("geometry content installs runtime topology");
@@ -332,9 +279,22 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         observation_projection(
             state.app.world(),
             &selected_scales,
-            topology.phenomenon_relations(),
-            presentation_visible,
         );
+    let mut geometry = geometry;
+    let mut resident_charts = Vec::new();
+    let mut resident_mappings = Vec::new();
+    if let Some(residency) = residency {
+        for patch in &residency.patches {
+            let selected = patch.chart.scale.parse::<i32>().is_ok_and(|patch_scale| {
+                selected_scales.iter().any(|scale| scale.label() == patch_scale)
+            });
+            resident_charts.push(patch.chart.clone());
+            resident_mappings.push(patch.mapping.clone());
+            if selected {
+                geometry.push(patch.geometry.clone());
+            }
+        }
+    }
     let spatial_extent = aggregate_extent(&geometry);
     let scale_domains = &state.definition.content().scale_domains;
     let scales = scale_domains
@@ -344,7 +304,7 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
     UniverseSnapshot {
         seed: state.seed,
         update_count: state.update_count,
-        status: format!("{} · geometry", state.geometry_content().name()),
+        status: "Cosmic cube · geometry".into(),
         scales,
         scale_contexts: scale_domains
             .iter()
@@ -377,7 +337,7 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
         mechanism_states: Vec::new(),
         phenomena,
         spatial_geometry: geometry,
-        phenomenon_relations: relation_snapshots(topology.phenomenon_relations()),
+        phenomenon_relations: Vec::new(),
         spatial_charts: topology
             .chart_definitions()
             .map(|chart| usf_core::runtime::SpatialChartSnapshot {
@@ -389,8 +349,9 @@ pub(crate) fn snapshot(state: &PocUniverseState, context: &ObservationContext) -
                     half_extent: chart.local_half_extent,
                 }),
             })
+            .chain(resident_charts)
             .collect(),
-        spatial_chart_mappings: spatial_chart_mapping_snapshots(topology.spatial_chart_mappings()),
+        spatial_chart_mappings: resident_mappings,
         trajectories: Vec::new(),
     }
 }
