@@ -3553,7 +3553,9 @@ removed. This is a readability and ownership clarification: Field/geometry
 data and numerical behavior are unchanged, and the POC still owns when the
 content Kernel output enters a transition. The paired prepared Field result
 wrapper remains because it names the two Field candidates that publication
-preflights together.
+preflights together. ECS Field lookup now keeps `FieldId` typed from the
+adapter boundary to the component comparison instead of converting the ID to a
+string and immediately reconstructing it.
 
 The audit also found that the perspective aperture mask used an all-or-nothing
 projection: one corner outside the parent near/far interval dropped the whole

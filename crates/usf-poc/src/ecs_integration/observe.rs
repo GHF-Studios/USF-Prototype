@@ -9,8 +9,8 @@ use usf_core::{
     semantic_state::SemanticStateId,
 };
 use usf_ecs::{
-    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
     Entity, EntityRef, TableStorage, WorldRef,
+    semantic::{AcceptedSemanticState, FieldRepresentation, Phenomenon},
 };
 
 use crate::{
@@ -230,18 +230,17 @@ fn one_entity(world: &WorldRef<'_>, matches: impl Fn(&EntityRef<'_>) -> bool) ->
 
 pub(super) fn field_entity<R>(
     world: &WorldRef<'_>,
-    id: &str,
+    id: &FieldId,
     scale: PocScale,
 ) -> Result<Entity, OrbitalTransitionError>
 where
     R: Field + Send + Sync + 'static,
 {
-    let id = FieldId::new(id);
     one_entity(world, |entity| {
         belongs_to_scale(entity, scale)
             && entity
                 .get::<FieldRepresentation<R>, TableStorage>()
-                .is_some_and(|field| field.id() == &id)
+                .is_some_and(|field| field.id() == id)
     })
     .ok_or(OrbitalTransitionError::FieldRepresentationChanged)
 }
@@ -256,7 +255,7 @@ where
     R: Field + Send + Sync + 'static,
 {
     let id = FieldId::new(id);
-    let entity = field_entity::<R>(world, id.as_str(), scale).ok()?;
+    let entity = field_entity::<R>(world, &id, scale).ok()?;
     world
         .entity(entity)
         .get::<FieldRepresentation<R>, TableStorage>()
@@ -274,7 +273,7 @@ where
     R: Send + Sync + 'static,
 {
     let field_id = FieldId::new(id);
-    let entity = field_entity::<R>(world, field_id.as_str(), scale).ok()?;
+    let entity = field_entity::<R>(world, &field_id, scale).ok()?;
     let entity = world.entity(entity);
     let field = entity.get::<FieldRepresentation<R>, TableStorage>()?;
     Some(
@@ -289,7 +288,8 @@ pub(crate) fn current_mass_procedures(
     world: &WorldRef<'_>,
     scale: PocScale,
 ) -> Result<Vec<MassContribution>, OrbitalTransitionError> {
-    let entity = field_entity::<MassField>(world, MassField::DEFINITION_ID, scale)?;
+    let field_id = FieldId::new(MassField::DEFINITION_ID);
+    let entity = field_entity::<MassField>(world, &field_id, scale)?;
     let entity = world.entity(entity);
     let field = entity
         .get::<FieldRepresentation<MassField>, TableStorage>()

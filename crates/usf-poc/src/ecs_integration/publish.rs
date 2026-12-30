@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use usf_app::App;
-use usf_core::{phenomenon::PhenomenonId, semantic_state::SemanticStateId};
+use usf_core::{field::FieldId, phenomenon::PhenomenonId, semantic_state::SemanticStateId};
 use usf_ecs::{
     Entity, TableStorage, WorldMut, WorldRef,
     semantic::{AcceptedSemanticState, FieldRepresentation},
@@ -98,9 +98,10 @@ fn preflight(
 
     let orbital = orbital_semantic_entity(world, scale)
         .ok_or(OrbitalTransitionError::SemanticStateNotInstalled)?;
-    let mass_field = field_entity::<MassField>(world, MassField::DEFINITION_ID, scale)?;
-    let gravity_field =
-        field_entity::<GravitationalField>(world, GravitationalField::DEFINITION_ID, scale)?;
+    let mass_field_id = FieldId::new(MassField::DEFINITION_ID);
+    let gravity_field_id = FieldId::new(GravitationalField::DEFINITION_ID);
+    let mass_field = field_entity::<MassField>(world, &mass_field_id, scale)?;
+    let gravity_field = field_entity::<GravitationalField>(world, &gravity_field_id, scale)?;
     let semantic_rows = mass_semantic_entities(world, scale);
     let phenomenon_rows = point_mass_entities(world, scale);
     let semantic_by_id = semantic_rows.iter().copied().collect::<BTreeMap<_, _>>();
@@ -444,11 +445,9 @@ pub(crate) fn publish_transition(
             )
             .map_err(OrbitalTransitionError::Gravity)?
             .into_fields();
-            let entity = field_entity::<GravitationalField>(
-                &world,
-                GravitationalField::DEFINITION_ID,
-                relation.detail_scale,
-            )?;
+            let field_id = FieldId::new(GravitationalField::DEFINITION_ID);
+            let entity =
+                field_entity::<GravitationalField>(&world, &field_id, relation.detail_scale)?;
             dependent.push((entity, gravity_field));
         }
         (fields, dependent)
