@@ -2,8 +2,9 @@ use super::*;
 use crate::usf_content::kernels::cube_surface_partition::{
     CubeSurfaceAddress, CubeSurfacePartitionInput, CubeSurfacePartitionKernel,
 };
+use std::collections::BTreeMap;
 use usf_core::{
-    Kernel,
+    Kernel, SpatialChartId,
     runtime::{
         SpatialChartBoundsSnapshot, SpatialChartMappingSnapshot, SpatialChartSnapshot, ViewDemand,
     },
@@ -29,6 +30,12 @@ struct ParentPatch {
     address: CubeSurfaceAddress,
     scale: i32,
     half_extent: [f64; 3],
+}
+
+struct ResidencyBase {
+    parent: Option<ParentPatch>,
+    existing_chart_ids: BTreeMap<CubeSurfaceAddress, SpatialChartId>,
+    retained_patches: Vec<ResidentSurfacePatch>,
 }
 
 pub(crate) fn service_view(
@@ -86,61 +93,17 @@ pub(crate) fn service_view(
     };
     let root_chart = root_procedure.chart_id;
     let anchor = demand.chart_anchor.unwrap_or(root_chart);
-    let (parent, existing, retained) = {
-        let world = state.app.world();
-        let residency = world.get_resource::<CubeSurfaceResidency>();
-        if residency.is_some_and(|residency| residency.last_demand.as_ref() == Some(demand)) {
-            return Ok(false);
-        }
-        let parent = if anchor == root_chart {
-            None
-        } else {
-            residency
-                .and_then(|residency| {
-                    residency
-                        .patches
-                        .iter()
-                        .find(|patch| patch.chart.id == anchor)
-                })
-                .and_then(|patch| {
-                    Some(ParentPatch {
-                        address: patch.address.clone(),
-                        scale: patch.chart.scale.parse::<i32>().ok()?,
-                        half_extent: patch.chart.local_bounds?.half_extent,
-                    })
-                })
-        };
-        let existing = residency
-            .into_iter()
-            .flat_map(|residency| &residency.patches)
-            .map(|patch| (patch.address.clone(), patch.chart.id))
-            .collect::<BTreeMap<_, _>>();
-        let retained = residency
-            .into_iter()
-            .flat_map(|residency| &residency.patches)
-            .filter(|patch| {
-                parent
-                    .as_ref()
-                    .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        (parent, existing, retained)
-    };
-    let parent_scale = parent
-        .as_ref()
-        .map(|parent| parent.scale)
-        .unwrap_or_else(|| {
-            if anchor == root_chart {
-                root.scale.label()
-            } else {
-                i32::MIN
-            }
-        });
-    if parent.is_none() && anchor != root_chart {
+    if demand_is_current(state, demand) {
         return Ok(false);
     }
-
+    let Some(base) = retained_ancestry(state, root_chart, anchor) else {
+        return Ok(false);
+    };
+    let parent_scale = base
+        .parent
+        .as_ref()
+        .map(|parent| parent.scale)
+        .unwrap_or_else(|| root.scale.label());
     // Keep the next finer aperture resident while displaying the selected
     // floor. Composite navigation needs that mapping before the user can step
     // into the child chart; servicing remains view-only and does not tick the
@@ -148,13 +111,100 @@ pub(crate) fn service_view(
     if parent_scale <= finest_scale.label() || scale_floor.is_some_and(|floor| parent_scale < floor)
     {
         let next = CubeSurfaceResidency {
-            patches: retained,
+            patches: base.retained_patches,
             last_demand: Some(demand.clone()),
         };
         return Ok(publish_residency_if_changed(state, next));
     }
 
     let child_scale = PocScale::new(parent_scale - 1);
+    let child_patches = build_child_patches(
+        state,
+        &root,
+        &root_procedure,
+        partition,
+        parent_scale,
+        child_scale,
+        anchor,
+        demand,
+        &base.existing_chart_ids,
+        base.parent.as_ref(),
+    )?;
+    let mut next = CubeSurfaceResidency {
+        patches: base.retained_patches,
+        last_demand: Some(demand.clone()),
+    };
+    next.patches.extend(child_patches);
+    next.patches.sort_by_key(|patch| patch.chart.id);
+    Ok(publish_residency_if_changed(state, next))
+}
+
+fn demand_is_current(state: &PocUniverseState, demand: &ViewDemand) -> bool {
+    state
+        .app
+        .world()
+        .get_resource::<CubeSurfaceResidency>()
+        .is_some_and(|residency| residency.last_demand.as_ref() == Some(demand))
+}
+
+fn retained_ancestry(
+    state: &PocUniverseState,
+    root_chart: SpatialChartId,
+    anchor: SpatialChartId,
+) -> Option<ResidencyBase> {
+    let world = state.app.world();
+    let residency = world.get_resource::<CubeSurfaceResidency>();
+    let parent = if anchor == root_chart {
+        None
+    } else {
+        Some(
+            residency?
+                .patches
+                .iter()
+                .find(|patch| patch.chart.id == anchor)
+                .and_then(|patch| {
+                    Some(ParentPatch {
+                        address: patch.address.clone(),
+                        scale: patch.chart.scale.parse::<i32>().ok()?,
+                        half_extent: patch.chart.local_bounds?.half_extent,
+                    })
+                })?,
+        )
+    };
+    let existing_chart_ids = residency
+        .into_iter()
+        .flat_map(|residency| &residency.patches)
+        .map(|patch| (patch.address.clone(), patch.chart.id))
+        .collect();
+    let retained_patches = residency
+        .into_iter()
+        .flat_map(|residency| &residency.patches)
+        .filter(|patch| {
+            parent
+                .as_ref()
+                .is_some_and(|parent| is_ancestor(&patch.address, &parent.address))
+        })
+        .cloned()
+        .collect();
+    Some(ResidencyBase {
+        parent,
+        existing_chart_ids,
+        retained_patches,
+    })
+}
+
+fn build_child_patches(
+    state: &mut PocUniverseState,
+    root: &crate::usf_content::scenarios::cubes::CubeRealizationDefinition,
+    root_procedure: &BoxProcedure,
+    partition: CubeSurfacePartitionKernel,
+    parent_scale: i32,
+    child_scale: PocScale,
+    anchor: SpatialChartId,
+    demand: &ViewDemand,
+    existing_chart_ids: &BTreeMap<CubeSurfaceAddress, SpatialChartId>,
+    parent: Option<&ParentPatch>,
+) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
     let scale_unit = |scale: PocScale| {
         state
             .definition
@@ -174,11 +224,9 @@ pub(crate) fn service_view(
     }
 
     let input = CubeSurfacePartitionInput {
-        parent: parent.as_ref().map(|parent| parent.address.clone()),
-        center: parent.as_ref().map_or(root_procedure.center, |_| [0.0; 3]),
-        half_extent: parent
-            .as_ref()
-            .map_or(root_procedure.half_extent, |parent| parent.half_extent),
+        parent: parent.map(|parent| parent.address.clone()),
+        center: parent.map_or(root_procedure.center, |_| [0.0; 3]),
+        half_extent: parent.map_or(root_procedure.half_extent, |parent| parent.half_extent),
         child_units_in_parent,
     };
     let mut kernel = partition;
@@ -186,15 +234,10 @@ pub(crate) fn service_view(
         .evaluate(&input)
         .map_err(|error| RuntimeError(format!("cube surface partition failed: {error}")))?
         .into_iter()
-        .filter(|candidate| kernel.intersects(demand, candidate.region_in_parent))
-        .collect::<Vec<_>>();
-
-    let mut next = CubeSurfaceResidency {
-        patches: retained,
-        last_demand: Some(demand.clone()),
-    };
+        .filter(|candidate| kernel.intersects(demand, candidate.region_in_parent));
+    let mut patches = Vec::new();
     for candidate in candidates {
-        let chart = if let Some(chart) = existing.get(&candidate.address) {
+        let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
             *chart
         } else {
             state
@@ -209,7 +252,7 @@ pub(crate) fn service_view(
             .half_extent_in_target
             .map(|extent| extent / candidate.source_units_in_target);
         let (vertices, triangles) = CubeSurfacePartitionKernel::patch_mesh(local_half_extent);
-        next.patches.push(ResidentSurfacePatch {
+        patches.push(ResidentSurfacePatch {
             address: candidate.address,
             chart: SpatialChartSnapshot {
                 id: chart,
@@ -234,13 +277,12 @@ pub(crate) fn service_view(
                 chart_id: Some(chart),
                 scale: child_scale.label().to_string(),
                 name: format!("Cosmic cube surface · S{}", child_scale.label()),
-                vertices: vertices.clone(),
-                triangles: triangles.clone(),
+                vertices,
+                triangles,
             },
         });
     }
-    next.patches.sort_by_key(|patch| patch.chart.id);
-    Ok(publish_residency_if_changed(state, next))
+    Ok(patches)
 }
 
 /// Publish view residency only after its complete replacement is assembled.
