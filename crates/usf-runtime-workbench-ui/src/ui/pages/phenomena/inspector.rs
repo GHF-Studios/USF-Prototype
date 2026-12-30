@@ -1,13 +1,13 @@
 use crate::runtime::{
     DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    PhenomenonSnapshot, RuntimeCommand, UniverseSnapshot,
+    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, UniverseSnapshot,
 };
 use crate::ui::{
     selection::SelectionState,
-    viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
+    viewport::{ViewMode, ViewState, camera_basis, vertical_fov_radians},
     visualization::{
-        providers::{self, ProviderId, ProviderRequest},
         Dataset,
+        providers::{ProviderId, ProviderRegistry, ProviderRequest},
     },
 };
 use eframe::egui;
@@ -18,6 +18,8 @@ fn selected_positions(
     observation: &ObservationContext,
     selected: &[PhenomenonId],
     property_id: Option<&str>,
+    state: &dyn RuntimeAccess,
+    providers: &ProviderRegistry,
 ) -> Result<Vec<[f64; 3]>, String> {
     if selected.is_empty() {
         return Err("Select at least one Phenomenon to frame.".into());
@@ -37,34 +39,39 @@ fn selected_positions(
                 selected_phenomenon: Some(*id),
                 ..observation.clone()
             };
-            providers::provide(
-                snapshot,
-                &context,
-                &ProviderRequest::PhenomenonPoints {
-                    property_id: property_id.into(),
-                    phenomenon_id: Some(*id),
-                },
-            )
-            .map_err(|error| {
-                format!(
-                    "Cannot frame {}: point manifestation unavailable ({error}).",
-                    item.name
+            providers
+                .provide_with_camera(
+                    snapshot,
+                    &context,
+                    &ProviderRequest::PhenomenonPoints {
+                        property_id: property_id.into(),
+                        phenomenon_id: Some(*id),
+                    },
+                    None,
+                    Some(state),
                 )
-            })
-            .and_then(|data| match data.data {
-                Dataset::WorldPoints(points) => {
-                    points.first().map(|point| point.position).ok_or_else(|| {
-                        format!(
+                .map_err(|error| {
+                    format!(
+                        "Cannot frame {}: point manifestation unavailable ({error}).",
+                        item.name
+                    )
+                })
+                .and_then(|data| {
+                    match data.data {
+                    Dataset::WorldPoints(points) => {
+                        points.first().map(|point| point.position).ok_or_else(|| {
+                            format!(
                             "Cannot frame {}: no spatial point is exposed at the selected scale.",
                             item.name
                         )
-                    })
+                        })
+                    }
+                    _ => Err(format!(
+                        "Cannot frame {}: no spatial point is exposed at the selected scale.",
+                        item.name
+                    )),
                 }
-                _ => Err(format!(
-                    "Cannot frame {}: no spatial point is exposed at the selected scale.",
-                    item.name
-                )),
-            })
+                })
         })
         .collect()
 }
@@ -116,6 +123,8 @@ pub(super) fn draw(
     selection: &SelectionState,
     view: &mut ViewState,
     view_aspect: f32,
+    state: &dyn RuntimeAccess,
+    providers: &ProviderRegistry,
     pending: &mut Vec<RuntimeCommand>,
 ) {
     crate::ui::inspector::show(ui, "phenomena_details", |ui| {
@@ -126,8 +135,14 @@ pub(super) fn draw(
             .iter()
             .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
             .and_then(|layer| layer.source.point_property());
-        let frame_positions =
-            selected_positions(snapshot, observation, &selected_ids, point_property);
+        let frame_positions = selected_positions(
+            snapshot,
+            observation,
+            &selected_ids,
+            point_property,
+            state,
+            providers,
+        );
         let mut frame_requested = false;
         ui.add_enabled_ui(frame_positions.is_ok(), |ui| {
             let button = ui.button("Frame selection");
@@ -308,7 +323,14 @@ pub(super) fn draw(
             .iter()
             .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
             .and_then(|layer| layer.source.point_property());
-        let has_point = snapshot_has_spatial_point(snapshot, Some(id), point_property);
+        let has_point = snapshot_has_spatial_point(
+            snapshot,
+            observation,
+            Some(id),
+            point_property,
+            state,
+            providers,
+        );
         if paths > 0 || !has_point {
             crate::ui::inspector::section(
                 ui,
@@ -456,23 +478,29 @@ fn contains_ref(value: &InspectableValue, id: PhenomenonId) -> bool {
 
 pub(super) fn snapshot_has_spatial_point(
     snapshot: &UniverseSnapshot,
+    observation: &ObservationContext,
     selected: Option<PhenomenonId>,
     property_id: Option<&str>,
+    state: &dyn RuntimeAccess,
+    providers: &ProviderRegistry,
 ) -> bool {
     let Some(property_id) = property_id else {
         return false;
     };
-    let context = ObservationContext {
-        selected_phenomenon: selected,
-        ..Default::default()
-    };
-    providers::provide(
-        snapshot,
-        &context,
-        &ProviderRequest::PhenomenonPoints {
-            property_id: property_id.into(),
-            phenomenon_id: selected,
-        },
-    )
-    .is_ok_and(|data| matches!(data.data, Dataset::WorldPoints(ref points) if !points.is_empty()))
+    let mut context = observation.clone();
+    context.selected_phenomenon = selected;
+    providers
+        .provide_with_camera(
+            snapshot,
+            &context,
+            &ProviderRequest::PhenomenonPoints {
+                property_id: property_id.into(),
+                phenomenon_id: selected,
+            },
+            None,
+            Some(state),
+        )
+        .is_ok_and(
+            |data| matches!(data.data, Dataset::WorldPoints(ref points) if !points.is_empty()),
+        )
 }

@@ -4,9 +4,9 @@ use crate::runtime::{DefinitionInventory, InspectableValue, RuntimeCommand, Univ
 use crate::ui::{
     browser, value_view,
     visualization::{
+        FieldSamplingLayout,
         provider_config::{self, ComputedFieldValueKind},
         providers::ProviderRequest,
-        FieldSamplingLayout,
     },
 };
 use eframe::egui;

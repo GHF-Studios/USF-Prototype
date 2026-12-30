@@ -3250,6 +3250,14 @@ Selection is page-local, while the observed snapshot can be scale-scoped. Reconc
 
 The app shell also applies bulk commands one at a time. Multi-item removal can therefore partially succeed, with each accepted item committed independently. This is not a Core/POC authority bypass, but the UI has not yet declared whether that is the intended user-facing group-action contract or whether a future host batch operation should be atomic. `ui/runtime.rs` remains a deliberate composition root with a broad orchestration surface; further extraction should follow clear ownership seams rather than reduce file length by itself.
 
+Viewport interaction now delegates two pure geometry concerns to private `picking` and `gizmo` modules: mesh/point hit selection, and gizmo projection/hit/delta math. `viewport_ui.rs` retains gesture state and event orchestration. This reduces one mixed responsibility without adding a generic interaction framework; behavior remains compile-checked, not manually revalidated in the workbench.
+
+Field inspection and Phenomenon framing/spatial availability now resolve through the same configured `ProviderRegistry` as viewport drawing, including the current `RuntimeAccess` when a provider needs it. The prior convenience helper built a process-global built-ins-only registry and silently ignored custom providers passed to the app. That helper was removed; custom provider interactions still need manual workbench verification.
+
+The app's Run loop remains repaint-coupled: it targets a 10 ms interval, but advances at most one simulation step per frame and has no catch-up accumulator. Therefore wall-clock step rate falls when rendering is slower. This is not changed here because it would alter the workbench's run contract and potentially obscure user-approved tick semantics; the checklist now makes the choice explicit.
+
+An independent UI review found no behavior regression in the picking/gizmo extraction or registry routing. The custom-registry contract requires extending `ProviderRegistry::builtins()` when built-in controls are also needed; a registry that omits those IDs now correctly reports the built-in request as unregistered rather than silently using a hidden global fallback.
+
 ## Residency and observation boundary review — 30 December 2026
 
 `CubeSurfaceResidency::service_view` now leaves demand validation and policy gates visible, while `retained_ancestry` owns anchor/parent lookup and the preserved resident ancestry, and `build_child_patches` owns adjacent-unit conversion, partition filtering, chart allocation, and patch snapshot construction. `publish_residency_if_changed` remains the sole replacement point: it stores changed demand even when the observable patch set is unchanged, and returns `true` only when patches changed. This is a code-boundary cleanup; the cube's continuity and visual acceptance gate remains open.

@@ -9,7 +9,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::visualization::{
         providers::{ProviderId, ProviderRegistry},
-        representations::{canvas, default_world_composition, ViewportLayer},
+        representations::{ViewportLayer, canvas, default_world_composition},
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -86,6 +86,8 @@ impl PhenomenaPage {
                         selection,
                         view,
                         panes.view.width() / panes.view.height().max(1.0),
+                        state,
+                        providers,
                         &mut pending,
                     );
                 }
@@ -174,7 +176,14 @@ impl PhenomenaPage {
                 .iter()
                 .find(|layer| layer.source.id() == ProviderId::PhenomenonPoints)
                 .and_then(|layer| layer.source.point_property());
-            let has_point = inspector::snapshot_has_spatial_point(snapshot, None, point_property);
+            let has_point = inspector::snapshot_has_spatial_point(
+                snapshot,
+                observation,
+                None,
+                point_property,
+                state,
+                providers,
+            );
             let selected_present = snapshot
                 .phenomena
                 .iter()
@@ -184,8 +193,11 @@ impl PhenomenaPage {
                     && selected_present
                     && !inspector::snapshot_has_spatial_point(
                         snapshot,
+                        observation,
                         observation.selected_phenomenon,
                         point_property,
+                        state,
+                        providers,
                     ))
             {
                 ui.weak("No point at this scale.");

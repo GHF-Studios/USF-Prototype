@@ -8,15 +8,15 @@ use usf_core::phenomenon::{PhenomenonId, RealizationId};
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
-        ViewState,
+        ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
+        translate_camera_rig,
     },
 };
 
+mod gizmo;
+mod picking;
+
 const POINT_RADIUS: f32 = 8.0;
-const GIZMO_WORLD_LENGTH: f64 = 1.4;
-const GIZMO_HIT_RADIUS: f32 = 9.0;
-const MIN_GIZMO_PIXELS: f32 = 10.0;
 
 fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
     selection
@@ -24,7 +24,7 @@ fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
         .is_none_or(|selected| selected == scale)
 }
 
-use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
+use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -166,7 +166,7 @@ pub fn draw(
 
     if let Some(ActiveGesture::Translate(drag)) = interaction.active.as_ref() {
         if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
-            let delta = axis_world_delta(
+            let delta = gizmo::world_delta(
                 drag.start_pointer,
                 pointer,
                 drag.origin,
@@ -200,7 +200,7 @@ pub fn draw(
                     .selected_realization
                     .is_none_or(|id| point.realization_id == Some(id))
         }) {
-            draw_gizmo(&painter, rect, view, point.position);
+            gizmo::draw(&painter, rect, view, point.position);
         }
     }
 
@@ -292,14 +292,6 @@ fn draw_scale_context_hud(
     );
 }
 
-fn draw_gizmo(painter: &egui::Painter, rect: Rect, view: &ViewState, origin: [f64; 3]) {
-    for axis in visible_axes(view.mode) {
-        let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-        let color = axis_color(axis, if enabled { 1.0 } else { 0.35 });
-        painter.arrow(start, end - start, Stroke::new(2.5, color));
-    }
-}
-
 fn handle_input(
     ui: &mut egui::Ui,
     response: Response,
@@ -326,13 +318,13 @@ fn handle_input(
     if response.clicked() {
         if let Some(pointer) = pointer {
             if let Some((id, realization_id, scale)) =
-                hit_geometry(pointer, geometry, &observation.scale, snapshot, view, rect)
+                picking::hit_geometry(pointer, geometry, &observation.scale, snapshot, view, rect)
             {
                 observation.selected_phenomenon = Some(id);
                 observation.selected_realization = realization_id;
                 observation.scale = ScaleSelection::Specific(scale);
             } else {
-                if let Some(point) = hit_point(pointer, points, view, rect) {
+                if let Some(point) = picking::hit_point(pointer, points, view, rect) {
                     observation.selected_phenomenon = Some(point.id);
                     observation.selected_realization = point.realization_id;
                     observation.scale = ScaleSelection::Specific(point.scale.clone());
@@ -356,7 +348,7 @@ fn handle_input(
                 })
             });
             if let Some(mass) = selected_mass {
-                if let Some(axis) = hit_gizmo(pointer, mass.position, view, rect) {
+                if let Some(axis) = gizmo::hit(pointer, mass.position, view, rect) {
                     if matches!(&mass.source, SourceIdentity::PhenomenonProperty { phenomenon_id, property_id }
                         if *phenomenon_id == mass.id && Some(property_id) == point_property.as_ref())
                     {
@@ -414,7 +406,7 @@ fn handle_input(
                     let mut edit_queued = false;
                     if released && !cancelled && !lost_capture {
                         if let Some(pointer_now) = pointer_now {
-                            let delta = axis_world_delta(
+                            let delta = gizmo::world_delta(
                                 drag.start_pointer,
                                 pointer_now,
                                 drag.origin,
@@ -517,179 +509,6 @@ fn handle_input(
     }
 
     pending_edit
-}
-
-fn hit_geometry(
-    pointer: Pos2,
-    geometry: &[SpatialGeometrySnapshot],
-    scale_selection: &ScaleSelection,
-    snapshot: &UniverseSnapshot,
-    view: &ViewState,
-    rect: Rect,
-) -> Option<(PhenomenonId, Option<RealizationId>, String)> {
-    geometry
-        .iter()
-        .filter(|mesh| {
-            scale_selection
-                .specific()
-                .is_none_or(|scale| mesh.scale == scale)
-        })
-        .filter(|mesh| {
-            mesh.triangles.iter().any(|triangle| {
-                let Some(points) = triangle
-                    .iter()
-                    .map(|&index| mesh.vertices.get(index as usize))
-                    .collect::<Option<Vec<_>>>()
-                else {
-                    return false;
-                };
-                let Some([a, b, c]) = points
-                    .into_iter()
-                    .map(|point| {
-                        let projection = match (scale_selection.is_all(), view.chart_anchor) {
-                            (false, Some(anchor)) => {
-                                crate::ui::visualization::providers::geometry_projection_in_chart(
-                                    snapshot, mesh, anchor,
-                                )
-                            }
-                            (all_scales, _) => {
-                                crate::ui::visualization::providers::geometry_projection(
-                                    snapshot, mesh, all_scales,
-                                )
-                            }
-                        };
-                        projection
-                            .point(*point)
-                            .and_then(|point| project_world(point, view, rect))
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .and_then(|points| <[Pos2; 3]>::try_from(points).ok())
-                else {
-                    return false;
-                };
-                point_in_triangle(pointer, a, b, c)
-            })
-        })
-        .map(|mesh| (mesh.phenomenon_id, mesh.realization_id, mesh.scale.clone()))
-        .next_back()
-}
-
-fn point_in_triangle(point: Pos2, a: Pos2, b: Pos2, c: Pos2) -> bool {
-    let cross = |left: Vec2, right: Vec2| left.x * right.y - left.y * right.x;
-    let ab = b - a;
-    let bc = c - b;
-    let ca = a - c;
-    let ap = point - a;
-    let bp = point - b;
-    let cp = point - c;
-    let first = cross(ab, ap);
-    let second = cross(bc, bp);
-    let third = cross(ca, cp);
-    (first >= 0.0 && second >= 0.0 && third >= 0.0)
-        || (first <= 0.0 && second <= 0.0 && third <= 0.0)
-}
-
-fn hit_point<'a>(
-    pointer: Pos2,
-    points: &'a [PointView],
-    view: &ViewState,
-    rect: Rect,
-) -> Option<&'a PointView> {
-    points
-        .iter()
-        .filter_map(|mass| {
-            project_world(mass.position, view, rect).map(|position| (mass, position))
-        })
-        .filter(|(point, position)| position.distance(pointer) <= point.radius_pixels + 5.0)
-        .min_by(|(_, a), (_, b)| a.distance(pointer).total_cmp(&b.distance(pointer)))
-        .map(|(mass, _)| mass)
-}
-
-fn hit_gizmo(pointer: Pos2, origin: [f64; 3], view: &ViewState, rect: Rect) -> Option<usize> {
-    visible_axes(view.mode)
-        .into_iter()
-        .filter_map(|axis| {
-            let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-            if !enabled {
-                return None;
-            }
-            (distance_to_segment(pointer, start, end) <= GIZMO_HIT_RADIUS).then_some(axis)
-        })
-        .min_by(|a, b| {
-            let (a_start, a_end, _) = axis_projection(origin, *a, view, rect);
-            let (b_start, b_end, _) = axis_projection(origin, *b, view, rect);
-            distance_to_segment(pointer, a_start, a_end)
-                .total_cmp(&distance_to_segment(pointer, b_start, b_end))
-        })
-}
-
-fn axis_projection(
-    origin: [f64; 3],
-    axis: usize,
-    view: &ViewState,
-    rect: Rect,
-) -> (Pos2, Pos2, bool) {
-    let Some(start) = project_world(origin, view, rect) else {
-        return (rect.center(), rect.center(), false);
-    };
-    let mut endpoint = origin;
-    endpoint[axis] += GIZMO_WORLD_LENGTH;
-    let Some(end) = project_world(endpoint, view, rect) else {
-        return (start, start, false);
-    };
-    (start, end, start.distance(end) >= MIN_GIZMO_PIXELS)
-}
-
-fn axis_world_delta(
-    start_pointer: Pos2,
-    pointer: Pos2,
-    origin: [f64; 3],
-    axis: usize,
-    view: &ViewState,
-    rect: Rect,
-) -> [f64; 3] {
-    let (start, end, enabled) = axis_projection(origin, axis, view, rect);
-    if !enabled {
-        return [0.0; 3];
-    }
-    let projected_axis = end - start;
-    let projected_world_unit = projected_axis / GIZMO_WORLD_LENGTH as f32;
-    let denominator = projected_world_unit.length_sq();
-    if denominator <= 1.0e-6 {
-        return [0.0; 3];
-    }
-    let pixels = pointer - start_pointer;
-    let amount = pixels.dot(projected_world_unit) / denominator;
-    let mut delta = [0.0; 3];
-    delta[axis] = amount as f64;
-    delta
-}
-
-fn distance_to_segment(point: Pos2, start: Pos2, end: Pos2) -> f32 {
-    let segment = end - start;
-    let length_sq = segment.length_sq();
-    if length_sq <= 1.0e-6 {
-        return point.distance(start);
-    }
-    let t = ((point - start).dot(segment) / length_sq).clamp(0.0, 1.0);
-    point.distance(start + segment * t)
-}
-
-fn visible_axes(mode: ViewMode) -> Vec<usize> {
-    match mode {
-        ViewMode::Xy => vec![0, 1],
-        ViewMode::Xz => vec![0, 2],
-        ViewMode::Yz => vec![1, 2],
-        ViewMode::Perspective => vec![0, 1, 2],
-    }
-}
-
-fn axis_color(axis: usize, alpha: f32) -> Color32 {
-    match axis {
-        0 => Color32::from_rgba_unmultiplied(242, 98, 91, (255.0 * alpha) as u8),
-        1 => Color32::from_rgba_unmultiplied(108, 220, 148, (255.0 * alpha) as u8),
-        _ => Color32::from_rgba_unmultiplied(102, 158, 255, (255.0 * alpha) as u8),
-    }
 }
 
 fn mode_label(mode: ViewMode) -> &'static str {

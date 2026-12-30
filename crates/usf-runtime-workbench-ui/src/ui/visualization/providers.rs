@@ -3,7 +3,7 @@ use super::{DatasetKind, FieldSamplingLayout, VisualizationData};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use std::any::Any;
 use std::fmt;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use usf_core::phenomenon::PhenomenonId;
 
 #[path = "providers/resolve.rs"]
@@ -573,17 +573,6 @@ impl ProviderRequest {
         }
     }
 }
-pub fn provide(
-    snapshot: &UniverseSnapshot,
-    context: &ObservationContext,
-    request: &ProviderRequest,
-) -> Result<VisualizationData, String> {
-    static BUILTIN_PROVIDERS: OnceLock<ProviderRegistry> = OnceLock::new();
-    BUILTIN_PROVIDERS
-        .get_or_init(ProviderRegistry::builtins)
-        .provide(snapshot, context, request)
-}
-
 pub fn provide_for_view(
     registry: &ProviderRegistry,
     snapshot: &UniverseSnapshot,

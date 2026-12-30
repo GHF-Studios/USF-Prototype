@@ -9,12 +9,12 @@ use crate::{
     ui::value_view,
     ui::viewport::ViewState,
     ui::visualization::{
-        provider_config::ComputedFieldValueKind,
-        providers::{self, ProviderRegistry, ProviderRequest},
-        representations::{
-            canvas, MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId,
-        },
         Dataset, SourceIdentity,
+        provider_config::ComputedFieldValueKind,
+        providers::{ProviderRegistry, ProviderRequest},
+        representations::{
+            MethodId, VectorLengthMode, VectorSettings, ViewportLayer, ViewportLayerId, canvas,
+        },
     },
     ui::workspace_layout,
 };
@@ -88,7 +88,14 @@ impl FieldsPage {
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
                 crate::ui::inspector::show(ui, "fields_inspector", |ui| {
-                    pending.extend(self.draw_inspector(ui, inventory, snapshot, observation));
+                    pending.extend(self.draw_inspector(
+                        ui,
+                        inventory,
+                        snapshot,
+                        state,
+                        observation,
+                        providers,
+                    ));
                 });
             });
         }
@@ -183,7 +190,9 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
+        state: &dyn RuntimeAccess,
         observation: &ObservationContext,
+        providers: &ProviderRegistry,
     ) -> Vec<RuntimeCommand> {
         let pending = Vec::new();
         let Some(choice) = self.browser.selected().cloned() else {
@@ -207,7 +216,8 @@ impl FieldsPage {
         if matches!(choice, SourceChoice::Computed { .. }) {
             return pending;
         }
-        let provided = providers::provide(snapshot, observation, &request);
+        let provided =
+            providers.provide_with_camera(snapshot, observation, &request, None, Some(state));
         self.source_error = provided.as_ref().err().cloned();
         match provided {
             Err(_) => {}

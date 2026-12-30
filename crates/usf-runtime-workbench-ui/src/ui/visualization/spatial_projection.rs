@@ -1,5 +1,5 @@
 use crate::runtime::{SpatialExtent, UniverseSnapshot};
-use crate::ui::chart_transform::{apply_linear, multiply_linear, ChartTransform};
+use crate::ui::chart_transform::{ChartTransform, apply_linear, multiply_linear};
 use crate::ui::visualization::{GeometryRenderMapping, GeometryViewProjection};
 use usf_core::{phenomenon::SpatialChartId, runtime::SpatialGeometrySnapshot};
 
