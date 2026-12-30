@@ -1,12 +1,13 @@
-use crate::runtime::{ScaleSelection, UniverseSnapshot};
-pub use crate::ui::visualization::WorldGridLine;
+use crate::runtime::{ScaleSelection, SpatialExtent, UniverseSnapshot};
+use crate::ui::chart_transform::ChartTransform;
 use crate::ui::visualization::representations::ViewportComposition;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
 use usf_core::{
-    SemanticStateId,
     phenomenon::{PhenomenonId, SpatialChartId},
     runtime::{ObservationContext, ViewDemand},
+    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
@@ -219,9 +220,15 @@ impl ViewState {
             self.target_needs_framing = false;
             return;
         }
-        let Some(extent) = target_extent(snapshot, target) else {
+        let Some(mut extent) = target_extent(snapshot, target) else {
             return;
         };
+        if let Some(anchor) = self.composite_chart_anchor {
+            let Some(mapped) = extent_in_chart(snapshot, extent, anchor) else {
+                return;
+            };
+            extent = mapped;
+        }
         if self.target_needs_framing {
             self.focus_extent(extent.center, extent.radius, aspect);
             self.target_needs_framing = false;
@@ -339,6 +346,63 @@ fn target_extent(
             .find(|item| &item.id == id)
             .and_then(|item| item.spatial_extent),
     }
+}
+
+fn extent_in_chart(
+    snapshot: &UniverseSnapshot,
+    extent: SpatialExtent,
+    target: SpatialChartId,
+) -> Option<SpatialExtent> {
+    let source = extent.chart_id?;
+    if source == target {
+        return Some(extent);
+    }
+    let mut queue = std::collections::VecDeque::from([(source, extent)]);
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some((chart, current)) = queue.pop_front() {
+        if !visited.insert(chart) {
+            continue;
+        }
+        for mapping in &snapshot.spatial_chart_mappings {
+            let (next, transform) = if mapping.source == chart {
+                (mapping.target, ChartTransform::from_chart_mapping(mapping))
+            } else if mapping.target == chart {
+                (
+                    mapping.source,
+                    ChartTransform::from_chart_mapping(mapping).and_then(ChartTransform::inverse),
+                )
+            } else {
+                continue;
+            };
+            let Some(transform) = transform else { continue };
+            let center = transform.point(current.center);
+            let radius = current.radius * transform_radius_factor(transform);
+            if !center.iter().all(|coordinate| coordinate.is_finite()) || !radius.is_finite() {
+                continue;
+            }
+            let mapped = SpatialExtent {
+                chart_id: Some(next),
+                center,
+                radius,
+            };
+            if next == target {
+                return Some(mapped);
+            }
+            queue.push_back((next, mapped));
+        }
+    }
+    None
+}
+
+fn transform_radius_factor(transform: ChartTransform) -> f64 {
+    (0..3)
+        .map(|column| {
+            (0..3)
+                .map(|row| transform.linear[row][column].powi(2))
+                .sum::<f64>()
+                .sqrt()
+        })
+        .fold(0.0, f64::max)
 }
 
 /// A bounded chunk neighborhood around the boom origin, faded and highlighted

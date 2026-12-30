@@ -507,6 +507,7 @@ fn semantic_state_snapshots(
                     .into(),
                 subject: SemanticSubjectSnapshot::Phenomenon(body.id()),
                 spatial_extent: Some(SpatialExtent {
+                    chart_id: None,
                     center: mass.position.0,
                     radius: mass.radius,
                 }),
@@ -599,6 +600,7 @@ fn orbital_spatial_extent(
     let radius = (maximum_separation * second_mass / total_mass + first.state().radius)
         .max(maximum_separation * first_mass / total_mass + second.state().radius);
     radius.is_finite().then_some(SpatialExtent {
+        chart_id: None,
         center: barycenter.0,
         radius,
     })
@@ -660,6 +662,7 @@ pub(super) fn phenomenon_snapshots(
             kind: definition.name.clone(),
             parent_id: None,
             spatial_extent: Some(SpatialExtent {
+                chart_id: None,
                 center: body.state().position.0,
                 radius: body.state().radius,
             }),
@@ -672,6 +675,12 @@ pub(super) fn phenomenon_snapshots(
 fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<SpatialExtent> {
     let mut spheres = phenomena.iter().filter_map(|item| item.spatial_extent);
     let first = spheres.next()?;
+    if spheres
+        .clone()
+        .any(|sphere| sphere.chart_id != first.chart_id)
+    {
+        return None;
+    }
     let mut minimum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] - first.radius);
     let mut maximum = std::array::from_fn::<_, 3, _>(|axis| first.center[axis] + first.radius);
     for sphere in spheres {
@@ -691,7 +700,11 @@ fn aggregate_extent(phenomena: &[PhenomenonSnapshot]) -> Option<SpatialExtent> {
             distance_squared.sqrt() + sphere.radius
         })
         .fold(0.0, f64::max);
-    Some(SpatialExtent { center, radius })
+    Some(SpatialExtent {
+        chart_id: first.chart_id,
+        center,
+        radius,
+    })
 }
 
 pub(super) fn point_mass_properties(body: &PointMassBody) -> Vec<PhenomenonPropertySnapshot> {

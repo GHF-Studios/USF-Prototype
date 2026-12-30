@@ -193,6 +193,11 @@ universal policies imposed by USF Core or USF ECS.
   it does not build the full possible surface tree. Resident chart mappings
   remain observable even when their geometry is below the selected scale floor,
   allowing the workbench to enter the next chart.
+- A `SpatialExtent` carries the chart in which its center and radius are
+  expressed. The POC does not combine extents from different charts. Composite
+  camera tracking transforms a charted extent only along authored mappings;
+  a scale-default extent without a mapping is not silently treated as a chart
+  extent.
 - Compilation does not prove that the current chart mappings render without
   cracks or that all 70 transitions work interactively. Those are still open
   acceptance checks. Patch mappings derive adjacent unit ratios from authored

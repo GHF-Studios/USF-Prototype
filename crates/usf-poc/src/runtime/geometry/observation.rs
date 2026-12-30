@@ -133,6 +133,7 @@ fn observation_projection(
                         procedure_id: state.subject().clone(),
                     },
                     spatial_extent: Some(SpatialExtent {
+                        chart_id: None,
                         center: value.center,
                         radius: value.half_extent[0]
                             .hypot(value.half_extent[1])
@@ -171,6 +172,10 @@ fn observation_projection(
     {
         if let Some(mut state) = semantic_states.get(&realization.id).cloned() {
             state.scale = realization.scale.label().to_string();
+            state.spatial_extent = state.spatial_extent.map(|mut extent| {
+                extent.chart_id = Some(realization.chart_id);
+                extent
+            });
             if let Some(name) = logical_names.get(&realization.phenomenon) {
                 let center = state
                     .spatial_extent
@@ -209,7 +214,11 @@ fn observation_projection(
                     name: name.clone(),
                     kind: "Cube region".into(),
                     parent_id: None,
-                    spatial_extent: Some(SpatialExtent { center, radius }),
+                    spatial_extent: Some(SpatialExtent {
+                        chart_id: Some(realization.chart_id),
+                        center,
+                        radius,
+                    }),
                     representation_targets: Vec::new(),
                 });
             }
@@ -356,5 +365,9 @@ fn aggregate_extent(
         .map(|axis| (maximum[axis] - center[axis]).powi(2))
         .sum::<f64>()
         .sqrt();
-    Some(SpatialExtent { center, radius })
+    Some(SpatialExtent {
+        chart_id,
+        center,
+        radius,
+    })
 }

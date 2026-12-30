@@ -386,9 +386,12 @@ pub enum SemanticSubjectParticipant {
     Field(String),
 }
 
-/// Spherical world-space bound used to frame a physical or semantic entity.
+/// Spherical bound in one scale-local coordinate frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialExtent {
+    /// `None` means the scale's default frame. `Some` identifies a local chart
+    /// when equal numeric coordinates may describe different regions.
+    pub chart_id: Option<SpatialChartId>,
     pub center: [f64; 3],
     pub radius: f64,
 }

@@ -343,10 +343,15 @@ fn region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
 }
 
 pub fn scale_extent(snapshot: &UniverseSnapshot, scale: &str) -> Option<SpatialExtent> {
-    let (center, radius) = chart_for_scale(snapshot, None, scale)
+    let chart_id = chart_for_scale(snapshot, None, scale);
+    let (center, radius) = chart_id
         .and_then(|chart| chart_region(snapshot, Some(chart)))
         .or_else(|| scale_region(snapshot, scale))?;
-    Some(SpatialExtent { center, radius })
+    Some(SpatialExtent {
+        chart_id,
+        center,
+        radius,
+    })
 }
 
 pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExtent> {
@@ -376,8 +381,27 @@ pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExte
             .sum::<f64>()
             .sqrt()
             .max(1.0);
-        SpatialExtent { center, radius }
+        SpatialExtent {
+            chart_id: composite_root_chart(snapshot),
+            center,
+            radius,
+        }
     })
+}
+
+fn composite_root_chart(snapshot: &UniverseSnapshot) -> Option<SpatialChartId> {
+    let mapped_sources = snapshot
+        .spatial_chart_mappings
+        .iter()
+        .map(|mapping| mapping.source)
+        .collect::<std::collections::BTreeSet<_>>();
+    let roots = snapshot
+        .spatial_charts
+        .iter()
+        .map(|chart| chart.id)
+        .filter(|chart| !mapped_sources.contains(chart))
+        .collect::<std::collections::BTreeSet<_>>();
+    (roots.len() == 1).then(|| *roots.first().expect("one root chart"))
 }
 
 fn add(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
