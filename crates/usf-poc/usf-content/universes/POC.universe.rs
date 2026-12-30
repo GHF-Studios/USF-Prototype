@@ -214,16 +214,9 @@ impl PocUniverseDefinition {
 
     pub fn initial_mass_procedures_at(&self, scale: PocScale) -> Vec<MassContribution> {
         self.scale_content(scale)
+            .map(PocGravityScaleContent::initial_mass_procedures)
             .into_iter()
-            .flat_map(|content| {
-                content.fields.mass.iter().copied().chain(
-                    content
-                        .phenomena
-                        .spherical_mass_creations
-                        .iter()
-                        .map(|creation| creation.procedure),
-                )
-            })
+            .flatten()
             .collect()
     }
 

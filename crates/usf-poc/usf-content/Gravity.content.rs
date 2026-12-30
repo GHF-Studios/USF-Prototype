@@ -48,6 +48,18 @@ pub(crate) fn mass_procedure_from_semantic(
 }
 
 impl PocGravityScaleContent {
+    /// Procedures that currently enter the POC's shared initial mass
+    /// classification path. This preserves the existing Field/bootstrap
+    /// semantics; the two authored sources remain distinct in this content.
+    pub(crate) fn initial_mass_procedures(&self) -> impl Iterator<Item = MassContribution> + '_ {
+        self.fields.mass.iter().copied().chain(
+            self.phenomena
+                .spherical_mass_creations
+                .iter()
+                .map(|creation| creation.procedure),
+        )
+    }
+
     /// Definition metadata for the gravity content this scale composes.
     /// Runtime selection and retained mechanism state are observed separately.
     pub(crate) fn inventory(&self) -> DefinitionInventory {

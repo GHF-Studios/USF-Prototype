@@ -300,19 +300,7 @@ fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUni
         return Err(PocUniverseError::InvalidGravitySettings);
     }
 
-    let mass_procedures = content
-        .fields
-        .mass
-        .iter()
-        .copied()
-        .chain(
-            content
-                .phenomena
-                .spherical_mass_creations
-                .iter()
-                .map(|creation| creation.procedure),
-        )
-        .collect::<Vec<_>>();
+    let mass_procedures = content.initial_mass_procedures().collect::<Vec<_>>();
     let mut ids = BTreeSet::new();
     let mut classifier = content.classifiers.mass.clone();
     for procedure in &mass_procedures {

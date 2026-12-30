@@ -69,26 +69,8 @@ pub(crate) fn service_view(
     let root = state.cube_content().root.clone();
     let partition = state.cube_content().partition;
     let finest_scale = state.cube_content().finest_scale;
-    let root_procedure = {
-        let world = state.app.world();
-        if realization_entity(&world, root.id).is_some() {
-            field_entity(&world, root.scale).and_then(|entity| {
-                world
-                    .entity(entity)
-                    .get::<FieldRepresentation<BoxField>, TableStorage>()
-                    .and_then(|field| {
-                        field
-                            .representation()
-                            .procedures()
-                            .iter()
-                            .find(|procedure| procedure.id == root.procedure.id)
-                            .cloned()
-                    })
-            })
-        } else {
-            None
-        }
-    };
+    let root_procedure =
+        root_procedure(&state.app.world(), root.id, root.scale, &root.procedure.id);
     let Some(root_procedure) = root_procedure else {
         return Ok(clear_residency(state));
     };
@@ -150,6 +132,48 @@ pub(crate) fn service_view(
     next.patches.extend(child_patches);
     next.patches.sort_by_key(|patch| patch.chart.id);
     Ok(publish_residency_if_changed(state, next))
+}
+
+/// Resolve the canonical root and its backing Field procedure in one ECS walk.
+/// Root presence remains checked on every service call so an unchanged camera
+/// demand cannot retain patches after the canonical realization is removed.
+fn root_procedure(
+    world: &WorldRef<'_>,
+    root_id: RealizationId,
+    root_scale: PocScale,
+    procedure_id: &str,
+) -> Option<BoxProcedure> {
+    let mut root_exists = false;
+    let mut field_entity = None;
+    for entity_id in world.entities() {
+        let entity = world.entity(entity_id);
+        root_exists |= entity
+            .get::<CubeRealization, TableStorage>()
+            .is_some_and(|realization| realization.id == root_id);
+        if field_entity.is_none()
+            && super::observation::belongs_to_scale(&entity, root_scale)
+            && entity
+                .get::<FieldRepresentation<BoxField>, TableStorage>()
+                .is_some()
+        {
+            field_entity = Some(entity_id);
+        }
+        if root_exists && field_entity.is_some() {
+            break;
+        }
+    }
+    if !root_exists {
+        return None;
+    }
+    let field_entity = world.entity(field_entity?);
+    let field = field_entity
+        .get::<FieldRepresentation<BoxField>, TableStorage>()?;
+    field
+        .representation()
+        .procedures()
+        .iter()
+        .find(|procedure| procedure.id == procedure_id)
+        .cloned()
 }
 
 fn demand_is_current(state: &PocUniverseState, demand: &ViewDemand) -> bool {
