@@ -1,13 +1,13 @@
 use crate::runtime::{ScaleSelection, SpatialExtent, UniverseSnapshot};
 use crate::ui::chart_transform::ChartTransform;
-use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewportComposition;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
 use usf_core::{
+    SemanticStateId,
     phenomenon::{PhenomenonId, SpatialChartId},
     runtime::{ObservationContext, ViewDemand},
-    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
@@ -42,6 +42,7 @@ struct SubjectCameraPreference {
     boom_length: f64,
     yaw: f64,
     pitch: f64,
+    roll: f64,
 }
 
 /// A viewport's camera pose, perspective boom, and projection.
@@ -77,6 +78,9 @@ pub struct ViewState {
     pub range: f64,
     pub yaw: f64,
     pub pitch: f64,
+    /// Camera roll is normally zero. Chart changes can rotate the observer's
+    /// local up direction, so preserving it is part of a continuous mapping.
+    pub roll: f64,
     pub vertical_fov_degrees: f64,
     pub movement_speed: f64,
     pub composition: ViewportComposition,
@@ -101,6 +105,7 @@ impl Default for ViewState {
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
+            roll: 0.0,
             vertical_fov_degrees: 60.0,
             movement_speed: 14.4,
             composition: ViewportComposition::default(),
@@ -182,6 +187,7 @@ impl ViewState {
                 self.boom_length = preference.boom_length;
                 self.yaw = preference.yaw;
                 self.pitch = preference.pitch;
+                self.roll = preference.roll;
                 false
             } else {
                 true
@@ -201,6 +207,7 @@ impl ViewState {
                     boom_length: self.boom_length,
                     yaw: self.yaw,
                     pitch: self.pitch,
+                    roll: self.roll,
                 },
             );
         }
@@ -597,7 +604,15 @@ pub(crate) fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
         right = normalize(cross(forward, [0.0, 1.0, 0.0]));
     }
     let up = normalize(cross(right, forward));
-    (right, up, forward)
+    let roll = if view.roll.is_finite() {
+        view.roll
+    } else {
+        0.0
+    };
+    let (sin, cos) = roll.sin_cos();
+    let rolled_right = add(scale(right, cos), scale(up, sin));
+    let rolled_up = add(scale(up, cos), scale(right, -sin));
+    (rolled_right, rolled_up, forward)
 }
 
 pub(crate) fn place_camera_on_boom(view: &mut ViewState) {

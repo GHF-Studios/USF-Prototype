@@ -55,6 +55,20 @@ residency, invalidating that demand key. This removes repeated identical view
 work but is not a simulation cache or a measured frame-time claim. Targeted
 compilation passed; interactive workload measurement remains open.
 
+## Cube-chart navigation preserves the complete camera frame — source correction (30 December 2026)
+
+Reviewing the affine map from face patches into their parent chart exposed a
+camera-state mismatch: chart navigation mapped position and forward direction,
+but `ViewState` represented orientation with yaw and pitch only. A rotated face
+chart can also rotate the observer's up direction, so the prior representation
+could not guarantee continuous orientation through entry and reverse mapping.
+`ViewState` now retains roll, `apply_view_transform` reconstructs it from the
+mapped up direction, and subject-specific camera preferences preserve it.
+The cube face basis is documented as right-handed. This is a geometric
+correctness change, not a performance change. Compilation and runtime/GUI
+round-trip evidence are still required before considering pose continuity
+verified.
+
 ## Implementation update — explicit scenario ownership (28 December 2026)
 
 The two-mass startup is now authored in its own `TwoMassDemo.scenario.rs`
@@ -3071,3 +3085,8 @@ The replacement proof is deliberately narrower and smaller: one authored S+35 cu
 This changes the prior acceptance assumptions. The old 6-cube/ordinary/fractal scenarios and the `CubePhenomenonRelation` / `CubeSpatialChartMapping` content types have been removed from the current proof. The remaining `CubeChartDefinition` is authored topology; child chart mappings come from resident patch addresses and are presentation-only. This is intentionally not a general chunk loader or a general multi-scale world generator.
 
 Evidence is incomplete. Patch mappings now derive adjacent unit ratios from `ScaleSpacetime` values; scale navigation carries the transformed observer pose instead of reframing on entry; and patch geometry reads the accepted root Box procedure, clearing residency when that root disappears. Compilation has not verified mapping continuity, nested stencil depth, all-scale traversal, camera pose preservation, performance, or workbench behavior. Non-root Box Fields are empty, and there is no semantic or physical state at those scales. The user's proof gate remains one cube browsable from S+35 through every intervening scale to S-35 and back, with coherent aperture rendering and unchanged canonical state. `crates/usf-poc/INVARIANTS.md` now records the current contract without the superseded recursive-generation narrative.
+
+
+## Nested compositor sibling-depth reset — source audit, 30 December 2026
+
+Review of `restore_parent_depth` found a concrete control-flow hole. The function previously returned when either the parent chart had no triangles or the child had no aperture. A synthetic ancestor can legitimately have child apertures and no mesh; after drawing its first child, that return left the child's chart-local depth values in the shared depth attachment. The next sibling then used `LEQUAL` against those unrelated values. The reset is now unconditional for a non-empty child aperture, while replaying parent geometry remains conditional on parent triangles. This is a source-derived correctness fix, not visual verification: overlapping siblings, translucent depth behavior, and the complete 70-transition path still need interactive review.

@@ -1203,7 +1203,7 @@ fn restore_parent_depth(
     child_ref: u8,
 ) {
     let gl = &objects.gl;
-    if parent.triangle_count == 0 || child.aperture_count == 0 {
+    if child.aperture_count == 0 {
         return;
     }
     unsafe {
@@ -1225,22 +1225,27 @@ fn restore_parent_depth(
             child.aperture_count,
         );
 
-        gl.uniform_1_i32(
-            objects.perspective_uniform.as_ref(),
-            i32::from(parent.depth.perspective),
-        );
-        if let Some(location) = objects.log_far_uniform.as_ref() {
-            gl.uniform_1_f32(
-                Some(location),
-                (1.0 + parent.depth.max_depth.max(1.0)).log2(),
+        // A synthesized ancestor may have aperture children but no mesh of its
+        // own. Its depth must still be removed before the next sibling chart
+        // uses the shared depth attachment; only the parent replay is optional.
+        if parent.triangle_count > 0 {
+            gl.uniform_1_i32(
+                objects.perspective_uniform.as_ref(),
+                i32::from(parent.depth.perspective),
+            );
+            if let Some(location) = objects.log_far_uniform.as_ref() {
+                gl.uniform_1_f32(
+                    Some(location),
+                    (1.0 + parent.depth.max_depth.max(1.0)).log2(),
+                );
+            }
+            gl.depth_func(glow::LESS);
+            gl.draw_arrays(
+                glow::TRIANGLES,
+                parent.vertices_start,
+                parent.triangle_count,
             );
         }
-        gl.depth_func(glow::LESS);
-        gl.draw_arrays(
-            glow::TRIANGLES,
-            parent.vertices_start,
-            parent.triangle_count,
-        );
         gl.color_mask(true, true, true, true);
         gl.enable(glow::BLEND);
         gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);

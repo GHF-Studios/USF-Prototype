@@ -2,7 +2,7 @@
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::selection::SelectionState;
 use crate::ui::viewport::{
-    keep_focus_on_heading, place_camera_on_boom, CameraTarget, ViewMode, ViewState,
+    CameraTarget, ViewMode, ViewState, keep_focus_on_heading, place_camera_on_boom,
 };
 use eframe::egui;
 
@@ -71,7 +71,7 @@ pub fn draw_camera_menu(
         let initial_position = view.position;
         let initial_focus = view.focus_point;
         let initial_boom = view.boom_length;
-        let initial_orientation = [view.yaw, view.pitch];
+        let initial_orientation = [view.yaw, view.pitch, view.roll];
         let previous_enabled = view.tracking_enabled;
         ui.checkbox(&mut view.tracking_enabled, "Track selected subject");
         if previous_enabled && !view.tracking_enabled {
@@ -149,8 +149,8 @@ pub fn draw_camera_menu(
         }
         let position_changed = view.position != initial_position;
         let focus_changed = view.focus_point != initial_focus;
-        let boom_or_orientation_changed =
-            view.boom_length != initial_boom || [view.yaw, view.pitch] != initial_orientation;
+        let boom_or_orientation_changed = view.boom_length != initial_boom
+            || [view.yaw, view.pitch, view.roll] != initial_orientation;
         if focus_changed || position_changed {
             view.release_tracking();
         }

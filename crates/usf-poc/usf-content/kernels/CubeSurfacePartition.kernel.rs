@@ -1,4 +1,4 @@
-use usf_core::{definition::KernelDefinition, runtime::ViewDemand, Kernel};
+use usf_core::{Kernel, definition::KernelDefinition, runtime::ViewDemand};
 
 use crate::usf_content::geometry::cube_partition::ScaleRegion;
 
@@ -190,6 +190,7 @@ impl CubeFace {
     ];
 
     fn axes(self) -> (usize, f64, usize, f64, usize, f64) {
+        // The local chart is right-handed: u × v points out of the face.
         match self {
             Self::NegativeX => (0, -1.0, 1, -1.0, 2, 1.0),
             Self::PositiveX => (0, 1.0, 1, 1.0, 2, 1.0),

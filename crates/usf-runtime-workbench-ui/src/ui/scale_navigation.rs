@@ -1,7 +1,7 @@
 //! Observer navigation through content-authored coordinate-chart mappings.
 use crate::runtime::UniverseSnapshot;
-use crate::ui::chart_transform::{apply_linear, inverse_linear, ChartTransform};
-use crate::ui::viewport::{camera_basis, ViewMode, ViewState};
+use crate::ui::chart_transform::{ChartTransform, apply_linear, inverse_linear};
+use crate::ui::viewport::{ViewMode, ViewState, camera_basis};
 use usf_core::phenomenon::SpatialChartId;
 use usf_core::runtime::SpatialChartMappingSnapshot;
 
@@ -222,6 +222,8 @@ fn squared_distance(left: [f64; 3], right: [f64; 3]) -> f64 {
     (0..3).map(|axis| (left[axis] - right[axis]).powi(2)).sum()
 }
 
+/// Apply the same chart transform to position and the full camera frame.
+/// Yaw and pitch determine heading; roll preserves the mapped up direction.
 pub(crate) fn apply_view_transform(view: &mut ViewState, transform: ChartTransform) -> Option<()> {
     let (_, up, forward) = camera_basis(view);
     let position = transform.point(view.position);
@@ -243,6 +245,10 @@ pub(crate) fn apply_view_transform(view: &mut ViewState, transform: ChartTransfo
     view.focus_point = focus_point;
     view.yaw = (-forward[1]).atan2(-forward[0]);
     view.pitch = (-forward[2]).asin().clamp(-1.55, 1.55);
+    view.roll = 0.0;
+    let (right, up, _) = camera_basis(view);
+    let mapped_up = normalize(mapped_up)?;
+    view.roll = (-dot(mapped_up, right)).atan2(dot(mapped_up, up));
     if view.mode == ViewMode::Perspective {
         view.boom_length = length(subtract(view.position, view.focus_point)).max(0.01);
     } else {
@@ -266,4 +272,11 @@ fn length(value: [f64; 3]) -> f64 {
         .map(|component| component * component)
         .sum::<f64>()
         .sqrt()
+}
+
+fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| left * right)
+        .sum()
 }

@@ -196,6 +196,13 @@ universal policies imposed by USF Core or USF ECS.
   it does not build the full possible surface tree. Resident chart mappings
   remain observable even when their geometry is below the selected scale floor,
   allowing the workbench to enter the next chart.
+- Chart navigation and surface projection consume the same affine mapping. A
+  perspective observer's position, heading, and up direction must all pass
+  through it; storing yaw and pitch alone loses roll when a face chart rotates
+  its local axes. Cube face bases are right-handed (`u × v` points outward),
+  and the workbench retains the transformed up direction as camera roll. This
+  is a source-level continuity requirement; interactive transitions and
+  round-trip pose preservation still need GUI verification.
 - A `SpatialExtent` carries the chart in which its center and radius are
   expressed. The POC does not combine extents from different charts. Composite
   camera tracking transforms a charted extent only along authored mappings;
@@ -206,6 +213,12 @@ universal policies imposed by USF Core or USF ECS.
   acceptance checks. Patch mappings derive adjacent unit ratios from authored
   `ScaleSpacetime` values; the resulting transform still needs end-to-end
   validation through the renderer.
+- After drawing a child aperture, the compositor must always clear that
+  aperture's child-chart depth before drawing another sibling. Replaying parent
+  geometry is conditional on the parent having triangles; clearing is not.
+  Empty synthetic ancestor charts are valid in the current residency path, so
+  returning early for an empty parent leaves depth values from one local chart
+  in the shared attachment and lets them incorrectly depth-test another chart.
 
 ## Accepted state and authority
 
