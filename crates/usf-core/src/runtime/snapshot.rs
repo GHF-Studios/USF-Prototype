@@ -268,6 +268,11 @@ pub struct PhenomenonSnapshot {
     /// Optional authored type identity; no Core validation is implied.
     pub type_id: Option<String>,
     pub properties: Vec<PhenomenonPropertySnapshot>,
+    /// Top-level properties accepted by this instance's runtime edit path.
+    pub editable_property_ids: Vec<String>,
+    /// Top-level properties accepted when the host requests a copy of this
+    /// Phenomenon. This can differ from editability and from displayed data.
+    pub creation_property_ids: Vec<String>,
     pub name: String,
     pub kind: String,
     pub parent_id: Option<PhenomenonId>,

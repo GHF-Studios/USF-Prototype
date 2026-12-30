@@ -214,6 +214,8 @@ fn observation_projection(
                             value: property("half_extent"),
                         },
                     ],
+                    editable_property_ids: vec!["center".into(), "half_extent".into()],
+                    creation_property_ids: vec!["center".into(), "half_extent".into()],
                     name: name.clone(),
                     kind: "Cube region".into(),
                     parent_id: None,

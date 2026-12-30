@@ -367,37 +367,46 @@ pub(crate) fn draw_property_controls(
                     descriptor.map_or(property.id.as_str(), |item| item.name.as_str()),
                 );
                 let mut value = property.value.clone();
+                let editable = item.editable_property_ids.contains(&property.id);
                 let mut changed = false;
                 crate::ui::inspector::property(
                     ui,
                     &display_name,
                     descriptor.map(|item| item.rust_type.as_str()),
                     descriptor.map(|item| item.description.as_str()),
-                    |ui| match &mut value {
-                        InspectableValue::Scalar(number) => {
-                            changed = ui
-                                .add(
-                                    crate::ui::numeric_field::WrappedDragValue::new(number)
-                                        .speed(0.01)
-                                        .max_decimals(9),
-                                )
-                                .changed();
+                    |ui| {
+                        if !editable {
+                            crate::ui::value_view::draw_read_only(ui, &value, 8);
+                            return;
                         }
-                        InspectableValue::Vector(values) => {
-                            ui.horizontal_wrapped(|ui| {
-                                for (axis, number) in values.iter_mut().enumerate() {
-                                    ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
-                                    changed |= ui
-                                        .add(
-                                            crate::ui::numeric_field::WrappedDragValue::new(number)
+                        match &mut value {
+                            InspectableValue::Scalar(number) => {
+                                changed = ui
+                                    .add(
+                                        crate::ui::numeric_field::WrappedDragValue::new(number)
+                                            .speed(0.01)
+                                            .max_decimals(9),
+                                    )
+                                    .changed();
+                            }
+                            InspectableValue::Vector(values) => {
+                                ui.horizontal_wrapped(|ui| {
+                                    for (axis, number) in values.iter_mut().enumerate() {
+                                        ui.label(["X", "Y", "Z"].get(axis).copied().unwrap_or("·"));
+                                        changed |= ui
+                                            .add(
+                                                crate::ui::numeric_field::WrappedDragValue::new(
+                                                    number,
+                                                )
                                                 .speed(0.01)
                                                 .max_decimals(9),
-                                        )
-                                        .changed();
-                                }
-                            });
+                                            )
+                                            .changed();
+                                    }
+                                });
+                            }
+                            _ => crate::ui::value_view::draw_read_only(ui, &value, 8),
                         }
-                        _ => crate::ui::value_view::draw_read_only(ui, &value, 8),
                     },
                 );
                 if changed {
@@ -456,7 +465,7 @@ fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
         properties: item
             .properties
             .iter()
-            .filter(|property| property.id != "mass")
+            .filter(|property| item.creation_property_ids.contains(&property.id))
             .map(|property| PhenomenonPropertyValue {
                 id: property.id.clone(),
                 value: property.value.clone(),

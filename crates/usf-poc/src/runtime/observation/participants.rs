@@ -150,6 +150,18 @@ pub(super) fn phenomenon_snapshots(
             scale: scale.label().to_string(),
             type_id: Some(POINT_MASS_TYPE_ID.into()),
             properties: point_mass_properties(body),
+            editable_property_ids: vec![
+                POINT_MASS_RADIUS_PROPERTY_ID.into(),
+                POINT_MASS_DENSITY_PROPERTY_ID.into(),
+                POINT_MASS_POSITION_PROPERTY_ID.into(),
+                POINT_MASS_VELOCITY_PROPERTY_ID.into(),
+            ],
+            creation_property_ids: vec![
+                POINT_MASS_RADIUS_PROPERTY_ID.into(),
+                POINT_MASS_DENSITY_PROPERTY_ID.into(),
+                POINT_MASS_POSITION_PROPERTY_ID.into(),
+                POINT_MASS_VELOCITY_PROPERTY_ID.into(),
+            ],
             name: names
                 .get(&body.id())
                 .cloned()

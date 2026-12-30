@@ -3498,6 +3498,16 @@ near-plane constant, preventing residency culling and its rendered geometry
 projection from drifting to different clipping planes. The separate large
 grid-coordinate and view-far limits remain distinct because their roles differ.
 
+Phenomenon property observations now expose distinct edit and creation
+property-ID capabilities. The inspector uses the first to select editable
+controls and the second when constructing Duplicate requests. This removes its
+hardcoded exclusion of PointMass's derived `mass` property; displayed values
+and type definitions are no longer treated as proof that an operation accepts
+them. Current POC content advertises the same four basic properties for
+PointMass edit/copy and center/extent for cube edit/copy. Broader per-operation
+capabilities remain a workbench/Core contract question rather than an implicit
+UI convention.
+
 Definition validation previously built a local-only candidate while install
 ran the related-scale Kernel as part of Field preparation. Validation and
 runtime now share `Gravity.content::prepare_scale_fields`; the validator
