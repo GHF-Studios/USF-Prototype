@@ -232,7 +232,7 @@ fn retained_ancestry(
 
 fn build_child_patches(
     state: &mut PocUniverseState,
-    root: &crate::usf_content::scenarios::cubes::CubeRealizationDefinition,
+    root: &crate::usf_content::geometry_content::CubeRealizationDefinition,
     root_procedure: &BoxProcedure,
     partition: CubeSurfacePartitionKernel,
     parent_scale: PocScale,

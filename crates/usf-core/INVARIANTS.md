@@ -63,6 +63,13 @@ POC owns those concrete projections and mutation rules. These app-facing
 contracts live in Core so the workbench UI needs no POC- or backend-specific
 dependency; they are not themselves a universal simulation ontology.
 
+View demand is input, not a Core world-generation command. Content may use it
+to maintain temporary presentation residency, request canonical realization
+work, or ignore it. Temporary view geometry/residency is distinct from a
+Phenomenon's stable, scale-local `RealizationId`; content defines whether
+servicing demand can cause canonical Universe State changes. Servicing demand
+must not advance simulation time.
+
 ## Scope
 
 These are small semantic and behavior contracts, not a universal ontology for

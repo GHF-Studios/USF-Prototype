@@ -7,6 +7,8 @@
 pub mod classifiers;
 pub mod fields;
 pub mod geometry;
+#[path = "../../usf-content/Geometry.content.rs"]
+pub mod geometry_content;
 #[path = "../../usf-content/Gravity.content.rs"]
 pub mod gravity;
 #[path = "../../usf-content/Gravity.model.rs"]

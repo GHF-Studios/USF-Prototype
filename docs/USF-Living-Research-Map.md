@@ -2807,7 +2807,7 @@ This corrects same-scale address ambiguity. It does **not** solve canonical proc
 
 The audit's chart/realization distinction is now carried through the observation and rendering contract. A `SpatialChartId` identifies coordinates even when no Phenomenon is realized there. Core chart snapshots now carry optional chart-local bounds; POC `CubeChartDefinition` owns finite bounds for its charts; runtime Field addresses, frustum anchors, and scale mappings refer to charts. The workbench's chart framing no longer uses the current mesh bounds, and the surface compositor builds empty intermediate chart groups from a geometry's full mapping path. Removing a realization therefore does not remove its separately authored chart or parent mapping.
 
-The POC's spatial-region validity and containment rules are now authored once on `ScaleRegion` and reused by cube validation, the face-generation Kernel, and geometry editing. The large `CubeContent::validate` implementation moved from the scenario factory to `usf-content/geometry/CubeContent.validation.rs`; the scenario file is now focused on cube scene construction and its parameters. This changes ownership and makes the scenario/validation boundary inspectable without introducing a generic validation framework.
+At this checkpoint, the POC's spatial-region validity and containment rules were authored once on `ScaleRegion` and reused by cube validation, the face-generation Kernel, and geometry editing. The large `CubeContent::validate` implementation moved from the scenario factory to `usf-content/geometry/CubeContent.validation.rs`. This intermediate path was superseded on 30 December: the reusable content types and validation now live in `usf-content/Geometry.content.rs`, while `Cubes.scenario.rs` constructs the preset.
 
 This closes chart-local framing and pass-through topology ambiguity, but not the largest outstanding truth problem: recursive Field procedures and accepted SolidGeometry Semantic State for unvisited paths still do not exist until the view-driven host materializes them. Chart identity alone cannot make the full Field queryable. The next architectural question remains how a content-authored recursive procedure/path can be addressed and evaluated without creating every ECS realization; the workbench frustum should select presentation and work demand, not decide what the Field's procedural definition contains. Generation also remains host-coordinated after Bevy schedule task selection, and full interactive All-scales frame cost remains unmeasured.
 
@@ -2987,6 +2987,11 @@ Gravity installation prepares classifications and Field instances before its ECS
 
 ## Workbench demand can request accepted content materialization — audit finding, 29 December 2026
 
+**Superseded by the 30 December one-cube view-residency refactor.** Current
+cube view service changes only `CubeSurfaceResidency`; it does not publish
+canonical Phenomena, Semantic States, Field procedures, relations, or mappings.
+The finding below records the prior recursive-generation implementation.
+
 The workbench does not author definitions or advance the fixed physics tick from view servicing, and `observe()` itself is read-only. But `service_view_demand()` calls the POC's geometry service, which can publish new Phenomena, Semantic State, Box Field procedures, relations, and mappings. Saying simply that the workbench does not “author or advance simulation state” obscures this important distinction: the UI supplies demand, while the POC owns the rule and accepted transition. The invariant now says so directly. This still leaves the larger question of whether view-dependent demand should cause accepted world materialization at all.
 
 ## The POC content composition is typed but closed over current domains — audit finding, 29 December 2026
@@ -3006,6 +3011,11 @@ The POC authors separate `NBodyGravityKernel`, `KeplerPairEvolutionKernel`, and 
 Every gravity `UniverseSnapshot` calls `trajectory_observation::snapshots`. That function rebuilds the stored-history path projection (up to 512 frames), advances a private 64-step prediction, and, for an accepted elliptic pair, computes 97 ideal-orbit sample times (96 segments plus the endpoint). The UI provider later filters `snapshot.trajectories` according to whether the trajectory provider is requested; that choice is not passed into POC observation. `ScaleSelection::All` calls the complete per-scale snapshot path for every declared scale, including trajectory generation wherever gravity content exists. `WorkbenchSession` caches snapshots when both state revision and its narrower observation projection are unchanged, so this is not necessarily repeated on every repaint; it is still mandatory on every invalidation even if the user disabled all trajectory visualizations. This gives a concrete explanation for avoidable cost in an “all-scales, no visualization” state and reveals a contract mismatch: heavyweight diagnostic/visual products are embedded in the base state observation. The checklist treats demand-driven optional observation as distinct from caching and keeps the UI downstream of the content-owned trajectory algorithm.
 
 ## Frustum service and the realization cap make accepted generation view-order-sensitive — audit finding, 29 December 2026
+
+**Superseded by the 30 December one-cube view-residency refactor.** The
+current service has no recursive recipe evaluation, generation cap, or
+accepted generated membership. The finding below applies to the removed
+recursive-generation path and is retained as historical evidence.
 
 Generated IDs are deterministic from the root recipe path, seed, child face sequence, and scale. However, the POC evaluates/materializes children only for demand-selected parent tasks, then admits them under one global `max_generated_realizations` budget in `expand_generation_task`. `service_view` schedules a preferred branch for the current anchor and continues with a round-robin cursor; `PlannedChild` lists are filtered by the current frustum before ECS publication. The accepted additions include Phenomena, Semantic State, Box Field procedures, relations, and chart mappings, and the cap limits which additions enter the live World. Thus the same authored recipe and cap can yield different accepted membership after different view-service histories, despite stable IDs. If this state is meant to be graphics residency, residency is currently conflated with accepted domain state. If it is meant to be domain world generation, camera order is currently an input to which Universe is generated. The required next boundary is logical/queryable recipe truth versus temporary realized representation; this is more fundamental than making the cap larger or the task order fairer.
 
@@ -3201,6 +3211,20 @@ The 23 KB gravity observation module was then split into Field projection, parti
 
 The latest transition audit confirms that `PocFields.mass` procedures and explicit `SphericalMassCreation` records are concatenated before validation and installation. Every resulting procedure must classify as `SphericalMass`, and install materializes every accepted result as a PointMass. Therefore the current startup path cannot preserve a Field procedure that exists without having become Semantic State/Phenomenon. This is not fixed by the recent content-file cleanup; it is an unresolved provenance and lifecycle contract, recorded in `docs/usf-todo.md`.
 
+### View residency and Phenomenon realization are separate concepts
+
+Core previously described `ViewDemand` as preparing or materializing
+“realizations” and described `service_view` as changing
+“realization/residency state.” That wording blurred stable, scale-local
+Phenomenon realizations (`RealizationId`) with temporary geometry kept resident
+for a view. The contracts now name these outcomes separately: content may
+update presentation residency, may perform content-defined canonical
+realization work, or may ignore view demand. Core leaves the policy with
+content and still requires view servicing not to advance simulation time. The
+current cube POC uses the presentation-residency path only. This is a contract
+clarification; it does not change runtime behavior or resolve whether any
+future content should let view demand cause canonical state changes.
+
 The shared scale ancestry can be deeper than gravity's executable relation graph. `PocGravityScaleRelation` names a root aggregate and direct-child detail participants, and validation requires the aggregate scale to be a root. An intermediate scale cannot currently receive a related representation and forward/aggregate it for its own children. The runtime has top-down tick ordering, but that alone does not provide relation composition. Define what a middle scale forwards before relaxing the validation rule.
 
 The ECS resource field formerly named `parents` is now `scale_parents`, with a comment tying it directly to `PocScaleDomain::parent`. `PocGravityScaleRelation` remains the separate content-authored participant-coupling relation. This is a naming/ownership clarification only; the two structures still have their current root-to-child semantics.
@@ -3211,7 +3235,7 @@ Finally, the all-scales workbench label covers non-uniform observations: geometr
 
 The All-scales observation remains a mixed contract: current geometry can expose mapped resident charts above the floor, while Field sampling and trajectory projection may remain at the active floor. Whether this should be an explicitly heterogeneous inspection view or should request all mapped data kinds at all scales is still unresolved; the UI label alone does not settle that product contract.
 
-A follow-up cleanup moved `Cubes.scenario.rs` from the geometry namespace to `scenarios::cubes`; its `CubeContent` is still the content payload installed by the POC. The POC Universe now derives its default scale from that payload's root realization, and the runtime-workbench app no longer repeats `S+35` as a separate startup hint. The accepted scale validation remains explicitly `S+35` through `S-35`. The CPU surface-preparation module now names its dependencies explicitly instead of importing the whole parent module. Provider resolver internals are private to the registry so external callers can register typed custom providers but cannot manufacture a built-in resolver under an arbitrary ID. These are source-boundary corrections; interactive viewing and custom-provider app launch have not been verified.
+At this checkpoint, a follow-up cleanup moved `Cubes.scenario.rs` from the geometry namespace to `scenarios::cubes`; its `CubeContent` was still the content payload installed by the POC. This ownership was further corrected on 30 December: the `CubeContent` type and its validation now live in `Geometry.content.rs`, and `Cubes.scenario.rs` is a preset constructor. The remaining changes in this checkpoint still apply: the POC Universe derives its default scale from the payload's root realization, and the runtime-workbench app no longer repeats `S+35` as a separate startup hint. The accepted scale validation remains explicitly `S+35` through `S-35`. The CPU surface-preparation module names its dependencies explicitly instead of importing the whole parent module. Provider resolver internals are private to the registry so external callers can register typed custom providers but cannot manufacture a built-in resolver under an arbitrary ID. These are source-boundary corrections; interactive viewing and custom-provider app launch have not been verified.
 
 The Field page exposed an editable stored-value widget that emitted `SetFieldValue`, but both current POC content paths rejected that command; its nested sequence editor also emitted a generic duplicate command that every POC path rejected. The misleading editor and duplicate action are removed, the Core no longer advertises arbitrary Field-value writes or UI sequence duplication, and Field samples are displayed read-only. Authored procedure removal remains the supported Field mutation. The Core host-exchange module is split into access/command, observation-snapshot, and inspectable-value files while preserving `usf_core::runtime::*`. It remains an optional Core integration surface, separate from fundamental simulation contracts, following the prior decision that downstream workbenches should depend on Core's backend-neutral exchange contract.
 
@@ -3287,3 +3311,29 @@ The development scenario catalog (`PocScenario`) lived under `src/usf_content/sc
 ## Cube view-service root lookup — source cleanup, 30 December 2026
 
 Before testing whether the incoming view demand was unchanged, `CubeSurfaceResidency::service_view` separately scanned the ECS World for the canonical root realization and for its scale's Box Field. Those lookups now share one World traversal, while still checking root presence on every service call so removing the root clears its resident patches even if the camera demand did not change. The Field procedure is still resolved from that accepted Field. This removes a duplicate lookup path without changing view-demand, residency, simulation, or publication semantics; whole-frame performance remains unmeasured.
+
+## Content bundle and scenario boundary — 30 December 2026
+
+`Cubes.scenario.rs` had owned both the cosmic-cube preset and the reusable
+`CubeContent`/`CubeRealizationDefinition` types consumed by `PocContent` and
+the POC runtime. The types plus their inventory and validation now live in
+`usf-content/Geometry.content.rs`; the scenario module constructs only the
+named cube preset and its 71-scale chain. This is a path/ownership correction:
+composition and runtime behavior are unchanged, and the geometry bucket is
+still a closed concrete member of `PocContent`.
+
+The Core view-demand comments also now distinguish temporary presentation
+residency from stable scale-local Phenomenon realizations. Core leaves open
+whether content may use demand to cause canonical realization work; it only
+requires that servicing demand not advance simulation time. The current cube
+path remains presentation-residency-only.
+
+The checklist review's undated “latest cube” summary and installation summary
+were stale: they described removed recursive face generation and claimed that
+`UniverseComposition::install` omitted geometry. Those current-state claims
+now match the source; older dated research entries remain historical records.
+The installer still reaches geometry hosting through the internal
+`runtime::cube_runtime` re-export; the removed forwarding function did not
+remove that module façade. This is a small internal dependency path to revisit
+only if a clearer owning module emerges, not evidence that installation has a
+second public authority.

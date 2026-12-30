@@ -48,11 +48,11 @@ use usf_ecs::{
 use crate::usf_content::{
     classifiers::boxes::BoxClassifier,
     fields::boxes::{BoxAddress, BoxField, BoxProcedure},
+    geometry_content::CubeContent,
     phenomena::cube::{
         self, Cube, CubeName, CubeRealization, CubeRealizationName, GeometryMesh,
         RealizationSubject,
     },
-    scenarios::cubes::CubeContent,
     semantic_states::solid_geometry::{self, SolidGeometry, SolidGeometryState},
     universes::poc::{PocScale, PocScaleDomain, PocScaleMembership},
 };

@@ -33,7 +33,7 @@ pub struct PocContent {
     /// Optional gravity-authored content buckets, keyed by their shared scale domain.
     pub gravity_scales: Vec<PocGravityScaleContent>,
     /// Optional geometry authored within this same POC Universe.
-    pub geometry: Option<crate::usf_content::scenarios::cubes::CubeContent>,
+    pub geometry: Option<crate::usf_content::geometry_content::CubeContent>,
     /// Gravity-specific aggregate/detail mappings. Geometry has its own relation types.
     pub gravity_scale_relations: Vec<PocGravityScaleRelation>,
 }

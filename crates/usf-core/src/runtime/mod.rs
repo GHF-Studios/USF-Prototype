@@ -22,7 +22,8 @@ pub struct ObservationContext {
     pub radius: f64,
     /// Optional camera demand in one scale-local chart. Merely storing this in
     /// an observation context has no effect. Content may process it through
-    /// `RuntimeAccess::service_view` to prepare or materialize realizations.
+    /// `RuntimeAccess::service_view` to update temporary view residency or to
+    /// request content-defined work that creates canonical realizations.
     pub view_demand: Option<ViewDemand>,
     pub selected_phenomenon: Option<PhenomenonId>,
     /// Optional exact local realization selected within that Phenomenon.
@@ -101,8 +102,10 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     /// Return a content-defined projection of the current Universe State.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
     /// Explicitly process view demand, separately from observing. Content may
-    /// change realization/residency state, but must not advance simulation
-    /// time. The return value reports whether the observable state changed.
+    /// update temporary presentation residency and may perform other
+    /// content-defined realization work; these are distinct outcomes. This
+    /// operation must not advance simulation time. The return value reports
+    /// whether the observable state changed.
     fn service_view(&mut self, _context: &ObservationContext) -> Result<bool, RuntimeError> {
         Ok(false)
     }
