@@ -22,7 +22,9 @@ pub trait Bundle {
     where
         Self: Sized,
     {
-        drop(world.spawn_empty_at(entity)?);
+        {
+            let _entity = world.spawn_empty_at(entity)?;
+        }
         if !self.insert_into(world, entity) {
             return Err(crate::EntitySpawnError::Disappeared(entity));
         }

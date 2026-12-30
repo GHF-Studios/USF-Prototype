@@ -128,7 +128,7 @@ fn evolve_direct(
         .iter()
         .zip(initial_acceleration)
         .map(|(body, initial_acceleration)| {
-            let mut body = body.clone();
+            let mut body = *body;
             body.state_mut().position = body
                 .state()
                 .position
@@ -328,7 +328,7 @@ where
         .iter()
         .zip(&acceleration)
         .map(|(body, initial_acceleration)| {
-            let mut body = body.clone();
+            let mut body = *body;
             body.state_mut().position = body
                 .state()
                 .position

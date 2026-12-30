@@ -136,7 +136,7 @@ impl PocTransitionState {
         coordinator.provenance.simulation_time = local_time_at_epoch;
         Self {
             coordinator,
-            mass_classifier: content.classifiers.mass.clone(),
+            mass_classifier: content.classifiers.mass,
             settings: content.gravity,
             mass_baseline_density: content.fields.mass_baseline_density,
             gravity_baseline_acceleration: content.fields.gravity_baseline_acceleration,
@@ -219,7 +219,7 @@ impl PocTransitionState {
             prepared.masses,
             prepared.semantic_state,
             prepared.coordinator,
-            self.mass_classifier.clone(),
+            self.mass_classifier,
         )
     }
 
@@ -256,7 +256,7 @@ impl PocTransitionState {
             candidate_masses,
             semantic_state,
             coordinator,
-            self.mass_classifier.clone(),
+            self.mass_classifier,
         )
     }
 
@@ -284,14 +284,14 @@ impl PocTransitionState {
             prepared.masses,
             prepared.semantic_state,
             prepared.coordinator,
-            self.mass_classifier.clone(),
+            self.mass_classifier,
         )
     }
 
     /// Commit mechanism working memory after the POC publishes the candidate.
     pub(crate) fn accept(&mut self, prepared: &PreparedPocTransition) {
         self.coordinator = prepared.coordinator.clone();
-        self.mass_classifier = prepared.mass_classifier.clone();
+        self.mass_classifier = prepared.mass_classifier;
     }
 
     /// Finish a multi-substep candidate against the originally accepted state.
@@ -308,7 +308,7 @@ impl PocTransitionState {
             masses,
             semantic_state,
             self.coordinator.clone(),
-            self.mass_classifier.clone(),
+            self.mass_classifier,
         )
     }
 

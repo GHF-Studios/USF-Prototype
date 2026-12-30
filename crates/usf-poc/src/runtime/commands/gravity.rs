@@ -409,13 +409,13 @@ pub(super) fn parse_orbital_elements(
             return Err(RuntimeError("duplicate orbital element field".into()));
         }
     }
-    let mut take = |name: &str| {
+    let take = |name: &str| {
         values
             .remove(name)
             .ok_or_else(|| RuntimeError(format!("missing orbital element `{name}`")))
     };
     let property_values = OrbitalElements::PROPERTY_IDS
-        .map(|name| take(name))
+        .map(take)
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
     if !values.is_empty() {

@@ -157,27 +157,27 @@ impl PocUniverseState {
                 ));
             }
         }
-        let mut world = self.app.world_mut();
-        *world
-            .entity_mut(field_entity)
-            .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
-            .expect("preflight found Box Field") = FieldRepresentation::new(FieldInstance::new(
-            FieldId::new(BoxField::DEFINITION_ID),
-            next_field,
-        ));
-        *world
-            .entity_mut(realization_entity)
-            .get_mut::<GeometryMesh, TableStorage>()
-            .expect("preflight found geometry mesh") = GeometryMesh {
-            vertices,
-            triangles,
-        };
-        *world
-            .entity_mut(semantic_entity)
-            .get_mut::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
-            .expect("preflight found accepted geometry Semantic State") =
-            AcceptedSemanticState::new(next_semantic);
-        drop(world);
+        {
+            let mut world = self.app.world_mut();
+            *world
+                .entity_mut(field_entity)
+                .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
+                .expect("preflight found Box Field") = FieldRepresentation::new(
+                FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), next_field),
+            );
+            *world
+                .entity_mut(realization_entity)
+                .get_mut::<GeometryMesh, TableStorage>()
+                .expect("preflight found geometry mesh") = GeometryMesh {
+                vertices,
+                triangles,
+            };
+            *world
+                .entity_mut(semantic_entity)
+                .get_mut::<AcceptedSemanticState<SolidGeometry, String>, TableStorage>()
+                .expect("preflight found accepted geometry Semantic State") =
+                AcceptedSemanticState::new(next_semantic);
+        }
         surface_chunks::clear(self);
         Ok(())
     }

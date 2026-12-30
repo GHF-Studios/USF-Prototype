@@ -304,7 +304,7 @@ fn validate_scale_content(content: &PocGravityScaleContent) -> Result<(), PocUni
 
     let mass_procedures = content.initial_mass_procedures().collect::<Vec<_>>();
     let mut ids = BTreeSet::new();
-    let mut classifier = content.classifiers.mass.clone();
+    let mut classifier = content.classifiers.mass;
     for procedure in &mass_procedures {
         if !ids.insert(procedure.identity) {
             return Err(PocUniverseError::DuplicateMassProcedure(procedure.identity));

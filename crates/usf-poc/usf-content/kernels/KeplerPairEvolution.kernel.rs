@@ -111,7 +111,7 @@ impl KeplerPairEvolutionKernel {
             .collect::<std::collections::BTreeMap<_, _>>();
         Ok(masses
             .iter()
-            .map(|body| updates.remove(&body.id()).unwrap_or_else(|| body.clone()))
+            .map(|body| updates.remove(&body.id()).unwrap_or(*body))
             .collect())
     }
 

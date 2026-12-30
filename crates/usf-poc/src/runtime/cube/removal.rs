@@ -87,23 +87,24 @@ impl PocUniverseState {
         entities.sort_unstable_by_key(|entity| entity.to_bits());
         entities.dedup();
 
-        let mut world = self.app.world_mut();
-        for (entity, field) in field_updates {
-            *world
-                .entity_mut(entity)
-                .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
-                .expect("preflight found Box Field") = FieldRepresentation::new(
-                FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), field),
-            );
+        {
+            let mut world = self.app.world_mut();
+            for (entity, field) in field_updates {
+                *world
+                    .entity_mut(entity)
+                    .get_mut::<FieldRepresentation<BoxField>, TableStorage>()
+                    .expect("preflight found Box Field") = FieldRepresentation::new(
+                    FieldInstance::new(FieldId::new(BoxField::DEFINITION_ID), field),
+                );
+            }
+            for entity in entities {
+                world.despawn(entity);
+            }
+            world
+                .get_resource_mut::<CubeRuntimeTopology>()
+                .expect("cube app installs runtime topology")
+                .remove_realizations(&wanted);
         }
-        for entity in entities {
-            world.despawn(entity);
-        }
-        world
-            .get_resource_mut::<CubeRuntimeTopology>()
-            .expect("cube app installs runtime topology")
-            .remove_realizations(&wanted);
-        drop(world);
         surface_chunks::clear(self);
         Ok(())
     }

@@ -93,8 +93,7 @@ pub(super) fn parse_scale(
     }
     definition
         .scale_domains()
-        .iter()
-        .any(|entry| *entry == scale)
+        .contains(&scale)
         .then_some(scale)
         .ok_or_else(|| RuntimeError(format!("scale `{label}` is not installed")))
 }
