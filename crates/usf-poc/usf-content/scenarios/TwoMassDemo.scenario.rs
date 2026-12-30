@@ -22,7 +22,7 @@ const MASS_A_ID: PhenomenonId = PhenomenonId::new(1);
 const MASS_B_ID: PhenomenonId = PhenomenonId::new(2);
 
 /// The compact startup composition used to inspect the core gravity path.
-pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
+pub(crate) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let radius = 0.1_f64;
     let density = 3.0 / (4.0 * std::f64::consts::PI * radius.powi(3));
     PocUniverseDefinition::from_content(PocContent {

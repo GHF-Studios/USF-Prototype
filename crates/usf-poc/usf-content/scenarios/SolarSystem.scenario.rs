@@ -101,7 +101,7 @@ const fn body(
     }
 }
 
-pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
+pub(crate) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let creations = BODIES
         .iter()
         .enumerate()

@@ -39,7 +39,7 @@ const CHILD_CLOCK_RATE_ACCELERATION: f64 = 8.64;
 /// solver substeps cover each host tick's exact mapped local-time interval.
 /// This is an authored Newtonian coordinate-time map, not relativistic proper
 /// time.
-pub(super) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
+pub(crate) fn definition() -> Result<PocUniverseDefinition, PocUniverseError> {
     let sun = body("Sun");
     let earth = body("Earth");
     let moon = body("Moon");
