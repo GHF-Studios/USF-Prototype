@@ -16,7 +16,10 @@ through these values. Box Field sampling delegates its containment query to a
 geometric cuboid; Cube mesh construction no longer comes from the Box Field.
 The spherical Mass Field uses the Sphere geometry content for its existing
 containment calculation without changing mass procedure state or the
-uniform-sphere law.
+uniform-sphere law. Bounds now provide overlap, intersection, and union
+operations; planes and frusta query AABBs and spheres using their support
+against each boundary plane, keeping culling math reusable and independent of
+the workbench renderer.
 
 The H³ geometry source now contains manifold points/tangents and geometric
 operations only. Its point-mass gravity equation moved into the H³ Gravity

@@ -1,4 +1,4 @@
-use super::super::Vec3;
+use super::{super::Vec3, Aabb3};
 
 /// A half-space boundary in one coordinate chart.
 ///
@@ -29,6 +29,30 @@ impl Plane3 {
 
     pub fn evaluate(self, point: Vec3) -> f64 {
         self.normal.dot(point) + self.offset
+    }
+
+    pub fn intersects_sphere(self, center: Vec3, radius: f64) -> bool {
+        if !self.is_valid() || !center.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return false;
+        }
+        let support = radius * self.normal.magnitude();
+        let distance = self.evaluate(center);
+        support.is_finite() && distance.is_finite() && distance + support >= 0.0
+    }
+
+    pub fn intersects_aabb(self, bounds: Aabb3) -> bool {
+        if !self.is_valid() || !bounds.is_valid() {
+            return false;
+        }
+        let positive_vertex = Vec3(std::array::from_fn(|axis| {
+            if self.normal.0[axis] >= 0.0 {
+                bounds.max.0[axis]
+            } else {
+                bounds.min.0[axis]
+            }
+        }));
+        let distance = self.evaluate(positive_vertex);
+        distance.is_finite() && distance >= 0.0
     }
 }
 
@@ -62,5 +86,13 @@ impl Frustum3 {
 
     pub fn planes(&self) -> &[Plane3] {
         &self.planes
+    }
+
+    pub fn intersects_aabb(&self, bounds: Aabb3) -> bool {
+        bounds.is_valid()
+            && self
+                .planes
+                .iter()
+                .all(|plane| plane.intersects_aabb(bounds))
     }
 }

@@ -203,4 +203,12 @@ impl Sphere3 {
         };
         bounds.is_valid().then_some(bounds)
     }
+
+    pub fn intersects_frustum(self, frustum: &Frustum3) -> bool {
+        self.is_valid()
+            && frustum
+                .planes()
+                .iter()
+                .all(|plane| plane.intersects_sphere(self.center, self.radius))
+    }
 }
