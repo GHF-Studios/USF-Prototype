@@ -75,6 +75,8 @@ impl CubeContent {
         )
     }
 
+    /// Keep adjacent chart ratios derived from the owner-approved `10^s m`
+    /// scale meaning; this rule belongs to the cube proof, not generic scales.
     pub fn validate(&self, scales: &[PocScaleDomain]) -> Result<(), &'static str> {
         if self.root.scale.label() != 35 || self.finest_scale.label() != -35 {
             return Err("cube proof must cover S+35 through S-35");
@@ -87,6 +89,16 @@ impl CubeContent {
             })
         {
             return Err("cube proof needs all 71 adjacent scale domains");
+        }
+        if scales.iter().any(|domain| {
+            let expected_metres_per_unit = 10.0_f64.powi(domain.scale.label());
+            let actual = domain.spacetime.spatial_unit;
+            domain.spacetime.spatial_unit_name != "m"
+                || !actual.is_finite()
+                || ((actual - expected_metres_per_unit) / expected_metres_per_unit).abs()
+                    > 8.0 * f64::EPSILON
+        }) {
+            return Err("cube scale labels must map to 10^scale metres per local unit");
         }
         if self.root.id.get() == 0
             || self.root.phenomenon.get() == 0
