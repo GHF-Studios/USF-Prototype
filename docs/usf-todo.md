@@ -154,6 +154,9 @@ The recursive cube/fractal variants were removed and are not current experiments
 
 ### Cube geometry validation — active content proof
 
+- [x] Establish a small POC math framework rather than isolated geometry helpers: shared 2D/3D vector values and operations live in `src/math/vector.rs`; reusable shape, plane/frustum, mesh, bounds, and subdivision types live in `src/math/geometry/`; POC content composes these in focused shape files. Keep units and physical meaning in content, view-demand policy in runtime, and rendering in the workbench.
+- [ ] Grow math/geometry from recurring concrete use: add reusable transforms, shape algorithms, or Field adapters when authored cases need them. Keep generic numerical abstractions and a separate crate out until a clear use and package boundary emerge.
+
 - [ ] Keep cube geometry non-physical unless content explicitly adds mass or other physical meaning.
 - [x] Author box procedures, classification-shaped geometry Semantic State, Phenomena, and the cube partition rule as focused Rust content modules.
 - [ ] Define and demonstrate content-owned scale/containment relations where they carry domain meaning. The current cube authors one canonical root realization; resident surface patches are view data and do not establish child Phenomena or containment links.

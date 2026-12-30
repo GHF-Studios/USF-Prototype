@@ -1,7 +1,7 @@
 use std::num::NonZeroU8;
 
 use super::{Basis3, OrientedRectangle3};
-use crate::math::Vec3;
+use crate::math::{Vec2, Vec3};
 
 /// Stable address of a quad region on one cube face. This is geometric
 /// identity only; it is not a chart, entity, Field, or Phenomenon ID.
@@ -139,7 +139,7 @@ impl CubeSurfaceGrid {
                         source_units_in_target: input.child_units_in_parent,
                         surface_in_parent: OrientedRectangle3 {
                             center,
-                            half_extent: [u_half_extent, v_half_extent],
+                            half_extent: Vec2([u_half_extent, v_half_extent]),
                             basis_in_target: basis,
                         },
                     });

@@ -5,7 +5,8 @@
 
 mod primitives;
 pub use primitives::{
-    Aabb3, Basis3, Cuboid3, OrientedBox3, OrientedRectangle3, Sphere3, TriangleMesh3,
+    Aabb3, Basis3, Cuboid3, Frustum3, OrientedBox3, OrientedRectangle3, Plane3, Sphere3,
+    TriangleMesh3,
 };
 
 pub mod cube_surface;

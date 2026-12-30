@@ -4,31 +4,40 @@ Checkpoint 10 research inventory · living implementation addenda through 30 Dec
 
 ## Reusable math and geometry ownership — 30 December 2026
 
-Geometry now has a source-side home at `usf-poc/src/math/geometry/`; vector
-operations live in the public `math` module, and the standalone H³ model is
-nested under the same geometry namespace while remaining a separate manifold
-model. Shared source values cover axis-aligned bounds, oriented regions,
-cuboids, spheres, and triangle mesh data. Cube and Sphere content files
-express shape data through those values. Box Field sampling delegates its
-containment query to a geometric cuboid; Cube mesh construction no longer
-comes from the Box Field. The spherical Mass Field uses the Sphere geometry
-content for its existing containment calculation without changing mass
-procedure state or the uniform-sphere law.
+The POC now has the start of a small math framework at `usf-poc/src/math/`:
+`vector.rs` owns shared `Vec2`/`Vec3` values and operations, while `geometry/`
+owns reusable spatial primitives and algorithms. Geometry includes typed
+planes/frusta, bounds, oriented regions, cuboids, spheres, triangle mesh data,
+and cube-surface subdivision. Cube and Sphere content files express shape data
+through these values. Box Field sampling delegates its containment query to a
+geometric cuboid; Cube mesh construction no longer comes from the Box Field.
+The spherical Mass Field uses the Sphere geometry content for its existing
+containment calculation without changing mass procedure state or the
+uniform-sphere law.
+
+Frustum coefficients arrive as a backend-neutral Core view-demand exchange;
+the cube runtime converts them at the geometry boundary to `Frustum3`.
+Geometric intersection code consumes that typed math value rather than raw
+four-number arrays. Common dot/cross operations in orbit classification and
+scale-frame relations now use the same `Vec3` implementation. The math module
+remains POC-local for now: current consumers are POC content and runtime, with
+no independently useful package boundary yet. This is a framework surface
+that can grow from recurring content needs, not a promise to model all
+mathematics in advance.
 
 This also clarifies dependency direction: pure math needs no Core import, but a
 math/geometry library may depend on `usf-core` to provide reusable Field
 implementations or adapters. Core does not depend back on a chosen math
 library, and this pass adds no standalone package before more consumers exist.
 
-Cube surface tiling is now a source-owned pure geometry algorithm with an
-explicit tile-count input. The POC runtime still owns ViewDemand, frustum
-selection, chart IDs, and residency publication; the workbench still owns
-projection and drawing. The current Cube shape data retains per-axis extents,
+Cube surface tiling is a source-owned pure geometry algorithm with an explicit
+tile-count input. The POC runtime still owns ViewDemand, frustum selection,
+chart IDs, and residency publication; the workbench still owns projection and
+drawing. The current Cube shape data retains per-axis extents,
 so this pass does not redefine or enforce the distinction between an exact
 cube and a general cuboid. It also does not establish curved-surface
 partitioning for Sphere, generic manifold composition, or crack-free nested
-rendering. Locked POC and workspace compilation pass; no tests were added or
-run.
+rendering. Locked workspace compilation passes; no tests were added or run.
 
 ## Typed Field capability versus runtime inspection exchange — 30 December 2026
 

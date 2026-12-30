@@ -1,11 +1,11 @@
 //! POC orbital recognition, independent of the model used to advance motion.
 
 use crate::{
-    Vec3,
     usf_content::{
         phenomena::point_mass::PointMassBody,
         semantic_states::orbit::{OrbitError, OrbitPair, OrbitalElements},
     },
+    Vec3,
 };
 use std::num::NonZeroU8;
 use usf_core::definition::ClassifierDefinition;
@@ -287,12 +287,12 @@ fn elements_from_state(
     if !mu.is_finite() || mu <= 0.0 || !radius.is_finite() || radius <= EPSILON || !v.is_finite() {
         return Err(OrbitError::InvalidInput);
     }
-    let h = cross(r, v);
+    let h = r.cross(v);
     let h_len = h.magnitude();
     if !h_len.is_finite() || h_len <= EPSILON * radius.max(1.0) * v.magnitude().max(1.0) {
         return Err(OrbitError::RadialDegeneracy);
     }
-    let e_vec = cross(v, h).scale(1.0 / mu).subtract(r.scale(1.0 / radius));
+    let e_vec = v.cross(h).scale(1.0 / mu).subtract(r.scale(1.0 / radius));
     let eccentricity = e_vec.magnitude();
     let specific_energy = 0.5 * v.squared_length() - mu / radius;
     let energy_scale = 0.5 * v.squared_length() + mu / radius;
@@ -305,7 +305,7 @@ fn elements_from_state(
     }
     let semi_major_axis = -mu / (2.0 * specific_energy);
     let h_hat = h.scale(1.0 / h_len);
-    let node = cross(Vec3([0.0, 0.0, 1.0]), h);
+    let node = Vec3([0.0, 0.0, 1.0]).cross(h);
     let node_len = node.magnitude();
     let equatorial = node_len <= EPSILON * h_len;
     let circular = eccentricity <= 1.0e-8;
@@ -326,7 +326,7 @@ fn elements_from_state(
             .atan2(e_vec.0[0]),
         )
     } else {
-        let cosine = dot(node, e_vec) / (node_len * eccentricity);
+        let cosine = node.dot(e_vec) / (node_len * eccentricity);
         let mut angle = cosine.clamp(-1.0, 1.0).acos();
         if e_vec.0[2] < 0.0 {
             angle = std::f64::consts::TAU - angle;
@@ -345,9 +345,9 @@ fn elements_from_state(
         );
         wrap(atan2_in_plane(r, basis.0, basis.1))
     } else {
-        let cosine = dot(e_vec, r) / (eccentricity * radius);
+        let cosine = e_vec.dot(r) / (eccentricity * radius);
         let mut angle = cosine.clamp(-1.0, 1.0).acos();
-        if dot(r, v) < 0.0 {
+        if r.dot(v) < 0.0 {
             angle = std::f64::consts::TAU - angle;
         }
         wrap(angle)
@@ -399,24 +399,12 @@ fn wrap(angle: f64) -> f64 {
     angle.rem_euclid(std::f64::consts::TAU)
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    Vec3([
-        a.0[1] * b.0[2] - a.0[2] * b.0[1],
-        a.0[2] * b.0[0] - a.0[0] * b.0[2],
-        a.0[0] * b.0[1] - a.0[1] * b.0[0],
-    ])
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a.0[0] * b.0[0] + a.0[1] * b.0[1] + a.0[2] * b.0[2]
-}
-
 fn perifocal_basis(node: f64, _inclination: f64, h_hat: Vec3) -> (Vec3, Vec3) {
     let (s, c) = node.sin_cos();
     let x = Vec3([c, s, 0.0]);
-    (x, cross(h_hat, x))
+    (x, h_hat.cross(x))
 }
 
 fn atan2_in_plane(r: Vec3, x: Vec3, y: Vec3) -> f64 {
-    dot(r, y).atan2(dot(r, x))
+    r.dot(y).atan2(r.dot(x))
 }

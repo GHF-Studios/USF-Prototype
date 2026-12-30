@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     math::geometry::{
         cube_surface::{CubeSurfaceAddress, CubeSurfaceGrid},
-        TriangleMesh3,
+        Frustum3, TriangleMesh3,
     },
     usf_content::geometry::cube::CubeGeometry,
 };
@@ -257,6 +257,8 @@ fn build_child_patches(
     next_patch_chart_id: &mut Option<u64>,
     parent: Option<&ParentPatch>,
 ) -> Result<Vec<ResidentSurfacePatch>, RuntimeError> {
+    let frustum = Frustum3::from_coefficients(demand.planes)
+        .ok_or_else(|| RuntimeError("view demand contains an invalid frustum plane".into()))?;
     let parent_scale = parent.map_or(root.scale, |parent| parent.scale);
     let anchor = parent.map_or(root_procedure.chart_id, |parent| parent.chart);
     let child_scale = state
@@ -311,7 +313,7 @@ fn build_child_patches(
             .surface_in_parent
             .with_depth(APERTURE_HALF_DEPTH_IN_CHILD_UNITS * candidate.source_units_in_target)
             .ok_or_else(|| RuntimeError("cube surface mapping envelope is invalid".into()))?;
-        if !mapping_region.intersects_frustum(&demand.planes) {
+        if !mapping_region.intersects_frustum(&frustum) {
             continue;
         }
         let chart = if let Some(chart) = existing_chart_ids.get(&candidate.address) {
@@ -320,12 +322,15 @@ fn build_child_patches(
             allocate_patch_chart_id(next_patch_chart_id)?
         };
         let local_half_extent = [
-            candidate.surface_in_parent.half_extent[0] / candidate.source_units_in_target,
-            candidate.surface_in_parent.half_extent[1] / candidate.source_units_in_target,
+            candidate.surface_in_parent.half_extent.0[0] / candidate.source_units_in_target,
+            candidate.surface_in_parent.half_extent.0[1] / candidate.source_units_in_target,
             APERTURE_HALF_DEPTH_IN_CHILD_UNITS,
         ];
-        let mesh = TriangleMesh3::quad([local_half_extent[0], local_half_extent[1]])
-            .ok_or_else(|| RuntimeError("cube surface patch has invalid local extent".into()))?;
+        let mesh = TriangleMesh3::quad(crate::math::Vec2([
+            local_half_extent[0],
+            local_half_extent[1],
+        ]))
+        .ok_or_else(|| RuntimeError("cube surface patch has invalid local extent".into()))?;
         patches.push(ResidentSurfacePatch {
             address: candidate.address,
             scale: child_scale,

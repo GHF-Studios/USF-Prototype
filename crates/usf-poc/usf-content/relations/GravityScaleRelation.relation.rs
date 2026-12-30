@@ -1,4 +1,4 @@
-use crate::{Vec3, usf_content::scales::PocScale};
+use crate::{usf_content::scales::PocScale, Vec3};
 use usf_core::phenomenon::PhenomenonId;
 
 /// A coarse Phenomenon represented by a set of finer-scale Phenomena.
@@ -19,7 +19,7 @@ pub struct PocGravityScaleRelation {
 impl PocGravityScaleRelation {
     /// Maps a vector from the aggregate frame into the detail chart's axes.
     pub fn canonical_to_detail_vector(&self, vector: Vec3) -> Vec3 {
-        Vec3(self.detail_basis_in_canonical.map(|axis| dot(vector, axis)))
+        Vec3(self.detail_basis_in_canonical.map(|axis| vector.dot(axis)))
     }
 
     /// Maps a vector from the detail chart's axes into the aggregate frame.
@@ -39,21 +39,9 @@ impl PocGravityScaleRelation {
             && (x.magnitude() - 1.0).abs() <= tolerance
             && (y.magnitude() - 1.0).abs() <= tolerance
             && (z.magnitude() - 1.0).abs() <= tolerance
-            && dot(x, y).abs() <= tolerance
-            && dot(y, z).abs() <= tolerance
-            && dot(z, x).abs() <= tolerance
-            && dot(cross(x, y), z) > 1.0 - tolerance
+            && x.dot(y).abs() <= tolerance
+            && y.dot(z).abs() <= tolerance
+            && z.dot(x).abs() <= tolerance
+            && x.cross(y).dot(z) > 1.0 - tolerance
     }
-}
-
-fn dot(left: Vec3, right: Vec3) -> f64 {
-    left.0[0] * right.0[0] + left.0[1] * right.0[1] + left.0[2] * right.0[2]
-}
-
-fn cross(left: Vec3, right: Vec3) -> Vec3 {
-    Vec3([
-        left.0[1] * right.0[2] - left.0[2] * right.0[1],
-        left.0[2] * right.0[0] - left.0[0] * right.0[2],
-        left.0[0] * right.0[1] - left.0[1] * right.0[0],
-    ])
 }
