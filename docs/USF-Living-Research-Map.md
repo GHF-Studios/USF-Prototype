@@ -6,9 +6,12 @@ Checkpoint 10 research inventory · living implementation addenda through 30 Dec
 
 The POC now has the start of a small math framework at `usf-poc/src/math/`:
 `vector.rs` owns shared `Vec2`/`Vec3` values and operations, while `geometry/`
-owns reusable spatial primitives and algorithms. Geometry includes typed
+owns reusable spatial primitives and algorithms, separated into basis, bounds,
+plane/frustum, mesh, shapes, and cube-surface modules. Geometry includes typed
 planes/frusta, bounds, oriented regions, cuboids, spheres, triangle mesh data,
-and cube-surface subdivision. Cube and Sphere content files express shape data
+and cube-surface subdivision. `Basis3` now owns local/target vector mapping,
+inverse mapping, and rotation validation, and the scale-frame relation uses
+those same operations. Cube and Sphere content files express shape data
 through these values. Box Field sampling delegates its containment query to a
 geometric cuboid; Cube mesh construction no longer comes from the Box Field.
 The spherical Mass Field uses the Sphere geometry content for its existing
