@@ -3951,6 +3951,17 @@ its one-consumer mesh constructor were removed. The current proof does not yet
 justify a reusable box-solid abstraction; add one only when a second concrete
 content consumer needs the same representation and operations.
 
+One identity gap is now concrete. `CubeSurfaceAddress` can distinguish
+arbitrarily deep face/tile paths, while Core `PhenomenonId` is a single `u64`.
+Deriving IDs by hashing an address is not collision-free; allocating them as
+regions are first observed makes IDs depend on frustum/service order. The
+current implementation avoids both choices because patches are view residency,
+not canonical region Phenomena. Before meaningful subregions become such
+Phenomena, their stable identity must be represented by a collision-free
+content key or supported by a revised Core identity contract. This pressure
+comes directly from the cube proof; it is not a request for a general math or
+registry framework.
+
 `BoxProcedure` and accepted `SolidGeometry` keep exact `Aabb3` bounds; their
 point addresses and vectors are typed separately. The cube proof's active
 partition path is the authored Cube surface address/refinement plus shared
