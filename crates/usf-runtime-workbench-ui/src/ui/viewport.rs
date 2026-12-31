@@ -45,6 +45,7 @@ pub struct ViewState {
     pub mode: ViewMode,
     /// Scale presentation currently framed by this viewport.
     pub observed_scale: ScaleSelection,
+    pub composite_scales: bool,
     pub cursor_locked: bool,
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
@@ -72,6 +73,7 @@ impl Default for ViewState {
         Self {
             mode: ViewMode::Perspective,
             observed_scale: ScaleSelection::Default,
+            composite_scales: false,
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,

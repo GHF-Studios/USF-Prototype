@@ -57,6 +57,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .get_resource::<InstalledUniverse>()
         .expect("installed Universe");
     let phenomenon = state.definition.phenomenon.clone();
+    let selected_scale = state.selected_scale;
     let old_entities = state.entities.clone();
     let (mut address, mut bounds) = if start == 0 {
         (
@@ -122,7 +123,11 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             anchor: local_anchor,
             parent: entities.last().copied(),
         };
-        let mesh = phenomenon.geometry.mesh(&address, bounds);
+        let mesh = if address.scale() == selected_scale {
+            phenomenon.geometry.mesh(&address, bounds)
+        } else {
+            Default::default()
+        };
         let entity = if let Some(&entity) = old_entities.get(index).filter(|&&entity| {
             world
                 .get::<PhenomenonModel, TableStorage>(entity)
@@ -151,6 +156,35 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .get_resource_mut::<InstalledUniverse>()
         .unwrap()
         .entities = entities;
+}
+
+pub(crate) fn select_scale(world: &mut WorldMut<'_>, scale: Scale) {
+    let (definition, entities) = {
+        let state = world
+            .get_resource::<InstalledUniverse>()
+            .expect("installed Universe");
+        (
+            state.definition.phenomenon.geometry.clone(),
+            state.entities.clone(),
+        )
+    };
+    let index = (Scale::COARSEST.exponent() - scale.exponent()) as usize;
+    for &entity in &entities {
+        world
+            .entity_mut(entity)
+            .insert(crate::geometry::SurfaceMesh::default());
+    }
+    let entity = entities[index];
+    let address = world
+        .get::<PhenomenonModel, TableStorage>(entity)
+        .expect("scale realization exists")
+        .address
+        .clone();
+    let bounds = *world
+        .get::<GeometryBounds, TableStorage>(entity)
+        .expect("scale realization bounds exist");
+    let mesh = definition.mesh(&address, bounds);
+    world.entity_mut(entity).insert(mesh);
 }
 
 fn clip_child(bounds: GeometryBounds, cell: ChildCell) -> GeometryBounds {

@@ -4,9 +4,9 @@
 pub mod aster;
 #[path = "../../usf-content/geometry/Cube.geometry.rs"]
 pub mod cube;
-#[path = "../../usf-content/geometry/MengerSponge.geometry.rs"]
-pub mod menger_sponge;
 #[path = "../../usf-content/universes/POC.universe.rs"]
 mod poc;
+#[path = "../../usf-content/geometry/QuaternionMandelbrotSlice.geometry.rs"]
+pub mod quaternion_mandelbrot_slice;
 
 pub use poc::PocUniverseDefinition;

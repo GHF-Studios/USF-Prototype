@@ -12,11 +12,20 @@ use crate::{
 pub struct ObservationContext {
     /// Scale-view scope. `All` is an observation mode, never a scale domain.
     pub scale: ScaleSelection,
+    /// Include the selected scale and its coarser realization ancestors in a
+    /// view composed around the selected scale's bounded local chart.
+    pub composite_scales: bool,
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
     /// Optional exact local realization selected within that Phenomenon.
     pub selected_realization: Option<RealizationId>,
+}
+
+impl ObservationContext {
+    pub fn is_composite(&self) -> bool {
+        self.composite_scales || self.scale.is_all()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -223,9 +232,16 @@ pub struct SpatialGeometrySnapshot {
     pub realization_address: Option<ScalePathAddress>,
     pub scale: String,
     pub name: String,
+    /// Bounds of this realization's local chart, independent of the sampled
+    /// surface vertices. A surface may occupy only part of its chart, and
+    /// consumers need the chart bounds to compose finer realizations without
+    /// stretching that surface to fill its parent region.
+    pub local_bounds: Option<[[f64; 3]; 2]>,
     pub vertices: Vec<[f64; 3]>,
     /// Triangle indices into `vertices`, grouped in triples.
     pub triangles: Vec<[u32; 3]>,
+    /// Optional per-vertex sRGBA presentation color; empty uses the view default.
+    pub vertex_colors: Vec<[u8; 4]>,
 }
 
 /// A content-defined relation whose participants remain logical Phenomenon

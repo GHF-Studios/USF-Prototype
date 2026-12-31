@@ -3,7 +3,7 @@ use usf_core::LocalPosition;
 
 use crate::{
     model::PhenomenonDefinition,
-    usf_content::{aster, menger_sponge},
+    usf_content::{aster, quaternion_mandelbrot_slice},
 };
 
 #[derive(Clone, Debug)]
@@ -15,9 +15,9 @@ pub struct PocUniverseDefinition {
 impl Default for PocUniverseDefinition {
     fn default() -> Self {
         Self {
-            phenomenon: aster::definition(menger_sponge::definition()),
-            // These cell boundaries keep the default path in retained sponge cells.
-            initial_anchor: LocalPosition::new([0.1, 0.2, 0.3]).expect("finite authored anchor"),
+            phenomenon: aster::definition(quaternion_mandelbrot_slice::definition()),
+            // Center the selected path on the authored fractal's exact boundary parameter.
+            initial_anchor: LocalPosition::new([0.5, 0.5, 0.5]).expect("finite authored anchor"),
         }
     }
 }

@@ -7,3 +7,5 @@ edition = "2021"
 usf-core = { path = "../usf-core" }
 usf-app = { path = "../usf-app" }
 usf-ecs = { path = "../usf-ecs" }
+num-bigint = "0.4.6"
+num-traits = "0.2.19"

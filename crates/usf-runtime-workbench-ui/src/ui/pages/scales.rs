@@ -21,6 +21,15 @@ impl ScalesPage {
             workspace_layout::show_pane(ui, rect, |ui| {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
+                    if ui
+                        .selectable_label(
+                            observation.composite_scales,
+                            "Composite from selected scale upward",
+                        )
+                        .clicked()
+                    {
+                        observation.composite_scales = !observation.composite_scales;
+                    }
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
                     }
@@ -74,7 +83,17 @@ impl ScalesPage {
                 });
             let scale = selected_scale(snapshot, observation);
             ui.separator();
-            ui.heading(scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}")));
+            let heading = if observation.scale.is_all() {
+                "All scales · composite".into()
+            } else if observation.composite_scales {
+                scale.map_or_else(
+                    || "Composite scales".into(),
+                    |scale| format!("Scale {scale} · composite with coarser scales"),
+                )
+            } else {
+                scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}"))
+            };
+            ui.heading(heading);
             if let Some(geometry) = snapshot
                 .spatial_geometry
                 .iter()
@@ -86,7 +105,7 @@ impl ScalesPage {
                     });
                 }
             }
-            if !observation.scale.is_all() {
+            if !observation.is_composite() {
                 if let Some(context) = scale.and_then(|scale| scale_context(snapshot, scale)) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(format!("Frame: {}", context.coordinate_frame));
@@ -109,7 +128,7 @@ impl ScalesPage {
                 .fields
                 .iter()
                 .filter(|field| {
-                    observation.scale.is_all() || scale.is_some_and(|scale| field.scale == scale)
+                    observation.is_composite() || scale.is_some_and(|scale| field.scale == scale)
                 })
                 .collect::<Vec<_>>();
             if fields.is_empty() {
@@ -120,7 +139,7 @@ impl ScalesPage {
                     .max_height(ui.available_height())
                     .show(ui, |ui| {
                         for field in fields {
-                            let title = if observation.scale.is_all() {
+                            let title = if observation.is_composite() {
                                 format!("S{} · {} · {}", field.scale, field.name, field.value_type)
                             } else {
                                 format!("{} · {}", field.name, field.value_type)
@@ -130,7 +149,7 @@ impl ScalesPage {
                                 let entries = field_entries_at_scale(
                                     field,
                                     scale,
-                                    observation.scale.is_all(),
+                                    observation.is_composite(),
                                 );
                                 if entries.is_empty() {
                                     ui.weak(field_value_state(entries.len()));

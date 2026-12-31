@@ -5,38 +5,46 @@
 **Base:** `usf-poc-ecs-integration` at `303357f`  
 **Purpose:** Preserve decisions from the first alignment interview, including why each topic was raised and what remains undecided. The previous multiscale branch remains available as evidence, not as the design to inherit.
 
-## Fractal geometry proof — 31 December 2026
+## Deep-zoom fractal geometry and anchored composite — 31 December 2026
 
-The cube baseline is extended by a scale-aligned procedural shape proof. The
-POC's authored geometry is a decimal Menger sponge variant: divide each local
-volume into the Core radix-10 cells, and remove a cell when at least two of
-its three digits are one of the authored central digits (`4`, `5`). The same
-rule is applied recursively. This retains the exact address-cell geometry
-instead of converting a 70-step path to an imprecise root-relative float.
+The active geometry proof replaces the radix-aligned Menger template with one
+quaternionic quadratic Mandelbrot 3D slice. The slice is an affine 3D subspace
+of `qₙ₊₁ = qₙ² + c`, centered at the exact preperiodic boundary parameter
+`c = i`. Content selects the slice basis and a parameter-space extent of 3.79;
+the Core address radix remains 10. Every scale-local mesh evaluates the same
+root-addressed function from all `ScalePathAddress` digits and a bounded local
+sample. The POC keeps 90 decimal places for address conversion, then evaluates
+orbits in `f64`, using a precomputed reference orbit and perturbation for tiny
+offsets.
 
-The default observer position `[0.1, 0.2, 0.3]` selects the retained `[1,2,3]`
-cell, then follows retained `[0,0,0]` cells. That position is ordinary authored local data; content
-does not know about scale-path addresses. A path entering a removed cell still
-has a valid scale address, but its fractal mesh is empty from that level down.
+The authored resolution is 20, giving 21³ sample points. Marching tetrahedra
+interpolates an isosurface instead of emitting exposed voxel faces. The
+root-escape threshold is fixed by content and the threshold gains about
+`log2(10)` orbit iterations per decimal address digit. This is a finite
+escape-time surface approximation, not exact infinite-iteration membership or
+an adaptive production fractal renderer. Vertex colors are generic sRGBA mesh
+data, and the workbench remains unaware of the fractal evaluator.
 
-Each scale-local model presents one recursive decimal subdivision in its
-bounded local chart. The mesh contains only exposed faces of the retained
-cells, and Core's existing indexed-geometry snapshot and generic surface
-renderer carry it without fractal-specific UI logic. The whole recursive
-shape is not expanded into one enormous mesh: zooming to the next scale enters
-one retained cell and reveals the next local subdivision. This is a finite
-surface approximation per view, not an all-level composite renderer, adaptive
-screen-space LOD, or a general procedural-geometry framework.
+Composite viewing is now available from a selected scale upward. The POC
+observes the selected scale and its coarser realization ancestors. The
+workbench follows the ancestor relations backward and applies each inverse
+chart transform individually into the selected local chart. Keeping the steps
+separate avoids f64 cancellation from composing a 35-level transform into one
+matrix. For S0, a disposable source/runtime probe observed 36 models and 35
+links, all with geometry; the snapshot held 54,608 triangles and took about
+336 ms to create in the current debug probe. That is a cold observation, not a
+render-frame measurement or an optimized/release benchmark. Repeated mesh
+creation is cached by scale, but snapshot cloning and first composite
+construction remain measurable work. The user's immediate acceptance gate is
+interactive usability; tune performance after that review if it is still a
+problem.
 
-Reusable shape evaluation and variable-size mesh generation live in POC
-`src/geometry.rs`; `MengerSponge.geometry.rs` contains only the authored shape
-choice and central-digit parameters. The old `Cube.geometry.rs` remains a
-plain-shape choice using the same mesh contract. `Aster.phenomenon.rs` defines
-one identity parameterized by geometry; `POC.universe.rs` currently composes
-it with the fractal choice. A temporary runtime composition probe also built
-the same identity with the cube choice and traversed all 71 scales. Scale
-traversal and ECS installation remain in `materialization.rs`. Geometry bounds
-mean an occupied-volume envelope, not that every point inside is solid.
+This composite is a translucent, depth-buffered ancestor overlay. It is not
+yet the requested parent aperture/stencil composition where a child replaces
+the parent only inside its projected region. The user must inspect the current
+view and choose/tune the path before that deeper compositor is designed. The
+proof still covers one selected ancestry path; it does not prove broad region
+residency, branching, adaptive local mesh LOD, or a general deep-zoom renderer.
 
 ## Earlier cube-proof baseline — 31 December 2026 (superseded by fractal proof above)
 

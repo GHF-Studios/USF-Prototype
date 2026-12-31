@@ -1,39 +1,49 @@
 # Spacetime Engine / USF — Living Research Map
 
-## Current implementation boundary — scale-local fractal proof, 31 December 2026
+## Current implementation boundary — deep-zoom fractal proof, 31 December 2026
 
-The former POC and scale experiments recorded below are historical research
-evidence; they do not describe the active `usf-poc-clean-retry` implementation.
-That branch now contains one Universe, one arbitrary-named logical Phenomenon,
-and authored geometry selecting a radix-10 Menger sponge variant. Core exposes
-the fixed `S+35 … S−35` scale/address foundation. The POC materializes one
-bounded ancestry path, with one distinct scale-local Phenomenon Model entity
-at each scale. Each child address is evaluated against the same recursive
-shape rule; the selected local model shows one further subdivision. The
-workbench requests one scale and receives one model projection; no all-scales
-composition is claimed.
+The former Menger implementation is superseded. The active POC has one
+Universe, one arbitrary-named logical Phenomenon, and authored content selecting
+one quaternionic quadratic Mandelbrot 3D slice through the exact preperiodic
+boundary parameter `c = i`. The authored parameter extent is 3.79, independent
+of Core's radix-10 hierarchy. Core exposes the fixed `S+35 … S−35`
+scale/address foundation. POC materializes one bounded ancestry path with one
+distinct scale-local Phenomenon Model at each scale. Each requested mesh samples
+the same root-addressed fractal through the full address digits and bounded
+local coordinates; it is not a restarted per-scale shape template.
 
-The authored/content boundary is also made concrete: `POC.universe.rs`,
-`Aster.phenomenon.rs`, and geometry files are concise data/choice entry
-points. POC `src/` owns traversal, clipping, procedural shape evaluation,
-mesh projection, entity identity, and installation. A same-name content folder
-is available when a content entry needs supporting modules; it is not
-scaffolding to create in advance. This branch's checklist and exact remaining
-acceptance gaps are recorded in
-[`usf-todo.md`](usf-todo.md) and the [architecture decisions](USF-Architecture-Decisions.md).
+The finite surface is an interpolated marching-tetrahedra isosurface from a
+21³ sample lattice. The authored root escape threshold gains about
+`log2(10)` iterations for each decimal address digit, so deeper windows can
+continue to reveal an orbit boundary. Fixed-point arithmetic keeps 90 decimal
+places for path conversion; orbit evaluation then uses `f64`, with a cached
+reference orbit and perturbation for very small offsets. Optional per-vertex
+sRGBA travels through a generic Core geometry snapshot and the existing
+workbench surface renderer. POC caches requested scale meshes so observation
+redraws do not rerun extraction.
 
-The next shape proof uses a decimal Menger rule because its subdivision radix
-matches scale addressing exactly. Its content-owned central digits are `4`
-and `5`; cells with two or more central-axis digits are removed. A retained
-path can therefore be followed through all 71 scales without converting the
-full address into a root-space float. The mesh is a bounded one-level surface
-approximation per local view; this does not yet implement branching residency,
-composite rendering, or screen-space-driven mesh refinement.
+A new anchored composite mode observes the selected scale and its coarser
+ancestors, then maps each ancestor through its realization chain into the
+selected local chart. It is currently a translucent depth-buffered overlay,
+not parent-surface aperture/stencil replacement. A disposable S0 source/runtime
+probe included 36 models, 35 links, and 54,608 triangles; the cold composite
+observation took about 336 ms in the current debug probe. This is not a frame
+benchmark or a release measurement. The owner wants to inspect the current view
+before deciding whether more optimization or a fuller compositor is warranted.
 
-This checkpoint does not settle general world generation, variable residency,
-domain-authored logical/presentation LOD, composite rendering, generic
-relationships, or a broad math framework. Do not treat older implementation
-claims in the historical entries below as still present on this branch.
+This proves one selected nested path at source/runtime level, not full spatial
+coverage, branching residency, aperture composition, adaptive screen-space LOD,
+or a production deep-zoom renderer. The workbench still needs interactive
+visual review. The current checklist and remaining acceptance gaps are in
+[`usf-todo.md`](usf-todo.md), with design history in
+[architecture decisions](USF-Architecture-Decisions.md).
+
+The authored/content boundary stays concrete: `POC.universe.rs`,
+`Aster.phenomenon.rs`, and `QuaternionMandelbrotSlice.geometry.rs` are concise
+choice/data entry points. POC `src/` owns addressed evaluation, fixed-point
+arithmetic, surface extraction, mesh caching, and entity traversal. A
+same-name content folder remains optional until a real supporting module
+appears.
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
@@ -2514,3 +2524,42 @@ Cosmic Solid and Cosmic Fractal now author the root realization at every scale S
 The runtime workbench composes these mappings in the view layer for geometry, Phenomenon points/vectors, trajectories, computed Field samples, and coordinate grids. Mapped charts are presented in the S+35 chart for the current composite mode; disconnected charts retain a clearly separate inspection offset. Per-scale mode continues to show native local coordinates. The mapping is a chart/presentation input, not a physical interaction or world-topology rule. The current projection uses bounded affine composition and rejects missing/non-finite mapping data; it does not modify accepted simulation state.
 
 This is a concrete entity-split and composition proof, not a complete multi-scale viewport. The composite currently anchors in the coarsest mapped chart rather than dynamically re-anchoring to the observer's scale, so very fine geometry may be below visible resolution in that view. No portal/wrapping topology, general nonlinear or non-Euclidean chart map, authority-transfer rule, or general realization synchronizer was added. Those remain separate questions. The workspace compile check passes; no tests were added or run, and the view has not yet been visually inspected in the running workbench.
+
+
+#### One global quaternionic fractal across addressed scale windows — initial implementation checkpoint, 31 December 2026 (superseded below)
+
+The Menger proof did not answer the owner's visual question: its recurrence used the same radix-10 cells as the address hierarchy, so each scale restarted a similar local mesh. The active POC geometry is now a 3D affine slice of the quaternionic quadratic Mandelbrot set `qₙ₊₁=qₙ²+c`, centered at `c=i`. The authored parameter extent is 3.79, deliberately independent of the Core radix-10 hierarchy. The content file provides a parameter-space origin, basis, extent, grid resolution, and iteration budget; POC geometry code owns evaluation and surface extraction.
+
+A local parameter sample is reconstructed from all digits in the `ScalePathAddress` plus its bounded local position. POC fixed-point arithmetic retains 90 decimal places, rather than flattening the path into a root `f64`. A 13³ voxel sampling pass emits the boundary of cells that remain bounded through the scale-relative iteration budget plus a narrow late-escape band. That is a finite orbit-escape visualization surface, not a claim of exact infinite-iteration membership. The late-escape band is necessary at deep charts where the boundary crosses a region but a coarse set-membership sample could classify every voxel center as outside.
+
+Mesh colors are optional generic sRGBA vertex data transported through Core snapshots and the existing interpolated depth-buffered renderer. Scale-specific observations lazily compute and cache the requested geometry; the workbench does not run Mandelbrot logic. This avoids eagerly evaluating 71 full surfaces at startup and avoids recomputation on each UI redraw.
+
+A disposable non-test observation probe exercised the same `RuntimeAccess` path as the workbench and found distinct nonempty S+35, S0, and S−35 meshes (252, 108, and 1304 triangles), all with address depths 0, 35, and 70. This indicates the selected path is sampling different windows of one function, not replaying a fixed mesh. Interactive workbench inspection has not been performed in this session, so color legibility, actual scale-selector behavior, and visual surface quality remain open. The proof covers one selected path only; no all-region loader, aperture compositor, adaptive LOD, or complete multi-scale viewer is claimed.
+
+
+#### Anchored composite follow-up — implementation checkpoint, 31 December 2026
+
+The geometry extraction now samples a 21³ lattice and uses marching tetrahedra
+to interpolate a finite isosurface. The path is converted at 90 decimal places
+once, then orbit evaluation uses `f64` with a precomputed reference orbit and
+perturbation for small deltas. A root escape threshold is authored in content
+and increases by about `log2(10)` per radix-10 address digit. This remains an
+escape-time visualization approximation, not exact infinite-iteration
+membership. The preceding 13³ voxel and per-step fixed-point description is
+historical and superseded.
+
+The UI can now request an anchored composite from the selected scale upward.
+For S0, the runtime observation included 36 scale models and 35 refinement
+relations. A disposable source/runtime probe saw geometry at every included
+scale, totaling 54,608 triangles; the cold observation took about 336 ms in the
+current debug probe. This includes mesh extraction and snapshot creation, not
+steady-state GPU frame time. Meshes are cached by scale. The displayed mode is
+a translucent depth-buffered overlay; parent aperture/stencil replacement and
+screen-driven local mesh detail remain unimplemented.
+
+The user has said the current compute performance is sufficient to move to
+interactive inspection. That is the next review gate: confirm the selected-
+scale framing, path choice, visible nested relationship, and whether the
+current composite is useful. Do not infer visual acceptance from the source
+probe, and do not pursue another optimization pass until this review identifies
+a concrete performance problem.

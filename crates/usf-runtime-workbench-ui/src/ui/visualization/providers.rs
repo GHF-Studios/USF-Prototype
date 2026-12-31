@@ -564,10 +564,125 @@ pub fn geometry_projection(
     geometry: &SpatialGeometrySnapshot,
     composite: bool,
 ) -> GeometryViewProjection {
+    if composite {
+        if let Some(anchor_scale) = snapshot.selected_scale.as_deref() {
+            return scale_projection_to_anchor(snapshot, geometry, anchor_scale);
+        }
+    }
     let root_realization = geometry
         .realization_id
         .and_then(|id| root_realization(snapshot, id, &geometry.scale));
     scale_projection_from_root(snapshot, &geometry.scale, composite, root_realization)
+}
+
+fn scale_projection_to_anchor(
+    snapshot: &UniverseSnapshot,
+    geometry: &SpatialGeometrySnapshot,
+    anchor_scale: &str,
+) -> GeometryViewProjection {
+    let mut projection = GeometryViewProjection {
+        linear: identity_basis(),
+        translation: [0.0; 3],
+        steps: Vec::new(),
+        draw_order: 0,
+        visible: true,
+        omission_reason: None,
+    };
+    let Some(source) = geometry.realization_id else {
+        return invisible_projection("Geometry has no realization identity.");
+    };
+    let Some(anchor) = snapshot
+        .spatial_geometry
+        .iter()
+        .find(|candidate| candidate.scale == anchor_scale)
+        .and_then(|candidate| candidate.realization_id)
+    else {
+        return invisible_projection("The selected scale has no observed realization.");
+    };
+    if source == anchor {
+        return projection;
+    }
+
+    // Walk from the selected realization toward its ancestors, then reverse
+    // the bounded chart transforms. Keeping each step separate preserves the
+    // selected chart around 0 even after 70 radix-10 rebases; one composed
+    // f64 affine transform would lose those offsets when added to its parent
+    // translation near 0.5.
+    let mut current = anchor;
+    let mut visited = std::collections::BTreeSet::new();
+    let mut inverse_steps = Vec::new();
+    while current != source {
+        if !visited.insert(current) {
+            return invisible_projection("Realization mapping contains a cycle.");
+        }
+        let Some(mapping) = snapshot
+            .realization_relations
+            .iter()
+            .find(|mapping| mapping.source == current)
+        else {
+            return invisible_projection("No realization path connects this scale to the anchor.");
+        };
+        let Some(source_geometry) = snapshot
+            .spatial_geometry
+            .iter()
+            .find(|candidate| candidate.realization_id == Some(mapping.source))
+        else {
+            return invisible_projection("A mapped source realization is absent from the view.");
+        };
+        let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
+            return invisible_projection("Mapped source chart bounds are invalid.");
+        };
+        let (Some(target_center), Some(target_half_extent), Some(basis)) = (
+            mapping.source_region_center,
+            mapping.source_region_half_extent,
+            mapping.source_basis_in_target,
+        ) else {
+            return invisible_projection("Realization mapping has no bounded target region.");
+        };
+        if target_center.iter().any(|value| !value.is_finite())
+            || target_half_extent
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+            || source_half_extent
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+            || basis.iter().flatten().any(|value| !value.is_finite())
+        {
+            return invisible_projection("Realization mapping contains invalid chart values.");
+        }
+        let forward = std::array::from_fn(|row| {
+            std::array::from_fn(|column| {
+                basis[row][column] * target_half_extent[column] / source_half_extent[column]
+            })
+        });
+        let transformed_source_center = apply_linear(forward, source_center);
+        let forward_translation =
+            std::array::from_fn(|axis| target_center[axis] - transformed_source_center[axis]);
+        let Some(inverse) = inverse_linear(forward) else {
+            return invisible_projection("Realization mapping cannot be inverted.");
+        };
+        let inverse_translation = apply_linear(inverse, forward_translation).map(|value| -value);
+        inverse_steps.push(crate::ui::visualization::ProjectionStep {
+            linear: inverse,
+            translation: inverse_translation,
+        });
+        current = mapping.target;
+    }
+    inverse_steps.reverse();
+    projection.draw_order = -(inverse_steps.len() as i32);
+    projection.steps = inverse_steps;
+    projection
+}
+
+fn invisible_projection(reason: &str) -> GeometryViewProjection {
+    GeometryViewProjection {
+        linear: identity_basis(),
+        translation: [0.0; 3],
+        steps: Vec::new(),
+        draw_order: 0,
+        visible: false,
+        omission_reason: Some(reason.into()),
+    }
 }
 
 fn phenomenon_projection(
@@ -634,6 +749,7 @@ fn scale_projection_from_root(
     let mut projection = GeometryViewProjection {
         linear: identity_basis(),
         translation: [0.0; 3],
+        steps: Vec::new(),
         draw_order: 0,
         visible: true,
         omission_reason: None,
@@ -717,6 +833,10 @@ fn scale_projection_from_root(
         if target_half_extent
             .iter()
             .any(|value| !value.is_finite() || *value <= 0.0)
+            || source_half_extent
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+            || target_center.iter().any(|value| !value.is_finite())
             || basis.iter().flatten().any(|value| !value.is_finite())
         {
             projection.visible = false;
@@ -814,7 +934,12 @@ fn inverse_linear(linear: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 fn unproject_point(projection: &GeometryViewProjection, point: [f64; 3]) -> Option<[f64; 3]> {
     let inverse = inverse_linear(projection.linear)?;
     let local = std::array::from_fn(|axis| point[axis] - projection.translation[axis]);
-    let result = apply_linear(inverse, local);
+    let mut result = apply_linear(inverse, local);
+    for step in projection.steps.iter().rev() {
+        let inverse = inverse_linear(step.linear)?;
+        let local = std::array::from_fn(|axis| result[axis] - step.translation[axis]);
+        result = apply_linear(inverse, local);
+    }
     result
         .iter()
         .all(|value| value.is_finite())
@@ -822,6 +947,16 @@ fn unproject_point(projection: &GeometryViewProjection, point: [f64; 3]) -> Opti
 }
 
 fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
+    if let Some([minimum, maximum]) = geometry.local_bounds {
+        if (0..3).all(|axis| {
+            minimum[axis].is_finite() && maximum[axis].is_finite() && maximum[axis] > minimum[axis]
+        }) {
+            let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
+            let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
+            return Some((center, half_extent));
+        }
+        return None;
+    }
     if geometry.vertices.is_empty() {
         return None;
     }
@@ -887,7 +1022,12 @@ pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExte
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     let mut found = false;
-    for geometry in &snapshot.spatial_geometry {
+    for geometry in snapshot.spatial_geometry.iter().filter(|geometry| {
+        snapshot
+            .selected_scale
+            .as_deref()
+            .is_none_or(|anchor| geometry.scale == anchor)
+    }) {
         let projection = geometry_projection(snapshot, geometry, true);
         if !projection.visible {
             continue;
@@ -1014,7 +1154,7 @@ fn provide_with_camera(
                     .unwrap_or(0.0)
             });
             let camera = camera_position.unwrap_or(boom_origin);
-            if context.scale.is_all() {
+            if context.is_composite() {
                 let mut lines = Vec::new();
                 for scale in &snapshot.scale_contexts {
                     let projection = scale_projection(snapshot, &scale.scale, true);
@@ -1056,7 +1196,7 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let composite = context.scale.is_all();
+            let composite = context.is_composite();
             Dataset::WorldPoints(
                 points(snapshot, property_id)?
                     .into_iter()
@@ -1098,7 +1238,7 @@ fn provide_with_camera(
             property_id,
             phenomenon_id,
         } => {
-            let composite = context.scale.is_all();
+            let composite = context.is_composite();
             let mut samples = vectors(snapshot, position_property_id, property_id)?;
             samples
                 .retain(|sample| phenomenon_id.is_none_or(|id| sample.phenomenon_id == Some(id)));
@@ -1148,7 +1288,7 @@ fn provide_with_camera(
             let state = state.ok_or("Computed Field sampling needs a live Universe State")?;
             let mut vectors = Vec::new();
             let mut scalars = Vec::new();
-            let all_scales = selected_address.is_none() && context.scale.is_all();
+            let all_scales = selected_address.is_none() && context.is_composite();
             let scales = if all_scales {
                 snapshot
                     .scale_contexts
@@ -1231,7 +1371,7 @@ fn provide_with_camera(
         }
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
-            if context.scale.is_all() {
+            if context.is_composite() {
                 for path in &mut paths {
                     let projection = phenomenon_projection(
                         snapshot,
@@ -1252,19 +1392,25 @@ fn provide_with_camera(
             Dataset::Trajectories(paths)
         }
         ProviderRequest::SpatialGeometry => {
-            let all_scales = context.scale.is_all();
+            let all_scales = context.is_composite();
             if all_scales {
-                description = "Composite realization view. Authored mappings position scale-local geometry; unmapped charts remain separate.".into();
+                description = snapshot.selected_scale.as_ref().map_or_else(
+                    || "Composite realization view across authored scale mappings.".into(),
+                    |scale| {
+                        format!("Composite in S{scale} local coordinates, with coarser context.")
+                    },
+                );
             }
             let mut geometry = snapshot
                 .spatial_geometry
                 .iter()
                 .cloned()
                 .filter(|mesh| {
-                    context
-                        .scale
-                        .specific()
-                        .is_none_or(|scale| mesh.scale == scale)
+                    all_scales
+                        || context
+                            .scale
+                            .specific()
+                            .is_none_or(|scale| mesh.scale == scale)
                 })
                 .map(|geometry_snapshot| SpatialGeometry {
                     projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),

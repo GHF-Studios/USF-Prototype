@@ -322,9 +322,15 @@ fn handle_input(
     let pointer = ui.input(|input| input.pointer.interact_pos());
     if response.clicked() {
         if let Some(pointer) = pointer {
-            if let Some((id, realization_id, scale)) =
-                hit_geometry(pointer, geometry, &observation.scale, snapshot, view, rect)
-            {
+            if let Some((id, realization_id, scale)) = hit_geometry(
+                pointer,
+                geometry,
+                &observation.scale,
+                observation.composite_scales,
+                snapshot,
+                view,
+                rect,
+            ) {
                 observation.selected_phenomenon = Some(id);
                 observation.selected_realization = realization_id;
                 observation.scale = ScaleSelection::Specific(scale);
@@ -520,6 +526,7 @@ fn hit_geometry(
     pointer: Pos2,
     geometry: &[SpatialGeometrySnapshot],
     scale_selection: &ScaleSelection,
+    composite_scales: bool,
     snapshot: &UniverseSnapshot,
     view: &ViewState,
     rect: Rect,
@@ -527,9 +534,10 @@ fn hit_geometry(
     geometry
         .iter()
         .filter(|mesh| {
-            scale_selection
-                .specific()
-                .is_none_or(|scale| mesh.scale == scale)
+            composite_scales
+                || scale_selection
+                    .specific()
+                    .is_none_or(|scale| mesh.scale == scale)
         })
         .filter(|mesh| {
             mesh.triangles.iter().any(|triangle| {
@@ -546,7 +554,7 @@ fn hit_geometry(
                         let projection = crate::ui::visualization::providers::geometry_projection(
                             snapshot,
                             mesh,
-                            scale_selection.is_all(),
+                            scale_selection.is_all() || composite_scales,
                         );
                         projection
                             .point(*point)

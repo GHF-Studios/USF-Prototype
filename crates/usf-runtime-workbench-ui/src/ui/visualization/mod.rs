@@ -196,9 +196,16 @@ pub struct GeometryViewProjection {
     /// Row-major affine linear component from local chart to view chart.
     pub linear: [[f64; 3]; 3],
     pub translation: [f64; 3],
+    pub(crate) steps: Vec<ProjectionStep>,
     pub draw_order: i32,
     pub visible: bool,
     pub omission_reason: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProjectionStep {
+    pub linear: [[f64; 3]; 3],
+    pub translation: [f64; 3],
 }
 
 impl GeometryViewProjection {
@@ -206,9 +213,13 @@ impl GeometryViewProjection {
         if !self.visible {
             return None;
         }
-        let projected = std::array::from_fn(|row| {
+        let mut projected = point;
+        for step in &self.steps {
+            projected = apply_projection_step(step, projected);
+        }
+        projected = std::array::from_fn(|row| {
             (0..3)
-                .map(|column| self.linear[row][column] * point[column])
+                .map(|column| self.linear[row][column] * projected[column])
                 .sum::<f64>()
                 + self.translation[row]
         });
@@ -222,9 +233,17 @@ impl GeometryViewProjection {
         if !self.visible {
             return None;
         }
-        let projected = std::array::from_fn(|row| {
+        let mut projected = vector;
+        for step in &self.steps {
+            projected = std::array::from_fn(|row| {
+                (0..3)
+                    .map(|column| step.linear[row][column] * projected[column])
+                    .sum::<f64>()
+            });
+        }
+        projected = std::array::from_fn(|row| {
             (0..3)
-                .map(|column| self.linear[row][column] * vector[column])
+                .map(|column| self.linear[row][column] * projected[column])
                 .sum::<f64>()
         });
         projected
@@ -232,6 +251,15 @@ impl GeometryViewProjection {
             .all(|coordinate| coordinate.is_finite())
             .then_some(projected)
     }
+}
+
+fn apply_projection_step(step: &ProjectionStep, point: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|row| {
+        (0..3)
+            .map(|column| step.linear[row][column] * point[column])
+            .sum::<f64>()
+            + step.translation[row]
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

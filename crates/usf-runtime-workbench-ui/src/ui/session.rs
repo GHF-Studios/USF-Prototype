@@ -20,6 +20,7 @@ impl WorkbenchSession {
             state,
             context: ObservationContext {
                 scale: ScaleSelection::Default,
+                composite_scales: false,
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,

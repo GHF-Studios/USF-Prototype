@@ -64,7 +64,20 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             if normal.iter().all(|value| *value == 0.0) {
                 continue;
             }
-            context.surfaces.triangle(points, fill);
+            let colors = [ia, ib, ic].map(|index| {
+                let base = mesh
+                    .snapshot
+                    .vertex_colors
+                    .get(index as usize)
+                    .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]))
+                    .unwrap_or(fill);
+                if selected {
+                    selected_tint(base)
+                } else {
+                    base
+                }
+            });
+            context.surfaces.triangle(points, colors);
             for (index_a, index_b, start, end) in [
                 (ia, ib, points[0], points[1]),
                 (ib, ic, points[1], points[2]),
@@ -96,7 +109,13 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             }
         }
 
-        if !mesh.snapshot.vertices.is_empty() {
+        let show_label = !context.view.composite_scales
+            || context
+                .view
+                .observed_scale
+                .specific()
+                .is_none_or(|scale| mesh.snapshot.scale == scale);
+        if show_label && !mesh.snapshot.vertices.is_empty() {
             let center = mesh
                 .snapshot
                 .vertices
@@ -136,4 +155,15 @@ fn face_normal(triangle: &[[f64; 3]; 3]) -> [f64; 3] {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn selected_tint(color: Color32) -> Color32 {
+    let mix =
+        |channel: u8, highlight: u8| ((u16::from(channel) * 2 + u16::from(highlight)) / 3) as u8;
+    Color32::from_rgba_unmultiplied(
+        mix(color.r(), 255),
+        mix(color.g(), 195),
+        mix(color.b(), 86),
+        color.a().max(145),
+    )
 }

@@ -14,7 +14,7 @@ pub(crate) struct SurfaceBatch {
 
 pub(super) struct SurfaceTriangle {
     pub points: [[f64; 3]; 3],
-    pub color: Color32,
+    pub colors: [Color32; 3],
 }
 
 pub(super) struct SurfaceEdge {
@@ -30,8 +30,8 @@ pub(super) struct SurfaceLabel {
 }
 
 impl SurfaceBatch {
-    pub fn triangle(&mut self, points: [[f64; 3]; 3], color: Color32) {
-        self.triangles.push(SurfaceTriangle { points, color });
+    pub fn triangle(&mut self, points: [[f64; 3]; 3], colors: [Color32; 3]) {
+        self.triangles.push(SurfaceTriangle { points, colors });
     }
 
     pub fn edge(&mut self, start: [f64; 3], end: [f64; 3], color: Color32, width: f32) {
@@ -98,11 +98,11 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
     let mut vertices = Vec::with_capacity(batch.triangles.len() * 3 + batch.edges.len() * 2);
     for triangle in &batch.triangles {
         let mut triangle_vertices = Vec::with_capacity(3);
-        for point in triangle.points {
+        for (point, color) in triangle.points.into_iter().zip(triangle.colors) {
             if let Some(clip) = world_to_clip(point, view, rect, near, far) {
                 triangle_vertices.push(Vertex {
                     clip,
-                    color: rgba(triangle.color),
+                    color: rgba(color),
                     depth: if perspective {
                         view_depth(point, view).max(0.0) as f32
                     } else {

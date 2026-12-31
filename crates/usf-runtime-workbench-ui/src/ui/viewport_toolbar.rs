@@ -16,10 +16,19 @@ pub fn draw_controls(
     observation: &mut ObservationContext,
     providers: &ProviderRegistry,
 ) {
-    if view.observed_scale != observation.scale {
+    if view.observed_scale != observation.scale
+        || view.composite_scales != observation.composite_scales
+    {
         view.observed_scale.clone_from(&observation.scale);
-        let extent = if observation.scale.is_all() {
-            crate::ui::visualization::providers::scale_composite_extent(snapshot)
+        view.composite_scales = observation.composite_scales;
+        let extent = if observation.is_composite() {
+            observation
+                .scale
+                .specific()
+                .and_then(|scale| {
+                    crate::ui::visualization::providers::scale_extent(snapshot, scale)
+                })
+                .or_else(|| crate::ui::visualization::providers::scale_composite_extent(snapshot))
         } else {
             observation
                 .scale
@@ -40,14 +49,31 @@ pub fn draw_controls(
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {
         ui.set_min_width(150.0);
-        let current = observation
-            .scale
-            .specific()
-            .or(snapshot.selected_scale.as_deref())
-            .or_else(|| snapshot.scales.first().map(String::as_str))
-            .unwrap_or("No scale");
-        ui.label(format!("Viewing: {current}"));
+        let current = if observation.scale.is_all() {
+            "All scales"
+        } else {
+            observation
+                .scale
+                .specific()
+                .or(snapshot.selected_scale.as_deref())
+                .or_else(|| snapshot.scales.first().map(String::as_str))
+                .unwrap_or("No scale")
+        };
+        if observation.composite_scales {
+            ui.label(format!("Composite from S{current}"));
+        } else {
+            ui.label(format!("Viewing: {current}"));
+        }
         ui.separator();
+        if ui
+            .selectable_label(
+                observation.composite_scales,
+                "Composite from selected scale upward",
+            )
+            .clicked()
+        {
+            observation.composite_scales = !observation.composite_scales;
+        }
         egui::ScrollArea::vertical()
             .id_salt("viewport_scale_choices")
             .max_height((ui.ctx().content_rect().height() - 96.0).clamp(80.0, 620.0))
