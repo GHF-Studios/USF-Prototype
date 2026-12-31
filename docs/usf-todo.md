@@ -41,6 +41,7 @@ claim composite rendering.
 - [x] Temporary non-test validation traversed all 71 scale-local models, checking scale order, address depth, stable logical identity, parent realization chain, finite mesh vertices, and in-bounds anchors; specific-scale observations returned one model and `All` returned 71 independent local models without an aggregate extent.
 - [ ] Visually verify scale navigation from S+35 through S−35 and back in the running workbench.
 - [ ] Show the selected scale-local region/address and bounded geometry clearly enough to distinguish a finer subvolume from an unrelated second cube.
+- **Verification note (31 Dec 2026):** `cargo run -p usf-runtime-workbench` reached the application process, but this agent session has no native app/window control surface (`getState` reports no apps; launch/window methods are unavailable). Process startup is not visual acceptance; the two items above remain open for an interactive workbench session.
 
 ## 3. Workbench and runtime boundary
 
