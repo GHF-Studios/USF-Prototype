@@ -1,5 +1,28 @@
 # Spacetime Engine / USF — Living Research Map
 
+## Cross-scale coordinate follow-up — 31 December 2026
+
+The Universe browser no longer provides a second scale dropdown that cannot
+select nested mode. It reports the current scale and nested state; the top
+toolbar remains the quick scale/nested-view control. The dedicated Scales page
+still has its page-level selection and scale-domain inspection.
+
+The current camera still stores a plain `f64` position/focus and multiplies
+them during scale changes. This is a shared-origin demonstration, not a
+general global-position representation. A 71-decimal-digit fixed-point value
+could represent a very wide numeric range, but it would not identify the
+camera's chart origin or define rebasing between addressed charts. Core's
+`ScalePathAddress` preserves a bounded child path but does not include root
+placement and is not yet attached to camera state. The POC's existing 90-place
+fixed-point arithmetic is local to fractal parameter reconstruction, not a
+world-position contract.
+
+Keep the number representation undecided until the camera's semantic position
+and chart-origin rules are explicit. The immediate architectural need is a
+bounded camera pose plus address/origin context and a precise rebase operation;
+this is distinct from mesh composition and from the later screen-space
+aperture/LOD policy.
+
 ## Current implementation boundary — deep-zoom fractal proof, 31 December 2026
 
 The former Menger implementation is superseded. The active POC has one

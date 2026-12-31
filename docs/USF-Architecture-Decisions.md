@@ -5,6 +5,36 @@
 **Base:** `usf-poc-ecs-integration` at `303357f`  
 **Purpose:** Preserve decisions from the first alignment interview, including why each topic was raised and what remains undecided. The previous multiscale branch remains available as evidence, not as the design to inherit.
 
+## Cross-scale coordinates and camera rebasing — investigation, 31 December 2026
+
+The Universe browser's duplicate scale dropdown has been removed. It now
+reports the current scale and whether nested scales are active. The top toolbar
+remains the quick scale/nested-view control; the dedicated Scales page still
+offers its own page-level selection alongside scale-domain inspection.
+
+The camera is not yet globally addressable. `ViewState` keeps position and
+focus as `f64` triples, and scale rebasing multiplies them by the unit ratio.
+That is only valid for the current shared-origin demonstration. Core's
+`ScalePathAddress` records child-cell digits, but deliberately does not contain
+the placement of its root; the current camera is not paired with such an
+address. The POC's 90-decimal `BigInt` conversion preserves an address while
+evaluating fractal parameters, but it does not define camera/world position.
+
+A large fixed-point coordinate would solve only the flat numeric
+range/precision problem. It would not define which chart origin the camera is
+relative to, how that origin moves through the hierarchy, or how positions map
+between unrelated/non-Euclidean charts. Keep this as an open design question;
+do not add a global numeric type on digit-count intuition alone. The next
+concrete requirement is a camera pose that remains bounded in one active chart
+and carries enough address/origin context to re-express that pose when scale
+changes. Whether that should reuse `ScalePathAddress` directly or introduce a
+separate spatial address remains unresolved.
+
+This coordinate investigation is separate from mesh composition. Once camera
+chart rebasing and chart-to-chart projection are sound, mesh composition can
+use them; a 71-digit scalar by itself does not make the current cube/fractal
+meshes composable.
+
 ## Deep-zoom fractal geometry and anchored composite — 31 December 2026
 
 The active geometry proof replaces the radix-aligned Menger template with one

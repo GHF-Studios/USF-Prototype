@@ -567,25 +567,25 @@ fn draw_universe_browse(
     ui: &mut egui::Ui,
 ) {
     crate::ui::browser::Browser::new("universe_browse").show(ui, |ui| {
-        ui.label("Scale");
-        egui::ComboBox::from_id_salt("universe_scale")
-            .selected_text(
-                observation
-                    .scale
-                    .specific()
-                    .or(snapshot.selected_scale.as_deref())
-                    .or_else(|| snapshot.scales.first().map(String::as_str))
-                    .unwrap_or("No scale"),
-            )
-            .show_ui(ui, |ui| {
-                for scale in &snapshot.scales {
-                    ui.selectable_value(
-                        &mut observation.scale,
-                        ScaleSelection::Specific(scale.clone()),
-                        scale,
-                    );
+        let current_scale = observation
+            .scale
+            .specific()
+            .or(snapshot.selected_scale.as_deref())
+            .or_else(|| snapshot.scales.first().map(String::as_str));
+        ui.horizontal(|ui| {
+            ui.weak("View");
+            match current_scale {
+                Some(scale) if observation.is_composite() => {
+                    ui.label(format!("S{scale} · nested scales"));
                 }
-            });
+                Some(scale) => {
+                    ui.label(format!("S{scale}"));
+                }
+                None => {
+                    ui.weak("No scale");
+                }
+            }
+        });
         ui.separator();
         ui.horizontal(|ui| {
             ui.heading("Phenomena");
