@@ -7,9 +7,9 @@
   position values and POC geometry values; it never names address traversal or
   ECS installation. Ordinary `#[path]` modules preserve source locations.
 - `PocPlugins` validates and installs that Universe before the first step.
-  The group composes model installation/navigation and runtime bookkeeping.
-  An explicit system-set dependency publishes navigation before counting an
-  update; plugin insertion order is not execution order.
+  The group composes model installation and runtime navigation. The sole runtime
+  system executes in `Update`; no artificial inter-system ordering is needed.
+  Plugin insertion order does not determine execution order.
 - One selected path has exactly 71 model entities, root S+35 through S−35.
   All carry the same PhenomenonId. Model realization IDs are scale-local slots
   1 through 71; ECS handles may change when a slot moves to a new address.
@@ -32,8 +32,9 @@
   remains unchanged. Floating-point approximations inherit Core's limits.
 - The ECS world is authoritative. `PocView` is an owned read-only projection;
   it stores no competing state. Selecting scale changes view context only.
-  A step or an accepted anchor update executes the same ordered update
-  schedule and increments `update_count`; this proof has no physical dynamics.
+  A step or an accepted anchor update executes the same update schedule; this
+  proof has no physical dynamics, update counter, or random seed state. The
+  generic Core instantiate method accepts but ignores its seed parameter.
   Rejected commands change nothing. Reset reinstalls the authored initial state.
 - The workbench consumes typed observations/commands downstream. It owns
   presentation choices; POC src owns geometry projection, ECS components,

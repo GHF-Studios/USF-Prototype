@@ -39,8 +39,6 @@ pub struct ModelView {
 
 #[derive(Clone, Debug)]
 pub struct PocView {
-    pub seed: u64,
-    pub update_count: u64,
     pub phenomenon: PhenomenonId,
     pub name: String,
     pub selected_scale: Scale,
@@ -49,9 +47,9 @@ pub struct PocView {
 }
 
 impl PocUniverseState {
-    pub fn new(seed: u64, definition: PocUniverseDefinition) -> Result<Self, RuntimeError> {
+    pub fn new(definition: PocUniverseDefinition) -> Result<Self, RuntimeError> {
         let mut app = App::new();
-        app.add_plugins(PocPlugins::new(definition, seed)?);
+        app.add_plugins(PocPlugins::new(definition)?);
         Ok(Self { app })
     }
 
@@ -86,8 +84,6 @@ impl PocUniverseState {
             })
             .collect();
         PocView {
-            seed: state.seed,
-            update_count: state.update_count,
             phenomenon: state.definition.phenomena[0].id,
             name: state.definition.phenomena[0].name.clone(),
             selected_scale: state.selected_scale,
@@ -121,7 +117,7 @@ impl PocUniverseState {
                     .unwrap()
                     .pending_anchor = Some(anchor);
                 drop(world);
-                // Commands publish through the same ordered schedule as stepping.
+                // Commands publish through the same schedule as stepping.
                 self.app.update();
             }
         }
@@ -138,8 +134,7 @@ impl UniverseState for PocUniverseState {
     fn reset(&mut self) {
         let world = self.app.world();
         let state = world.get_resource::<InstalledUniverse>().unwrap();
-        *self =
-            Self::new(state.seed, state.definition.clone()).expect("previously validated Universe");
+        *self = Self::new(state.definition.clone()).expect("previously validated Universe");
     }
 }
 
@@ -162,7 +157,7 @@ impl UniverseDefinition for PocUniverseDefinition {
     fn scale_domains(&self) -> &[Scale] {
         &SCALES
     }
-    fn instantiate(&self, seed: u64) -> Self::State {
-        PocUniverseState::new(seed, self.clone()).expect("authored POC Universe must validate")
+    fn instantiate(&self, _seed: u64) -> Self::State {
+        PocUniverseState::new(self.clone()).expect("authored POC Universe must validate")
     }
 }

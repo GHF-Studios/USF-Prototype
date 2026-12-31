@@ -10,10 +10,8 @@ use crate::{
 
 pub(crate) struct InstalledUniverse {
     pub definition: PocUniverseDefinition,
-    pub seed: u64,
     pub entities: Vec<Entity>,
     pub selected_scale: Scale,
-    pub update_count: u64,
     pub pending_anchor: Option<LocalPosition>,
 }
 
@@ -43,14 +41,12 @@ pub(crate) fn validate(definition: &PocUniverseDefinition) -> Result<(), Runtime
     Ok(())
 }
 
-pub(crate) fn install(world: &mut WorldMut<'_>, definition: PocUniverseDefinition, seed: u64) {
+pub(crate) fn install(world: &mut WorldMut<'_>, definition: PocUniverseDefinition) {
     let anchor = definition.initial_anchor;
     world.insert_resource(InstalledUniverse {
         definition,
-        seed,
         entities: Vec::new(),
         selected_scale: Scale::COARSEST,
-        update_count: 0,
         pending_anchor: None,
     });
     rebuild_from(world, 0, anchor);
@@ -184,11 +180,4 @@ pub(crate) fn apply_navigation(world: &mut WorldMut<'_>) {
     if let Some(anchor) = pending {
         rebuild_from(world, start, anchor);
     }
-}
-
-pub(crate) fn count_update(world: &mut WorldMut<'_>) {
-    let mut state = world
-        .get_resource_mut::<InstalledUniverse>()
-        .expect("installed Universe");
-    state.update_count = state.update_count.saturating_add(1);
 }
