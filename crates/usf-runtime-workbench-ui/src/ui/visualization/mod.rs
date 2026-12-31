@@ -229,6 +229,9 @@ pub struct GeometryViewProjection {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ProjectionStep {
     pub linear: [[f64; 3]; 3],
+    /// Scale-only mappings are common for nested address charts. Keeping the
+    /// diagonal form avoids nine matrix products for every vertex and step.
+    pub diagonal_scale: Option<[f64; 3]>,
     pub translation: [f64; 3],
 }
 
@@ -259,11 +262,15 @@ impl GeometryViewProjection {
         }
         let mut projected = vector;
         for step in &self.steps {
-            projected = std::array::from_fn(|row| {
-                (0..3)
-                    .map(|column| step.linear[row][column] * projected[column])
-                    .sum::<f64>()
-            });
+            projected = if let Some(scale) = step.diagonal_scale {
+                std::array::from_fn(|axis| scale[axis] * projected[axis])
+            } else {
+                std::array::from_fn(|row| {
+                    (0..3)
+                        .map(|column| step.linear[row][column] * projected[column])
+                        .sum::<f64>()
+                })
+            };
         }
         projected = std::array::from_fn(|row| {
             (0..3)
@@ -275,9 +282,71 @@ impl GeometryViewProjection {
             .all(|coordinate| coordinate.is_finite())
             .then_some(projected)
     }
+
+    /// Builds one recentered affine transform for a local geometry chart.
+    /// The chart origin is mapped through the full bounded path; vertex
+    /// offsets then use the composed linear part, avoiding a scale-depth walk
+    /// for every mesh vertex without composing large chart translations.
+    pub(crate) fn around(&self, origin: [f64; 3]) -> Option<RelativeProjection> {
+        let center = self.point(origin)?;
+        let mut linear = identity_projection_basis();
+        for step in &self.steps {
+            linear = multiply_projection_basis(step.linear, linear);
+        }
+        linear = multiply_projection_basis(self.linear, linear);
+        linear
+            .iter()
+            .flatten()
+            .all(|coordinate| coordinate.is_finite())
+            .then_some(RelativeProjection {
+                origin,
+                center,
+                linear,
+            })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RelativeProjection {
+    origin: [f64; 3],
+    center: [f64; 3],
+    linear: [[f64; 3]; 3],
+}
+
+impl RelativeProjection {
+    pub(crate) fn point(self, point: [f64; 3]) -> Option<[f64; 3]> {
+        let offset: [f64; 3] = std::array::from_fn(|axis| point[axis] - self.origin[axis]);
+        let projected = std::array::from_fn(|row| {
+            self.center[row]
+                + (0..3)
+                    .map(|column| self.linear[row][column] * offset[column])
+                    .sum::<f64>()
+        });
+        projected
+            .iter()
+            .all(|coordinate| coordinate.is_finite())
+            .then_some(projected)
+    }
+}
+
+fn identity_projection_basis() -> [[f64; 3]; 3] {
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+}
+
+fn multiply_projection_basis(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            (0..3)
+                .map(|inner| left[row][inner] * right[inner][column])
+                .sum()
+        })
+    })
 }
 
 fn apply_projection_step(step: &ProjectionStep, point: [f64; 3]) -> [f64; 3] {
+    if let Some(scale) = step.diagonal_scale {
+        return std::array::from_fn(|axis| scale[axis] * point[axis] + step.translation[axis]);
+    }
     std::array::from_fn(|row| {
         (0..3)
             .map(|column| step.linear[row][column] * point[column])

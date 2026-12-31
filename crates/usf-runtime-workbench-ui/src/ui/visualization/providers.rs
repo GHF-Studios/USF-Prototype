@@ -712,8 +712,16 @@ fn scale_projection_to_anchor(
             return invisible_projection("Realization mapping cannot be inverted.");
         };
         let inverse_translation = apply_linear(inverse, forward_translation).map(|value| -value);
+        let diagonal_scale = (inverse[0][1] == 0.0
+            && inverse[0][2] == 0.0
+            && inverse[1][0] == 0.0
+            && inverse[1][2] == 0.0
+            && inverse[2][0] == 0.0
+            && inverse[2][1] == 0.0)
+            .then(|| [inverse[0][0], inverse[1][1], inverse[2][2]]);
         inverse_steps.push(crate::ui::visualization::ProjectionStep {
             linear: inverse,
+            diagonal_scale,
             translation: inverse_translation,
         });
         current = mapping.target;
