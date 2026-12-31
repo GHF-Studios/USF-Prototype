@@ -28,7 +28,7 @@ Add compact ECS-independent Core types for the fixed 71-scale ladder, finite loc
 
 Replace the active POC content and runtime together. The old runtime imports Gravity, Orbit, scenario, and alternate-Universe types directly from content across its transition, observation, command, and ECS integration modules; separating content deletion from the runtime replacement would either leave those mechanisms active or require a temporary compatibility maze.
 
-Create one concise `POC.universe.rs`, one arbitrary-named logical Phenomenon entry, and one reusable `Cube.geometry.rs`. Keep content data-first and address-agnostic. Use sibling folders only when an authored entry has real supporting responsibilities; compose them with ordinary `#[path]`/`mod` declarations and curated re-exports. Implement reusable mesh/extent ECS machinery and the scale-path traversal/materialization in POC `src/`, not inside the content entries. One logical identity must have distinct scale-local model entities down a selected bounded path; content must not name regions, child cells, or address machinery.
+Create one concise `POC.universe.rs`, one arbitrary-named logical Phenomenon entry, and one `Cube.geometry.rs`. Keep content data-first and address-agnostic. Use sibling folders only when an authored entry has real supporting responsibilities; compose them with ordinary `#[path]`/`mod` declarations and curated re-exports. Keep the current mesh machinery explicitly cube-specific; do not turn one cube into a speculative geometry framework. POC `src/` owns mesh creation and scale-path traversal/materialization. One logical identity must have distinct scale-local model entities down a selected bounded path; content must not name regions, child cells, or address machinery.
 
 Install the POC through an explicit `PluginGroup` configured by the single Universe definition. Keep one POC Universe, one non-fractal featureless cube, and one authoritative runtime state. Remove the old gravity/orbit/Solar-System/alternate-Universe content and the directly coupled runtime implementation instead of preserving it as renamed compatibility code. Do not solve presentation composition in this task beyond exposing stable model observations; that is downstream.
 
@@ -36,26 +36,18 @@ Install the POC through an explicit `PluginGroup` configured by the single Unive
 
 **Verification:** format and `cargo check -p usf-poc`; a temporary non-test harness should install the plugin group and materialize the S+35 root plus selected path through S−35, reporting 71 unique scale/address realizations with bounded coordinates and one logical Phenomenon identity. Remove temporary harness artifacts afterward. Search active POC source/content for Gravity/Orbit/SolarSystem/alternate-Universe leftovers.
 
-### Task 3 — Downstream workbench and branch cleanup
+### Task 3 — Downstream workbench and acceptance record
 
-Make the runtime workbench start the one POC Universe and provide explicit scale navigation through S+35…S−35 using POC observation/command contracts. Preserve or simplify generic UI components downstream; do not reintroduce POC geometry logic in UI code. Remove dead workbench adapters that exist only for deleted scenarios. Update architecture/research/todo documents with the proved contracts and remaining gaps.
+Make the runtime workbench start the one POC Universe and provide explicit scale navigation through S+35…S−35 using the Core runtime observation contract. Show one scale-local model at a time; do not introduce the composite all-scales renderer in this proof. Preserve useful generic UI machinery, remove scenario switching and default-S0 assumptions, and present scale-path identity through the Core observation without making the UI calculate geometry. Update the architecture decisions, living research map, and active USF checklist so they describe this branch rather than the deleted gravity/scenario implementation.
 
-**Files:** `crates/usf-runtime-workbench/**`, `crates/usf-runtime-workbench-ui/**` only where API consumption requires it, `docs/**`.
-
-**Verification:** `cargo check --workspace`; launch the workbench when the native environment supports it and verify scale navigation visually. If display launch is unavailable, state that explicitly and retain the compile/harness evidence. Final `rg` must show one active Universe and no legacy gravity/scenario API.
-
-### Task 4 — Downstream workbench and branch cleanup
-
-Make the runtime workbench start the one POC Universe and provide explicit scale navigation through S+35…S−35 using POC observation/command contracts. Preserve or simplify generic UI components downstream; do not reintroduce POC geometry logic in UI code. Remove dead workbench adapters that exist only for deleted scenarios. Update architecture/research/todo documents with the proved contracts and remaining gaps.
-
-**Files:** `crates/usf-runtime-workbench/**`, `crates/usf-runtime-workbench-ui/**` only where API consumption requires it, `docs/**`.
+**Files:** `crates/usf-runtime-workbench/**`, `crates/usf-runtime-workbench-ui/**` only where API consumption requires it, `crates/usf-poc/src/runtime.rs` for the Core observation projection, `docs/**`.
 
 **Verification:** `cargo check --workspace`; launch the workbench when the native environment supports it and verify scale navigation visually. If display launch is unavailable, state that explicitly and retain the compile/harness evidence. Final `rg` must show one active Universe and no legacy gravity/scenario API.
 
 ## Interfaces
 
 - Task 2 consumes the Core scale/position/address API from Task 1.
-- Task 3 consumes the POC runtime observations/commands from Task 2.
+- Task 3 consumes the Core runtime observation contract implemented by the POC; scale selection is an observation request, not a simulation-state edit.
 
 ## Review focus
 

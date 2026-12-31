@@ -75,6 +75,17 @@ impl ScalesPage {
             let scale = selected_scale(snapshot, observation);
             ui.separator();
             ui.heading(scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}")));
+            if let Some(geometry) = snapshot
+                .spatial_geometry
+                .iter()
+                .find(|geometry| scale.is_some_and(|scale| geometry.scale == scale))
+            {
+                if let Some(address) = &geometry.realization_address {
+                    ui.collapsing("Region address", |ui| {
+                        ui.monospace(address.to_string());
+                    });
+                }
+            }
             if !observation.scale.is_all() {
                 if let Some(context) = scale.and_then(|scale| scale_context(snapshot, scale)) {
                     ui.horizontal_wrapped(|ui| {

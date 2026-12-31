@@ -4,7 +4,7 @@ use crate::definition::DefinitionInventory;
 use crate::{
     phenomenon::{PhenomenonId, RealizationId},
     semantic_state::SemanticStateId,
-    UniverseState,
+    ScalePathAddress, UniverseState,
 };
 
 /// A request for a content-defined view of the current Universe State.
@@ -218,6 +218,9 @@ pub struct SpatialGeometrySnapshot {
     pub phenomenon_id: PhenomenonId,
     /// Identity of this local realization when the content exposes one.
     pub realization_id: Option<RealizationId>,
+    /// Scale-path identity of the observed local region, when the content
+    /// represents geometry through Core's addressed scale hierarchy.
+    pub realization_address: Option<ScalePathAddress>,
     pub scale: String,
     pub name: String,
     pub vertices: Vec<[f64; 3]>,

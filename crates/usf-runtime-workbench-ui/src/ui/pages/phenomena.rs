@@ -594,11 +594,11 @@ fn draw_details(
                 }
             }
         });
-        if let Some(mesh) = snapshot
-            .spatial_geometry
-            .iter()
-            .find(|mesh| mesh.phenomenon_id == id && mesh.scale == item.scale)
-        {
+        if let Some(mesh) = snapshot.spatial_geometry.iter().find(|mesh| {
+            mesh.phenomenon_id == id
+                && mesh.scale == item.scale
+                && mesh.realization_id == item.realization_id
+        }) {
             crate::ui::inspector::section(ui, "Geometry", false, |ui| {
                 ui.label(format!(
                     "{} vertices · {} triangles · scale-local chart S{}",
@@ -606,6 +606,11 @@ fn draw_details(
                     mesh.triangles.len(),
                     mesh.scale
                 ));
+                if let Some(address) = &mesh.realization_address {
+                    ui.collapsing("Scale path", |ui| {
+                        ui.monospace(address.to_string());
+                    });
+                }
             });
         }
         if let Some(extent) = item.spatial_extent {
@@ -760,14 +765,16 @@ pub(crate) fn draw_property_controls(
                 pending.push(command);
             }
         }
-        if ui
-            .button("Remove")
-            .on_hover_text("Remove this Phenomenon")
-            .clicked()
-        {
-            pending.push(RuntimeCommand::RemovePhenomenon {
-                phenomenon_id: item.id,
-            });
+        if item.type_id.is_some() {
+            if ui
+                .button("Remove")
+                .on_hover_text("Remove this Phenomenon")
+                .clicked()
+            {
+                pending.push(RuntimeCommand::RemovePhenomenon {
+                    phenomenon_id: item.id,
+                });
+            }
         }
     });
     pending

@@ -5,7 +5,7 @@ use usf_core::{ChildCell, LocalPosition, RealizationId, RuntimeError, Scale, Sca
 use usf_ecs::{Entity, TableStorage, WorldMut};
 
 use crate::{
-    geometry::{GeometryBounds, GeometryMesh},
+    geometry::{CubeMesh, GeometryBounds},
     model::PhenomenonModel,
     PocUniverseDefinition,
 };
@@ -22,12 +22,7 @@ pub(crate) struct InstalledUniverse {
 }
 
 pub(crate) fn validate(definition: &PocUniverseDefinition) -> Result<(), RuntimeError> {
-    if definition.phenomena.len() != 1 {
-        return Err(RuntimeError(
-            "the cube proof requires exactly one Phenomenon".into(),
-        ));
-    }
-    let phenomenon = &definition.phenomena[0];
+    let phenomenon = &definition.phenomenon;
     let bounds = phenomenon
         .geometry
         .bounds()
@@ -65,7 +60,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
     let state = world
         .get_resource::<InstalledUniverse>()
         .expect("installed Universe");
-    let phenomenon = state.definition.phenomena[0].clone();
+    let phenomenon = state.definition.phenomenon.clone();
     let old_entities = state.entities.clone();
     let (mut address, mut bounds, mut faces) = if start == 0 {
         (
@@ -83,7 +78,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
                 .clone(),
             *world.get::<GeometryBounds, TableStorage>(entity).unwrap(),
             world
-                .get::<GeometryMesh, TableStorage>(entity)
+                .get::<CubeMesh, TableStorage>(entity)
                 .unwrap()
                 .exterior_faces,
         )
@@ -136,7 +131,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             anchor: local_anchor,
             parent: entities.last().copied(),
         };
-        let mesh = GeometryMesh::from_bounds(bounds, faces);
+        let mesh = CubeMesh::from_bounds(bounds, faces);
         let entity = if let Some(&entity) = old_entities.get(index).filter(|&&entity| {
             world
                 .get::<PhenomenonModel, TableStorage>(entity)

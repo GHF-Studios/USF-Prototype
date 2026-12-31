@@ -21,6 +21,17 @@ impl fmt::Display for OutsideAddressCell {
 
 impl std::error::Error for OutsideAddressCell {}
 
+impl fmt::Display for ScalePathAddress {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.root_scale)?;
+        for cell in &self.path {
+            let digits = cell.digits();
+            write!(formatter, "/{}{}{}", digits[0], digits[1], digits[2])?;
+        }
+        Ok(())
+    }
+}
+
 impl ChildCell {
     pub const fn new(digits: [u8; 3]) -> Option<Self> {
         if digits[0] < Scale::RADIX && digits[1] < Scale::RADIX && digits[2] < Scale::RADIX {

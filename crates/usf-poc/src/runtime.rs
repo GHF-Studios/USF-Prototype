@@ -13,7 +13,7 @@ use usf_core::{
 use usf_ecs::TableStorage;
 
 use crate::{
-    geometry::{GeometryBounds, GeometryMesh},
+    geometry::{CubeMesh, GeometryBounds},
     materialization::InstalledUniverse,
     model::PhenomenonModel,
     PocPlugins, PocUniverseDefinition,
@@ -40,7 +40,7 @@ pub struct ModelView {
     pub address: ScalePathAddress,
     pub anchor: LocalPosition,
     pub bounds: GeometryBounds,
-    pub mesh: GeometryMesh,
+    pub mesh: CubeMesh,
 }
 
 #[derive(Clone, Debug)]
@@ -82,16 +82,13 @@ impl PocUniverseState {
                     address: model.address.clone(),
                     anchor: model.anchor,
                     bounds: *world.get::<GeometryBounds, TableStorage>(entity).unwrap(),
-                    mesh: world
-                        .get::<GeometryMesh, TableStorage>(entity)
-                        .unwrap()
-                        .clone(),
+                    mesh: world.get::<CubeMesh, TableStorage>(entity).unwrap().clone(),
                 }
             })
             .collect();
         PocView {
-            phenomenon: state.definition.phenomena[0].id,
-            name: state.definition.phenomena[0].name.clone(),
+            phenomenon: state.definition.phenomenon.id,
+            name: state.definition.phenomenon.name.clone(),
             selected_scale: state.selected_scale,
             models,
         }
@@ -168,11 +165,11 @@ impl UniverseDefinition for PocUniverseDefinition {
     }
 }
 
-/// Backend-neutral inspection of the selected scale-local model.
+/// Backend-neutral inspection of scale-local models.
 ///
 /// Scale selection is observation context; it does not mutate simulation
-/// state. The POC exposes its scale path as separate local models and does not
-/// claim an all-scales composite projection yet.
+/// state. A specific scale returns one model; `All` returns each model in its
+/// own local coordinates without inventing a shared extent.
 impl RuntimeAccess for PocUniverseState {
     fn definition_inventory(&self) -> DefinitionInventory {
         DefinitionInventory::default()
@@ -181,33 +178,40 @@ impl RuntimeAccess for PocUniverseState {
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
         let view = self.view();
         let requested_scale = match &context.scale {
-            ScaleSelection::Default | ScaleSelection::All => view.selected_scale,
+            ScaleSelection::Default => Some(view.selected_scale),
+            ScaleSelection::All => None,
             ScaleSelection::Specific(label) => label
                 .parse::<i8>()
                 .ok()
                 .and_then(Scale::new)
-                .unwrap_or(view.selected_scale),
+                .or(Some(view.selected_scale)),
         };
-        let model = view
+        let models = view
             .models
             .iter()
-            .find(|model| model.scale == requested_scale)
-            .expect("POC path covers every Core scale");
-        let bounds = model.bounds;
-        let center = bounds.center();
-        let half_extent = bounds.half_extent();
-        let radius = half_extent
+            .filter(|model| requested_scale.is_none_or(|scale| model.scale == scale))
+            .collect::<Vec<_>>();
+        let extents = models
             .iter()
-            .fold(0.0_f64, |length, component| length.hypot(*component));
-        let extent = SpatialExtent { center, radius };
-        let mut status = String::from("Ready · one scale-local model of the same cube");
-        if context.scale.is_all() {
-            status.push_str(" · composite all-scales rendering is not part of this proof");
-        }
+            .map(|model| {
+                let half_extent = model.bounds.half_extent();
+                SpatialExtent {
+                    center: model.bounds.center(),
+                    radius: half_extent
+                        .iter()
+                        .fold(0.0_f64, |length, component| length.hypot(*component)),
+                }
+            })
+            .collect::<Vec<_>>();
+        let observed_scale = requested_scale.map(|scale| scale.exponent().to_string());
         UniverseSnapshot {
             seed: 0,
             update_count: 0,
-            status,
+            status: if requested_scale.is_some() {
+                String::from("Ready · one scale-local model of the same cube")
+            } else {
+                String::from("Ready · scale-local models across all supported scales")
+            },
             scales: SCALES
                 .iter()
                 .map(|scale| scale.exponent().to_string())
@@ -215,32 +219,40 @@ impl RuntimeAccess for PocUniverseState {
             // This proof exposes spatial scale labels but does not yet claim
             // authored clock or coordinate-frame mappings.
             scale_contexts: vec![],
-            selected_scale: Some(requested_scale.exponent().to_string()),
-            spatial_extent: Some(extent),
+            selected_scale: observed_scale,
+            spatial_extent: extents.first().copied().filter(|_| models.len() == 1),
             fields: vec![],
             field_contributions: vec![],
             semantic_states: Vec::new(),
             mechanism_states: Vec::new(),
-            phenomena: vec![PhenomenonSnapshot {
-                id: model.phenomenon,
-                realization_id: Some(model.realization),
-                scale: model.scale.exponent().to_string(),
-                type_id: None,
-                properties: vec![],
-                name: view.name.clone(),
-                kind: "Phenomenon Model".into(),
-                parent_id: None,
-                spatial_extent: Some(extent),
-                representation_targets: vec![],
-            }],
-            spatial_geometry: vec![SpatialGeometrySnapshot {
-                phenomenon_id: model.phenomenon,
-                realization_id: Some(model.realization),
-                scale: model.scale.exponent().to_string(),
-                name: view.name,
-                vertices: model.mesh.vertices.to_vec(),
-                triangles: model.mesh.triangles.to_vec(),
-            }],
+            phenomena: models
+                .iter()
+                .zip(&extents)
+                .map(|(model, extent)| PhenomenonSnapshot {
+                    id: model.phenomenon,
+                    realization_id: Some(model.realization),
+                    scale: model.scale.exponent().to_string(),
+                    type_id: None,
+                    properties: vec![],
+                    name: view.name.clone(),
+                    kind: "Phenomenon Model".into(),
+                    parent_id: None,
+                    spatial_extent: Some(*extent),
+                    representation_targets: vec![],
+                })
+                .collect(),
+            spatial_geometry: models
+                .iter()
+                .map(|model| SpatialGeometrySnapshot {
+                    phenomenon_id: model.phenomenon,
+                    realization_id: Some(model.realization),
+                    realization_address: Some(model.address.clone()),
+                    scale: model.scale.exponent().to_string(),
+                    name: view.name.clone(),
+                    vertices: model.mesh.vertices.to_vec(),
+                    triangles: model.mesh.triangles.to_vec(),
+                })
+                .collect(),
             phenomenon_relations: vec![],
             realization_relations: vec![],
             trajectories: vec![],

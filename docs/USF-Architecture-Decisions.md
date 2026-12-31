@@ -5,6 +5,32 @@
 **Base:** `usf-poc-ecs-integration` at `303357f`  
 **Purpose:** Preserve decisions from the first alignment interview, including why each topic was raised and what remains undecided. The previous multiscale branch remains available as evidence, not as the design to inherit.
 
+## Current cube-proof baseline — 31 December 2026
+
+This document began as a discussion record. The current branch now has an
+implementation baseline: one `PocUniverseDefinition`, one authored logical
+Phenomenon (`Aster`), and one authored geometry choice (`Cube`). The POC owns
+the ECS models and their selected scale path; Core owns the fixed scale/address
+contracts; the workbench observes one model at the requested scale. The full
+active acceptance list is in [`usf-todo.md`](usf-todo.md), and the branch plan
+records verification and deferred work.
+
+Authored entry files stay concise. A same-name folder is available when an
+entry accumulates supporting data or behavior; it may then contain focused
+modules such as `types.rs`, `functions.rs`, `components.rs`, or `systems.rs`,
+and the dotted entry composes those modules with ordinary Rust. This is a
+growth rule, not a required folder template: do not create empty category
+folders or one-plugin-per-file wrappers by default. Reusable mechanisms remain
+in POC `src/`; the authored entry selects and parameterizes them.
+
+The current materializer creates one scale-local model entity per scale along
+one bounded ancestry path. This proves an inspectable scale-local geometry
+projection; it does not prove variable branching, multi-scale residency,
+cross-scale visual compositing, or an author-facing generic relation system.
+Earlier discussion answers below remain useful requirements history, but when
+they describe gravity, scenarios, composite rendering, or older APIs, the
+active checklist and current source define this branch's implementation state.
+
 ## Direction established
 
 The proof is one non-fractal, featureless cube in one Universe. It must be possible to navigate from S+35 through S−35 and back, seeing that each finer view is a bounded region of the same cube. The near-term goal is not a general terrain engine, a second Universe, or another simulation domain. It is to prove that authored Phenomena can have coherent mesh representations over the full fixed scale ladder without coordinates growing beyond useful local ranges.

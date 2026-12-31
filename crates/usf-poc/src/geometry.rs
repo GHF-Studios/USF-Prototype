@@ -52,16 +52,16 @@ impl CubeGeometry {
     }
 }
 
-/// Mesh of the local solid subvolume. Each pair of triangles is one face in
-/// order −X,+X,−Y,+Y,−Z,+Z. False marks a cell cut, not a physical cube surface.
+/// Cube mesh of the local solid subvolume. Each pair of triangles is one face
+/// in order −X,+X,−Y,+Y,−Z,+Z. False marks a cell cut, not an exterior face.
 #[derive(Component, Clone, Debug, PartialEq)]
-pub struct GeometryMesh {
+pub struct CubeMesh {
     pub vertices: [[f64; 3]; 8],
     pub triangles: [[u32; 3]; 12],
     pub exterior_faces: [bool; 6],
 }
 
-impl GeometryMesh {
+impl CubeMesh {
     pub(crate) fn from_bounds(bounds: GeometryBounds, exterior_faces: [bool; 6]) -> Self {
         let vertices = std::array::from_fn(|index| {
             std::array::from_fn(|axis| {

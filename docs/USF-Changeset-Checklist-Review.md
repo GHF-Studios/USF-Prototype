@@ -1,5 +1,11 @@
 # USF Proposed Changeset — checklist review
 
+> **Historical review, not the active checklist.** This gravity-era review
+> records an earlier repository state and is retained for traceability. The
+> current cube-only proof and its acceptance status are tracked in
+> [`docs/usf-todo.md`](usf-todo.md); implementation decisions are summarized in
+> [`docs/USF-Architecture-Decisions.md`](USF-Architecture-Decisions.md).
+
 **Review state:** initial evidence pass 22 December 2026; current POC cross-layer creation, Field-procedure, nested-scale, and standalone H³ evidence updated 28 December 2026. Older rows and follow-ups remain point-in-time records where explicitly dated. This is a working traceability record, not an approved architecture or a claim that every absent item should become a Core abstraction.
 
 **Latest source follow-up:** POC Gravity Field samples now use a derived octree: nearby sphere procedures are evaluated exactly and distant cells may be represented by aggregate monopoles under the Barnes–Hut opening criterion. The Mass Field uses the same spatial partition idea for exact sphere-density sampling with broad-phase pruning. Authored procedures remain the source of truth, and each accepted Field rebuilds its derived index. Previous follow-ups remain historical evidence: POC composition validates its authored Mass procedures, reset derives the dynamic Phenomenon ID high-water mark from the initial definition, invalid classifier mass remains `None`, runtime descriptions are authored, and accepted Field procedure payloads are observable.
