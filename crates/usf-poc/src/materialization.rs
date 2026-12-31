@@ -1,4 +1,6 @@
 //! Selected-path traversal, clipping, and ECS realization of one physical cube.
+use std::collections::HashMap;
+
 use usf_core::{ChildCell, LocalPosition, RealizationId, RuntimeError, Scale, ScalePathAddress};
 use usf_ecs::{Entity, TableStorage, WorldMut};
 
@@ -11,6 +13,10 @@ use crate::{
 pub(crate) struct InstalledUniverse {
     pub definition: PocUniverseDefinition,
     pub entities: Vec<Entity>,
+    // One POC Phenomenon: an address identifies its scale-local realization.
+    // Keep associations when entities leave the selected path so revisits
+    // restore identity without deriving it from a scale slot or ECS handle.
+    realization_ids: HashMap<ScalePathAddress, RealizationId>,
     pub selected_scale: Scale,
     pub pending_anchor: Option<LocalPosition>,
 }
@@ -46,6 +52,7 @@ pub(crate) fn install(world: &mut WorldMut<'_>, definition: PocUniverseDefinitio
     world.insert_resource(InstalledUniverse {
         definition,
         entities: Vec::new(),
+        realization_ids: HashMap::new(),
         selected_scale: Scale::COARSEST,
         pending_anchor: None,
     });
@@ -92,6 +99,16 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             .to_parent(parent_anchor)
             .unwrap();
         let entity = old_entities[index];
+        // Core rebasing respects the address cell, but this model's physical
+        // subvolume can end earlier. Keep rounding below its excluded maximum.
+        let physical = world.get::<GeometryBounds, TableStorage>(entity).unwrap();
+        parent_anchor = LocalPosition::new(std::array::from_fn(|axis| {
+            parent_anchor.coordinates()[axis].clamp(
+                physical.min[axis],
+                f64::from_bits(physical.max[axis].to_bits() - 1),
+            )
+        }))
+        .expect("finite physical bounds");
         let mut model = world
             .get::<PhenomenonModel, TableStorage>(entity)
             .unwrap()
@@ -103,9 +120,17 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
     let mut local_anchor = anchor;
     loop {
         let index = entities.len();
+        let realization = {
+            let mut state = world.get_resource_mut::<InstalledUniverse>().unwrap();
+            let next_id = RealizationId::new(state.realization_ids.len() as u64 + 1);
+            *state
+                .realization_ids
+                .entry(address.clone())
+                .or_insert(next_id)
+        };
         let model = PhenomenonModel {
             phenomenon: phenomenon.id,
-            realization: RealizationId::new(index as u64 + 1),
+            realization,
             scale: address.scale(),
             address: address.clone(),
             anchor: local_anchor,

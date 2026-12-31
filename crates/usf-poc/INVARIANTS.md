@@ -11,8 +11,11 @@
   system executes in `Update`; no artificial inter-system ordering is needed.
   Plugin insertion order does not determine execution order.
 - One selected path has exactly 71 model entities, root S+35 through S−35.
-  All carry the same PhenomenonId. Model realization IDs are scale-local slots
-  1 through 71; ECS handles may change when a slot moves to a new address.
+  All carry the same PhenomenonId. Each visited scale-path address receives a
+  distinct RealizationId, retained in a local address-to-ID map for the lifetime
+  of this installed Universe. Revisiting an address restores that ID, even if
+  its old ECS entity was evicted; different addresses never reuse an ID.
+  Reset starts a fresh installation and its identity allocation scope.
   Each non-root model's parent is the previous scale's entity. There is no
   enumeration of sibling cells or a full subdivision tree.
 - The authored S+35 cube is one local unit per side, centered at `[0.5; 3]`,
@@ -29,7 +32,9 @@
 - Navigation is scale-local. `SetAnchor` must remain in the selected local
   solid subvolume; change a coarser scale to select a different coarser cell.
   Rebuilding preserves the selected prefix, changes its observation anchors
-  via inverse rebase, and materializes only its finer tail. Equal addresses
+  via inverse rebase, clamped to each ancestor's physical half-open bounds so
+  rounding cannot place an anchor on an excluded physical maximum. It then
+  materializes only its finer tail. Equal addresses
   retain ECS entities; changed addresses get new entities. Logical identity
   remains unchanged. Floating-point approximations inherit Core's limits.
 - The ECS world is authoritative. `PocView` is an owned read-only projection;
