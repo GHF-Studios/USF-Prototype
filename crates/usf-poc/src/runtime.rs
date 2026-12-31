@@ -4,7 +4,7 @@ use usf_core::{
     LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
     UniverseDefinition, UniverseState,
 };
-use usf_ecs::{TableStorage, WorldRef};
+use usf_ecs::TableStorage;
 
 use crate::{
     geometry::{GeometryBounds, GeometryMesh},
@@ -53,10 +53,6 @@ impl PocUniverseState {
         let mut app = App::new();
         app.add_plugins(PocPlugins::new(definition, seed)?);
         Ok(Self { app })
-    }
-
-    pub fn world(&self) -> WorldRef<'_> {
-        self.app.world()
     }
 
     pub fn view(&self) -> PocView {
