@@ -83,4 +83,19 @@ impl WorkbenchSession {
         self.state.reset();
         self.last_error = None;
     }
+
+    pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>, initial_scale: Option<&str>) {
+        self.state = state;
+        self.context = ObservationContext {
+            scale: initial_scale.map_or(ScaleSelection::Default, |scale| {
+                ScaleSelection::Specific(scale.to_owned())
+            }),
+            composite_scales: false,
+            location: vec![0.0, 0.0, 0.0],
+            radius: 2.0,
+            selected_phenomenon: None,
+            selected_realization: None,
+        };
+        self.last_error = None;
+    }
 }

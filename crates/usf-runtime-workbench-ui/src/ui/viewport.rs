@@ -240,24 +240,83 @@ fn target_extent(
 /// A bounded chunk neighborhood around the boom origin, faded and highlighted
 /// relative to the camera's physical position.
 pub fn world_grid_lines(boom_origin: [f64; 3], camera_position: [f64; 3]) -> Vec<WorldGridLine> {
+    world_grid_lines_with_radius(boom_origin, camera_position, WORLD_GRID_CHUNK_RADIUS, None)
+}
+
+pub(crate) fn composite_world_grid_lines(
+    boom_origin: [f64; 3],
+    camera_position: [f64; 3],
+) -> Vec<WorldGridLine> {
+    // Composite mode overlays many scale-local grids. A smaller neighborhood
+    // preserves the same chunk spacing and boundaries without multiplying the
+    // ordinary grid's full 7×7×7 chunk walk by every ancestor scale.
+    world_grid_lines_with_radius(
+        boom_origin,
+        camera_position,
+        2,
+        Some(MIN_WORLD_GRID_CHUNK_SIZE),
+    )
+}
+
+pub(crate) fn world_grid_cache_signature(
+    boom_origin: [f64; 3],
+    camera_position: [f64; 3],
+) -> [u64; 13] {
+    let boom_origin = finite_center(boom_origin);
+    let camera_position = finite_center(camera_position);
+    let chunk_size = MIN_WORLD_GRID_CHUNK_SIZE;
+    let quantized = |point: [f64; 3], nearest_cell: bool| {
+        point.map(|coordinate| {
+            let units = coordinate / chunk_size;
+            let cell = if nearest_cell {
+                units.round()
+            } else {
+                units.floor()
+            }
+            .clamp(i64::MIN as f64, i64::MAX as f64) as i64;
+            let fraction = ((units - cell as f64) * 4.0).round() as i64;
+            [cell as u64, fraction as u64]
+        })
+    };
+    let origin = quantized(boom_origin, false);
+    let camera = quantized(camera_position, true);
+    let mut signature = [0; 13];
+    signature[0] = chunk_size.to_bits();
+    for axis in 0..3 {
+        signature[1 + axis * 2] = origin[axis][0];
+        signature[2 + axis * 2] = origin[axis][1];
+        signature[7 + axis * 2] = camera[axis][0];
+        signature[8 + axis * 2] = camera[axis][1];
+    }
+    signature
+}
+
+fn world_grid_lines_with_radius(
+    boom_origin: [f64; 3],
+    camera_position: [f64; 3],
+    chunk_radius: i64,
+    chunk_size_override: Option<f64>,
+) -> Vec<WorldGridLine> {
     let boom_origin = finite_center(boom_origin)
         .map(|coordinate| coordinate.clamp(-MAX_GRID_WORLD_COORDINATE, MAX_GRID_WORLD_COORDINATE));
     let camera_position = finite_center(camera_position)
         .map(|coordinate| coordinate.clamp(-MAX_GRID_WORLD_COORDINATE, MAX_GRID_WORLD_COORDINATE));
     let camera_distance = length(subtract(camera_position, boom_origin));
-    let chunk_size = world_grid_chunk_size(camera_distance);
+    let chunk_size = chunk_size_override
+        .filter(|size| size.is_finite() && *size > 0.0)
+        .unwrap_or_else(|| world_grid_chunk_size(camera_distance));
     let base = boom_origin.map(|coordinate| (coordinate / chunk_size).floor() as i64);
     let mut edges = BTreeMap::<(usize, i64, i64, i64), f32>::new();
-    let load_radius = chunk_size * WORLD_GRID_CHUNK_RADIUS as f64;
+    let load_radius = chunk_size * chunk_radius as f64;
     let (fade_start, fade_end) = if camera_distance > load_radius {
         (camera_distance - load_radius, camera_distance + load_radius)
     } else {
         (WORLD_GRID_FADE_START_DISTANCE, WORLD_GRID_FADE_END_DISTANCE)
     };
 
-    for z in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
-        for y in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
-            for x in -WORLD_GRID_CHUNK_RADIUS..=WORLD_GRID_CHUNK_RADIUS {
+    for z in -chunk_radius..=chunk_radius {
+        for y in -chunk_radius..=chunk_radius {
+            for x in -chunk_radius..=chunk_radius {
                 let cell = [base[0] + x, base[1] + y, base[2] + z];
                 let center = cell.map(|index| (index as f64 + 0.5) * chunk_size);
                 let origin_distance = length(subtract(center, boom_origin));
@@ -335,6 +394,17 @@ fn grid_chunk_fade(distance: f64, fade_start: f64, load_radius: f64) -> f32 {
 /// Project a world point through this viewport. Returns `None` for unusable
 /// rectangles, non-finite world points, or points behind the perspective camera.
 pub fn project_world(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<Pos2> {
+    project_world_with_basis(point, view, rect, None)
+}
+
+pub(crate) type CameraBasis = ([f64; 3], [f64; 3], [f64; 3]);
+
+pub(crate) fn project_world_with_basis(
+    point: [f64; 3],
+    view: &ViewState,
+    rect: Rect,
+    basis: Option<&CameraBasis>,
+) -> Option<Pos2> {
     if !usable_rect(rect) || !point.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -345,7 +415,7 @@ pub fn project_world(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<Po
         ViewMode::Xz => orthographic_screen(relative[0], relative[2], view, rect),
         ViewMode::Yz => orthographic_screen(relative[1], relative[2], view, rect),
         ViewMode::Perspective => {
-            let (right, up, forward) = camera_basis(view);
+            let (right, up, forward) = basis.copied().unwrap_or_else(|| camera_basis(view));
             let depth = dot(relative, forward);
             if !depth.is_finite() || depth <= MIN_DISTANCE * 0.25 {
                 return None;
@@ -412,7 +482,7 @@ pub(crate) fn vertical_fov_radians(view: &ViewState) -> f64 {
     degrees.to_radians()
 }
 
-pub(crate) fn camera_basis(view: &ViewState) -> ([f64; 3], [f64; 3], [f64; 3]) {
+pub(crate) fn camera_basis(view: &ViewState) -> CameraBasis {
     let yaw = if view.yaw.is_finite() { view.yaw } else { 0.0 };
     let pitch = if view.pitch.is_finite() {
         view.pitch.clamp(-1.55, 1.55)

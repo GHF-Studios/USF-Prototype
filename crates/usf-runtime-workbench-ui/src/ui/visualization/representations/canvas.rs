@@ -56,6 +56,17 @@ pub fn draw_composition_with_selection(
         if !layer.visible {
             continue;
         }
+        // Composite is deliberately a scale-grid inspection mode for now.
+        // Mesh and field providers return only after being requested, so skip
+        // them here rather than paying to build data that will not be drawn.
+        if observation.is_composite()
+            && !matches!(
+                layer.source,
+                super::super::providers::ProviderRequest::CoordinateFrame
+            )
+        {
+            continue;
+        }
         let result = provide_for_view(
             providers,
             snapshot,
@@ -70,6 +81,7 @@ pub fn draw_composition_with_selection(
                 painter,
                 rect,
                 view,
+                observation,
                 &data,
                 layer.representation,
                 selected_phenomenon,

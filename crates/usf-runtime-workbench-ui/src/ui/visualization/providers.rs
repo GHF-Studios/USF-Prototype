@@ -4,7 +4,9 @@ use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
 };
 use std::any::Any;
+use std::collections::hash_map::DefaultHasher;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -75,6 +77,7 @@ impl ProviderCategory {
 #[derive(Default)]
 pub struct ProviderRegistry {
     providers: Vec<ProviderDescriptor>,
+    composite_grid_cache: std::sync::Mutex<Option<(u64, Arc<[WorldGridLine]>)>>,
 }
 
 impl ProviderRegistry {
@@ -247,7 +250,14 @@ impl ProviderRegistry {
                 .ok_or_else(|| format!("Provider `{provider_id}` has no resolver."))?;
             return resolve(snapshot, context, request, camera_position, state);
         }
-        provide_with_camera(snapshot, context, request, camera_position, state)
+        provide_with_camera(
+            snapshot,
+            context,
+            request,
+            camera_position,
+            state,
+            Some(&self.composite_grid_cache),
+        )
     }
 
     pub fn draw_source_controls(
@@ -1114,7 +1124,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None, None)
+    provide_with_camera(snapshot, context, request, None, None, None)
 }
 
 pub fn provide_for_view(
@@ -1140,6 +1150,7 @@ fn provide_with_camera(
     request: &ProviderRequest,
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
+    composite_grid_cache: Option<&std::sync::Mutex<Option<(u64, Arc<[WorldGridLine]>)>>>,
 ) -> Result<VisualizationData, String> {
     let mut label = request.label();
     let mut description = String::new();
@@ -1155,28 +1166,32 @@ fn provide_with_camera(
             });
             let camera = camera_position.unwrap_or(boom_origin);
             if context.is_composite() {
-                let mut lines = Vec::new();
-                for scale in &snapshot.scale_contexts {
-                    let projection = scale_projection(snapshot, &scale.scale, true);
-                    if !projection.visible {
-                        continue;
+                let key = composite_grid_cache_key(snapshot, boom_origin, camera);
+                let lines = if let Some(cache) = composite_grid_cache {
+                    let mut cache = cache.lock().expect("composite grid cache lock");
+                    if let Some((cached_key, lines)) = cache.as_ref() {
+                        if *cached_key == key {
+                            Arc::clone(lines)
+                        } else {
+                            let lines =
+                                Arc::from(build_composite_grid(snapshot, boom_origin, camera));
+                            *cache = Some((key, Arc::clone(&lines)));
+                            lines
+                        }
+                    } else {
+                        let lines = Arc::from(build_composite_grid(snapshot, boom_origin, camera));
+                        *cache = Some((key, Arc::clone(&lines)));
+                        lines
                     }
-                    let local_origin = scale_region(snapshot, &scale.scale)
-                        .map_or(boom_origin, |(center, _)| center);
-                    let local_camera = unproject_point(&projection, camera).unwrap_or(local_origin);
-                    lines.extend(
-                        crate::ui::viewport::world_grid_lines(local_origin, local_camera)
-                            .into_iter()
-                            .filter_map(|mut line| {
-                                line.start = projection.point(line.start)?;
-                                line.end = projection.point(line.end)?;
-                                Some(line)
-                            }),
-                    );
-                }
+                } else {
+                    Arc::from(build_composite_grid(snapshot, boom_origin, camera))
+                };
                 Dataset::CoordinateFrame(lines)
             } else {
-                Dataset::CoordinateFrame(crate::ui::viewport::world_grid_lines(boom_origin, camera))
+                Dataset::CoordinateFrame(Arc::from(crate::ui::viewport::world_grid_lines(
+                    boom_origin,
+                    camera,
+                )))
             }
         }
         ProviderRequest::StoredField { field_id, address } => {
@@ -1440,4 +1455,117 @@ fn provide_with_camera(
         declared_unit: None,
         data,
     })
+}
+
+fn build_composite_grid(
+    snapshot: &UniverseSnapshot,
+    boom_origin: [f64; 3],
+    camera: [f64; 3],
+) -> Vec<WorldGridLine> {
+    if snapshot.spatial_geometry.is_empty() {
+        let Some(anchor) = snapshot
+            .selected_scale
+            .as_deref()
+            .and_then(|scale| scale.parse::<i32>().ok())
+        else {
+            return crate::ui::viewport::world_grid_lines(boom_origin, camera);
+        };
+        let mut lines = Vec::new();
+        for exponent in snapshot
+            .scales
+            .iter()
+            .filter_map(|scale| scale.parse::<i32>().ok())
+            .filter(|exponent| *exponent >= anchor)
+        {
+            let factor = 10.0_f64.powi(exponent - anchor);
+            let local_origin = boom_origin.map(|coordinate| coordinate / factor);
+            let local_camera = camera.map(|coordinate| coordinate / factor);
+            lines.extend(
+                crate::ui::viewport::composite_world_grid_lines(local_origin, local_camera)
+                    .into_iter()
+                    .filter_map(|mut line| {
+                        line.start = line.start.map(|coordinate| coordinate * factor);
+                        line.end = line.end.map(|coordinate| coordinate * factor);
+                        (line
+                            .start
+                            .iter()
+                            .chain(&line.end)
+                            .all(|value| value.is_finite()))
+                        .then_some(line)
+                    }),
+            );
+        }
+        return lines;
+    }
+
+    let mut lines = Vec::new();
+    for geometry in &snapshot.spatial_geometry {
+        let projection = geometry_projection(snapshot, geometry, true);
+        if !projection.visible || geometry_bounds(geometry).is_none() {
+            continue;
+        }
+        let local_origin = unproject_point(&projection, boom_origin)
+            .or_else(|| geometry_bounds(geometry).map(|(center, _)| center))
+            .unwrap_or([0.0; 3]);
+        let local_camera = unproject_point(&projection, camera).unwrap_or(local_origin);
+        lines.extend(
+            crate::ui::viewport::composite_world_grid_lines(local_origin, local_camera)
+                .into_iter()
+                .filter_map(|mut line| {
+                    line.start = projection.point(line.start)?;
+                    line.end = projection.point(line.end)?;
+                    Some(line)
+                }),
+        );
+    }
+    lines
+}
+
+fn composite_grid_cache_key(
+    snapshot: &UniverseSnapshot,
+    boom_origin: [f64; 3],
+    camera: [f64; 3],
+) -> u64 {
+    let mut key = DefaultHasher::new();
+    snapshot.selected_scale.hash(&mut key);
+    crate::ui::viewport::world_grid_cache_signature(boom_origin, camera).hash(&mut key);
+    snapshot.scales.len().hash(&mut key);
+    for scale in &snapshot.scales {
+        scale.hash(&mut key);
+    }
+    snapshot.spatial_geometry.len().hash(&mut key);
+    for geometry in &snapshot.spatial_geometry {
+        geometry.scale.hash(&mut key);
+        geometry.phenomenon_id.get().hash(&mut key);
+        geometry.realization_id.map(|id| id.get()).hash(&mut key);
+        geometry.local_bounds.is_some().hash(&mut key);
+        if let Some(bounds) = geometry.local_bounds {
+            for value in bounds.into_iter().flatten() {
+                value.to_bits().hash(&mut key);
+            }
+        }
+    }
+    snapshot.realization_relations.len().hash(&mut key);
+    for relation in &snapshot.realization_relations {
+        relation.source.get().hash(&mut key);
+        relation.target.get().hash(&mut key);
+        for values in [
+            relation.source_region_center,
+            relation.source_region_half_extent,
+        ] {
+            values.is_some().hash(&mut key);
+            if let Some(values) = values {
+                for value in values {
+                    value.to_bits().hash(&mut key);
+                }
+            }
+        }
+        relation.source_basis_in_target.is_some().hash(&mut key);
+        if let Some(basis) = relation.source_basis_in_target {
+            for value in basis.into_iter().flatten() {
+                value.to_bits().hash(&mut key);
+            }
+        }
+    }
+    key.finish()
 }

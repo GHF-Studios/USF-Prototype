@@ -11,10 +11,10 @@ pub mod surfaces;
 pub mod vectors;
 
 use super::{
-    providers::{ProviderDefault, ProviderRegistry, ProviderRequest},
     DatasetKind, VisualizationData,
+    providers::{ProviderDefault, ProviderRegistry, ProviderRequest},
 };
-use crate::runtime::UniverseSnapshot;
+use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
 use eframe::egui::{self, Painter, Rect};
 use usf_core::phenomenon::{PhenomenonId, RealizationId};
@@ -98,6 +98,7 @@ pub struct DrawContext<'a> {
     pub painter: &'a Painter,
     pub rect: Rect,
     pub view: &'a ViewState,
+    pub observation: &'a ObservationContext,
     pub data: &'a VisualizationData,
     pub selected: Option<PhenomenonId>,
     pub selected_realization: Option<RealizationId>,
@@ -258,6 +259,7 @@ pub(super) fn draw_single(
     painter: &Painter,
     rect: Rect,
     view: &ViewState,
+    observation: &ObservationContext,
     data: &VisualizationData,
     settings: MethodSettings,
     selected: Option<PhenomenonId>,
@@ -277,6 +279,7 @@ pub(super) fn draw_single(
         painter,
         rect,
         view,
+        observation,
         data,
         selected,
         selected_realization,

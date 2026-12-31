@@ -1,5 +1,6 @@
 use crate::runtime::{DefinitionInventory, ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::{
+    ui::WorkbenchScenario,
     ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
     ui::pages::{
@@ -78,21 +79,16 @@ pub struct WorkbenchApp {
     workspace_layout: WorkspaceLayoutState,
     selections: [SelectionState; 6],
     provider_registry: crate::ui::visualization::providers::ProviderRegistry,
+    scenarios: Vec<WorkbenchScenario>,
+    active_scenario: usize,
 }
 
 impl WorkbenchApp {
-    pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
-        Self::new_with_provider_registry(
-            session,
-            inventory,
-            crate::ui::visualization::providers::ProviderRegistry::builtins(),
-        )
-    }
-
-    pub fn new_with_provider_registry(
+    fn new_with_scenarios(
         mut session: WorkbenchSession,
         inventory: DefinitionInventory,
         provider_registry: crate::ui::visualization::providers::ProviderRegistry,
+        scenarios: Vec<WorkbenchScenario>,
     ) -> Self {
         let initial_snapshot = session.observe();
         let content_scale = initial_snapshot
@@ -137,11 +133,17 @@ impl WorkbenchApp {
             workspace_layout: WorkspaceLayoutState::default(),
             selections: std::array::from_fn(|_| SelectionState::default()),
             provider_registry,
+            scenarios,
+            active_scenario: 0,
         }
     }
 }
 
-pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Result {
+pub fn run_native(
+    title: &'static str,
+    session: WorkbenchSession,
+    scenarios: Vec<WorkbenchScenario>,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         depth_buffer: 24,
@@ -156,7 +158,12 @@ pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Res
         options,
         Box::new(move |_| {
             let inventory = session.definition_inventory();
-            Ok(Box::new(WorkbenchApp::new(session, inventory)))
+            Ok(Box::new(WorkbenchApp::new_with_scenarios(
+                session,
+                inventory,
+                crate::ui::visualization::providers::ProviderRegistry::builtins(),
+                scenarios,
+            )))
         }),
     )
 }
@@ -207,6 +214,7 @@ impl WorkbenchApp {
         let mut run_toggled = false;
         let mut pending_edit = None;
         let mut pending_commands = Vec::new();
+        let mut requested_scenario = None;
 
         egui::Panel::top("workbench_header")
             .frame(
@@ -219,6 +227,24 @@ impl WorkbenchApp {
                     ui,
                     |ui| {
                         crate::ui::menu::icon_button(ui, "USF", crate::ui::menu::ToolbarIcon::Usf);
+                        if !self.scenarios.is_empty() {
+                            egui::ComboBox::from_id_salt("startup_scenario")
+                                .selected_text(self.scenarios[self.active_scenario].name)
+                                .show_ui(ui, |ui| {
+                                    for (index, scenario) in self.scenarios.iter().enumerate() {
+                                        if ui
+                                            .selectable_label(
+                                                self.active_scenario == index,
+                                                scenario.name,
+                                            )
+                                            .on_hover_text(scenario.description)
+                                            .clicked()
+                                        {
+                                            requested_scenario = Some(index);
+                                        }
+                                    }
+                                });
+                        }
                     },
                     |ui| {
                         self.workspace_layout.draw_browser_toggle(ui, compact);
@@ -290,6 +316,30 @@ impl WorkbenchApp {
                     },
                 );
             });
+
+        if let Some(index) = requested_scenario {
+            let scenario = &self.scenarios[index];
+            self.session
+                .replace_state(scenario.create_state(), scenario.initial_scale());
+            self.active_scenario = index;
+            self.inventory = self.session.definition_inventory();
+            self.running = false;
+            self.viewport = ViewState::default();
+            let snapshot = self.session.observe();
+            self.viewport.composition =
+                crate::ui::visualization::representations::default_universe_composition(
+                    &snapshot,
+                    &self.provider_registry,
+                );
+            if let Some(extent) = snapshot.spatial_extent {
+                self.viewport
+                    .focus_extent(extent.center, extent.radius, 16.0 / 9.0);
+            }
+            self.session.context_mut().location = self.viewport.observation_origin().to_vec();
+            self.selections = std::array::from_fn(|_| SelectionState::default());
+            context.request_repaint();
+            return;
+        }
 
         egui::Panel::bottom("workbench_status")
             .exact_size(36.0)

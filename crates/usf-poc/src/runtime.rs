@@ -3,22 +3,22 @@ use std::{collections::HashMap, sync::Mutex};
 
 use usf_app::App;
 use usf_core::{
+    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
+    UniverseDefinition, UniverseState,
     definition::DefinitionInventory,
     runtime::{
         InspectableValue, ObservationContext, PhenomenonSnapshot, RealizationRelationSnapshot,
         RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, ScaleSelection, SpatialExtent,
         SpatialGeometrySnapshot, UniverseSnapshot,
     },
-    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
-    UniverseDefinition, UniverseState,
 };
 use usf_ecs::TableStorage;
 
 use crate::{
+    PocPlugins, PocUniverseDefinition,
     geometry::{GeometryBounds, SurfaceMesh},
     materialization::InstalledUniverse,
     model::PhenomenonModel,
-    PocPlugins, PocUniverseDefinition,
 };
 
 pub struct PocUniverseState {
@@ -50,7 +50,7 @@ pub struct ModelView {
 
 #[derive(Clone, Debug)]
 pub struct PocView {
-    pub phenomenon: PhenomenonId,
+    pub phenomenon: Option<PhenomenonId>,
     pub name: String,
     pub selected_scale: Scale,
     /// Coarse to fine; these are subvolumes of one solid, not separate cubes.
@@ -61,20 +61,10 @@ impl PocUniverseState {
     pub fn new(definition: PocUniverseDefinition) -> Result<Self, RuntimeError> {
         let mut app = App::new();
         app.add_plugins(PocPlugins::new(definition)?);
-        let geometry_cache = Mutex::new(HashMap::new());
-        let state = Self {
+        Ok(Self {
             app,
-            geometry_cache,
-        };
-        let view = state.view();
-        if let Some(model) = view.models.first() {
-            state
-                .geometry_cache
-                .lock()
-                .expect("geometry cache lock")
-                .insert(model.scale.exponent(), model.mesh.clone());
-        }
-        Ok(state)
+            geometry_cache: Mutex::new(HashMap::new()),
+        })
     }
 
     pub fn view(&self) -> PocView {
@@ -87,6 +77,7 @@ impl PocUniverseState {
             .iter()
             .map(|&entity| {
                 let model = world.get::<PhenomenonModel, TableStorage>(entity).unwrap();
+                let bounds = *world.get::<GeometryBounds, TableStorage>(entity).unwrap();
                 ModelView {
                     phenomenon: model.phenomenon,
                     realization: model.realization,
@@ -99,17 +90,36 @@ impl PocUniverseState {
                     scale: model.scale,
                     address: model.address.clone(),
                     anchor: model.anchor,
-                    bounds: *world.get::<GeometryBounds, TableStorage>(entity).unwrap(),
-                    mesh: world
-                        .get::<SurfaceMesh, TableStorage>(entity)
-                        .unwrap()
-                        .clone(),
+                    bounds,
+                    mesh: if model.scale == state.selected_scale {
+                        state
+                            .definition
+                            .phenomenon
+                            .as_ref()
+                            .map(|phenomenon| {
+                                self.geometry_cache
+                                    .lock()
+                                    .expect("geometry cache lock")
+                                    .entry(model.scale.exponent())
+                                    .or_insert_with(|| {
+                                        phenomenon.geometry.mesh(&model.address, bounds)
+                                    })
+                                    .clone()
+                            })
+                            .unwrap_or_default()
+                    } else {
+                        SurfaceMesh::default()
+                    },
                 }
             })
             .collect();
         PocView {
-            phenomenon: state.definition.phenomenon.id,
-            name: state.definition.phenomenon.name.clone(),
+            phenomenon: state.definition.phenomenon.as_ref().map(|item| item.id),
+            name: state
+                .definition
+                .phenomenon
+                .as_ref()
+                .map_or_else(|| "Empty Universe".into(), |item| item.name.clone()),
             selected_scale: state.selected_scale,
             models,
         }
@@ -123,21 +133,19 @@ impl PocUniverseState {
                     .get_resource_mut::<InstalledUniverse>()
                     .unwrap()
                     .selected_scale = scale;
-                crate::materialization::select_scale(&mut world, scale);
-                let selected = world.get_resource::<InstalledUniverse>().unwrap().entities
-                    [(Scale::COARSEST.exponent() - scale.exponent()) as usize];
-                let mesh = world
-                    .get::<SurfaceMesh, TableStorage>(selected)
-                    .expect("selected model mesh")
-                    .clone();
-                self.geometry_cache
-                    .lock()
-                    .expect("geometry cache lock")
-                    .insert(scale.exponent(), mesh);
+                let state = world.get_resource::<InstalledUniverse>().unwrap();
+                if state.entities.is_empty() {
+                    return Ok(());
+                }
             }
             PocCommand::SetAnchor(anchor) => {
                 let mut world = self.app.world_mut();
                 let state = world.get_resource::<InstalledUniverse>().unwrap();
+                if state.entities.is_empty() {
+                    return Err(RuntimeError(
+                        "the empty Universe has no Phenomenon Model to anchor".into(),
+                    ));
+                }
                 let index = (Scale::COARSEST.exponent() - state.selected_scale.exponent()) as usize;
                 let bounds = world
                     .get::<GeometryBounds, TableStorage>(state.entities[index])
@@ -158,17 +166,6 @@ impl PocUniverseState {
                     .lock()
                     .expect("geometry cache lock")
                     .clear();
-                let view = self.view();
-                if let Some(model) = view
-                    .models
-                    .iter()
-                    .find(|model| model.scale == view.selected_scale)
-                {
-                    self.geometry_cache
-                        .lock()
-                        .expect("geometry cache lock")
-                        .insert(model.scale.exponent(), model.mesh.clone());
-                }
             }
         }
         Ok(())
@@ -214,9 +211,8 @@ impl UniverseDefinition for PocUniverseDefinition {
 
 /// Backend-neutral inspection of scale-local models.
 ///
-/// Scale selection is observation context; it does not mutate simulation
-/// state. A specific scale returns one model; `All` returns each model in its
-/// own local coordinates without inventing a shared extent.
+/// A composite observation anchors at the selected scale and includes only
+/// its coarser realization ancestors. The finer descendants remain unloaded.
 impl RuntimeAccess for PocUniverseState {
     fn definition_inventory(&self) -> DefinitionInventory {
         DefinitionInventory::default()
@@ -229,15 +225,24 @@ impl RuntimeAccess for PocUniverseState {
             .expect("installed Universe");
         let requested_scale = match &context.scale {
             ScaleSelection::Default => Some(state.selected_scale),
-            ScaleSelection::All => None,
+            ScaleSelection::All => Some(state.selected_scale),
             ScaleSelection::Specific(label) => label
                 .parse::<i8>()
                 .ok()
                 .and_then(Scale::new)
                 .or(Some(state.selected_scale)),
         };
-        let name = state.definition.phenomenon.name.clone();
-        let geometry = state.definition.phenomenon.geometry.clone();
+        let name = state
+            .definition
+            .phenomenon
+            .as_ref()
+            .map_or_else(|| "Empty Universe".to_owned(), |item| item.name.clone());
+        let geometry = state
+            .definition
+            .phenomenon
+            .as_ref()
+            .map(|item| &item.geometry);
+        let include_mesh = !context.is_composite();
         let models = state
             .entities
             .iter()
@@ -245,19 +250,23 @@ impl RuntimeAccess for PocUniverseState {
                 let model = world.get::<PhenomenonModel, TableStorage>(entity)?;
                 let included = requested_scale.is_none_or(|scale| {
                     model.scale == scale
-                        || (context.composite_scales && model.scale.exponent() > scale.exponent())
+                        || (context.is_composite() && model.scale.exponent() > scale.exponent())
                 });
                 included.then(|| {
                     let bounds = *world
                         .get::<GeometryBounds, TableStorage>(entity)
                         .expect("realization bounds exist");
-                    let mesh = self
-                        .geometry_cache
-                        .lock()
-                        .expect("geometry cache lock")
-                        .entry(model.scale.exponent())
-                        .or_insert_with(|| geometry.mesh(&model.address, bounds))
-                        .clone();
+                    let mesh = if include_mesh {
+                        let geometry = geometry.expect("realizations have authored geometry");
+                        self.geometry_cache
+                            .lock()
+                            .expect("geometry cache lock")
+                            .entry(model.scale.exponent())
+                            .or_insert_with(|| geometry.mesh(&model.address, bounds))
+                            .clone()
+                    } else {
+                        SurfaceMesh::default()
+                    };
                     ModelView {
                         phenomenon: model.phenomenon,
                         realization: model.realization,
@@ -331,8 +340,10 @@ impl RuntimeAccess for PocUniverseState {
         UniverseSnapshot {
             seed: 0,
             update_count: 0,
-            status: if requested_scale.is_some() {
-                String::from("Ready · one scale-local region of the same fractal")
+            status: if models.is_empty() {
+                String::from("Ready · Empty Universe")
+            } else if requested_scale.is_some() {
+                String::from("Ready · one scale-local region of the same authored geometry")
             } else {
                 String::from("Ready · select one scale to evaluate its local fractal region")
             },

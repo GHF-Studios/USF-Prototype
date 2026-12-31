@@ -1,12 +1,12 @@
 # USF / POC Development Checklist
 
-**Status:** Deep-zoom fractal proof in progress on `usf-poc-clean-retry` (31 December 2026). The prior Menger geometry proof is superseded; historical research remains in the [Living Research Map](USF-Living-Research-Map.md).
+**Status:** Grid-only scale composite and startup scenarios implemented on `usf-poc-clean-retry` (31 December 2026); awaiting interactive review. The prior Menger geometry proof is superseded; historical research remains in the [Living Research Map](USF-Living-Research-Map.md).
 
 **Architectural target:** keep `usf-core` small and ECS-independent; keep POC engine behavior in `usf-poc/src/`; keep concise authored choices in `usf-poc/usf-content/`; keep hosting and presentation downstream. Content chooses and parameterizes reusable capabilities. The POC owns addressed evaluation and scale-local realization. The workbench observes one selected scale or an anchored selected-scale-plus-ancestors composite; it does not define the fractal.
 
 **Current proof:** one logical Phenomenon is realized along one selected ancestry path from S+35 through S−35. Every scale evaluates a local window of the same quaternionic quadratic Mandelbrot 3D slice from its full radix-10 address plus bounded local coordinates. The authored parameter window has extent 3.79, independent of the scale radix. Marching tetrahedra extracts a colored interpolated isosurface from a 21³ sample lattice.
 
-The workbench now offers an anchored composite toggle: show the selected scale together with its coarser ancestors, mapped into the selected scale's chart. This is currently a translucent depth-buffered overlay, not parent-mesh aperture/stencil replacement. A disposable S0 composite observation included 36 models and 35 mappings with 54,608 total triangles; cold generation took about 336 ms in the current debug probe. The user wants to inspect the current result before further optimization or compositor expansion. This evidence does not establish smooth interactive rendering or a 1000× speedup.
+The workbench's composite mode now requests and draws only the world grid. Each observed scale's grid is projected through its authored realization path into the selected scale's chart; composite observation omits mesh generation and mesh payloads. The scenario picker offers the Fractal, Cube, and Empty Universe definitions. Every scale uses fixed local chunk spacing before chart mapping, so the scale relationship determines projected spacing and camera zoom only changes the projection. Composite grids use a reduced chunk neighborhood, share cached line buffers, hash a compact topology and quantized chart-position key without recomputing projection paths, compute perspective camera basis once per grid draw, and reject off-screen line work. Empty uses a common-origin 10× scale mapping only. The earlier 336 ms debug observation measured the now-removed mesh composite path; current steady-frame latency has not yet been measured, so interactive review remains necessary.
 
 ## 1. Core and content contracts
 
@@ -37,12 +37,14 @@ The workbench now offers an anchored composite toggle: show the selected scale t
 - [x] Scale-specific `RuntimeAccess::observe` requests return the requested scale’s own address-derived geometry; a cached mesh is reused across UI redraws.
 - [x] Mesh colors remain generic surface data, with default fill preserved for uncolored meshes and selection tint layered on top.
 - [x] The `All` scope remains an observation mode, not a scale label.
-- [x] Add an anchored composite projection that maps the selected scale and its coarser ancestors into the selected local chart.
+- [x] Add a grid-only composite that maps the selected scale and its coarser ancestors into the selected local chart without generating or drawing meshes.
+- [x] Restore authored Fractal, Cube, and Empty Universe startup scenarios behind one workbench selector.
 - [ ] Interactive inspection is still required; source checks cannot establish whether the current composite reads clearly in the running workbench.
+- [ ] Confirm the paused workbench is responsive in both the Fractal and Empty Universe composite; this change removes mesh compute/copy/render work but does not yet include a measured frame-time baseline.
 
 ## 4. Deliberately deferred
 
-- Parent aperture/stencil replacement, screen-space adaptive mesh LOD, frustum-driven residency, and broad chunk loading. The current ancestor overlay is the inspectable precursor, not the final aperture compositor.
+- Parent aperture/stencil replacement, screen-space adaptive mesh LOD, frustum-driven residency, and broad chunk loading. Composite mesh presentation is deliberately gated on review of the grid-only scale mapping.
 - A production-grade deep-zoom/reference-orbit renderer; the current fixed-point evaluator is a bounded proof implementation.
 - General-purpose fractal/geometry/math frameworks and additional shape inventory.
 - New Phenomena, attached matter, physical domains, Fields, Classifiers, Semantic State, or Kernels for this geometry proof.
@@ -51,7 +53,8 @@ The workbench now offers an anchored composite toggle: show the selected scale t
 ## Active acceptance gate
 
 1. `cargo check --workspace --offline` and `cargo fmt --all --check` succeed.
-2. The workbench displays a mesh for each requested scale and offers an anchored composite from selected scale through coarser ancestors.
+2. The workbench displays a mesh for each requested scale and offers a grid-only composite from selected scale through coarser ancestors.
 3. Meshes at different scales are generated from the same root-addressed fractal, have bounded local coordinates, and are not cloned templates.
 4. Stable color and fractal structure make the cross-scale identity understandable during interactive inspection.
-5. The branch is reviewed, committed, and pushed with temporary probes removed.
+5. The Empty, Cube, and Fractal startup scenarios all construct the same POC Universe type.
+6. The branch is reviewed, committed, and pushed with temporary probes removed.

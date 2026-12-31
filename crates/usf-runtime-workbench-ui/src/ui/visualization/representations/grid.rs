@@ -1,8 +1,9 @@
 //! World coordinate grid representation and its per-instance settings.
 use super::{DrawContext, GridSettings, MethodDescriptor, MethodId, MethodSettings};
-use crate::ui::viewport::{project_world, ViewMode};
+use crate::ui::viewport::{camera_basis, project_world, project_world_with_basis, ViewMode};
 use crate::ui::visualization::{Dataset, DatasetKind, WorldGridLine};
-use eframe::egui::{self, Color32, Stroke, Vec2};
+use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
+use std::collections::HashSet;
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Grid,
@@ -34,7 +35,14 @@ fn draw(context: &mut DrawContext<'_>, settings: MethodSettings) -> Result<(), S
     else {
         return Err("Grid expects a coordinate frame dataset".into());
     };
-    draw_grid(context.painter, context.rect, context.view, lines, settings);
+    draw_grid(
+        context.painter,
+        context.rect,
+        context.view,
+        lines,
+        settings,
+        context.observation.is_composite(),
+    );
     Ok(())
 }
 
@@ -44,7 +52,12 @@ fn draw_grid(
     view: &crate::ui::viewport::ViewState,
     lines: &[WorldGridLine],
     settings: GridSettings,
+    composite: bool,
 ) {
+    if composite {
+        draw_composite_grid(painter, rect, view, lines, settings);
+        return;
+    }
     if view.mode == ViewMode::Perspective {
         for line in lines {
             if line.major && !settings.axes {
@@ -61,13 +74,15 @@ fn draw_grid(
             } else {
                 (1.0, 82.0)
             };
-            painter.line_segment(
-                [start, end],
-                Stroke::new(
-                    width,
-                    axis_color(line.axis, alpha / 255.0 * settings.opacity * line.opacity),
-                ),
-            );
+            if screen_segment_visible(rect, start, end) {
+                painter.line_segment(
+                    [start, end],
+                    Stroke::new(
+                        width,
+                        axis_color(line.axis, alpha / 255.0 * settings.opacity * line.opacity),
+                    ),
+                );
+            }
         }
         return;
     }
@@ -153,6 +168,67 @@ fn draw_grid(
         egui::FontId::monospace(11.0),
         axis_color(vertical, 1.0),
     );
+}
+
+fn draw_composite_grid(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    view: &crate::ui::viewport::ViewState,
+    lines: &[WorldGridLine],
+    settings: GridSettings,
+) {
+    let mut seen = HashSet::with_capacity(lines.len());
+    let basis = (view.mode == ViewMode::Perspective).then(|| camera_basis(view));
+    for line in lines {
+        if line.major && !settings.axes {
+            continue;
+        }
+        let (Some(start), Some(end)) = (
+            project_world_with_basis(line.start, view, rect, basis.as_ref()),
+            project_world_with_basis(line.end, view, rect, basis.as_ref()),
+        ) else {
+            continue;
+        };
+        if start.distance_sq(end) < 0.25 || !screen_segment_visible(rect, start, end) {
+            continue;
+        }
+        let key = screen_segment_key(start, end);
+        if !seen.insert(key) {
+            continue;
+        }
+        let (width, alpha) = if line.major {
+            (1.8, 205.0)
+        } else {
+            (1.0, 82.0)
+        };
+        painter.line_segment(
+            [start, end],
+            Stroke::new(
+                width,
+                axis_color(line.axis, alpha / 255.0 * settings.opacity * line.opacity),
+            ),
+        );
+    }
+}
+
+fn screen_segment_key(start: Pos2, end: Pos2) -> [i32; 4] {
+    let point = |point: Pos2| {
+        [
+            (point.x * 2.0).round() as i32,
+            (point.y * 2.0).round() as i32,
+        ]
+    };
+    let [sx, sy] = point(start);
+    let [ex, ey] = point(end);
+    if (sx, sy) <= (ex, ey) {
+        [sx, sy, ex, ey]
+    } else {
+        [ex, ey, sx, sy]
+    }
+}
+
+fn screen_segment_visible(rect: egui::Rect, start: Pos2, end: Pos2) -> bool {
+    rect.intersects(egui::Rect::from_two_pos(start, end).expand(1.0))
 }
 
 fn grid_spacing(span: f64) -> f64 {

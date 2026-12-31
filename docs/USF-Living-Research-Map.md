@@ -22,14 +22,18 @@ sRGBA travels through a generic Core geometry snapshot and the existing
 workbench surface renderer. POC caches requested scale meshes so observation
 redraws do not rerun extraction.
 
-A new anchored composite mode observes the selected scale and its coarser
-ancestors, then maps each ancestor through its realization chain into the
-selected local chart. It is currently a translucent depth-buffered overlay,
-not parent-surface aperture/stencil replacement. A disposable S0 source/runtime
-probe included 36 models, 35 links, and 54,608 triangles; the cold composite
-observation took about 336 ms in the current debug probe. This is not a frame
-benchmark or a release measurement. The owner wants to inspect the current view
-before deciding whether more optimization or a fuller compositor is warranted.
+A grid-only composite observes the selected scale and its coarser ancestors,
+then maps each scale-local grid through its realization chain into the selected
+local chart. Each chart uses the same fixed local chunk spacing before mapping;
+the chart transform determines its apparent spacing. Composite observation
+omits mesh extraction and payloads, and the canvas skips every provider except
+the grid. Grid lines are shared from a cache keyed by compact topology and
+quantized chart position, and off-screen segments are rejected before paint.
+The Empty Universe has no authored realization relationship; its scale grids
+use the common-origin 10× chart convention without implying nested Phenomena.
+No current paused-frame measurement has been collected. The earlier 336 ms
+reading measured a cold mesh-composite observation and is not a performance
+estimate for this grid-only path.
 
 This proves one selected nested path at source/runtime level, not full spatial
 coverage, branching residency, aperture composition, adaptive screen-space LOD,
@@ -2524,6 +2528,15 @@ Cosmic Solid and Cosmic Fractal now author the root realization at every scale S
 The runtime workbench composes these mappings in the view layer for geometry, Phenomenon points/vectors, trajectories, computed Field samples, and coordinate grids. Mapped charts are presented in the S+35 chart for the current composite mode; disconnected charts retain a clearly separate inspection offset. Per-scale mode continues to show native local coordinates. The mapping is a chart/presentation input, not a physical interaction or world-topology rule. The current projection uses bounded affine composition and rejects missing/non-finite mapping data; it does not modify accepted simulation state.
 
 This is a concrete entity-split and composition proof, not a complete multi-scale viewport. The composite currently anchors in the coarsest mapped chart rather than dynamically re-anchoring to the observer's scale, so very fine geometry may be below visible resolution in that view. No portal/wrapping topology, general nonlinear or non-Euclidean chart map, authority-transfer rule, or general realization synchronizer was added. Those remain separate questions. The workspace compile check passes; no tests were added or run, and the view has not yet been visually inspected in the running workbench.
+
+
+#### Grid-only composite and scenario baseline — implementation checkpoint, 31 December 2026
+
+The owner redirected the next proof step away from mesh composition: first make the multi-scale relationship inspectable using only each scale's world grid. In composite mode the POC now omits mesh generation and mesh payloads, and the canvas skips every configured provider except the world grid. The grid provider walks the observed scale-local realization snapshots and projects each grid into the selected scale's bounded chart using the realization relations. Each local chart uses the same fixed grid chunk spacing before chart mapping, so the scale transform—not a screen-density adjustment—creates the different mapped spacing; orthographic or perspective zoom then changes only how those lines are projected. Empty has no authored Phenomenon or realization relationship; its scale grids use the engine's common-origin radix-10 chart convention, which does not imply a nested Phenomenon structure.
+
+The workbench can switch the one POC Universe between three authored startup definitions: Empty Universe, Cube, and Fractal. The scenario catalog and parameter choices live in POC content; the generic workbench owns the selector and state replacement flow. Empty has zero Phenomena and zero ECS model entities while retaining the same declared scale ladder; its grids use only the common-origin 10× scale-unit relationship and do not claim any nested Phenomenon regions. Cube and Fractal each compose one named Phenomenon from the corresponding geometry capability.
+
+This removes the large mesh extraction, deep-copy, and triangle-render paths from composite mode, but no current paused-frame measurement has been collected. The previous ~336 ms debug number was a cold mesh-composite observation and does not describe this grid-only implementation. Grid lines are cached by quantized chart position and topology, shared by `Arc`, and rejected before painting when their projected segment bounds miss the viewport. Cache-key construction no longer rebuilds every scale projection, and a perspective camera basis is computed once for a composite-grid draw. Interactive review must establish responsiveness and whether the nested grids make scale mapping legible. Mesh subdivision, aperture rendering, and screen-driven local mesh fidelity remain deliberately behind that review gate.
 
 
 #### One global quaternionic fractal across addressed scale windows — initial implementation checkpoint, 31 December 2026 (superseded below)

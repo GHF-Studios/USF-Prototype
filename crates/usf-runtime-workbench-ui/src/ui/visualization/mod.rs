@@ -7,6 +7,7 @@ pub mod representations;
 use crate::runtime::{
     InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
 };
+use std::sync::Arc;
 use usf_core::phenomenon::PhenomenonId;
 
 /// Workbench-selected world locations at which a computed Field is sampled.
@@ -274,7 +275,7 @@ pub struct WorldGridLine {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dataset {
-    CoordinateFrame(Vec<WorldGridLine>),
+    CoordinateFrame(Arc<[WorldGridLine]>),
     StoredValues(Vec<StoredValue>),
     WorldPoints(Vec<WorldPoint>),
     WorldVectors(Vec<WorldSample<[f64; 3]>>),
