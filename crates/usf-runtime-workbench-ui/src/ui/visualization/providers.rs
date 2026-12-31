@@ -4,7 +4,7 @@ use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
 };
 use std::any::Any;
-use std::collections::hash_map::DefaultHasher;
+use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -79,6 +79,7 @@ impl ProviderCategory {
 pub struct ProviderRegistry {
     providers: Vec<ProviderDescriptor>,
     composite_grid_cache: std::sync::Mutex<Option<(u64, Arc<[WorldGridLine]>)>>,
+    surface_topology_cache: std::sync::Mutex<HashMap<usize, (Arc<[[u32; 3]]>, Arc<[SurfaceEdge]>)>>,
 }
 
 impl ProviderRegistry {
@@ -258,6 +259,7 @@ impl ProviderRegistry {
             camera_position,
             state,
             Some(&self.composite_grid_cache),
+            Some(&self.surface_topology_cache),
             None,
         )
     }
@@ -287,6 +289,7 @@ impl ProviderRegistry {
             Some(camera_position),
             Some(state),
             Some(&self.composite_grid_cache),
+            Some(&self.surface_topology_cache),
             Some(focus_address),
         )
     }
@@ -547,33 +550,39 @@ fn vec3(value: &InspectableValue) -> Result<[f64; 3], String> {
     }
 }
 fn points(snapshot: &UniverseSnapshot, property_id: &str) -> Result<Vec<WorldPoint>, String> {
-    Ok(snapshot
-        .phenomena
-        .iter()
-        .filter_map(|item| {
-            let property = item
-                .properties
-                .iter()
-                .find(|property| property.id == property_id)?;
-            Some((item, property))
-        })
-        .filter_map(|(item, property)| {
-            let position = vec3(&property.value).ok()?;
-            Some(WorldPoint {
+    let mut points = Vec::new();
+    for item in &snapshot.phenomena {
+        let Some(property) = item
+            .properties
+            .iter()
+            .find(|property| property.id == property_id)
+        else {
+            continue;
+        };
+        let Ok(position) = vec3(&property.value) else {
+            continue;
+        };
+        for model in snapshot
+            .phenomenon_models
+            .iter()
+            .filter(|model| model.phenomenon_id == item.id)
+        {
+            points.push(WorldPoint {
                 source: SourceIdentity::PhenomenonProperty {
                     phenomenon_id: item.id,
                     property_id: property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
-                realization_id: item.realization_id,
-                scale: item.scale.clone(),
+                realization_id: Some(model.realization_id),
+                scale: model.scale.clone(),
                 position,
-                radius: item.spatial_extent.map(|extent| extent.radius),
+                radius: model.spatial_extent.map(|extent| extent.radius),
                 weight: None,
                 label: item.name.clone(),
-            })
-        })
-        .collect())
+            });
+        }
+    }
+    Ok(points)
 }
 
 /// Lay out the distinct local charts side by side for an all-scale overview.
@@ -612,7 +621,7 @@ pub fn geometry_projection(
     }
     let root_realization = geometry
         .realization_id
-        .and_then(|id| root_realization(snapshot, id, &geometry.scale));
+        .and_then(|id| root_realization(snapshot, id));
     scale_projection_from_root(snapshot, &geometry.scale, composite, root_realization)
 }
 
@@ -633,10 +642,10 @@ fn scale_projection_to_anchor(
         return invisible_projection("Geometry has no realization identity.");
     };
     let Some(anchor) = snapshot
-        .spatial_geometry
+        .phenomenon_models
         .iter()
         .find(|candidate| candidate.scale == anchor_scale)
-        .and_then(|candidate| candidate.realization_id)
+        .map(|candidate| candidate.realization_id)
     else {
         return invisible_projection("The selected scale has no observed realization.");
     };
@@ -663,14 +672,14 @@ fn scale_projection_to_anchor(
         else {
             return invisible_projection("No realization path connects this scale to the anchor.");
         };
-        let Some(source_geometry) = snapshot
-            .spatial_geometry
+        let Some(source_model) = snapshot
+            .phenomenon_models
             .iter()
-            .find(|candidate| candidate.realization_id == Some(mapping.source))
+            .find(|candidate| candidate.realization_id == mapping.source)
         else {
-            return invisible_projection("A mapped source realization is absent from the view.");
+            return invisible_projection("A mapped source model is absent from the view.");
         };
-        let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
+        let Some((source_center, source_half_extent)) = model_bounds(source_model) else {
             return invisible_projection("Mapped source chart bounds are invalid.");
         };
         let (Some(target_center), Some(target_half_extent), Some(basis)) = (
@@ -735,13 +744,15 @@ fn phenomenon_projection(
 ) -> GeometryViewProjection {
     let realization_id = realization_id.or_else(|| {
         snapshot
-            .phenomena
+            .phenomenon_models
             .iter()
-            .find(|item| item.id == phenomenon_id && item.scale == scale)
-            .and_then(|item| item.realization_id)
+            .find(|model| model.phenomenon_id == phenomenon_id && model.scale == scale)
+            .map(|model| model.realization_id)
     });
-    let root = realization_id.and_then(|id| root_realization(snapshot, id, scale));
-    scale_projection_from_root(snapshot, scale, composite, root)
+    realization_id.map_or_else(
+        || scale_projection(snapshot, scale, composite),
+        |realization_id| scale_projection_for_realization(snapshot, realization_id, composite),
+    )
 }
 
 pub fn scale_projection(
@@ -749,35 +760,94 @@ pub fn scale_projection(
     scale: &str,
     composite: bool,
 ) -> GeometryViewProjection {
-    let root = snapshot
-        .phenomena
+    if !composite {
+        return GeometryViewProjection {
+            linear: identity_basis(),
+            translation: [0.0; 3],
+            steps: Vec::new(),
+            draw_order: 0,
+            visible: true,
+            omission_reason: None,
+        };
+    }
+    snapshot
+        .phenomenon_models
         .iter()
-        .find(|item| item.scale == scale && item.parent_id.is_none())
-        .and_then(|item| item.realization_id);
-    scale_projection_from_root(snapshot, scale, composite, root)
+        .find(|model| model.scale == scale)
+        .map(|model| model.realization_id)
+        .map_or_else(
+            || invisible_projection("This scale has no observed Phenomenon Model."),
+            |realization| scale_projection_for_realization(snapshot, realization, composite),
+        )
+}
+
+fn scale_projection_for_realization(
+    snapshot: &UniverseSnapshot,
+    realization: usf_core::phenomenon::RealizationId,
+    composite: bool,
+) -> GeometryViewProjection {
+    if !composite {
+        return GeometryViewProjection {
+            linear: identity_basis(),
+            translation: [0.0; 3],
+            steps: Vec::new(),
+            draw_order: 0,
+            visible: true,
+            omission_reason: None,
+        };
+    }
+    let Some(anchor_scale) = snapshot.selected_scale.as_deref() else {
+        return invisible_projection("Composite view has no active scale anchor.");
+    };
+    let Some(model) = snapshot
+        .phenomenon_models
+        .iter()
+        .find(|model| model.realization_id == realization)
+    else {
+        return invisible_projection("Phenomenon Model is absent from this observation.");
+    };
+    let Some(bounds) = model.local_bounds else {
+        return invisible_projection("Phenomenon Model has no local chart bounds.");
+    };
+    let geometry = SpatialGeometrySnapshot {
+        phenomenon_id: model.phenomenon_id,
+        realization_id: Some(model.realization_id),
+        realization_address: None,
+        scale: model.scale.clone(),
+        name: String::new(),
+        local_bounds: Some(bounds),
+        vertices: Arc::from([]),
+        triangles: Arc::from([]),
+        vertex_colors: Arc::from([]),
+    };
+    scale_projection_to_anchor(snapshot, &geometry, anchor_scale)
 }
 
 fn root_realization(
     snapshot: &UniverseSnapshot,
     realization_id: usf_core::phenomenon::RealizationId,
-    scale: &str,
 ) -> Option<usf_core::phenomenon::RealizationId> {
     let mut current = snapshot
-        .phenomena
+        .phenomenon_models
         .iter()
-        .find(|item| item.scale == scale && item.realization_id == Some(realization_id))?;
+        .find(|model| model.realization_id == realization_id)?;
     let mut visited = std::collections::BTreeSet::new();
     loop {
-        if !visited.insert(current.realization_id?) {
+        if !visited.insert(current.realization_id) {
             return None;
         }
-        let Some(parent_id) = current.parent_id else {
-            return current.realization_id;
+        let Some(parent_id) = snapshot
+            .realization_relations
+            .iter()
+            .find(|relation| relation.source == current.realization_id)
+            .map(|relation| relation.target)
+        else {
+            return Some(current.realization_id);
         };
         current = snapshot
-            .phenomena
+            .phenomenon_models
             .iter()
-            .find(|item| item.scale == scale && item.id == parent_id)?;
+            .find(|model| model.realization_id == parent_id)?;
     }
 }
 
@@ -839,24 +909,16 @@ fn scale_projection_from_root(
             return projection;
         }
         let Some(source_root) = snapshot
-            .phenomena
+            .phenomenon_models
             .iter()
-            .find(|item| item.realization_id == Some(mapping.source))
+            .find(|model| model.realization_id == mapping.source)
         else {
             projection.visible = false;
             projection.omission_reason =
                 Some("Mapped source realization is absent from the observation.".into());
             return projection;
         };
-        let Some(source_geometry) = snapshot.spatial_geometry.iter().find(|item| {
-            item.realization_id == Some(mapping.source) && item.phenomenon_id == source_root.id
-        }) else {
-            projection.visible = false;
-            projection.omission_reason =
-                Some("Mapped source geometry is absent from the observation.".into());
-            return projection;
-        };
-        let Some((source_center, source_half_extent)) = geometry_bounds(source_geometry) else {
+        let Some((source_center, source_half_extent)) = model_bounds(source_root) else {
             projection.visible = false;
             projection.omission_reason = Some("Mapped source geometry has invalid bounds.".into());
             return projection;
@@ -972,41 +1034,30 @@ fn inverse_linear(linear: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
         .then_some(inverse)
 }
 
-fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
-    if let Some([minimum, maximum]) = geometry.local_bounds {
-        if (0..3).all(|axis| {
-            minimum[axis].is_finite() && maximum[axis].is_finite() && maximum[axis] > minimum[axis]
-        }) {
-            let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-            let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
-            return Some((center, half_extent));
-        }
+fn model_bounds(
+    model: &usf_core::runtime::PhenomenonModelSnapshot,
+) -> Option<([f64; 3], [f64; 3])> {
+    let [minimum, maximum] = model.local_bounds?;
+    if !(0..3).all(|axis| {
+        minimum[axis].is_finite() && maximum[axis].is_finite() && maximum[axis] > minimum[axis]
+    }) {
         return None;
     }
-    if geometry.vertices.is_empty() {
-        return None;
-    }
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    for point in &geometry.vertices {
-        for axis in 0..3 {
-            minimum[axis] = minimum[axis].min(point[axis]);
-            maximum[axis] = maximum[axis].max(point[axis]);
-        }
-    }
-    let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
-    let half_extent = std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5);
-    half_extent
-        .iter()
-        .all(|extent| extent.is_finite() && *extent > 0.0)
-        .then_some((center, half_extent))
+    Some((
+        std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5),
+        std::array::from_fn(|axis| (maximum[axis] - minimum[axis]) * 0.5),
+    ))
 }
 
 fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f64)> {
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     let mut found = false;
-    for phenomenon in snapshot.phenomena.iter().filter(|item| item.scale == scale) {
+    for phenomenon in snapshot
+        .phenomenon_models
+        .iter()
+        .filter(|item| item.scale == scale)
+    {
         if let Some(extent) = phenomenon.spatial_extent {
             for axis in 0..3 {
                 min[axis] = min[axis].min(extent.center[axis] - extent.radius);
@@ -1020,7 +1071,7 @@ fn scale_region(snapshot: &UniverseSnapshot, scale: &str) -> Option<([f64; 3], f
         .iter()
         .filter(|mesh| mesh.scale == scale)
     {
-        for point in &mesh.vertices {
+        for point in mesh.vertices.iter() {
             for axis in 0..3 {
                 min[axis] = min[axis].min(point[axis]);
                 max[axis] = max[axis].max(point[axis]);
@@ -1059,7 +1110,7 @@ pub fn scale_composite_extent(snapshot: &UniverseSnapshot) -> Option<SpatialExte
             continue;
         }
         let mut projected_any = false;
-        for point in &geometry.vertices {
+        for point in geometry.vertices.iter() {
             let Some(point) = projection.point(*point) else {
                 continue;
             };
@@ -1088,36 +1139,41 @@ fn vectors(
     position_property_id: &str,
     value_property_id: &str,
 ) -> Result<Vec<WorldSample<[f64; 3]>>, String> {
-    Ok(snapshot
-        .phenomena
-        .iter()
-        .filter_map(|item| {
-            let position = item
-                .properties
-                .iter()
-                .find(|property| property.id == position_property_id)?;
-            let value = item
-                .properties
-                .iter()
-                .find(|property| property.id == value_property_id)?;
-            Some((item, position, value))
-        })
-        .filter_map(|(item, position, value)| {
-            let position = vec3(&position.value).ok()?;
-            let value = vec3(&value.value);
-            Some(WorldSample {
+    let mut samples = Vec::new();
+    for item in &snapshot.phenomena {
+        let position = item
+            .properties
+            .iter()
+            .find(|property| property.id == position_property_id);
+        let value = item
+            .properties
+            .iter()
+            .find(|property| property.id == value_property_id);
+        let (Some(position), Some(value)) = (position, value) else {
+            continue;
+        };
+        let (Ok(position), Ok(value)) = (vec3(&position.value), vec3(&value.value)) else {
+            continue;
+        };
+        for model in snapshot
+            .phenomenon_models
+            .iter()
+            .filter(|model| model.phenomenon_id == item.id)
+        {
+            samples.push(WorldSample {
                 source: SourceIdentity::PhenomenonProperty {
                     phenomenon_id: item.id,
                     property_id: value_property_id.into(),
                 },
                 phenomenon_id: Some(item.id),
-                realization_id: item.realization_id,
-                scale: Some(item.scale.clone()),
+                realization_id: Some(model.realization_id),
+                scale: Some(model.scale.clone()),
                 position,
-                value,
-            })
-        })
-        .collect())
+                value: Ok(value),
+            });
+        }
+    }
+    Ok(samples)
 }
 fn trajectories(snapshot: &UniverseSnapshot, selected: Option<PhenomenonId>) -> Vec<Trajectory> {
     snapshot
@@ -1140,7 +1196,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None, None, None, None)
+    provide_with_camera(snapshot, context, request, None, None, None, None, None)
 }
 
 pub fn provide_for_view(
@@ -1162,6 +1218,49 @@ pub fn provide_for_view(
     )
 }
 
+fn build_surface_topology(geometry: &SpatialGeometrySnapshot) -> Arc<[SurfaceEdge]> {
+    let mut edges = BTreeMap::<(u32, u32), Vec<u32>>::new();
+    for (triangle_index, [a, b, c]) in geometry.triangles.iter().copied().enumerate() {
+        let triangle_index = u32::try_from(triangle_index).expect("triangle index fits u32");
+        for (start, end) in [(a, b), (b, c), (c, a)] {
+            let key = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            edges.entry(key).or_default().push(triangle_index);
+        }
+    }
+    Arc::from(
+        edges
+            .into_iter()
+            .map(|((start, end), adjacent_triangles)| SurfaceEdge {
+                vertices: [start, end],
+                adjacent_triangles: Arc::from(adjacent_triangles),
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn topology_for(
+    cache: &std::sync::Mutex<HashMap<usize, (Arc<[[u32; 3]]>, Arc<[SurfaceEdge]>)>>,
+    geometry: &SpatialGeometrySnapshot,
+) -> Arc<[SurfaceEdge]> {
+    let source_key = Arc::as_ptr(&geometry.triangles) as *const () as usize;
+    let mut cache = cache.lock().expect("surface topology cache lock");
+    if let Some((source, topology)) = cache.get(&source_key) {
+        if Arc::ptr_eq(source, &geometry.triangles) {
+            return Arc::clone(topology);
+        }
+    }
+    let topology = build_surface_topology(geometry);
+    cache.insert(
+        source_key,
+        (Arc::clone(&geometry.triangles), Arc::clone(&topology)),
+    );
+    topology
+}
+
 fn provide_with_camera(
     snapshot: &UniverseSnapshot,
     context: &ObservationContext,
@@ -1169,6 +1268,9 @@ fn provide_with_camera(
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
     composite_grid_cache: Option<&std::sync::Mutex<Option<(u64, Arc<[WorldGridLine]>)>>>,
+    surface_topology_cache: Option<
+        &std::sync::Mutex<HashMap<usize, (Arc<[[u32; 3]]>, Arc<[SurfaceEdge]>)>>,
+    >,
     focus_address: Option<&ScalePathAddress>,
 ) -> Result<VisualizationData, String> {
     let mut label = request.label();
@@ -1384,14 +1486,12 @@ fn provide_with_camera(
                     .map(|scale| scale.scale.as_str())
                     .collect::<Vec<_>>()
             } else {
-                vec![
-                    selected_address
-                        .as_deref()
-                        .or(context.scale.specific())
-                        .or(snapshot.selected_scale.as_deref())
-                        .or_else(|| snapshot.scales.first().map(String::as_str))
-                        .unwrap_or_default(),
-                ]
+                vec![selected_address
+                    .as_deref()
+                    .or(context.scale.specific())
+                    .or(snapshot.selected_scale.as_deref())
+                    .or_else(|| snapshot.scales.first().map(String::as_str))
+                    .unwrap_or_default()]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
@@ -1515,9 +1615,13 @@ fn provide_with_camera(
                     } else {
                         None
                     };
+                    let topology = surface_topology_cache
+                        .map(|cache| topology_for(cache, &geometry_snapshot))
+                        .unwrap_or_else(|| build_surface_topology(&geometry_snapshot));
                     SpatialGeometry {
                         projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),
                         snapshot: geometry_snapshot,
+                        topology,
                         child_region,
                     }
                 })

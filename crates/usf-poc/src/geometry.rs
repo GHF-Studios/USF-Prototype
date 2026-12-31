@@ -1,5 +1,5 @@
 //! Scale-local geometry definitions and indexed surface extraction.
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
@@ -122,16 +122,33 @@ impl GeometryDefinition {
 /// Empty vertex colors mean the renderer's default surface color.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct SurfaceMesh {
-    pub vertices: Vec<[f64; 3]>,
-    pub triangles: Vec<[u32; 3]>,
-    pub vertex_colors: Vec<[u8; 4]>,
+    pub vertices: Arc<[[f64; 3]]>,
+    pub triangles: Arc<[[u32; 3]]>,
+    pub vertex_colors: Arc<[[u8; 4]]>,
+}
+
+#[derive(Default)]
+struct SurfaceMeshBuilder {
+    vertices: Vec<[f64; 3]>,
+    triangles: Vec<[u32; 3]>,
+    vertex_colors: Vec<[u8; 4]>,
+}
+
+impl SurfaceMeshBuilder {
+    fn finish(self) -> SurfaceMesh {
+        SurfaceMesh {
+            vertices: Arc::from(self.vertices),
+            triangles: Arc::from(self.triangles),
+            vertex_colors: Arc::from(self.vertex_colors),
+        }
+    }
 }
 
 impl SurfaceMesh {
     fn cuboid(bounds: GeometryBounds) -> Self {
         let [x0, y0, z0] = bounds.min;
         let [x1, y1, z1] = bounds.max;
-        let mut mesh = Self::default();
+        let mut mesh = SurfaceMeshBuilder::default();
         mesh.quad(
             [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
             None,
@@ -156,7 +173,7 @@ impl SurfaceMesh {
             [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
             None,
         );
-        mesh
+        mesh.finish()
     }
 
     fn quaternion_mandelbrot_slice(
@@ -221,7 +238,7 @@ impl SurfaceMesh {
             [1, 1, 1],
             [0, 1, 1],
         ];
-        let mut mesh = Self::default();
+        let mut mesh = SurfaceMeshBuilder::default();
         let mut vertex_indices = HashMap::new();
         let quantization = bounds
             .half_extent()
@@ -254,9 +271,11 @@ impl SurfaceMesh {
                 }
             }
         }
-        mesh
+        mesh.finish()
     }
+}
 
+impl SurfaceMeshBuilder {
     fn polygonize_tetrahedron(
         &mut self,
         tetrahedron: [([f64; 3], FractalSample); 4],

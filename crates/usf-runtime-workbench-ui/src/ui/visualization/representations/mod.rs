@@ -11,8 +11,8 @@ pub mod surfaces;
 pub mod vectors;
 
 use super::{
-    DatasetKind, VisualizationData,
     providers::{ProviderDefault, ProviderRegistry, ProviderRequest},
+    DatasetKind, VisualizationData,
 };
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::viewport::ViewState;

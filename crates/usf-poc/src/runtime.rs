@@ -1,24 +1,27 @@
 //! Typed observation and navigation of the single authoritative POC world.
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use usf_app::App;
 use usf_core::{
-    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
-    UniverseDefinition, UniverseState,
     definition::DefinitionInventory,
     runtime::{
-        InspectableValue, ObservationContext, PhenomenonSnapshot, RealizationRelationSnapshot,
-        RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome, ScaleSelection, SpatialExtent,
-        SpatialGeometrySnapshot, UniverseSnapshot,
+        InspectableValue, ObservationContext, PhenomenonModelSnapshot, PhenomenonSnapshot,
+        RealizationRelationSnapshot, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
+        ScaleSelection, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
     },
+    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
+    UniverseDefinition, UniverseState,
 };
 use usf_ecs::TableStorage;
 
 use crate::{
-    PocPlugins, PocUniverseDefinition,
     geometry::{GeometryBounds, SurfaceMesh},
     materialization::InstalledUniverse,
     model::PhenomenonModel,
+    PocPlugins, PocUniverseDefinition,
 };
 
 pub struct PocUniverseState {
@@ -225,7 +228,6 @@ impl RuntimeAccess for PocUniverseState {
             .expect("installed Universe");
         let requested_scale = match &context.scale {
             ScaleSelection::Default => Some(state.selected_scale),
-            ScaleSelection::All => Some(state.selected_scale),
             ScaleSelection::Specific(label) => label
                 .parse::<i8>()
                 .ok()
@@ -255,14 +257,18 @@ impl RuntimeAccess for PocUniverseState {
                     let bounds = *world
                         .get::<GeometryBounds, TableStorage>(entity)
                         .expect("realization bounds exist");
-                    let mesh = geometry.map_or_else(SurfaceMesh::default, |geometry| {
-                        self.geometry_cache
-                            .lock()
-                            .expect("geometry cache lock")
-                            .entry(model.address.clone())
-                            .or_insert_with(|| geometry.mesh(&model.address, bounds))
-                            .clone()
-                    });
+                    let mesh = if context.include_spatial_geometry {
+                        geometry.map_or_else(SurfaceMesh::default, |geometry| {
+                            self.geometry_cache
+                                .lock()
+                                .expect("geometry cache lock")
+                                .entry(model.address.clone())
+                                .or_insert_with(|| geometry.mesh(&model.address, bounds))
+                                .clone()
+                        })
+                    } else {
+                        SurfaceMesh::default()
+                    };
                     ModelView {
                         phenomenon: model.phenomenon,
                         realization: model.realization,
@@ -319,20 +325,24 @@ impl RuntimeAccess for PocUniverseState {
             })
             .collect();
         let observed_scale = requested_scale.map(|scale| scale.exponent().to_string());
-        let spatial_geometry = models
-            .iter()
-            .map(|model| SpatialGeometrySnapshot {
-                phenomenon_id: model.phenomenon,
-                realization_id: Some(model.realization),
-                realization_address: Some(model.address.clone()),
-                scale: model.scale.exponent().to_string(),
-                name: name.clone(),
-                local_bounds: Some([model.bounds.min, model.bounds.max]),
-                vertices: model.mesh.vertices.clone(),
-                triangles: model.mesh.triangles.clone(),
-                vertex_colors: model.mesh.vertex_colors.clone(),
-            })
-            .collect();
+        let spatial_geometry = if context.include_spatial_geometry {
+            models
+                .iter()
+                .map(|model| SpatialGeometrySnapshot {
+                    phenomenon_id: model.phenomenon,
+                    realization_id: Some(model.realization),
+                    realization_address: Some(model.address.clone()),
+                    scale: model.scale.exponent().to_string(),
+                    name: name.clone(),
+                    local_bounds: Some([model.bounds.min, model.bounds.max]),
+                    vertices: Arc::clone(&model.mesh.vertices),
+                    triangles: Arc::clone(&model.mesh.triangles),
+                    vertex_colors: Arc::clone(&model.mesh.vertex_colors),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         UniverseSnapshot {
             seed: 0,
             update_count: 0,
@@ -356,20 +366,28 @@ impl RuntimeAccess for PocUniverseState {
             field_contributions: vec![],
             semantic_states: Vec::new(),
             mechanism_states: Vec::new(),
-            phenomena: models
-                .iter()
-                .zip(&extents)
-                .map(|(model, extent)| PhenomenonSnapshot {
-                    id: model.phenomenon,
-                    realization_id: Some(model.realization),
-                    scale: model.scale.exponent().to_string(),
+            phenomena: if models.is_empty() {
+                Vec::new()
+            } else {
+                vec![PhenomenonSnapshot {
+                    id: models[0].phenomenon,
                     type_id: None,
                     properties: vec![],
                     name: name.clone(),
-                    kind: "Phenomenon Model".into(),
+                    kind: "Phenomenon".into(),
                     parent_id: None,
-                    spatial_extent: Some(*extent),
                     representation_targets: vec![],
+                }]
+            },
+            phenomenon_models: models
+                .iter()
+                .zip(&extents)
+                .map(|(model, extent)| PhenomenonModelSnapshot {
+                    phenomenon_id: model.phenomenon,
+                    realization_id: model.realization,
+                    scale: model.scale.exponent().to_string(),
+                    spatial_extent: Some(*extent),
+                    local_bounds: Some([model.bounds.min, model.bounds.max]),
                 })
                 .collect(),
             spatial_geometry,

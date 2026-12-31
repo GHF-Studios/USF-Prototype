@@ -1,7 +1,7 @@
 //! World coordinate grid representation and its per-instance settings.
 use super::{DrawContext, GridSettings, MethodDescriptor, MethodId, MethodSettings};
 use crate::ui::viewport::{
-    ViewMode, camera_basis, project_world, project_world_in_rebased_chart, vertical_fov_radians,
+    camera_basis, project_world, project_world_in_rebased_chart, vertical_fov_radians, ViewMode,
 };
 use crate::ui::visualization::{Dataset, DatasetKind, WorldGridLine};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};

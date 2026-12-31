@@ -22,11 +22,15 @@ impl ScalesPage {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
                     if ui
-                        .selectable_label(observation.composite_scales, "Nested scale grid")
+                        .selectable_label(observation.is_composite(), "Nested scale grid")
                         .on_hover_text("Show all declared scale levels around the active chart.")
                         .clicked()
                     {
-                        observation.composite_scales = !observation.composite_scales;
+                        observation.presentation = if observation.is_composite() {
+                            crate::runtime::ScalePresentation::ScaleLocal
+                        } else {
+                            crate::runtime::ScalePresentation::Nested
+                        };
                     }
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
@@ -81,9 +85,7 @@ impl ScalesPage {
                 });
             let scale = selected_scale(snapshot, observation);
             ui.separator();
-            let heading = if observation.scale.is_all() {
-                "All scales · composite".into()
-            } else if observation.composite_scales {
+            let heading = if observation.is_composite() {
                 scale.map_or_else(
                     || "Composite scales".into(),
                     |scale| format!("Scale {scale} · composite with coarser scales"),
@@ -205,7 +207,6 @@ fn selected_scale<'a>(
             .selected_scale
             .as_deref()
             .or_else(|| snapshot.scales.first().map(String::as_str)),
-        ScaleSelection::All => None,
         ScaleSelection::Specific(scale) => Some(scale),
     }
 }

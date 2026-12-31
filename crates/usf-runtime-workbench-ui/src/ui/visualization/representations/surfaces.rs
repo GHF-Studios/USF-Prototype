@@ -3,7 +3,6 @@ use super::depth_surface::ApertureVolume;
 use super::{DrawContext, MethodDescriptor, MethodId, MethodSettings};
 use crate::ui::visualization::Dataset;
 use eframe::egui::{self, Color32};
-use std::collections::BTreeMap;
 use usf_core::{AddressedPosition, LocalPosition};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
@@ -46,33 +45,65 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         };
         let aperture = child_aperture(context, mesh, meshes);
 
-        let mut edges =
-            BTreeMap::<(u32, u32), ([f64; 3], [f64; 3], [f64; 3], [f64; 3], Vec<[f64; 3]>)>::new();
-        for indices in &mesh.snapshot.triangles {
-            let [ia, ib, ic] = *indices;
-            let Some(chart_points) = [ia, ib, ic]
-                .map(|index| mesh.snapshot.vertices.get(index as usize).copied())
-                .into_iter()
-                .collect::<Option<Vec<_>>>()
-            else {
-                continue;
-            };
-            let [chart_a, chart_b, chart_c] =
-                <[[f64; 3]; 3]>::try_from(chart_points).expect("three local vertices");
-            let chart_points = [chart_a, chart_b, chart_c];
-            let Some(points) = chart_points
-                .map(|point| mesh.projection.point(point))
-                .into_iter()
-                .collect::<Option<Vec<_>>>()
-            else {
-                continue;
-            };
-            let [a, b, c] = <[[f64; 3]; 3]>::try_from(points).expect("three projected vertices");
-            let points = [a, b, c];
-            let normal = face_normal(&points);
-            if normal.iter().all(|value| *value == 0.0) {
+        let projected_vertices = mesh
+            .snapshot
+            .vertices
+            .iter()
+            .map(|point| mesh.projection.point(*point))
+            .collect::<Vec<_>>();
+        let screen_vertices = projected_vertices
+            .iter()
+            .map(|point| {
+                point.and_then(|point| {
+                    crate::ui::viewport::project_world(point, context.view, context.rect)
+                })
+            })
+            .collect::<Vec<_>>();
+        let face_normals = mesh
+            .snapshot
+            .triangles
+            .iter()
+            .map(|[a, b, c]| {
+                let (Some(a), Some(b), Some(c)) = (
+                    projected_vertices.get(*a as usize).copied().flatten(),
+                    projected_vertices.get(*b as usize).copied().flatten(),
+                    projected_vertices.get(*c as usize).copied().flatten(),
+                ) else {
+                    return None;
+                };
+                let normal = face_normal(&[a, b, c]);
+                normal.iter().any(|value| *value != 0.0).then_some(normal)
+            })
+            .collect::<Vec<_>>();
+
+        for (triangle_index, [ia, ib, ic]) in mesh.snapshot.triangles.iter().copied().enumerate() {
+            if face_normals[triangle_index].is_none() {
                 continue;
             }
+            let (Some(a), Some(b), Some(c)) = (
+                projected_vertices.get(ia as usize).copied().flatten(),
+                projected_vertices.get(ib as usize).copied().flatten(),
+                projected_vertices.get(ic as usize).copied().flatten(),
+            ) else {
+                continue;
+            };
+            let (Some(chart_a), Some(chart_b), Some(chart_c)) = (
+                mesh.snapshot.vertices.get(ia as usize).copied(),
+                mesh.snapshot.vertices.get(ib as usize).copied(),
+                mesh.snapshot.vertices.get(ic as usize).copied(),
+            ) else {
+                continue;
+            };
+            let points = [a, b, c];
+            let [Some(screen_a), Some(screen_b), Some(screen_c)] =
+                [ia, ib, ic].map(|index| screen_vertices.get(index as usize).copied().flatten())
+            else {
+                continue;
+            };
+            if !triangle_intersects_rect([screen_a, screen_b, screen_c], context.rect) {
+                continue;
+            }
+            let chart_points = [chart_a, chart_b, chart_c];
             let colors = [ia, ib, ic].map(|index| {
                 let base = mesh
                     .snapshot
@@ -80,56 +111,53 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                     .get(index as usize)
                     .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]))
                     .unwrap_or(fill);
-                if selected { selected_tint(base) } else { base }
+                if selected {
+                    selected_tint(base)
+                } else {
+                    base
+                }
             });
             context
                 .surfaces
                 .triangle(points, chart_points, colors, aperture);
-            for (index_a, index_b, start, end, chart_start, chart_end) in [
-                (
-                    ia,
-                    ib,
-                    points[0],
-                    points[1],
-                    chart_points[0],
-                    chart_points[1],
-                ),
-                (
-                    ib,
-                    ic,
-                    points[1],
-                    points[2],
-                    chart_points[1],
-                    chart_points[2],
-                ),
-                (
-                    ic,
-                    ia,
-                    points[2],
-                    points[0],
-                    chart_points[2],
-                    chart_points[0],
-                ),
-            ] {
-                let (key, start, end, chart_start, chart_end) = if index_a <= index_b {
-                    ((index_a, index_b), start, end, chart_start, chart_end)
-                } else {
-                    ((index_b, index_a), end, start, chart_end, chart_start)
-                };
-                edges
-                    .entry(key)
-                    .and_modify(|(_, _, _, _, adjacent_normals)| adjacent_normals.push(normal))
-                    .or_insert((start, end, chart_start, chart_end, vec![normal]));
-            }
         }
 
-        for (_, (start, end, chart_start, chart_end, adjacent_normals)) in edges {
-            let is_feature_edge = adjacent_normals.len() == 1
-                || adjacent_normals.iter().enumerate().any(|(index, normal)| {
-                    adjacent_normals[index + 1..]
-                        .iter()
-                        .any(|other| dot(*normal, *other).abs() < 0.999)
-                });
+        for edge_topology in mesh.topology.iter() {
+            let [ia, ib] = edge_topology.vertices;
+            let (Some(start), Some(end), Some(chart_start), Some(chart_end)) = (
+                projected_vertices.get(ia as usize).copied().flatten(),
+                projected_vertices.get(ib as usize).copied().flatten(),
+                mesh.snapshot.vertices.get(ia as usize).copied(),
+                mesh.snapshot.vertices.get(ib as usize).copied(),
+            ) else {
+                continue;
+            };
+            let (Some(screen_start), Some(screen_end)) = (
+                screen_vertices.get(ia as usize).copied().flatten(),
+                screen_vertices.get(ib as usize).copied().flatten(),
+            ) else {
+                continue;
+            };
+            if !segment_intersects_rect(screen_start, screen_end, context.rect) {
+                continue;
+            }
+            let mut first_normal = None;
+            let mut is_feature_edge = false;
+            for triangle_index in edge_topology.adjacent_triangles.iter() {
+                let Some(normal) = face_normals
+                    .get(*triangle_index as usize)
+                    .copied()
+                    .flatten()
+                else {
+                    continue;
+                };
+                if first_normal.is_some_and(|first| dot(first, normal).abs() < 0.999) {
+                    is_feature_edge = true;
+                    break;
+                }
+                first_normal = Some(normal);
+            }
+            is_feature_edge |= edge_topology.adjacent_triangles.len() == 1;
             if is_feature_edge {
                 context.surfaces.edge(
                     start,
@@ -143,10 +171,10 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             }
         }
 
-        let show_label = !context.view.composite_scales
+        let show_label = !context.observation.is_composite()
             || context
-                .view
-                .observed_scale
+                .observation
+                .scale
                 .specific()
                 .is_none_or(|scale| mesh.snapshot.scale == scale);
         if show_label && !mesh.snapshot.vertices.is_empty() {
@@ -169,6 +197,34 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         }
     }
     Ok(())
+}
+
+fn triangle_intersects_rect(points: [egui::Pos2; 3], rect: egui::Rect) -> bool {
+    let min_x = points
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::INFINITY, f32::min);
+    let max_x = points
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let min_y = points
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::INFINITY, f32::min);
+    let max_y = points
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    max_x >= rect.left() && min_x <= rect.right() && max_y >= rect.top() && min_y <= rect.bottom()
+}
+
+fn segment_intersects_rect(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> bool {
+    let min_x = start.x.min(end.x);
+    let max_x = start.x.max(end.x);
+    let min_y = start.y.min(end.y);
+    let max_y = start.y.max(end.y);
+    max_x >= rect.left() && min_x <= rect.right() && max_y >= rect.top() && min_y <= rect.bottom()
 }
 
 /// A finer realization replaces its parent's 3D region when the view ray

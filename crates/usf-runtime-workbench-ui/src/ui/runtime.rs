@@ -1,6 +1,5 @@
 use crate::runtime::{DefinitionInventory, ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::{
-    ui::WorkbenchScenario,
     ui::canvas_navigation,
     ui::pages::fields::FieldsPage,
     ui::pages::{
@@ -12,6 +11,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::viewport_ui::{self, ViewportUiState},
     ui::workspace_layout::{self as workspace_layout, WorkspaceLayoutState},
+    ui::WorkbenchScenario,
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -147,6 +147,12 @@ impl WorkbenchApp {
             );
         focus_view_on_snapshot(&mut viewport, &initial_snapshot, 16.0 / 9.0);
         session.context_mut().location = viewport.observation_origin().to_vec();
+        session.context_mut().include_spatial_geometry =
+            viewport.composition.layers.iter().any(|layer| {
+                layer.visible
+                    && layer.source.id()
+                        == crate::ui::visualization::providers::ProviderId::SpatialGeometry
+            });
         Self {
             inventory,
             session,
@@ -363,6 +369,12 @@ impl WorkbenchApp {
                 );
             focus_view_on_snapshot(&mut self.viewport, &snapshot, 16.0 / 9.0);
             self.session.context_mut().location = self.viewport.observation_origin().to_vec();
+            self.session.context_mut().include_spatial_geometry =
+                self.viewport.composition.layers.iter().any(|layer| {
+                    layer.visible
+                        && layer.source.id()
+                            == crate::ui::visualization::providers::ProviderId::SpatialGeometry
+                });
             self.selections = std::array::from_fn(|_| SelectionState::default());
             context.request_repaint();
             return;
@@ -579,7 +591,32 @@ impl WorkbenchApp {
             self.page = page;
             context.request_repaint();
         }
+        let observation_page = requested_page.unwrap_or(self.page);
+        let include_spatial_geometry = match observation_page {
+            Page::Universe => visible_geometry_layer(&self.viewport),
+            Page::Scales | Page::Mechanisms => false,
+            Page::Fields => self
+                .fields_page
+                .view_for_toolbar(&self.inventory, &snapshot)
+                .is_some_and(|view| visible_geometry_layer(view)),
+            Page::Phenomena => self
+                .phenomena_page
+                .view_for_toolbar(&snapshot, &self.provider_registry)
+                .is_some_and(|view| visible_geometry_layer(view)),
+            Page::SemanticState => self
+                .semantic_state_page
+                .view_for_toolbar(&snapshot, &self.provider_registry)
+                .is_some_and(|view| visible_geometry_layer(view)),
+        };
+        self.session.context_mut().include_spatial_geometry = include_spatial_geometry;
     }
+}
+
+fn visible_geometry_layer(view: &ViewState) -> bool {
+    view.composition.layers.iter().any(|layer| {
+        layer.visible
+            && layer.source.id() == crate::ui::visualization::providers::ProviderId::SpatialGeometry
+    })
 }
 
 fn context_wants_clear(context: &egui::Context) -> bool {
@@ -673,7 +710,37 @@ fn draw_selected_phenomenon_inspector(
         definition.map_or(phenomenon.kind.as_str(), |ty| ty.name.as_str())
     ));
     ui.monospace(format!("Phenomenon #{} · identity is read-only", id.get()));
-    for command in crate::ui::pages::phenomena::draw_property_controls(ui, phenomenon, definition) {
+    let context = session.context();
+    let model = snapshot
+        .phenomenon_models
+        .iter()
+        .find(|model| {
+            model.phenomenon_id == id && context.selected_realization == Some(model.realization_id)
+        })
+        .or_else(|| {
+            snapshot.phenomenon_models.iter().find(|model| {
+                model.phenomenon_id == id && context.scale.specific() == Some(model.scale.as_str())
+            })
+        })
+        .or_else(|| {
+            snapshot
+                .phenomenon_models
+                .iter()
+                .find(|model| model.phenomenon_id == id)
+        });
+    let fallback_scale = context
+        .scale
+        .specific()
+        .or(snapshot.selected_scale.as_deref())
+        .or_else(|| snapshot.scales.first().map(String::as_str))
+        .unwrap_or_default();
+    for command in crate::ui::pages::phenomena::draw_property_controls(
+        ui,
+        phenomenon,
+        model,
+        fallback_scale,
+        definition,
+    ) {
         let _ = session.apply(command);
     }
 }

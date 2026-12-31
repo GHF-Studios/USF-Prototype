@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::runtime::{
     DefinitionInventory, ObservationContext, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
     ScaleSelection, UniverseSnapshot,
@@ -8,6 +10,15 @@ pub struct WorkbenchSession {
     state: Box<dyn RuntimeAccess>,
     context: ObservationContext,
     last_error: Option<String>,
+    state_revision: u64,
+    cached_observation: Option<CachedObservation>,
+}
+
+struct CachedObservation {
+    state_revision: u64,
+    context: ObservationContext,
+    status_override: Option<String>,
+    snapshot: Arc<UniverseSnapshot>,
 }
 
 impl WorkbenchSession {
@@ -20,21 +31,40 @@ impl WorkbenchSession {
             state,
             context: ObservationContext {
                 scale: ScaleSelection::Default,
-                composite_scales: false,
+                presentation: crate::runtime::ScalePresentation::ScaleLocal,
+                include_spatial_geometry: false,
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
                 selected_realization: None,
             },
             last_error: None,
+            state_revision: 0,
+            cached_observation: None,
         }
     }
 
-    pub fn observe(&self) -> UniverseSnapshot {
+    pub fn observe(&mut self) -> Arc<UniverseSnapshot> {
+        if let Some(cached) = &self.cached_observation {
+            if cached.state_revision == self.state_revision
+                && cached.context == self.context
+                && cached.status_override == self.last_error
+            {
+                return Arc::clone(&cached.snapshot);
+            }
+        }
+
         let mut snapshot = self.state.observe(&self.context);
         if let Some(error) = &self.last_error {
             snapshot.status = error.clone();
         }
+        let snapshot = Arc::new(snapshot);
+        self.cached_observation = Some(CachedObservation {
+            state_revision: self.state_revision,
+            context: self.context.clone(),
+            status_override: self.last_error.clone(),
+            snapshot: Arc::clone(&snapshot),
+        });
         snapshot
     }
 
@@ -51,6 +81,7 @@ impl WorkbenchSession {
     }
 
     pub fn step(&mut self) {
+        self.state_revision = self.state_revision.wrapping_add(1);
         self.last_error = self.state.step().err().map(|error| error.to_string());
     }
 
@@ -59,6 +90,7 @@ impl WorkbenchSession {
             RuntimeCommand::RemovePhenomenon { phenomenon_id } => Some(*phenomenon_id),
             _ => None,
         };
+        self.state_revision = self.state_revision.wrapping_add(1);
         match self.state.apply(command) {
             Ok(outcome) => {
                 // Content allocates identity; selection follows the successful outcome.
@@ -80,17 +112,21 @@ impl WorkbenchSession {
     }
 
     pub fn reset(&mut self) {
+        self.state_revision = self.state_revision.wrapping_add(1);
         self.state.reset();
         self.last_error = None;
     }
 
     pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>, initial_scale: Option<&str>) {
         self.state = state;
+        self.state_revision = self.state_revision.wrapping_add(1);
+        self.cached_observation = None;
         self.context = ObservationContext {
             scale: initial_scale.map_or(ScaleSelection::Default, |scale| {
                 ScaleSelection::Specific(scale.to_owned())
             }),
-            composite_scales: false,
+            presentation: crate::runtime::ScalePresentation::ScaleLocal,
+            include_spatial_geometry: false,
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
             selected_phenomenon: None,

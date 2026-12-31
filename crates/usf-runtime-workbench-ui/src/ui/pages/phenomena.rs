@@ -1,8 +1,9 @@
 //! Workbench display for Phenomenon associations and observed properties.
 //! Association labels are never interpreted as ontology.
 use crate::runtime::{
-    DefinitionInventory, InspectableValue, ObservationContext, PhenomenonPropertyValue,
-    PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, ScaleSelection, UniverseSnapshot,
+    DefinitionInventory, InspectableValue, ObservationContext, PhenomenonModelSnapshot,
+    PhenomenonPropertyValue, PhenomenonSnapshot, RuntimeAccess, RuntimeCommand, ScaleSelection,
+    UniverseSnapshot,
 };
 use crate::{
     ui::action_feedback::ActionFeedback,
@@ -10,14 +11,14 @@ use crate::{
     ui::selection::SelectionState,
     ui::viewport::ViewState,
     ui::visualization::{
-        Dataset,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{canvas, default_world_composition},
+        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
 use eframe::egui;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,13 +131,7 @@ impl PhenomenaPage {
                     ui.text_edit_singleline(&mut self.filter);
                 });
                 browser.scroll(ui, |ui| {
-            let mut duplicate_manifestations = BTreeMap::<(PhenomenonId, String), usize>::new();
             let mut showed_unattached_group = false;
-            for item in &snapshot.phenomena {
-                *duplicate_manifestations
-                    .entry((item.id, item.scale.clone()))
-                    .or_default() += 1;
-            }
             let mut displayed = Vec::new();
             for row in &rows {
                 let item = &snapshot.phenomena[row.index];
@@ -155,28 +150,16 @@ impl PhenomenaPage {
                     showed_unattached_group = true;
                     ui.strong("Unattached / cyclic associations");
                 }
-                let duplicate = duplicate_manifestations
-                    .get(&(item.id, item.scale.clone()))
-                    .copied()
-                    .unwrap_or_default()
-                    > 1;
                 let kind = item
                     .type_id
                     .as_deref()
                     .and_then(|id| inventory.phenomenon_types.iter().find(|ty| ty.id == id))
                     .map_or(item.kind.as_str(), |ty| ty.name.as_str());
-                let scale_label = observation
-                    .scale
-                    .is_all()
-                    .then(|| format!(" · S{}", item.scale))
-                    .unwrap_or_default();
                 let label = format!(
-                    "{}{} · {} · #{}{}{}",
+                    "{} · {} · #{}{}",
                     item.name,
-                    scale_label,
                     kind,
                     item.id.get(),
-                    if duplicate { " ⚠ duplicate manifestation" } else { "" },
                     row.diagnostic
                         .as_deref()
                         .map_or_else(String::new, |reason| format!(" · {reason}"))
@@ -194,9 +177,40 @@ impl PhenomenaPage {
                             selection.select_only(item.id);
                         }
                         observation.selected_phenomenon = selection.focused();
-                        observation.scale = ScaleSelection::Specific(item.scale.clone());
+                        observation.selected_realization = snapshot
+                            .phenomenon_models
+                            .iter()
+                            .find(|model| {
+                                model.phenomenon_id == item.id
+                                    && snapshot.selected_scale.as_deref()
+                                        == Some(model.scale.as_str())
+                            })
+                            .map(|model| model.realization_id);
                     }
                 });
+                for model in snapshot
+                    .phenomenon_models
+                    .iter()
+                    .filter(|model| model.phenomenon_id == item.id)
+                {
+                    ui.horizontal(|ui| {
+                        ui.add_space((row.depth + 1) as f32 * 12.0);
+                        let label = format!("Model · S{} · realization #{}", model.scale, model.realization_id.get());
+                        if ui
+                            .selectable_label(
+                                selection.contains(item.id)
+                                    && observation.selected_realization == Some(model.realization_id),
+                                label,
+                            )
+                            .clicked()
+                        {
+                            selection.select_only(item.id);
+                            observation.selected_phenomenon = Some(item.id);
+                            observation.selected_realization = Some(model.realization_id);
+                            observation.scale = ScaleSelection::Specific(model.scale.clone());
+                        }
+                    });
+                }
             }
             if snapshot.phenomena.is_empty() {
                 ui.weak("No Phenomena are exposed by this snapshot.");
@@ -535,15 +549,36 @@ fn draw_details(
         ui.strong(&item.name);
         ui.weak(definition.map_or(item.kind.as_str(), |ty| ty.name.as_str()));
         ui.monospace(format!("#{}", item.id.get()));
-        if let Some(context) = snapshot
-            .scale_contexts
+        let model = snapshot
+            .phenomenon_models
             .iter()
-            .find(|context| context.scale == item.scale)
-        {
-            ui.weak(format!(
-                "Scale {} · frame {} · position in {} · time in {}",
-                item.scale, context.coordinate_frame, context.spatial_unit, context.time_unit
-            ));
+            .find(|model| {
+                model.phenomenon_id == id
+                    && observation.selected_realization == Some(model.realization_id)
+            })
+            .or_else(|| {
+                snapshot.phenomenon_models.iter().find(|model| {
+                    model.phenomenon_id == id
+                        && observation.scale.specific() == Some(model.scale.as_str())
+                })
+            })
+            .or_else(|| {
+                snapshot
+                    .phenomenon_models
+                    .iter()
+                    .find(|model| model.phenomenon_id == id)
+            });
+        if let Some(model) = model {
+            if let Some(context) = snapshot
+                .scale_contexts
+                .iter()
+                .find(|context| context.scale == model.scale)
+            {
+                ui.weak(format!(
+                    "Scale {} · frame {} · position in {} · time in {}",
+                    model.scale, context.coordinate_frame, context.spatial_unit, context.time_unit
+                ));
+            }
         }
         if let Some(definition) = definition {
             if !definition.description.is_empty() {
@@ -555,20 +590,24 @@ fn draw_details(
                 .phenomenon_relations
                 .iter()
                 .filter(|relation| {
-                    (relation.source == id && relation.source_scale == item.scale)
-                        || (relation.target == id && relation.target_scale == item.scale)
+                    (relation.source == id
+                        && model.is_some_and(|model| relation.source_scale == model.scale))
+                        || (relation.target == id
+                            && model.is_some_and(|model| relation.target_scale == model.scale))
                 })
                 .collect::<Vec<_>>();
             if relations.is_empty() {
                 ui.weak("No authored relationships at this scale.");
             }
             for relation in relations {
-                let source = snapshot.phenomena.iter().find(|candidate| {
-                    candidate.id == relation.source && candidate.scale == relation.source_scale
-                });
-                let target = snapshot.phenomena.iter().find(|candidate| {
-                    candidate.id == relation.target && candidate.scale == relation.target_scale
-                });
+                let source = snapshot
+                    .phenomena
+                    .iter()
+                    .find(|candidate| candidate.id == relation.source);
+                let target = snapshot
+                    .phenomena
+                    .iter()
+                    .find(|candidate| candidate.id == relation.target);
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(&relation.kind);
                     ui.label(format!(
@@ -594,10 +633,12 @@ fn draw_details(
                 }
             }
         });
-        if let Some(mesh) = snapshot.spatial_geometry.iter().find(|mesh| {
-            mesh.phenomenon_id == id
-                && mesh.scale == item.scale
-                && mesh.realization_id == item.realization_id
+        if let Some(mesh) = model.and_then(|model| {
+            snapshot.spatial_geometry.iter().find(|mesh| {
+                mesh.phenomenon_id == id
+                    && mesh.scale == model.scale
+                    && mesh.realization_id == Some(model.realization_id)
+            })
         }) {
             crate::ui::inspector::section(ui, "Geometry", false, |ui| {
                 ui.label(format!(
@@ -613,7 +654,7 @@ fn draw_details(
                 }
             });
         }
-        if let Some(extent) = item.spatial_extent {
+        if let Some(extent) = model.and_then(|model| model.spatial_extent) {
             crate::ui::inspector::section(ui, "Spatial extent", false, |ui| {
                 ui.label(format!(
                     "Center [{:.3}, {:.3}, {:.3}]",
@@ -623,7 +664,19 @@ fn draw_details(
             });
         }
         crate::ui::inspector::section(ui, "Properties", true, |ui| {
-            pending.extend(draw_property_controls(ui, item, definition));
+            let fallback_scale = observation
+                .scale
+                .specific()
+                .or(snapshot.selected_scale.as_deref())
+                .or_else(|| snapshot.scales.first().map(String::as_str))
+                .unwrap_or_default();
+            pending.extend(draw_property_controls(
+                ui,
+                item,
+                model,
+                fallback_scale,
+                definition,
+            ));
         });
         if !item.representation_targets.is_empty() {
             crate::ui::inspector::section(ui, "Representation", false, |ui| {
@@ -694,6 +747,8 @@ fn draw_details(
 pub(crate) fn draw_property_controls(
     ui: &mut egui::Ui,
     item: &PhenomenonSnapshot,
+    model: Option<&PhenomenonModelSnapshot>,
+    fallback_scale: &str,
     definition: Option<&usf_core::definition::PhenomenonTypeDefinition>,
 ) -> Vec<RuntimeCommand> {
     let mut pending = Vec::new();
@@ -746,8 +801,9 @@ pub(crate) fn draw_property_controls(
                 if changed {
                     pending.push(RuntimeCommand::SetPhenomenonProperty {
                         phenomenon_id: item.id,
-                        realization_id: item.realization_id,
-                        scale: item.scale.clone(),
+                        realization_id: model.map(|model| model.realization_id),
+                        scale: model
+                            .map_or_else(|| fallback_scale.to_owned(), |model| model.scale.clone()),
                         property_id: property.id.clone(),
                         value,
                     });
@@ -761,7 +817,7 @@ pub(crate) fn draw_property_controls(
             .on_hover_text("Create a Phenomenon with these properties")
             .clicked()
         {
-            if let Some(command) = duplicate_command(item) {
+            if let Some(command) = duplicate_command(item, model) {
                 pending.push(command);
             }
         }
@@ -794,10 +850,13 @@ fn humanize_property_name(name: &str) -> String {
     words.join(" ")
 }
 
-fn duplicate_command(item: &PhenomenonSnapshot) -> Option<RuntimeCommand> {
+fn duplicate_command(
+    item: &PhenomenonSnapshot,
+    model: Option<&PhenomenonModelSnapshot>,
+) -> Option<RuntimeCommand> {
     Some(RuntimeCommand::CreatePhenomenon {
         type_id: item.type_id.clone()?,
-        scale: item.scale.clone(),
+        scale: model?.scale.clone(),
         properties: item
             .properties
             .iter()
@@ -854,22 +913,12 @@ fn matches_filter(item: &PhenomenonSnapshot, filter: &str) -> bool {
 /// A finite display projection: all source rows are emitted once, even with
 /// duplicate IDs, missing parents, self-links, or association cycles.
 fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
-    let known: BTreeSet<_> = items
-        .iter()
-        .map(|item| (item.id, item.scale.clone()))
-        .collect();
-    let counts = items.iter().fold(
-        BTreeMap::<(PhenomenonId, String), usize>::new(),
-        |mut acc, item| {
-            *acc.entry((item.id, item.scale.clone())).or_default() += 1;
-            acc
-        },
-    );
-    let children = |parent: (PhenomenonId, String)| {
+    let known: BTreeSet<_> = items.iter().map(|item| item.id).collect();
+    let children = |parent: PhenomenonId| {
         items
             .iter()
             .enumerate()
-            .filter(|(_, item)| item.parent_id == Some(parent.0) && item.scale == parent.1)
+            .filter(|(_, item)| item.parent_id == Some(parent))
             .map(|(index, _)| index)
             .collect::<Vec<_>>()
     };
@@ -880,8 +929,7 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
         depth: usize,
         diagnostic: Option<String>,
         items: &[PhenomenonSnapshot],
-        children: &impl Fn((PhenomenonId, String)) -> Vec<usize>,
-        counts: &BTreeMap<(PhenomenonId, String), usize>,
+        children: &impl Fn(PhenomenonId) -> Vec<usize>,
         emitted: &mut BTreeSet<usize>,
         rows: &mut Vec<DisplayRow>,
     ) {
@@ -889,46 +937,24 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
             return;
         }
         let item = &items[index];
-        let duplicate = counts
-            .get(&(item.id, item.scale.clone()))
-            .copied()
-            .unwrap_or_default()
-            > 1;
         rows.push(DisplayRow {
             index,
             depth,
-            diagnostic: if duplicate {
-                Some(format!(
-                    "duplicate manifestation #{}@S{}",
-                    item.id.get(),
-                    item.scale
-                ))
-            } else {
-                diagnostic
-            },
+            diagnostic,
         });
-        for child in children((item.id, item.scale.clone())) {
-            visit(
-                child,
-                depth + 1,
-                None,
-                items,
-                children,
-                counts,
-                emitted,
-                rows,
-            );
+        for child in children(item.id) {
+            visit(child, depth + 1, None, items, children, emitted, rows);
         }
     }
     for (index, item) in items.iter().enumerate() {
         if item.parent_id.is_none()
             || item
                 .parent_id
-                .is_some_and(|parent| !known.contains(&(parent, item.scale.clone())))
+                .is_some_and(|parent| !known.contains(&parent))
         {
             let diagnostic = item
                 .parent_id
-                .filter(|parent| !known.contains(&(*parent, item.scale.clone())))
+                .filter(|parent| !known.contains(parent))
                 .map(|parent| format!("missing parent #{}", parent.get()));
             visit(
                 index,
@@ -936,7 +962,6 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
                 diagnostic,
                 items,
                 &children,
-                &counts,
                 &mut emitted,
                 &mut rows,
             );
@@ -957,7 +982,6 @@ fn hierarchy_rows(items: &[PhenomenonSnapshot]) -> Vec<DisplayRow> {
                     Some("unattached / cyclic associations".into()),
                     items,
                     &children,
-                    &counts,
                     &mut emitted,
                     &mut rows,
                 );

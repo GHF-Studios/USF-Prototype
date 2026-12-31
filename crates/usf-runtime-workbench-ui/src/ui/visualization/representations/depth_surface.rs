@@ -64,6 +64,91 @@ pub(super) struct SurfaceLabel {
     pub text: String,
 }
 
+#[derive(Clone, Copy)]
+struct SurfaceProjection {
+    view: ViewMode,
+    position: [f64; 3],
+    right: [f64; 3],
+    up: [f64; 3],
+    forward: [f64; 3],
+    tangent: f64,
+    aspect: f64,
+    range: f64,
+}
+
+impl SurfaceProjection {
+    fn new(view: &ViewState, rect: Rect) -> Self {
+        let (right, up, forward) = viewport::camera_basis(view);
+        Self {
+            view: view.mode,
+            position: view.position,
+            right,
+            up,
+            forward,
+            tangent: (viewport::vertical_fov_radians(view) * 0.5).tan(),
+            aspect: rect.width() as f64 / rect.height().max(1.0) as f64,
+            range: view.range.abs().max(1.0e-3),
+        }
+    }
+
+    fn depth(self, point: [f64; 3]) -> f64 {
+        match self.view {
+            ViewMode::Perspective => (0..3)
+                .map(|axis| (point[axis] - self.position[axis]) * self.forward[axis])
+                .sum(),
+            ViewMode::Xy => point[2],
+            ViewMode::Xz => point[1],
+            ViewMode::Yz => point[0],
+        }
+    }
+
+    fn clip(self, point: [f64; 3]) -> Option<[f32; 4]> {
+        if !point.iter().all(|coordinate| coordinate.is_finite()) {
+            return None;
+        }
+        let relative = std::array::from_fn::<_, 3, _>(|axis| point[axis] - self.position[axis]);
+        match self.view {
+            ViewMode::Perspective => {
+                let dot = |axis: [f64; 3]| {
+                    (0..3)
+                        .map(|index| relative[index] * axis[index])
+                        .sum::<f64>()
+                };
+                let depth = dot(self.forward);
+                if !depth.is_finite()
+                    || depth <= 0.0
+                    || !self.tangent.is_finite()
+                    || self.tangent <= 0.0
+                    || self.aspect <= 0.0
+                {
+                    return None;
+                }
+                let clip_depth = depth / CLIP_DEPTH_SCALE;
+                (clip_depth.is_finite() && clip_depth > 0.0).then_some([
+                    (dot(self.right) / (self.tangent * self.aspect * CLIP_DEPTH_SCALE)) as f32,
+                    (dot(self.up) / (self.tangent * CLIP_DEPTH_SCALE)) as f32,
+                    0.0,
+                    clip_depth as f32,
+                ])
+            }
+            mode => {
+                let (x, y) = match mode {
+                    ViewMode::Xy => (relative[0], relative[1]),
+                    ViewMode::Xz => (relative[0], relative[2]),
+                    ViewMode::Yz => (relative[1], relative[2]),
+                    ViewMode::Perspective => unreachable!(),
+                };
+                Some([
+                    (x / (self.range * self.aspect)) as f32,
+                    (y / self.range) as f32,
+                    0.0,
+                    1.0,
+                ])
+            }
+        }
+    }
+}
+
 impl SurfaceBatch {
     pub(super) fn triangle(
         &mut self,
@@ -128,66 +213,75 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         return;
     }
     let perspective = view.mode == ViewMode::Perspective;
-    let depths = batch
+    let projection = SurfaceProjection::new(view, rect);
+    let mut max_depth = 1.0_f64;
+    let mut ortho_min = f64::INFINITY;
+    let mut ortho_max = f64::NEG_INFINITY;
+    for point in batch
         .triangles
         .iter()
         .flat_map(|triangle| triangle.points)
         .chain(batch.edges.iter().flat_map(|edge| [edge.start, edge.end]))
-        .map(|point| view_depth(point, view))
-        .filter(|depth| depth.is_finite() && (!perspective || *depth > 0.0))
-        .collect::<Vec<_>>();
-    let max_depth = depths.iter().copied().fold(1.0_f64, f64::max).max(1.0);
-    let ortho_min = depths.iter().copied().fold(f64::INFINITY, f64::min);
-    let ortho_max = depths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    {
+        let depth = projection.depth(point);
+        if !depth.is_finite() || (perspective && depth <= 0.0) {
+            continue;
+        }
+        max_depth = max_depth.max(depth);
+        ortho_min = ortho_min.min(depth);
+        ortho_max = ortho_max.max(depth);
+    }
     let ortho_span = (ortho_max - ortho_min).max(f64::EPSILON);
 
     let mut vertices = Vec::with_capacity(batch.triangles.len() * 3 + batch.edges.len() * 2);
     for triangle in &batch.triangles {
-        let mut triangle_vertices = Vec::with_capacity(3);
-        for (vertex_index, (point, color)) in
-            triangle.points.into_iter().zip(triangle.colors).enumerate()
+        let [Some(a), Some(b), Some(c)] = triangle.points.map(|point| projection.clip(point))
+        else {
+            continue;
+        };
+        for (index, ((clip, point), color)) in [a, b, c]
+            .into_iter()
+            .zip(triangle.points)
+            .zip(triangle.colors)
+            .enumerate()
         {
-            if let Some(clip) = world_to_clip(point, view, rect) {
-                triangle_vertices.push(Vertex {
-                    clip,
-                    color: rgba(color),
-                    depth: if perspective {
-                        normalized_log_depth(view_depth(point, view), max_depth)
-                    } else {
-                        ((ortho_max - view_depth(point, view)) / ortho_span) as f32
-                    },
-                    aperture_position: triangle.aperture.map_or([0.0; 3], |aperture| {
-                        aperture.point(triangle.chart_points[vertex_index])
-                    }),
-                    aperture_camera: triangle
-                        .aperture
-                        .map_or([0.0; 3], |aperture| aperture.point(aperture.camera)),
-                    aperture_forward: triangle
-                        .aperture
-                        .map_or([0.0; 3], |aperture| aperture.vector(aperture.forward)),
-                    aperture_enabled: f32::from(triangle.aperture.is_some()),
-                });
-            }
-        }
-        if triangle_vertices.len() == 3 {
-            vertices.extend(triangle_vertices);
+            let depth = projection.depth(point);
+            vertices.push(Vertex {
+                clip,
+                color: rgba(color),
+                depth: if perspective {
+                    normalized_log_depth(depth, max_depth)
+                } else {
+                    ((ortho_max - depth) / ortho_span) as f32
+                },
+                aperture_position: triangle.aperture.map_or([0.0; 3], |aperture| {
+                    aperture.point(triangle.chart_points[index])
+                }),
+                aperture_camera: triangle
+                    .aperture
+                    .map_or([0.0; 3], |aperture| aperture.point(aperture.camera)),
+                aperture_forward: triangle
+                    .aperture
+                    .map_or([0.0; 3], |aperture| aperture.vector(aperture.forward)),
+                aperture_enabled: f32::from(triangle.aperture.is_some()),
+            });
         }
     }
     let triangle_vertex_count = vertices.len();
     let mut ordinary_lines = Vec::new();
     let mut selected_lines = Vec::new();
     for edge in &batch.edges {
-        let Some(start) = world_to_clip(edge.start, view, rect) else {
+        let Some(start) = projection.clip(edge.start) else {
             continue;
         };
-        let Some(end) = world_to_clip(edge.end, view, rect) else {
+        let Some(end) = projection.clip(edge.end) else {
             continue;
         };
         let edge_depth = |point| {
             if perspective {
-                normalized_log_depth(view_depth(point, view), max_depth)
+                normalized_log_depth(projection.depth(point), max_depth)
             } else {
-                ((ortho_max - view_depth(point, view)) / ortho_span) as f32
+                ((ortho_max - projection.depth(point)) / ortho_span) as f32
             }
         };
         let line = if edge.width > 1.0 {
@@ -302,73 +396,6 @@ fn normalized_log_depth(depth: f64, farthest_depth: f64) -> f32 {
     ((1.0 + depth).log2() / (1.0 + farthest_depth).log2()).clamp(0.0, 1.0) as f32
 }
 
-fn view_depth(point: [f64; 3], view: &ViewState) -> f64 {
-    match view.mode {
-        ViewMode::Perspective => {
-            let forward = viewport::camera_basis(view).2;
-            (0..3)
-                .map(|axis| (point[axis] - view.position[axis]) * forward[axis])
-                .sum()
-        }
-        ViewMode::Xy => point[2],
-        ViewMode::Xz => point[1],
-        ViewMode::Yz => point[0],
-    }
-}
-
-fn world_to_clip(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<[f32; 4]> {
-    if !point.iter().all(|coordinate| coordinate.is_finite())
-        || rect.width() <= 0.0
-        || rect.height() <= 0.0
-    {
-        return None;
-    }
-    match view.mode {
-        ViewMode::Perspective => {
-            let relative: [f64; 3] = std::array::from_fn(|axis| point[axis] - view.position[axis]);
-            let (right, up, forward) = viewport::camera_basis(view);
-            let dot = |axis: [f64; 3]| {
-                (0..3)
-                    .map(|index| relative[index] * axis[index])
-                    .sum::<f64>()
-            };
-            let depth = dot(forward);
-            let tangent = (viewport::vertical_fov_radians(view) * 0.5).tan();
-            let aspect = rect.width() as f64 / rect.height() as f64;
-            if !depth.is_finite()
-                || depth <= 0.0
-                || !tangent.is_finite()
-                || tangent <= 0.0
-                || aspect <= 0.0
-            {
-                return None;
-            }
-            let clip_depth = depth / CLIP_DEPTH_SCALE;
-            if !clip_depth.is_finite() || clip_depth <= 0.0 {
-                return None;
-            }
-            Some([
-                (dot(right) / (tangent * aspect * CLIP_DEPTH_SCALE)) as f32,
-                (dot(up) / (tangent * CLIP_DEPTH_SCALE)) as f32,
-                0.0,
-                clip_depth as f32,
-            ])
-        }
-        mode => {
-            let relative = std::array::from_fn::<_, 3, _>(|axis| point[axis] - view.position[axis]);
-            let (x, y) = match mode {
-                ViewMode::Xy => (relative[0], relative[1]),
-                ViewMode::Xz => (relative[0], relative[2]),
-                ViewMode::Yz => (relative[1], relative[2]),
-                ViewMode::Perspective => unreachable!(),
-            };
-            let range = view.range.abs().max(1.0e-3);
-            let aspect = rect.width() as f64 / rect.height() as f64;
-            Some([(x / (range * aspect)) as f32, (y / range) as f32, 0.0, 1.0])
-        }
-    }
-}
-
 #[derive(Default)]
 struct GlRenderer {
     objects: Option<GlObjects>,
@@ -410,10 +437,7 @@ impl GlRenderer {
         let Some(objects) = self.objects.as_ref() else {
             return;
         };
-        let bytes = vertices
-            .iter()
-            .flat_map(|value| value.to_ne_bytes())
-            .collect::<Vec<_>>();
+        let bytes = bytemuck::cast_slice(vertices);
         let viewport = info.viewport_in_pixels();
         let clip = info.clip_rect_in_pixels();
         let left = viewport.left_px.max(clip.left_px);

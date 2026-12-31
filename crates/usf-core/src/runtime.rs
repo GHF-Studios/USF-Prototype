@@ -1,5 +1,7 @@
 //! Runtime interaction contract for hosted Universe content.
 
+use std::sync::Arc;
+
 use crate::definition::DefinitionInventory;
 use crate::{
     phenomenon::{PhenomenonId, RealizationId},
@@ -10,11 +12,14 @@ use crate::{
 /// A request for a content-defined view of the current Universe State.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObservationContext {
-    /// Scale-view scope. `All` is an observation mode, never a scale domain.
+    /// Active scale identity. Presentation scope is carried separately.
     pub scale: ScaleSelection,
-    /// Include the selected scale and its coarser realization ancestors in a
-    /// view composed around the selected scale's bounded local chart.
-    pub composite_scales: bool,
+    /// How scale-local realizations are presented around the active scale.
+    pub presentation: ScalePresentation,
+    /// Ask the content runtime to include triangulated spatial geometry in
+    /// this observation. Expensive display geometry is omitted when no visible
+    /// workbench layer needs it.
+    pub include_spatial_geometry: bool,
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
@@ -24,7 +29,7 @@ pub struct ObservationContext {
 
 impl ObservationContext {
     pub fn is_composite(&self) -> bool {
-        self.composite_scales || self.scale.is_all()
+        self.presentation == ScalePresentation::Nested
     }
 }
 
@@ -33,8 +38,6 @@ pub enum ScaleSelection {
     /// Let the active content choose its normal observation scale.
     #[default]
     Default,
-    /// Compose observations from every declared scale domain.
-    All,
     /// Observe one exact content-defined scale label.
     Specific(String),
 }
@@ -43,13 +46,19 @@ impl ScaleSelection {
     pub fn specific(&self) -> Option<&str> {
         match self {
             Self::Specific(scale) => Some(scale),
-            Self::Default | Self::All => None,
+            Self::Default => None,
         }
     }
+}
 
-    pub fn is_all(&self) -> bool {
-        matches!(self, Self::All)
-    }
+/// Presentation of scale-local models around one active scale.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScalePresentation {
+    /// Show only the active scale-local model.
+    #[default]
+    ScaleLocal,
+    /// Compose the active model with its coarser realization ancestors.
+    Nested,
 }
 
 /// Observation and mutation operations exposed by one authored Universe.
@@ -203,7 +212,12 @@ pub struct UniverseSnapshot {
     /// Persistent state of composed stateful mechanisms, when the content has
     /// any to expose. Stateless functions do not appear here.
     pub mechanism_states: Vec<MechanismStateSnapshot>,
+    /// Logical Phenomena, each represented once regardless of how many local
+    /// scale models they expose.
     pub phenomena: Vec<PhenomenonSnapshot>,
+    /// Scale-local models of logical Phenomena. A model is an ECS-facing
+    /// manifestation; its identity and scale do not define the Phenomenon.
+    pub phenomenon_models: Vec<PhenomenonModelSnapshot>,
     /// Content-provided spatial geometry for generic inspection and
     /// representation. Vertices remain in the declared scale-local chart;
     /// triangle connectivity describes the current presentation surface and
@@ -237,11 +251,11 @@ pub struct SpatialGeometrySnapshot {
     /// consumers need the chart bounds to compose finer realizations without
     /// stretching that surface to fill its parent region.
     pub local_bounds: Option<[[f64; 3]; 2]>,
-    pub vertices: Vec<[f64; 3]>,
+    pub vertices: Arc<[[f64; 3]]>,
     /// Triangle indices into `vertices`, grouped in triples.
-    pub triangles: Vec<[u32; 3]>,
+    pub triangles: Arc<[[u32; 3]]>,
     /// Optional per-vertex sRGBA presentation color; empty uses the view default.
-    pub vertex_colors: Vec<[u8; 4]>,
+    pub vertex_colors: Arc<[[u8; 4]]>,
 }
 
 /// A content-defined relation whose participants remain logical Phenomenon
@@ -419,21 +433,27 @@ pub enum InspectableValue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhenomenonSnapshot {
     pub id: PhenomenonId,
-    /// Local realization represented by this row, when content distinguishes it.
-    pub realization_id: Option<RealizationId>,
-    /// Scale-local coordinates and state ownership for this manifestation.
-    pub scale: String,
     /// Optional authored type identity; no Core validation is implied.
     pub type_id: Option<String>,
     pub properties: Vec<PhenomenonPropertySnapshot>,
     pub name: String,
     pub kind: String,
     pub parent_id: Option<PhenomenonId>,
-    /// Content-provided physical or spatial size, when one is defined.
-    pub spatial_extent: Option<SpatialExtent>,
     /// Content-supported representations this instance can transition to
     /// while retaining its logical identity.
     pub representation_targets: Vec<PhenomenonRepresentationTarget>,
+}
+
+/// One scale-local manifestation of a logical Phenomenon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhenomenonModelSnapshot {
+    pub phenomenon_id: PhenomenonId,
+    pub realization_id: RealizationId,
+    pub scale: String,
+    /// Content-provided physical or spatial size of this local model.
+    pub spatial_extent: Option<SpatialExtent>,
+    /// Bounds of this model's local chart region, independent of its surface.
+    pub local_bounds: Option<[[f64; 3]; 2]>,
 }
 
 /// Content-provided mapping context for one scale domain at one observation.

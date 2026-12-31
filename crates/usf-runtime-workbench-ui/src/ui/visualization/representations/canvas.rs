@@ -1,9 +1,9 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{InteractivePoint, depth_surface, draw_single};
+use super::{depth_surface, draw_single, InteractivePoint};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::{
     ui::viewport::ViewState,
-    ui::visualization::providers::{ProviderRegistry, provide_for_view},
+    ui::visualization::providers::{provide_for_view, ProviderRegistry},
 };
 use eframe::egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;

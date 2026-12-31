@@ -16,11 +16,13 @@ pub fn draw_controls(
     observation: &mut ObservationContext,
     providers: &ProviderRegistry,
 ) {
-    if view.observed_scale != observation.scale
-        || view.composite_scales != observation.composite_scales
-    {
-        view.observed_scale.clone_from(&observation.scale);
-        view.composite_scales = observation.composite_scales;
+    let selected_scale = observation
+        .scale
+        .specific()
+        .or(snapshot.selected_scale.as_deref())
+        .and_then(|label| label.parse::<i8>().ok())
+        .and_then(usf_core::Scale::new);
+    if selected_scale.is_some_and(|scale| view.focus_address.scale() != scale) {
         let extent = if observation.is_composite() {
             observation
                 .scale
@@ -61,28 +63,28 @@ pub fn draw_controls(
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {
         ui.set_min_width(150.0);
-        let current = if observation.scale.is_all() {
-            "All scales"
-        } else {
-            observation
-                .scale
-                .specific()
-                .or(snapshot.selected_scale.as_deref())
-                .or_else(|| snapshot.scales.first().map(String::as_str))
-                .unwrap_or("No scale")
-        };
-        if observation.composite_scales {
+        let current = observation
+            .scale
+            .specific()
+            .or(snapshot.selected_scale.as_deref())
+            .or_else(|| snapshot.scales.first().map(String::as_str))
+            .unwrap_or("No scale");
+        if observation.is_composite() {
             ui.label(format!("Nested scale grid · S{current}"));
         } else {
             ui.label(format!("Viewing: {current}"));
         }
         ui.separator();
         if ui
-            .selectable_label(observation.composite_scales, "Nested scale grid")
+            .selectable_label(observation.is_composite(), "Nested scale grid")
             .on_hover_text("Show the declared scale ladder around the active scale-local camera.")
             .clicked()
         {
-            observation.composite_scales = !observation.composite_scales;
+            observation.presentation = if observation.is_composite() {
+                crate::runtime::ScalePresentation::ScaleLocal
+            } else {
+                crate::runtime::ScalePresentation::Nested
+            };
         }
         egui::ScrollArea::vertical()
             .id_salt("viewport_scale_choices")

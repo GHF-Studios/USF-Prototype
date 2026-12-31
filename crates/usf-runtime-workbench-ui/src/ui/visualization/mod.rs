@@ -187,12 +187,21 @@ pub struct Trajectory {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialGeometry {
     pub snapshot: SpatialGeometrySnapshot,
+    /// Mesh-derived edge adjacency reused across camera redraws.
+    pub topology: Arc<[SurfaceEdge]>,
     /// Per-view projection. It does not alter content's local coordinates or
     /// accepted simulation state.
     pub projection: GeometryViewProjection,
     /// Immediate finer region that can replace this surface in the current
     /// single-ancestry composite proof.
     pub child_region: Option<ChildRegion>,
+}
+
+/// One undirected mesh edge and the triangles that share it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SurfaceEdge {
+    pub vertices: [u32; 2],
+    pub adjacent_triangles: Arc<[u32]>,
 }
 
 /// A content-authored 3D child volume expressed in its parent realization's

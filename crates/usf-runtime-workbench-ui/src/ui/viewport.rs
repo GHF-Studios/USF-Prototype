@@ -1,11 +1,11 @@
-use crate::runtime::{ScaleSelection, UniverseSnapshot};
-pub use crate::ui::visualization::WorldGridLine;
+use crate::runtime::UniverseSnapshot;
 use crate::ui::visualization::representations::ViewportComposition;
-use eframe::egui::{Pos2, Rect, Vec2, pos2};
+pub use crate::ui::visualization::WorldGridLine;
+use eframe::egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
 use usf_core::{
-    AddressedPosition, LocalPosition, Scale, ScalePathAddress, SemanticStateId,
-    phenomenon::PhenomenonId,
+    phenomenon::PhenomenonId, AddressedPosition, LocalPosition, Scale, ScalePathAddress,
+    SemanticStateId,
 };
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
@@ -46,9 +46,6 @@ struct SubjectCameraPreference {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     pub mode: ViewMode,
-    /// Scale presentation currently framed by this viewport.
-    pub observed_scale: ScaleSelection,
-    pub composite_scales: bool,
     pub cursor_locked: bool,
     /// User preference. An empty selection temporarily gives tracking no target.
     pub tracking_enabled: bool,
@@ -77,8 +74,6 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             mode: ViewMode::Perspective,
-            observed_scale: ScaleSelection::Default,
-            composite_scales: false,
             cursor_locked: false,
             tracking_enabled: true,
             tracking_target: None,
@@ -310,9 +305,18 @@ fn target_extent(
 ) -> Option<crate::runtime::SpatialExtent> {
     match target {
         CameraTarget::Phenomenon(id) => snapshot
-            .phenomena
+            .phenomenon_models
             .iter()
-            .find(|item| item.id == *id)
+            .find(|item| {
+                item.phenomenon_id == *id
+                    && snapshot.selected_scale.as_deref() == Some(item.scale.as_str())
+            })
+            .or_else(|| {
+                snapshot
+                    .phenomenon_models
+                    .iter()
+                    .find(|item| item.phenomenon_id == *id)
+            })
             .and_then(|item| item.spatial_extent),
         CameraTarget::SemanticState(id) => snapshot
             .semantic_states
@@ -328,10 +332,19 @@ fn target_realization(
 ) -> Option<usf_core::RealizationId> {
     match target {
         CameraTarget::Phenomenon(id) => snapshot
-            .phenomena
+            .phenomenon_models
             .iter()
-            .find(|item| item.id == *id)
-            .and_then(|item| item.realization_id),
+            .find(|item| {
+                item.phenomenon_id == *id
+                    && snapshot.selected_scale.as_deref() == Some(item.scale.as_str())
+            })
+            .or_else(|| {
+                snapshot
+                    .phenomenon_models
+                    .iter()
+                    .find(|item| item.phenomenon_id == *id)
+            })
+            .map(|item| item.realization_id),
         CameraTarget::SemanticState(id) => snapshot
             .semantic_states
             .iter()

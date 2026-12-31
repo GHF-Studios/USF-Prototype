@@ -4,15 +4,15 @@ use crate::runtime::{
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
 use usf_core::{
-    Scale,
     phenomenon::{PhenomenonId, RealizationId},
+    Scale,
 };
 
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
-        translate_camera_rig,
+        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
+        ViewState,
     },
 };
 
@@ -27,7 +27,7 @@ fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
         .is_none_or(|selected| selected == scale)
 }
 
-use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
+use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -120,16 +120,13 @@ pub fn draw(
                 id,
                 realization_id: item.point.realization_id,
                 scale: snapshot
-                    .phenomena
+                    .phenomenon_models
                     .iter()
-                    .find(|phenomenon| {
-                        phenomenon.id == id
-                            && phenomenon.properties.iter().any(|property| {
-                                matches!(&property.value, InspectableValue::Vector(values)
-                                    if values.as_slice() == item.point.position)
-                            })
+                    .find(|model| {
+                        model.phenomenon_id == id
+                            && Some(model.realization_id) == item.point.realization_id
                     })
-                    .map(|phenomenon| phenomenon.scale.clone())
+                    .map(|model| model.scale.clone())
                     .or_else(|| Some(item.point.scale.clone()))
                     .or_else(|| observation.scale.specific().map(str::to_owned))
                     .or_else(|| snapshot.selected_scale.clone())
@@ -277,10 +274,7 @@ fn rebase_scale_after_zoom(
     snapshot: &UniverseSnapshot,
     wheel_zoomed: bool,
 ) {
-    if !wheel_zoomed
-        || !observation.composite_scales
-        || view.mode != crate::ui::viewport::ViewMode::Perspective
-    {
+    if !wheel_zoomed || view.mode != crate::ui::viewport::ViewMode::Perspective {
         return;
     }
     let Some(current_label) = observation
@@ -318,7 +312,6 @@ fn rebase_scale_after_zoom(
         return;
     }
     let selection = ScaleSelection::Specific(next_label);
-    view.observed_scale.clone_from(&selection);
     observation.scale = selection;
 }
 
@@ -328,7 +321,7 @@ fn draw_scale_context_hud(
     snapshot: &UniverseSnapshot,
     observation: &ObservationContext,
 ) {
-    if observation.scale.is_all() {
+    if observation.is_composite() {
         return;
     }
     let Some(scale) = snapshot
@@ -390,7 +383,7 @@ fn handle_input(
                 pointer,
                 geometry,
                 &observation.scale,
-                observation.composite_scales,
+                observation.is_composite(),
                 snapshot,
                 view,
                 rect,
@@ -595,45 +588,38 @@ fn hit_geometry(
     view: &ViewState,
     rect: Rect,
 ) -> Option<(PhenomenonId, Option<RealizationId>, String)> {
-    geometry
-        .iter()
-        .filter(|mesh| {
-            composite_scales
-                || scale_selection
-                    .specific()
-                    .is_none_or(|scale| mesh.scale == scale)
-        })
-        .filter(|mesh| {
-            mesh.triangles.iter().any(|triangle| {
-                let Some(points) = triangle
-                    .iter()
-                    .map(|&index| mesh.vertices.get(index as usize))
-                    .collect::<Option<Vec<_>>>()
-                else {
-                    return false;
-                };
-                let Some([a, b, c]) = points
-                    .into_iter()
-                    .map(|point| {
-                        let projection = crate::ui::visualization::providers::geometry_projection(
-                            snapshot,
-                            mesh,
-                            scale_selection.is_all() || composite_scales,
-                        );
-                        projection
-                            .point(*point)
-                            .and_then(|point| project_world(point, view, rect))
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .and_then(|points| <[Pos2; 3]>::try_from(points).ok())
-                else {
-                    return false;
-                };
-                point_in_triangle(pointer, a, b, c)
+    for mesh in geometry.iter().filter(|mesh| {
+        composite_scales
+            || scale_selection
+                .specific()
+                .is_none_or(|scale| mesh.scale == scale)
+    }) {
+        let projection = crate::ui::visualization::providers::geometry_projection(
+            snapshot,
+            mesh,
+            composite_scales,
+        );
+        let projected_vertices = mesh
+            .vertices
+            .iter()
+            .map(|point| {
+                projection
+                    .point(*point)
+                    .and_then(|point| project_world(point, view, rect))
             })
-        })
-        .map(|mesh| (mesh.phenomenon_id, mesh.realization_id, mesh.scale.clone()))
-        .next_back()
+            .collect::<Vec<_>>();
+        for triangle in mesh.triangles.iter() {
+            let [a, b, c] =
+                triangle.map(|index| projected_vertices.get(index as usize).copied().flatten());
+            let (Some(a), Some(b), Some(c)) = (a, b, c) else {
+                continue;
+            };
+            if point_in_triangle(pointer, a, b, c) {
+                return Some((mesh.phenomenon_id, mesh.realization_id, mesh.scale.clone()));
+            }
+        }
+    }
+    None
 }
 
 fn point_in_triangle(point: Pos2, a: Pos2, b: Pos2, c: Pos2) -> bool {

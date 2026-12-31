@@ -38,7 +38,7 @@ pub fn trajectory_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRequest)
 }
 
 pub fn geometry_choices(snapshot: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
-    (!snapshot.spatial_geometry.is_empty())
+    (!snapshot.phenomenon_models.is_empty())
         .then_some(("Spatial geometry".into(), ProviderRequest::SpatialGeometry))
         .into_iter()
         .collect()

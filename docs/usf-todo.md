@@ -12,6 +12,7 @@ The workbench's composite mode projects every declared scale grid around the sam
 
 - [x] Core provides the fixed S+35…S−35 ladder, bounded local positions, radix-10 child-cell rebasing, and structured scale-path addresses without ECS dependencies.
 - [x] The same arbitrary-named logical Phenomenon is represented by distinct address-identified scale-local Phenomenon Models along one 71-level ancestry path.
+- [x] Core observations expose each logical Phenomenon once and expose its scale-local Phenomenon Models as separate records; the workbench lists model rows beneath the logical identity.
 - [x] Authored geometry stays scale-local and does not name child cells, regions, or path traversal.
 - [x] A content geometry file selects and parameterizes an engine-owned geometry evaluator.
 - [x] Replace the radix-aligned Menger demo with one quaternionic quadratic Mandelbrot 3D slice through the exact boundary parameter `c = i`.
@@ -46,7 +47,7 @@ The workbench's composite mode projects every declared scale grid around the sam
 - [x] Fix the scenario selector layout so its width no longer overlaps neighboring toolbar controls.
 - [x] Restore authored Fractal, Cube, and Empty Universe startup scenarios behind one workbench selector.
 - [ ] Interactive inspection is still required; source checks cannot establish whether the current composite reads clearly in the running workbench.
-- [ ] Confirm the paused workbench is responsive in Fractal, Cube, and Empty Universe composite; mesh generation is address-cached but no frame-time baseline has been measured for this path.
+- [ ] Confirm the paused workbench is responsive in Fractal, Cube, and Empty Universe composite. A temporary POC probe measured nested observation at S+35/S0/S−35 as 3.5/255/568 ms cold and 8/41/91 μs warm. This isolates most steady-state delay outside the POC observation path; it does not measure the UI/GPU frame.
 
 ## 4. Deliberately deferred
 
