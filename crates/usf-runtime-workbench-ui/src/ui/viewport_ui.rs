@@ -125,7 +125,9 @@ pub fn draw(
                     .map(|phenomenon| phenomenon.scale.clone())
                     .or_else(|| Some(item.point.scale.clone()))
                     .or_else(|| observation.scale.specific().map(str::to_owned))
-                    .unwrap_or_else(|| "0".into()),
+                    .or_else(|| snapshot.selected_scale.clone())
+                    .or_else(|| snapshot.scales.first().cloned())
+                    .unwrap_or_default(),
                 position: item.point.position,
                 source: item.point.source,
                 radius_pixels: item.radius_pixels,
@@ -263,16 +265,6 @@ fn draw_scale_context_hud(
     observation: &ObservationContext,
 ) {
     if observation.scale.is_all() {
-        painter.text(
-            rect.left_top() + Vec2::new(12.0, 28.0),
-            egui::Align2::LEFT_TOP,
-            format!(
-                "All scales · {} domains · local chart atlas",
-                snapshot.scale_contexts.len()
-            ),
-            egui::FontId::proportional(11.0),
-            Color32::from_rgb(154, 177, 198),
-        );
         return;
     }
     let Some(scale) = snapshot

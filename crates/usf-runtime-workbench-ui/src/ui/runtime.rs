@@ -1,4 +1,3 @@
-use super::WorkbenchScenario;
 use crate::runtime::{DefinitionInventory, ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::{
     ui::canvas_navigation,
@@ -66,8 +65,6 @@ impl Page {
 pub struct WorkbenchApp {
     inventory: DefinitionInventory,
     session: WorkbenchSession,
-    scenarios: Vec<WorkbenchScenario>,
-    selected_scenario: usize,
     page: Page,
     running: bool,
     next_update: Instant,
@@ -84,15 +81,10 @@ pub struct WorkbenchApp {
 }
 
 impl WorkbenchApp {
-    pub fn new(
-        session: WorkbenchSession,
-        inventory: DefinitionInventory,
-        scenarios: Vec<WorkbenchScenario>,
-    ) -> Self {
+    pub fn new(session: WorkbenchSession, inventory: DefinitionInventory) -> Self {
         Self::new_with_provider_registry(
             session,
             inventory,
-            scenarios,
             crate::ui::visualization::providers::ProviderRegistry::builtins(),
         )
     }
@@ -100,21 +92,23 @@ impl WorkbenchApp {
     pub fn new_with_provider_registry(
         mut session: WorkbenchSession,
         inventory: DefinitionInventory,
-        scenarios: Vec<WorkbenchScenario>,
         provider_registry: crate::ui::visualization::providers::ProviderRegistry,
     ) -> Self {
         let initial_snapshot = session.observe();
-        if let Some(scale) = scenarios
-            .first()
-            .and_then(WorkbenchScenario::initial_scale)
+        let content_scale = initial_snapshot
+            .selected_scale
+            .as_deref()
             .filter(|scale| {
                 initial_snapshot
                     .scales
                     .iter()
                     .any(|available| available == scale)
             })
-        {
-            session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
+            .or_else(|| initial_snapshot.scales.first().map(String::as_str));
+        if matches!(session.context().scale, ScaleSelection::Default) {
+            if let Some(scale) = content_scale {
+                session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
+            }
         }
         let initial_snapshot = session.observe();
         let mut viewport = ViewState::default();
@@ -130,8 +124,6 @@ impl WorkbenchApp {
         Self {
             inventory,
             session,
-            scenarios,
-            selected_scenario: 0,
             page: Page::Universe,
             running: false,
             next_update: Instant::now() + UPDATE_INTERVAL,
@@ -149,11 +141,7 @@ impl WorkbenchApp {
     }
 }
 
-pub fn run_native(
-    title: &'static str,
-    session: WorkbenchSession,
-    scenarios: Vec<WorkbenchScenario>,
-) -> eframe::Result {
+pub fn run_native(title: &'static str, session: WorkbenchSession) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         depth_buffer: 24,
@@ -168,7 +156,7 @@ pub fn run_native(
         options,
         Box::new(move |_| {
             let inventory = session.definition_inventory();
-            Ok(Box::new(WorkbenchApp::new(session, inventory, scenarios)))
+            Ok(Box::new(WorkbenchApp::new(session, inventory)))
         }),
     )
 }
@@ -219,7 +207,6 @@ impl WorkbenchApp {
         let mut run_toggled = false;
         let mut pending_edit = None;
         let mut pending_commands = Vec::new();
-        let mut requested_scenario = None;
 
         egui::Panel::top("workbench_header")
             .frame(
@@ -235,26 +222,6 @@ impl WorkbenchApp {
                     },
                     |ui| {
                         self.workspace_layout.draw_browser_toggle(ui, compact);
-                        if let Some(scenario) = self.scenarios.get(self.selected_scenario) {
-                            let label = format!("Scenario: {}", scenario.name);
-                            crate::ui::menu::toolbar(
-                                ui,
-                                &label,
-                                crate::ui::menu::ToolbarIcon::Scenario,
-                                |ui| {
-                                    for (index, choice) in self.scenarios.iter().enumerate() {
-                                        let item = ui.selectable_label(
-                                            index == self.selected_scenario,
-                                            choice.name,
-                                        );
-                                        if item.on_hover_text(choice.description).clicked() {
-                                            requested_scenario = Some(index);
-                                            ui.close();
-                                        }
-                                    }
-                                },
-                            );
-                        }
                         let view = match self.page {
                             Page::Universe => Some(&mut self.viewport),
                             Page::Scales => None,
@@ -508,12 +475,6 @@ impl WorkbenchApp {
             }
         }
 
-        if let Some(index) = requested_scenario {
-            self.select_scenario(index);
-            context.request_repaint();
-            return;
-        }
-
         // Viewport picks and the Universe hierarchy remain single-focus gestures;
         // mirror them into the workbench selection without changing Core's contract.
         if self.session.context().selected_phenomenon != selection.focused() {
@@ -542,45 +503,6 @@ impl WorkbenchApp {
             context.request_repaint();
         }
     }
-
-    fn select_scenario(&mut self, index: usize) {
-        if index == self.selected_scenario || index >= self.scenarios.len() {
-            return;
-        }
-
-        let initial_scale = self.scenarios[index].initial_scale();
-        let state = self.scenarios[index].create_state();
-        self.session.replace_state(state);
-        self.inventory = self.session.definition_inventory();
-        let initial_snapshot = self.session.observe();
-        if let Some(scale) = initial_scale.filter(|scale| {
-            initial_snapshot
-                .scales
-                .iter()
-                .any(|available| available == scale)
-        }) {
-            self.session.context_mut().scale = ScaleSelection::Specific(scale.to_owned());
-        }
-        let snapshot = self.session.observe();
-
-        self.page = Page::Universe;
-        self.running = false;
-        self.next_update = Instant::now() + UPDATE_INTERVAL;
-        self.selections = std::array::from_fn(|_| SelectionState::default());
-        self.viewport = ViewState::default();
-        self.viewport.composition =
-            crate::ui::visualization::representations::default_universe_composition(
-                &snapshot,
-                &self.provider_registry,
-            );
-        if let Some(extent) = snapshot.spatial_extent {
-            self.viewport
-                .focus_extent(extent.center, extent.radius, 16.0 / 9.0);
-        }
-        self.session.context_mut().location = self.viewport.observation_origin().to_vec();
-        self.viewport_ui = ViewportUiState::default();
-        self.selected_scenario = index;
-    }
 }
 
 fn context_wants_clear(context: &egui::Context) -> bool {
@@ -597,18 +519,15 @@ fn draw_universe_browse(
     crate::ui::browser::Browser::new("universe_browse").show(ui, |ui| {
         ui.label("Scale");
         egui::ComboBox::from_id_salt("universe_scale")
-            .selected_text(match &observation.scale {
-                ScaleSelection::Default => "0",
-                ScaleSelection::All => "All scales",
-                ScaleSelection::Specific(scale) => scale,
-            })
+            .selected_text(
+                observation
+                    .scale
+                    .specific()
+                    .or(snapshot.selected_scale.as_deref())
+                    .or_else(|| snapshot.scales.first().map(String::as_str))
+                    .unwrap_or("No scale"),
+            )
             .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(observation.scale.is_all(), "All scales")
-                    .clicked()
-                {
-                    observation.scale = ScaleSelection::All;
-                }
                 for scale in &snapshot.scales {
                     ui.selectable_value(
                         &mut observation.scale,

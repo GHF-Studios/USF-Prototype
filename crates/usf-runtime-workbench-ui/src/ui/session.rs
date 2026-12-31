@@ -19,7 +19,7 @@ impl WorkbenchSession {
         Self {
             state,
             context: ObservationContext {
-                scale: ScaleSelection::Specific("0".into()),
+                scale: ScaleSelection::Default,
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
@@ -80,21 +80,6 @@ impl WorkbenchSession {
 
     pub fn reset(&mut self) {
         self.state.reset();
-        self.last_error = None;
-    }
-
-    /// Replace the active run with a fully constructed candidate state.
-    /// Scenario construction remains with the caller; this session only
-    /// resets the generic observation context around the accepted new state.
-    pub fn replace_state(&mut self, state: Box<dyn RuntimeAccess>) {
-        self.state = state;
-        self.context = ObservationContext {
-            scale: ScaleSelection::Specific("0".into()),
-            location: vec![0.0, 0.0, 0.0],
-            radius: 2.0,
-            selected_phenomenon: None,
-            selected_realization: None,
-        };
         self.last_error = None;
     }
 }

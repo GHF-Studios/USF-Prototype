@@ -1165,7 +1165,9 @@ fn provide_with_camera(
                 vec![selected_address
                     .as_deref()
                     .or(context.scale.specific())
-                    .unwrap_or("0")]
+                    .or(snapshot.selected_scale.as_deref())
+                    .or_else(|| snapshot.scales.first().map(String::as_str))
+                    .unwrap_or_default()]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {

@@ -269,8 +269,9 @@ fn draw_computed_field(
             observation
                 .scale
                 .specific()
+                .or(snapshot.selected_scale.as_deref())
                 .or_else(|| snapshot.scales.first().map(String::as_str))
-                .unwrap_or("0")
+                .unwrap_or_default()
                 .to_owned()
         });
     }

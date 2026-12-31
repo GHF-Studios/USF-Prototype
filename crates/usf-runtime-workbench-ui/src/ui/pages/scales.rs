@@ -21,12 +21,6 @@ impl ScalesPage {
             workspace_layout::show_pane(ui, rect, |ui| {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
-                    if ui
-                        .selectable_label(observation.scale.is_all(), "All scales")
-                        .clicked()
-                    {
-                        observation.scale = ScaleSelection::All;
-                    }
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
                     }
@@ -80,11 +74,7 @@ impl ScalesPage {
                 });
             let scale = selected_scale(snapshot, observation);
             ui.separator();
-            ui.heading(if observation.scale.is_all() {
-                "All scales".to_owned()
-            } else {
-                scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}"))
-            });
+            ui.heading(scale.map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}")));
             if !observation.scale.is_all() {
                 if let Some(context) = scale.and_then(|scale| scale_context(snapshot, scale)) {
                     ui.horizontal_wrapped(|ui| {
@@ -148,12 +138,10 @@ impl ScalesPage {
         if let Some(rect) = panes.inspector {
             workspace_layout::show_pane(ui, rect, |ui| {
                 crate::ui::inspector::show(ui, "scale_inspector", |ui| {
-                    ui.strong(if observation.scale.is_all() {
-                        "All scales".into()
-                    } else {
+                    ui.strong(
                         selected_scale(snapshot, observation)
-                            .map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}"))
-                    });
+                            .map_or_else(|| "No scale".into(), |scale| format!("Scale {scale}")),
+                    );
                     if snapshot.scales.is_empty() {
                         ui.weak("No scale is available.");
                     } else if matches!(
@@ -185,7 +173,10 @@ fn selected_scale<'a>(
     observation: &'a ObservationContext,
 ) -> Option<&'a str> {
     match &observation.scale {
-        ScaleSelection::Default => snapshot.scales.first().map(String::as_str),
+        ScaleSelection::Default => snapshot
+            .selected_scale
+            .as_deref()
+            .or_else(|| snapshot.scales.first().map(String::as_str)),
         ScaleSelection::All => None,
         ScaleSelection::Specific(scale) => Some(scale),
     }

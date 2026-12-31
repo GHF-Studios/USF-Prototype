@@ -40,23 +40,18 @@ pub fn draw_controls(
     }
     crate::ui::menu::toolbar(ui, "Scale", crate::ui::menu::ToolbarIcon::Scales, |ui| {
         ui.set_min_width(150.0);
-        let current = match &observation.scale {
-            ScaleSelection::Default => "default",
-            ScaleSelection::All => "all scales",
-            ScaleSelection::Specific(scale) => scale,
-        };
+        let current = observation
+            .scale
+            .specific()
+            .or(snapshot.selected_scale.as_deref())
+            .or_else(|| snapshot.scales.first().map(String::as_str))
+            .unwrap_or("No scale");
         ui.label(format!("Viewing: {current}"));
         ui.separator();
         egui::ScrollArea::vertical()
             .id_salt("viewport_scale_choices")
             .max_height((ui.ctx().content_rect().height() - 96.0).clamp(80.0, 620.0))
             .show(ui, |ui| {
-                if ui
-                    .selectable_label(observation.scale.is_all(), "All scales")
-                    .clicked()
-                {
-                    observation.scale = ScaleSelection::All;
-                }
                 for scale in &snapshot.scales {
                     if ui
                         .selectable_label(

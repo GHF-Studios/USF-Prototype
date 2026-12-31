@@ -21,7 +21,6 @@ struct ToolbarMenuState {
 pub enum ToolbarIcon {
     Usf,
     Universe,
-    Scenario,
     Scales,
     Mechanisms,
     Fields,
@@ -251,12 +250,6 @@ fn paint_icon(ui: &egui::Ui, rect: egui::Rect, icon: ToolbarIcon) {
                 radius * 0.15,
                 color,
             );
-        }
-        ToolbarIcon::Scenario => {
-            let back = icon_rect.translate(egui::vec2(-2.0, -2.0)).shrink(2.0);
-            let front = icon_rect.translate(egui::vec2(2.0, 2.0)).shrink(2.0);
-            painter.rect_stroke(back, 1.5, stroke, egui::StrokeKind::Inside);
-            painter.rect_stroke(front, 1.5, stroke, egui::StrokeKind::Inside);
         }
         ToolbarIcon::Scales => {
             let radius = icon_rect.width().min(icon_rect.height()) * 0.36;
