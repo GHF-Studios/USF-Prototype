@@ -45,6 +45,7 @@ does not claim composite rendering.
 - [x] Keep realization IDs associated with structured addresses across path changes and revisits within one installed Universe.
 - [x] Temporary non-test validation of the cube baseline traversed all 71 scale-local models, checking scale order, address depth, stable logical identity, parent realization chain, finite mesh vertices, and in-bounds anchors; specific-scale observations returned one model and `All` returned 71 independent local models without an aggregate extent.
 - [x] Temporary non-test validation checks all 71 retained address paths, valid nonempty indexed surfaces, finite in-bounds vertices, and the expected scale/address depth.
+- [x] Temporary runtime composition probe instantiated both authored Cube and Menger geometry through the same Aster Phenomenon definition; each produced 71 models from S+35 through S−35 with the expected indexed surface.
 - [x] POC observations carry the selected model's structured scale-path address; visual readability remains an interactive acceptance check.
 - [ ] Visually verify scale navigation from S+35 through S−35 and back in the running workbench.
 - [ ] Visually confirm the selected scale-local region/address and fractal mesh read as a recursive subvolume in the workbench.

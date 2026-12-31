@@ -1,12 +1,13 @@
 //! Aster is one logical Phenomenon with an authored geometry choice.
 use usf_core::PhenomenonId;
 
-use crate::{model::PhenomenonDefinition, usf_content::menger_sponge};
+use crate::geometry::GeometryDefinition;
+use crate::model::PhenomenonDefinition;
 
-pub fn definition() -> PhenomenonDefinition {
+pub fn definition(geometry: GeometryDefinition) -> PhenomenonDefinition {
     PhenomenonDefinition {
         id: PhenomenonId::new(1),
         name: "Aster".into(),
-        geometry: menger_sponge::definition(),
+        geometry,
     }
 }

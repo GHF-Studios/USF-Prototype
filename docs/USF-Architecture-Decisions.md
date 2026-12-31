@@ -31,10 +31,12 @@ screen-space LOD, or a general procedural-geometry framework.
 Reusable shape evaluation and variable-size mesh generation live in POC
 `src/geometry.rs`; `MengerSponge.geometry.rs` contains only the authored shape
 choice and central-digit parameters. The old `Cube.geometry.rs` remains a
-plain-shape choice using the same mesh contract. `Aster.phenomenon.rs` selects
-the fractal, while scale traversal and ECS installation remain in
-`materialization.rs`. Geometry bounds mean an occupied-volume envelope, not
-that every point inside is solid.
+plain-shape choice using the same mesh contract. `Aster.phenomenon.rs` defines
+one identity parameterized by geometry; `POC.universe.rs` currently composes
+it with the fractal choice. A temporary runtime composition probe also built
+the same identity with the cube choice and traversed all 71 scales. Scale
+traversal and ECS installation remain in `materialization.rs`. Geometry bounds
+mean an occupied-volume envelope, not that every point inside is solid.
 
 ## Earlier cube-proof baseline — 31 December 2026 (superseded by fractal proof above)
 
