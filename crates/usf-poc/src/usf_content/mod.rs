@@ -1,13 +1,10 @@
-//! Rust module tree for the POC's authored concept units.
-//!
-//! This source-side module glue includes only typed concept files from the
-//! sibling `usf-content/` directory. POC implementation helpers live beside
-//! this module under `src/`.
+//! Ordinary Rust source mapping for the three authored content units.
 
-pub mod classifiers;
-pub mod fields;
-pub mod kernels;
-pub mod phenomena;
-pub mod scenarios;
-pub mod semantic_states;
-pub mod universes;
+#[path = "../../usf-content/phenomena/Aster.phenomenon.rs"]
+pub mod aster;
+#[path = "../../usf-content/geometry/Cube.geometry.rs"]
+pub mod cube;
+#[path = "../../usf-content/universes/POC.universe.rs"]
+mod poc;
+
+pub use poc::PocUniverseDefinition;

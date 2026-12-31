@@ -1,12 +1,13 @@
-mod ecs_integration;
-mod fields;
+//! One authored Universe, one logical Phenomenon, and its selected scale-local models.
+#![forbid(unsafe_code)]
+
 pub mod geometry;
-mod math;
-mod orbit;
+mod materialization;
+pub mod model;
+mod plugins;
 mod runtime;
-pub mod spacetime;
-pub use runtime::{CubeUniverseState, PocUniverseState};
-mod transition_error;
 pub mod usf_content;
 
-pub use math::Vec3;
+pub use plugins::PocPlugins;
+pub use runtime::{ModelView, PocCommand, PocUniverseState, PocView};
+pub use usf_content::PocUniverseDefinition;
