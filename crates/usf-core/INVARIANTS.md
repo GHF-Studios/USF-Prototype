@@ -50,8 +50,9 @@ UI presents the Core exchange without depending on Bevy or POC types.
 require that state to use Bevy or any other runtime backend. `step` advances
 the content-defined Universe once and `reset` restores its initial state.
 Each definition also declares its own scale identity type and scale domains.
-Core does not interpret those values as spatial magnitude, hierarchy, or
-execution order; host/content integrations choose those meanings explicitly.
+Those generic contracts remain content-defined; the explicit `Scale` foundation
+below supplies the fixed spatial meaning used by the cube proof. Neither
+contract prescribes execution order.
 `RuntimeAccess` is a backend-neutral exchange contract layered on the
 `UniverseState` lifecycle. It defines owned observation, sampling, command,
 and description values, but does not choose how content validates or applies
@@ -67,3 +68,39 @@ Field storage, Phenomenon recognition, or Semantic State. Their invariants are
 not a blanket instruction to add automated tests.
 Serialization policy belongs to consumers/adapters; the Core package currently
 has no serialization dependency.
+
+## Fixed spatial scale, local position, and address path
+
+- `Scale` is exactly the 71-value spatial ladder S+35 through S−35. Larger
+  exponents mean coarser units. Endpoints return no further coarser/finer scale.
+  Coordinate conversion from S+a to S+b multiplies by `10^(a-b)` at the same
+  origin: one finer step multiplies coordinates by 10, one coarser step divides
+  by 10. Conversion changes units, not logical identity or physical size.
+- `LocalPosition` holds three finite `f64` coordinates. Construction and unit
+  conversion reject NaN/infinity, including overflow. Negative and outside-cell
+  positions are valid positions. Scale and origin are supplied by the caller;
+  the type does not silently infer either. Floating-point rounding and
+  underflow still apply; scale conversion is not exact arithmetic.
+- An address cell has half-open bounds `[0, 1)` on every axis in its own local
+  frame, and subdivides into ten cells per axis. `ChildCell` stores exactly
+  three digits in `0..10`. Selection computes `d = floor(10*p)` and child-local
+  `q = 10*p-d`. Boundaries choose the child on the positive side, so zero is
+  included and one is excluded. Negative/outside-cell inputs are rejected,
+  never wrapped. Child-cell selection itself is scale-neutral arithmetic;
+  engine traversal must also obtain a finer scale/address.
+- The inverse rebase computes `p = (d+q)/10`, also requiring `[0, 1)` input.
+  Round trips are approximate in `f64`. If inverse rounding would select the
+  next child (including the excluded outer edge 1), it steps through adjacent
+  representable values downward to keep the result in the addressed child.
+  Deep descent operates on bounded local coordinates, not a repeatedly enlarged
+  absolute `f64`; this does not recover precision absent from the source input.
+- `ScalePathAddress` is a root scale and ordered child-cell path. Each child
+  consumes exactly one finer scale; the longest path is 70 edges and cannot
+  descend past S−35. Parent removes one edge without changing root placement.
+  Engine code supplies the root's identity/origin; a path alone is not globally
+  unique and does not identify a Phenomenon or an ECS entity.
+- Address-cell extent is a coordinate partition, not a model's physical extent.
+  A physical cube may span many cells or only part of one; authored placement
+  and extent remain separate from this path. No tree enumeration, materializer,
+  model selection, ECS dependency, or content-facing address requirement is
+  implied by these compact math contracts.
