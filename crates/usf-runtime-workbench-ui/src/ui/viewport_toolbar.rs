@@ -39,11 +39,23 @@ pub fn draw_controls(
                 .or(snapshot.spatial_extent)
         };
         if let Some(extent) = extent {
+            let address = observation
+                .scale
+                .specific()
+                .or(snapshot.selected_scale.as_deref())
+                .and_then(|scale| {
+                    snapshot
+                        .spatial_geometry
+                        .iter()
+                        .find(|geometry| geometry.scale == scale)
+                })
+                .and_then(|geometry| geometry.realization_address.clone());
             let rect = ui.ctx().content_rect();
-            view.focus_extent(
+            view.focus_extent_in_address(
                 extent.center,
                 extent.radius,
                 rect.width() / rect.height().max(1.0),
+                address,
             );
         }
     }

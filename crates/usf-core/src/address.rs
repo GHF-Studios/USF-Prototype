@@ -24,6 +24,13 @@ impl std::error::Error for OutsideAddressCell {}
 impl fmt::Display for ScalePathAddress {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}", self.root_scale)?;
+        if self.root_cell != [0; 3] {
+            write!(
+                formatter,
+                "@{},{},{}",
+                self.root_cell[0], self.root_cell[1], self.root_cell[2]
+            )?;
+        }
         for cell in &self.path {
             let digits = cell.digits();
             write!(formatter, "/{}{}{}", digits[0], digits[1], digits[2])?;
@@ -101,12 +108,14 @@ fn cell_coordinates(position: LocalPosition) -> Result<[f64; 3], OutsideAddressC
     }
 }
 
-/// A selected nested path from one root scale toward finer scales.
-/// Root placement/identity belongs to the engine using this address. This is
-/// not a global coordinate or Phenomenon identity, and contains no ECS handles.
+/// A selected nested path from one root scale toward finer scales. The root
+/// cell locates the path in a root chart; the engine still owns the meaning
+/// and identity of that chart. This is not a flattened global coordinate or
+/// Phenomenon identity, and contains no ECS handles.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ScalePathAddress {
     root_scale: Scale,
+    root_cell: [i64; 3],
     path: Vec<ChildCell>,
 }
 
@@ -114,12 +123,27 @@ impl ScalePathAddress {
     pub const fn root(root_scale: Scale) -> Self {
         Self {
             root_scale,
+            root_cell: [0; 3],
+            path: Vec::new(),
+        }
+    }
+
+    /// Address a root-scale unit cell in the integer root chart.
+    pub const fn root_at(root_scale: Scale, root_cell: [i64; 3]) -> Self {
+        Self {
+            root_scale,
+            root_cell,
             path: Vec::new(),
         }
     }
 
     pub const fn root_scale(&self) -> Scale {
         self.root_scale
+    }
+
+    /// Integer root-chart cell containing every child cell in this path.
+    pub const fn root_cell(&self) -> [i64; 3] {
+        self.root_cell
     }
 
     pub fn scale(&self) -> Scale {
@@ -146,3 +170,120 @@ impl ScalePathAddress {
         Some(parent)
     }
 }
+
+/// A point in one addressed scale-local chart.
+///
+/// The root cell and each child digit preserve the large-scale location while
+/// `local` stays in `[0, 1)` on every axis. This is a hierarchical coordinate,
+/// not a flattened canonical-unit number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddressedPosition {
+    address: ScalePathAddress,
+    local: LocalPosition,
+}
+
+impl AddressedPosition {
+    pub fn new(
+        address: ScalePathAddress,
+        local: LocalPosition,
+    ) -> Result<Self, OutsideAddressCell> {
+        cell_coordinates(local)?;
+        Ok(Self { address, local })
+    }
+
+    pub fn root(
+        root_scale: Scale,
+        root_cell: [i64; 3],
+        local: LocalPosition,
+    ) -> Result<Self, OutsideAddressCell> {
+        Self::new(ScalePathAddress::root_at(root_scale, root_cell), local)
+    }
+
+    pub const fn address(&self) -> &ScalePathAddress {
+        &self.address
+    }
+
+    pub const fn local(&self) -> LocalPosition {
+        self.local
+    }
+
+    pub fn scale(&self) -> Scale {
+        self.address.scale()
+    }
+
+    /// Re-express the same point in an ancestor or descendant chart.
+    pub fn at_scale(&self, target: Scale) -> Result<Self, OutsideAddressCell> {
+        let mut result = self.clone();
+        while result.scale().exponent() < target.exponent() {
+            let Some(cell) = result.address.path().last().copied() else {
+                return Err(OutsideAddressCell);
+            };
+            result.local = cell.to_parent(result.local)?;
+            result.address = result.address.parent().expect("path has a final cell");
+        }
+        while result.scale().exponent() > target.exponent() {
+            let (cell, local) = ChildCell::select(result.local)?;
+            result.address = result.address.child(cell).ok_or(OutsideAddressCell)?;
+            result.local = local;
+        }
+        Ok(result)
+    }
+
+    /// Move in this chart, carrying across child digits and root cells instead
+    /// of allowing a scale-local float to grow without bound.
+    pub fn translate(&mut self, delta: [f64; 3]) -> Result<(), AddressedPositionError> {
+        if delta.iter().any(|value| !value.is_finite()) {
+            return Err(AddressedPositionError::NonFinite);
+        }
+        let mut local = self.local.coordinates();
+        let mut root_cell = self.address.root_cell;
+        let mut path = self.address.path.clone();
+        for axis in 0..3 {
+            let moved = local[axis] + delta[axis];
+            if !moved.is_finite() {
+                return Err(AddressedPositionError::NonFinite);
+            }
+            let whole = moved.floor();
+            if whole < i64::MIN as f64 || whole >= -(i64::MIN as f64) {
+                return Err(AddressedPositionError::RootCellOverflow);
+            }
+            let mut carry = whole as i128;
+            for cell in path.iter_mut().rev() {
+                let mut digits = cell.digits();
+                let total = i128::from(digits[axis]) + carry;
+                digits[axis] = total.rem_euclid(i128::from(Scale::RADIX)) as u8;
+                carry = total.div_euclid(i128::from(Scale::RADIX));
+                *cell = ChildCell::new(digits).expect("normalized child digits");
+            }
+            let root_delta =
+                i64::try_from(carry).map_err(|_| AddressedPositionError::RootCellOverflow)?;
+            root_cell[axis] = root_cell[axis]
+                .checked_add(root_delta)
+                .ok_or(AddressedPositionError::RootCellOverflow)?;
+            local[axis] = moved - whole;
+        }
+        self.address.root_cell = root_cell;
+        self.address.path = path;
+        self.local = LocalPosition::new(local).map_err(|_| AddressedPositionError::NonFinite)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressedPositionError {
+    NonFinite,
+    RootCellOverflow,
+}
+
+impl fmt::Display for AddressedPositionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NonFinite => formatter.write_str("addressed position movement is non-finite"),
+            Self::RootCellOverflow => {
+                formatter.write_str("addressed position root cell overflowed")
+            }
+        }
+    }
+}
+
+impl std::error::Error for AddressedPositionError {}

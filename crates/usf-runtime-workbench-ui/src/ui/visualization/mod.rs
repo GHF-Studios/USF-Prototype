@@ -8,7 +8,7 @@ use crate::runtime::{
     InspectableValue, SpatialGeometrySnapshot, TrajectoryKind, TrajectorySnapshot,
 };
 use std::sync::Arc;
-use usf_core::phenomenon::PhenomenonId;
+use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 /// Workbench-selected world locations at which a computed Field is sampled.
 /// This query config belongs to the provider request, not the renderer.
@@ -190,6 +190,20 @@ pub struct SpatialGeometry {
     /// Per-view projection. It does not alter content's local coordinates or
     /// accepted simulation state.
     pub projection: GeometryViewProjection,
+    /// Immediate finer region that can replace this surface in the current
+    /// single-ancestry composite proof.
+    pub child_region: Option<ChildRegion>,
+}
+
+/// A content-authored 3D child volume expressed in its parent realization's
+/// local chart. It is independent of either mesh's vertices or tessellation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChildRegion {
+    pub realization_id: RealizationId,
+    pub center: [f64; 3],
+    pub half_extent: [f64; 3],
+    /// Source chart basis vectors expressed in the parent chart (columns).
+    pub basis: [[f64; 3]; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -273,6 +287,8 @@ pub struct WorldGridLine {
     pub opacity: f32,
     /// Scale exponent offset from the active chart in composite mode.
     pub scale_offset: i8,
+    /// Observer position in this line's own scale-local chart.
+    pub chart_anchor: [f64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq)]

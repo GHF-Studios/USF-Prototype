@@ -8,11 +8,11 @@ use crate::{
     ui::action_feedback::ActionFeedback,
     ui::canvas_navigation,
     ui::selection::SelectionState,
-    ui::viewport::{camera_basis, vertical_fov_radians, ViewMode, ViewState},
+    ui::viewport::ViewState,
     ui::visualization::{
+        Dataset,
         providers::{self, ProviderId, ProviderRegistry, ProviderRequest},
         representations::{canvas, default_world_composition},
-        Dataset,
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
@@ -441,7 +441,12 @@ fn selected_positions(
         .collect()
 }
 
-fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32) {
+fn frame_world_points(
+    view: &mut ViewState,
+    positions: &[[f64; 3]],
+    aspect: f32,
+    address: Option<usf_core::ScalePathAddress>,
+) {
     if positions.is_empty() {
         return;
     }
@@ -455,29 +460,9 @@ fn frame_world_points(view: &mut ViewState, positions: &[[f64; 3]], aspect: f32)
     }
     let target = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
     let extent = std::array::from_fn::<_, 3, _>(|axis| maximum[axis] - minimum[axis]);
-    let aspect = f64::from(aspect).max(0.1);
-    match view.mode {
-        ViewMode::Xy => view.range = (extent[1].max(extent[0] / aspect) * 0.6).max(0.1),
-        ViewMode::Xz => view.range = (extent[2].max(extent[0] / aspect) * 0.6).max(0.1),
-        ViewMode::Yz => view.range = (extent[2].max(extent[1] / aspect) * 0.6).max(0.1),
-        ViewMode::Perspective => {
-            let radius = (extent[0] * extent[0] + extent[1] * extent[1] + extent[2] * extent[2])
-                .sqrt()
-                * 0.5;
-            let vertical_half_fov = vertical_fov_radians(view) * 0.5;
-            let horizontal_half_fov = (vertical_half_fov.tan() * aspect).atan();
-            let limiting_half_fov = vertical_half_fov.min(horizontal_half_fov);
-            let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
-            let (_, _, forward) = camera_basis(view);
-            view.focus_point = target;
-            view.boom_length = distance;
-            view.position = std::array::from_fn(|axis| target[axis] - forward[axis] * distance);
-        }
-    }
-    if view.mode != ViewMode::Perspective {
-        view.position = target;
-        view.focus_point = target;
-    }
+    let radius =
+        (extent[0] * extent[0] + extent[1] * extent[1] + extent[2] * extent[2]).sqrt() * 0.5;
+    view.focus_extent_in_address(target, radius, aspect, address);
 }
 
 fn draw_details(
@@ -510,7 +495,22 @@ fn draw_details(
         });
         if frame_requested {
             if let Ok(positions) = &frame_positions {
-                frame_world_points(view, positions, view_aspect.max(0.1));
+                let address = if selected_ids.len() == 1 {
+                    snapshot
+                        .spatial_geometry
+                        .iter()
+                        .find(|geometry| {
+                            Some(geometry.phenomenon_id) == selected_ids.first().copied()
+                                && observation
+                                    .scale
+                                    .specific()
+                                    .is_none_or(|scale| geometry.scale == scale)
+                        })
+                        .and_then(|geometry| geometry.realization_address.clone())
+                } else {
+                    None
+                };
+                frame_world_points(view, positions, view_aspect.max(0.1), address);
             }
         }
         let selected = observation.selected_phenomenon;

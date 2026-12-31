@@ -25,7 +25,7 @@ pub struct PocUniverseState {
     app: App,
     // Derived meshes are requested by scale from immutable observations.
     // Cache them here so a UI redraw does not rerun fractal extraction.
-    geometry_cache: Mutex<HashMap<i8, SurfaceMesh>>,
+    geometry_cache: Mutex<HashMap<ScalePathAddress, SurfaceMesh>>,
 }
 
 /// Positions are in the selected model's local chart; navigation cannot leave
@@ -100,7 +100,7 @@ impl PocUniverseState {
                                 self.geometry_cache
                                     .lock()
                                     .expect("geometry cache lock")
-                                    .entry(model.scale.exponent())
+                                    .entry(model.address.clone())
                                     .or_insert_with(|| {
                                         phenomenon.geometry.mesh(&model.address, bounds)
                                     })
@@ -242,7 +242,6 @@ impl RuntimeAccess for PocUniverseState {
             .phenomenon
             .as_ref()
             .map(|item| &item.geometry);
-        let include_mesh = !context.is_composite();
         let models = state
             .entities
             .iter()
@@ -256,17 +255,14 @@ impl RuntimeAccess for PocUniverseState {
                     let bounds = *world
                         .get::<GeometryBounds, TableStorage>(entity)
                         .expect("realization bounds exist");
-                    let mesh = if include_mesh {
-                        let geometry = geometry.expect("realizations have authored geometry");
+                    let mesh = geometry.map_or_else(SurfaceMesh::default, |geometry| {
                         self.geometry_cache
                             .lock()
                             .expect("geometry cache lock")
-                            .entry(model.scale.exponent())
+                            .entry(model.address.clone())
                             .or_insert_with(|| geometry.mesh(&model.address, bounds))
                             .clone()
-                    } else {
-                        SurfaceMesh::default()
-                    };
+                    });
                     ModelView {
                         phenomenon: model.phenomenon,
                         realization: model.realization,

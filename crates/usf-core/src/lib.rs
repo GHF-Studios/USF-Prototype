@@ -10,7 +10,9 @@ pub mod scale;
 pub mod semantic_state;
 pub mod universe;
 
-pub use address::{ChildCell, OutsideAddressCell, ScalePathAddress};
+pub use address::{
+    AddressedPosition, AddressedPositionError, ChildCell, OutsideAddressCell, ScalePathAddress,
+};
 pub use classifier::Classifier;
 pub use definition::DefinitionInventory;
 pub use field::{Field, FieldId, FieldInstance};

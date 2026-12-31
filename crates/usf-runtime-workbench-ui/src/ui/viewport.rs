@@ -3,7 +3,10 @@ pub use crate::ui::visualization::WorldGridLine;
 use crate::ui::visualization::representations::ViewportComposition;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
-use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
+use usf_core::{
+    AddressedPosition, LocalPosition, Scale, ScalePathAddress, SemanticStateId,
+    phenomenon::PhenomenonId,
+};
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
@@ -57,6 +60,8 @@ pub struct ViewState {
     pub position: [f64; 3],
     /// World-space observation origin and start of the perspective camera boom.
     pub focus_point: [f64; 3],
+    /// Address of the scale-local chart containing `focus_point`.
+    pub focus_address: ScalePathAddress,
     /// Distance from the focus point to the camera, changed by perspective zoom.
     pub boom_length: f64,
     /// Vertical half-span for orthographic views.
@@ -81,6 +86,7 @@ impl Default for ViewState {
             target_needs_framing: false,
             position: [11.956_262, -11.956_262, 6.172_16],
             focus_point: [0.0; 3],
+            focus_address: ScalePathAddress::root(Scale::COARSEST),
             boom_length: 18.0,
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
@@ -96,14 +102,72 @@ impl ViewState {
     /// Re-express the camera in a different scale while preserving its
     /// physical pose, range, and movement rate. This is separate from moving
     /// the chart origin within one scale.
-    pub fn rebase_scale(&mut self, from: usf_core::Scale, to: usf_core::Scale) {
-        let factor = from.coordinate_factor_to(to);
-        for coordinate in self.position.iter_mut().chain(&mut self.focus_point) {
-            *coordinate *= factor;
+    pub fn rebase_scale(&mut self, from: Scale, to: Scale) -> bool {
+        let Ok(current) = AddressedPosition::new(
+            self.focus_address.clone(),
+            LocalPosition::new(self.focus_point).expect("camera focus is finite"),
+        ) else {
+            return false;
+        };
+        if current.scale() != from {
+            return false;
         }
+        let Ok(next) = current.at_scale(to) else {
+            return false;
+        };
+        let factor = from.coordinate_factor_to(to);
+        let old_focus = self.focus_point;
+        let offset = std::array::from_fn::<_, 3, _>(|axis| self.position[axis] - old_focus[axis]);
+        self.focus_point = next.local().coordinates();
+        self.position = std::array::from_fn(|axis| self.focus_point[axis] + offset[axis] * factor);
+        self.focus_address = next.address().clone();
         self.boom_length *= factor;
         self.range *= factor;
         self.movement_speed *= factor;
+        true
+    }
+
+    /// Set a focus point in the current chart while carrying its address when
+    /// the new point crosses one or more cell boundaries.
+    pub fn set_focus_local(&mut self, focus: [f64; 3]) -> bool {
+        let Ok(mut addressed) = AddressedPosition::new(
+            self.focus_address.clone(),
+            LocalPosition::new(self.focus_point).expect("camera focus is finite"),
+        ) else {
+            return false;
+        };
+        let delta = std::array::from_fn(|axis| focus[axis] - self.focus_point[axis]);
+        if addressed.translate(delta).is_err() {
+            return false;
+        }
+        let offset =
+            std::array::from_fn::<_, 3, _>(|axis| self.position[axis] - self.focus_point[axis]);
+        self.focus_point = addressed.local().coordinates();
+        self.position = std::array::from_fn(|axis| self.focus_point[axis] + offset[axis]);
+        self.focus_address = addressed.address().clone();
+        true
+    }
+
+    /// Focus a scale-local extent while adopting its authored chart address.
+    pub fn focus_extent_in_address(
+        &mut self,
+        extent: [f64; 3],
+        radius: f64,
+        aspect: f32,
+        address: Option<ScalePathAddress>,
+    ) {
+        if let Some(address) = address.filter(|address| {
+            LocalPosition::new(extent)
+                .ok()
+                .and_then(|local| AddressedPosition::new(address.clone(), local).ok())
+                .is_some()
+        }) {
+            self.focus_address = address;
+            self.focus_point = extent;
+        } else {
+            self.set_focus_local(extent);
+        }
+        self.focus_extent(extent, radius, aspect);
     }
 
     pub fn set_tracking_target(&mut self, target: Option<CameraTarget>) {
@@ -158,18 +222,25 @@ impl ViewState {
             return;
         };
         if self.target_needs_framing {
-            self.focus_extent(extent.center, extent.radius, aspect);
+            let address = target_realization(snapshot, target).and_then(|id| {
+                snapshot
+                    .spatial_geometry
+                    .iter()
+                    .find(|geometry| geometry.realization_id == Some(id))
+                    .and_then(|geometry| geometry.realization_address.clone())
+            });
+            self.focus_extent_in_address(extent.center, extent.radius, aspect, address);
             self.target_needs_framing = false;
             return;
         }
         match self.mode {
             ViewMode::Perspective => {
-                self.focus_point = extent.center;
+                self.set_focus_local(extent.center);
                 place_camera_on_boom(self);
             }
             ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-                self.position = extent.center;
-                self.focus_point = extent.center;
+                self.set_focus_local(extent.center);
+                self.position = self.focus_point;
             }
         }
     }
@@ -203,8 +274,8 @@ impl ViewState {
         }
         match self.mode {
             ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-                self.position = extent;
-                self.focus_point = extent;
+                self.set_focus_local(extent);
+                self.position = self.focus_point;
                 self.range = (radius * 1.3).max(0.1);
             }
             ViewMode::Perspective => {
@@ -214,9 +285,10 @@ impl ViewState {
                 let limiting_half_fov = half_fov.min(horizontal_half_fov);
                 let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
                 let (_, _, forward) = camera_basis(self);
-                self.focus_point = extent;
+                self.set_focus_local(extent);
                 self.boom_length = distance;
-                self.position = std::array::from_fn(|axis| extent[axis] - forward[axis] * distance);
+                self.position =
+                    std::array::from_fn(|axis| self.focus_point[axis] - forward[axis] * distance);
             }
         }
         self.remember_tracking_view();
@@ -250,6 +322,24 @@ fn target_extent(
     }
 }
 
+fn target_realization(
+    snapshot: &UniverseSnapshot,
+    target: &CameraTarget,
+) -> Option<usf_core::RealizationId> {
+    match target {
+        CameraTarget::Phenomenon(id) => snapshot
+            .phenomena
+            .iter()
+            .find(|item| item.id == *id)
+            .and_then(|item| item.realization_id),
+        CameraTarget::SemanticState(id) => snapshot
+            .semantic_states
+            .iter()
+            .find(|item| &item.id == id)
+            .and_then(|item| item.realization_id),
+    }
+}
+
 /// A bounded chunk neighborhood around the boom origin, faded and highlighted
 /// relative to the camera's physical position.
 pub fn world_grid_lines(boom_origin: [f64; 3], camera_position: [f64; 3]) -> Vec<WorldGridLine> {
@@ -260,15 +350,10 @@ pub(crate) fn composite_world_grid_lines(
     boom_origin: [f64; 3],
     camera_position: [f64; 3],
 ) -> Vec<WorldGridLine> {
-    // Composite mode overlays many scale-local grids. A smaller neighborhood
-    // preserves the same chunk spacing and boundaries without multiplying the
-    // ordinary grid's full 7×7×7 chunk walk by every ancestor scale.
-    world_grid_lines_with_radius(
-        boom_origin,
-        camera_position,
-        2,
-        Some(MIN_WORLD_GRID_CHUNK_SIZE),
-    )
+    // One chart unit is one world partition at that scale. Projecting it
+    // through the decimal ladder makes the next scale's partition exactly a
+    // tenth the size inside its parent cell.
+    world_grid_lines_with_radius(boom_origin, camera_position, 1, Some(1.0))
 }
 
 pub(crate) fn world_grid_cache_signature(
@@ -277,7 +362,7 @@ pub(crate) fn world_grid_cache_signature(
 ) -> [u64; 13] {
     let boom_origin = finite_center(boom_origin);
     let camera_position = finite_center(camera_position);
-    let chunk_size = MIN_WORLD_GRID_CHUNK_SIZE;
+    let chunk_size = 1.0;
     let quantized = |point: [f64; 3], nearest_cell: bool| {
         point.map(|coordinate| {
             let units = coordinate / chunk_size;
@@ -374,6 +459,7 @@ fn world_grid_lines_with_radius(
                 major,
                 opacity,
                 scale_offset: 0,
+                chart_anchor: boom_origin,
             }
         })
         .collect()
@@ -419,16 +505,17 @@ pub(crate) fn project_world_with_basis(
     rect: Rect,
     basis: Option<&CameraBasis>,
 ) -> Option<Pos2> {
-    project_world_in_rebased_chart(point, view, rect, [0.0; 3], 1.0, basis)
+    project_world_in_rebased_chart(point, view, rect, view.focus_point, 1.0, basis)
 }
 
-/// Project a point in a scale-local chart whose origin is `chart_origin` in
-/// the active chart and whose units have the given active-chart scale factor.
+/// Project a point from a scale-local chart around its addressed observer
+/// position. `chart_anchor` is the observer's local position in that chart;
+/// `scale_factor` converts chart displacements into active-chart units.
 pub(crate) fn project_world_in_rebased_chart(
     point: [f64; 3],
     view: &ViewState,
     rect: Rect,
-    chart_origin: [f64; 3],
+    chart_anchor: [f64; 3],
     scale_factor: f64,
     basis: Option<&CameraBasis>,
 ) -> Option<Pos2> {
@@ -438,10 +525,17 @@ pub(crate) fn project_world_in_rebased_chart(
     if !scale_factor.is_finite() || scale_factor <= 0.0 {
         return None;
     }
-    let position =
-        std::array::from_fn(|axis| (view.position[axis] - chart_origin[axis]) / scale_factor);
-    let range = view.range / scale_factor;
-    let relative = subtract(point, position);
+    if !chart_anchor.iter().all(|coordinate| coordinate.is_finite()) {
+        return None;
+    }
+    let relative = std::array::from_fn(|axis| {
+        (point[axis] - chart_anchor[axis]) * scale_factor
+            - (view.position[axis] - view.focus_point[axis])
+    });
+    if !relative.iter().all(|coordinate| coordinate.is_finite()) {
+        return None;
+    }
+    let range = view.range;
     let (screen_x, screen_y) = match view.mode {
         ViewMode::Xy => orthographic_screen(relative[0], relative[1], range, rect),
         ViewMode::Xz => orthographic_screen(relative[0], relative[2], range, rect),
@@ -550,18 +644,14 @@ pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
     if delta.iter().any(|value| value.is_finite() && *value != 0.0) {
         view.release_tracking();
     }
-    for (position, delta) in view.position.iter_mut().zip(delta) {
-        *position += delta;
-    }
-    for (focus, delta) in view.focus_point.iter_mut().zip(delta) {
-        *focus += delta;
-    }
+    let focus = std::array::from_fn(|axis| view.focus_point[axis] + delta[axis]);
+    view.set_focus_local(focus);
 }
 
 pub(crate) fn keep_focus_on_heading(view: &mut ViewState) {
     let (_, _, forward) = camera_basis(view);
-    view.focus_point =
-        std::array::from_fn(|axis| view.position[axis] + forward[axis] * view.boom_length);
+    let focus = std::array::from_fn(|axis| view.position[axis] + forward[axis] * view.boom_length);
+    view.set_focus_local(focus);
 }
 
 fn finite_center(center: [f64; 3]) -> [f64; 3] {

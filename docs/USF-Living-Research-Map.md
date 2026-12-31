@@ -7,21 +7,34 @@ select nested mode. It reports the current scale and nested state; the top
 toolbar remains the quick scale/nested-view control. The dedicated Scales page
 still has its page-level selection and scale-domain inspection.
 
-The current camera still stores a plain `f64` position/focus and multiplies
-them during scale changes. This is a shared-origin demonstration, not a
-general global-position representation. A 71-decimal-digit fixed-point value
-could represent a very wide numeric range, but it would not identify the
-camera's chart origin or define rebasing between addressed charts. Core's
-`ScalePathAddress` preserves a bounded child path but does not include root
-placement and is not yet attached to camera state. The POC's existing 90-place
-fixed-point arithmetic is local to fractal parameter reconstruction, not a
-world-position contract.
+Core now represents a scale-local position as a `ScalePathAddress` (integer
+root cell plus one radix-10 child digit per level) and bounded local
+coordinates. The viewport carries that address with its focus and rebases the
+observer when the focused scale or address cell changes. This follows the
+floating-origin principle used by large-world renderers: preserve semantic
+location in an address, but do camera-relative projection in a bounded chart.
+It is not a flattened global coordinate, and the POC's 90-place fixed-point
+fractal arithmetic remains a separate domain-specific calculation.
 
-Keep the number representation undecided until the camera's semantic position
-and chart-origin rules are explicit. The immediate architectural need is a
-bounded camera pose plus address/origin context and a precise rebase operation;
-this is distinct from mesh composition and from the later screen-space
-aperture/LOD policy.
+Composite geometry follows authored realization relations from the selected
+chart toward coarser charts as a sequence of bounded `f64` transforms instead
+of collapsing the whole ancestry into one affine translation. A child
+realization's aperture is its authored 3D volume in the immediate parent chart;
+the depth pass intersects the view ray with that box and discards parent
+fragments behind it. This avoids requiring parent/child mesh vertices to align
+across the 10× scale gap. The camera is re-expressed through `AddressedPosition`
+in that same parent chart before the aperture test. Perspective depth is
+log-normalized on the CPU before entering the shader; the projection remains
+camera-relative and uses bounded `f32` clip values.
+
+The current path is still a proof for one selected ancestry, with at most one
+child volume per parent. It does not yet solve multiple/overlapping child
+regions, arbitrary non-box apertures, screen-driven mesh LOD, or interactive
+verification of a full S+35→S−35 shape. A separate observer/chart rebase and
+cross-scale presentation transform must remain distinct: the former changes
+the numeric chart while preserving location; the latter maps a realization's
+bounded chart into the current view. Do not treat either as simulation time or
+as a new physical position.
 
 ## Current implementation boundary — deep-zoom fractal proof, 31 December 2026
 
@@ -45,22 +58,21 @@ sRGBA travels through a generic Core geometry snapshot and the existing
 workbench surface renderer. POC caches requested scale meshes so observation
 redraws do not rerun extraction.
 
-A grid-only composite projects every declared scale grid around one active
-scale-local observer. Each level uses its own rebased chart and power-of-ten
-projection size; per-level opacity follows projected chunk size, and the
-renderer discards sub-pixel and off-screen segments. This demonstration
-deliberately shows declared finer scales even when their Phenomenon Models are
-not materialized, so it does not establish residency. Zooming across the local
-boom bounds changes the active scale and applies the Core scale conversion to
-the camera pose; simulation time is unchanged. The canvas skips every provider
-except the grid. The earlier 336 ms debug measurement was a cold mesh-composite
-observation, not a steady frame measurement.
+A composite view projects nested grids and authored geometry around one
+addressed observer. Each scale-local model retains its own chart and is mapped
+through the relation path into the selected chart for presentation; crossing
+the local boom bounds changes the active scale and rebases the camera without
+changing simulation time. The 3D aperture path uses the relation's volume,
+not a 2D screen rectangle or a search for matching vertices. This is not yet a
+general chunk loader or arbitrary multi-branch compositor. The earlier 336 ms
+debug measurement was a cold mesh-composite observation, not a steady frame
+measurement.
 
-This proves one selected nested path at source/runtime level, not full spatial
-coverage, branching residency, aperture composition, adaptive screen-space LOD,
-or a production deep-zoom renderer. The workbench still needs interactive
-visual review. The current checklist and remaining acceptance gaps are in
-[`usf-todo.md`](usf-todo.md), with design history in
+This provides source/runtime machinery for one nested path, not proof of full
+spatial coverage, branching residency, arbitrary aperture composition,
+adaptive screen-space LOD, or a production deep-zoom renderer. The workbench
+still needs interactive visual review. The current checklist and remaining
+acceptance gaps are in [`usf-todo.md`](usf-todo.md), with design history in
 [architecture decisions](USF-Architecture-Decisions.md).
 
 The authored/content boundary stays concrete: `POC.universe.rs`,

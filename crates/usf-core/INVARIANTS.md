@@ -99,11 +99,19 @@ has no serialization dependency.
   its upper bound. Deep descent operates on bounded local coordinates, not a
   repeatedly enlarged absolute `f64`; this does not recover precision absent
   from the source input.
-- `ScalePathAddress` is a root scale and ordered child-cell path. Each child
+- `ScalePathAddress` is a root scale, integer root-chart cell, and ordered
+  child-cell path. Each child
   consumes exactly one finer scale; the longest path is 70 edges and cannot
   descend past S−35. Parent removes one edge without changing root placement.
-  Engine code supplies the root's identity/origin; a path alone is not globally
-  unique and does not identify a Phenomenon or an ECS entity.
+  Engine code supplies the root chart's identity; the integer root cell plus
+  path locates a region within that chart but does not identify a Phenomenon or
+  an ECS entity.
+- `AddressedPosition` pairs that address with a bounded `[0, 1)` local
+  remainder. Re-expression across a scale selects or removes the corresponding
+  child digit; translation carries across child digits and then root cells.
+  The local remainder stays bounded while the address records which nested
+  region contains it. This is spatial addressing only; it does not prescribe
+  residency, topology, or camera presentation.
 - Address-cell extent is a coordinate partition, not a model's physical extent.
   A physical cube may span many cells or only part of one; authored placement
   and extent remain separate from this path. No tree enumeration, materializer,

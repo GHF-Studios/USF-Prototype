@@ -8,6 +8,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+use usf_core::{AddressedPosition, LocalPosition, Scale, ScalePathAddress};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderId {
@@ -257,6 +258,36 @@ impl ProviderRegistry {
             camera_position,
             state,
             Some(&self.composite_grid_cache),
+            None,
+        )
+    }
+
+    fn provide_in_addressed_view(
+        &self,
+        snapshot: &UniverseSnapshot,
+        context: &ObservationContext,
+        request: &ProviderRequest,
+        camera_position: [f64; 3],
+        state: &dyn RuntimeAccess,
+        focus_address: &ScalePathAddress,
+    ) -> Result<VisualizationData, String> {
+        if let ProviderRequest::Custom { .. } = request {
+            return self.provide_with_camera(
+                snapshot,
+                context,
+                request,
+                Some(camera_position),
+                Some(state),
+            );
+        }
+        provide_with_camera(
+            snapshot,
+            context,
+            request,
+            Some(camera_position),
+            Some(state),
+            Some(&self.composite_grid_cache),
+            Some(focus_address),
         )
     }
 
@@ -1109,7 +1140,7 @@ pub fn provide(
     context: &ObservationContext,
     request: &ProviderRequest,
 ) -> Result<VisualizationData, String> {
-    provide_with_camera(snapshot, context, request, None, None, None)
+    provide_with_camera(snapshot, context, request, None, None, None, None)
 }
 
 pub fn provide_for_view(
@@ -1119,13 +1150,15 @@ pub fn provide_for_view(
     request: &ProviderRequest,
     camera_position: [f64; 3],
     state: &dyn RuntimeAccess,
+    focus_address: &ScalePathAddress,
 ) -> Result<VisualizationData, String> {
-    registry.provide_with_camera(
+    registry.provide_in_addressed_view(
         snapshot,
         context,
         request,
-        Some(camera_position),
-        Some(state),
+        camera_position,
+        state,
+        focus_address,
     )
 }
 
@@ -1136,6 +1169,7 @@ fn provide_with_camera(
     camera_position: Option<[f64; 3]>,
     state: Option<&dyn RuntimeAccess>,
     composite_grid_cache: Option<&std::sync::Mutex<Option<(u64, Arc<[WorldGridLine]>)>>>,
+    focus_address: Option<&ScalePathAddress>,
 ) -> Result<VisualizationData, String> {
     let mut label = request.label();
     let mut description = String::new();
@@ -1156,7 +1190,33 @@ fn provide_with_camera(
                     .specific()
                     .or(snapshot.selected_scale.as_deref())
                     .unwrap_or("0");
-                let key = composite_grid_cache_key(snapshot, anchor_scale, boom_origin, camera);
+                let anchor_exponent = anchor_scale
+                    .parse::<i8>()
+                    .ok()
+                    .and_then(Scale::new)
+                    .unwrap_or(Scale::ZERO);
+                let focus_address = focus_address
+                    .cloned()
+                    .unwrap_or_else(|| ScalePathAddress::root(Scale::COARSEST));
+                let observer = LocalPosition::new(boom_origin)
+                    .ok()
+                    .and_then(|local| AddressedPosition::new(focus_address.clone(), local).ok())
+                    .and_then(|position| position.at_scale(anchor_exponent).ok())
+                    .or_else(|| {
+                        let local = LocalPosition::new([0.5; 3]).ok()?;
+                        AddressedPosition::root(Scale::COARSEST, [0; 3], local)
+                            .ok()?
+                            .at_scale(anchor_exponent)
+                            .ok()
+                    })
+                    .expect("fixed scale ladder always has a coarse-root observer address");
+                let key = composite_grid_cache_key(
+                    snapshot,
+                    anchor_scale,
+                    boom_origin,
+                    camera,
+                    observer.address(),
+                );
                 let lines = if let Some(cache) = composite_grid_cache {
                     let mut cache = cache.lock().expect("composite grid cache lock");
                     if let Some((cached_key, lines)) = cache.as_ref() {
@@ -1168,6 +1228,7 @@ fn provide_with_camera(
                                 anchor_scale,
                                 boom_origin,
                                 camera,
+                                &observer,
                             ));
                             *cache = Some((key, Arc::clone(&lines)));
                             lines
@@ -1178,6 +1239,7 @@ fn provide_with_camera(
                             anchor_scale,
                             boom_origin,
                             camera,
+                            &observer,
                         ));
                         *cache = Some((key, Arc::clone(&lines)));
                         lines
@@ -1188,6 +1250,7 @@ fn provide_with_camera(
                         anchor_scale,
                         boom_origin,
                         camera,
+                        &observer,
                     ))
                 };
                 Dataset::CoordinateFrame(lines)
@@ -1433,9 +1496,30 @@ fn provide_with_camera(
                             .specific()
                             .is_none_or(|scale| mesh.scale == scale)
                 })
-                .map(|geometry_snapshot| SpatialGeometry {
-                    projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),
-                    snapshot: geometry_snapshot,
+                .map(|geometry_snapshot| {
+                    let child_region = if all_scales {
+                        geometry_snapshot.realization_id.and_then(|parent| {
+                            snapshot
+                                .realization_relations
+                                .iter()
+                                .find(|relation| relation.target == parent)
+                                .and_then(|relation| {
+                                    Some(crate::ui::visualization::ChildRegion {
+                                        realization_id: relation.source,
+                                        center: relation.source_region_center?,
+                                        half_extent: relation.source_region_half_extent?,
+                                        basis: relation.source_basis_in_target?,
+                                    })
+                                })
+                        })
+                    } else {
+                        None
+                    };
+                    SpatialGeometry {
+                        projection: geometry_projection(snapshot, &geometry_snapshot, all_scales),
+                        snapshot: geometry_snapshot,
+                        child_region,
+                    }
                 })
                 .collect::<Vec<_>>();
             geometry.sort_by_key(|item| item.projection.draw_order);
@@ -1468,6 +1552,7 @@ fn build_composite_grid(
     anchor_scale: &str,
     boom_origin: [f64; 3],
     camera: [f64; 3],
+    observer: &AddressedPosition,
 ) -> Vec<WorldGridLine> {
     let Some(anchor) = anchor_scale
         .parse::<i8>()
@@ -1477,10 +1562,6 @@ fn build_composite_grid(
         return crate::ui::viewport::world_grid_lines(boom_origin, camera);
     };
 
-    // This is a grid demonstration, not residency evidence. Give every
-    // declared scale its own bounded chart centered on the current observer;
-    // the renderer projects each chart at its actual 10^offset size. This
-    // intentionally includes finer scales with no materialized model.
     snapshot
         .scales
         .iter()
@@ -1488,15 +1569,27 @@ fn build_composite_grid(
         .filter(|exponent| (-35..=35).contains(exponent))
         .flat_map(|exponent| {
             let offset = i32::from(exponent) - i32::from(anchor);
-            let factor = 10.0_f64.powi(offset);
-            let local_camera =
-                std::array::from_fn(|axis| (camera[axis] - boom_origin[axis]) / factor);
-            crate::ui::viewport::composite_world_grid_lines([0.0; 3], local_camera)
+            let Some(scale) = Scale::new(exponent) else {
+                return Vec::new();
+            };
+            let Ok(chart_observer) = observer.at_scale(scale) else {
+                return Vec::new();
+            };
+            let focus = chart_observer.local().coordinates();
+            let camera_factor = Scale::new(anchor)
+                .expect("validated active scale")
+                .coordinate_factor_to(scale);
+            let local_camera = std::array::from_fn(|axis| {
+                focus[axis] + (camera[axis] - boom_origin[axis]) * camera_factor
+            });
+            crate::ui::viewport::composite_world_grid_lines(focus, local_camera)
                 .into_iter()
                 .map(move |mut line| {
                     line.scale_offset = offset as i8;
+                    line.chart_anchor = focus;
                     line
                 })
+                .collect::<Vec<_>>()
         })
         .collect()
 }
@@ -1506,9 +1599,11 @@ fn composite_grid_cache_key(
     anchor_scale: &str,
     boom_origin: [f64; 3],
     camera: [f64; 3],
+    address: &ScalePathAddress,
 ) -> u64 {
     let mut key = DefaultHasher::new();
     anchor_scale.hash(&mut key);
+    address.hash(&mut key);
     crate::ui::viewport::world_grid_cache_signature(boom_origin, camera).hash(&mut key);
     snapshot.scales.len().hash(&mut key);
     for scale in &snapshot.scales {

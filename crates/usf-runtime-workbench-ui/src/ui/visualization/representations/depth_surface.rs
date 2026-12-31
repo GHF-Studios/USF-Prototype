@@ -5,6 +5,36 @@ use egui::{Color32, Painter, Rect, Shape};
 use glow::HasContext as _;
 use std::sync::{Arc, Mutex};
 
+const CLIP_DEPTH_SCALE: f64 = 1.0e35;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ApertureVolume {
+    pub(super) center: [f64; 3],
+    pub(super) world_to_local: [[f64; 3]; 3],
+    pub(super) camera: [f64; 3],
+    pub(super) forward: [f64; 3],
+}
+
+impl ApertureVolume {
+    fn point(self, point: [f64; 3]) -> [f32; 3] {
+        std::array::from_fn(|row| {
+            (0..3)
+                .map(|column| {
+                    self.world_to_local[row][column] * (point[column] - self.center[column])
+                })
+                .sum::<f64>() as f32
+        })
+    }
+
+    fn vector(self, vector: [f64; 3]) -> [f32; 3] {
+        std::array::from_fn(|row| {
+            (0..3)
+                .map(|column| self.world_to_local[row][column] * vector[column])
+                .sum::<f64>() as f32
+        })
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SurfaceBatch {
     triangles: Vec<SurfaceTriangle>,
@@ -14,14 +44,19 @@ pub(crate) struct SurfaceBatch {
 
 pub(super) struct SurfaceTriangle {
     pub points: [[f64; 3]; 3],
+    pub chart_points: [[f64; 3]; 3],
     pub colors: [Color32; 3],
+    pub aperture: Option<ApertureVolume>,
 }
 
 pub(super) struct SurfaceEdge {
     pub start: [f64; 3],
     pub end: [f64; 3],
+    pub chart_start: [f64; 3],
+    pub chart_end: [f64; 3],
     pub color: Color32,
     pub width: f32,
+    pub aperture: Option<ApertureVolume>,
 }
 
 pub(super) struct SurfaceLabel {
@@ -30,16 +65,39 @@ pub(super) struct SurfaceLabel {
 }
 
 impl SurfaceBatch {
-    pub fn triangle(&mut self, points: [[f64; 3]; 3], colors: [Color32; 3]) {
-        self.triangles.push(SurfaceTriangle { points, colors });
+    pub(super) fn triangle(
+        &mut self,
+        points: [[f64; 3]; 3],
+        chart_points: [[f64; 3]; 3],
+        colors: [Color32; 3],
+        aperture: Option<ApertureVolume>,
+    ) {
+        self.triangles.push(SurfaceTriangle {
+            points,
+            chart_points,
+            colors,
+            aperture,
+        });
     }
 
-    pub fn edge(&mut self, start: [f64; 3], end: [f64; 3], color: Color32, width: f32) {
+    pub(super) fn edge(
+        &mut self,
+        start: [f64; 3],
+        end: [f64; 3],
+        chart_start: [f64; 3],
+        chart_end: [f64; 3],
+        color: Color32,
+        width: f32,
+        aperture: Option<ApertureVolume>,
+    ) {
         self.edges.push(SurfaceEdge {
             start,
             end,
+            chart_start,
+            chart_end,
             color,
             width,
+            aperture,
         });
     }
 
@@ -57,6 +115,10 @@ struct Vertex {
     clip: [f32; 4],
     color: [f32; 4],
     depth: f32,
+    aperture_position: [f32; 3],
+    aperture_camera: [f32; 3],
+    aperture_forward: [f32; 3],
+    aperture_enabled: f32,
 }
 
 /// Adds all collected surface triangles and feature edges as one GPU callback.
@@ -74,23 +136,7 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
         .map(|point| view_depth(point, view))
         .filter(|depth| depth.is_finite() && (!perspective || *depth > 0.0))
         .collect::<Vec<_>>();
-    let closest = depths
-        .iter()
-        .copied()
-        .filter(|depth| *depth > 0.0)
-        .fold(f64::INFINITY, f64::min);
-    let near = if closest.is_finite() {
-        (closest * 0.5).max(1.0e-3)
-    } else {
-        0.1
-    };
-    let far = depths
-        .iter()
-        .copied()
-        .fold(near + 1.0, f64::max)
-        .mul_add(1.01, 0.0)
-        .max(near + 1.0);
-    let max_depth = far.max(1.0);
+    let max_depth = depths.iter().copied().fold(1.0_f64, f64::max).max(1.0);
     let ortho_min = depths.iter().copied().fold(f64::INFINITY, f64::min);
     let ortho_max = depths.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let ortho_span = (ortho_max - ortho_min).max(f64::EPSILON);
@@ -98,16 +144,28 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
     let mut vertices = Vec::with_capacity(batch.triangles.len() * 3 + batch.edges.len() * 2);
     for triangle in &batch.triangles {
         let mut triangle_vertices = Vec::with_capacity(3);
-        for (point, color) in triangle.points.into_iter().zip(triangle.colors) {
-            if let Some(clip) = world_to_clip(point, view, rect, near, far) {
+        for (vertex_index, (point, color)) in
+            triangle.points.into_iter().zip(triangle.colors).enumerate()
+        {
+            if let Some(clip) = world_to_clip(point, view, rect) {
                 triangle_vertices.push(Vertex {
                     clip,
                     color: rgba(color),
                     depth: if perspective {
-                        view_depth(point, view).max(0.0) as f32
+                        normalized_log_depth(view_depth(point, view), max_depth)
                     } else {
                         ((ortho_max - view_depth(point, view)) / ortho_span) as f32
                     },
+                    aperture_position: triangle.aperture.map_or([0.0; 3], |aperture| {
+                        aperture.point(triangle.chart_points[vertex_index])
+                    }),
+                    aperture_camera: triangle
+                        .aperture
+                        .map_or([0.0; 3], |aperture| aperture.point(aperture.camera)),
+                    aperture_forward: triangle
+                        .aperture
+                        .map_or([0.0; 3], |aperture| aperture.vector(aperture.forward)),
+                    aperture_enabled: f32::from(triangle.aperture.is_some()),
                 });
             }
         }
@@ -119,15 +177,15 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
     let mut ordinary_lines = Vec::new();
     let mut selected_lines = Vec::new();
     for edge in &batch.edges {
-        let Some(start) = world_to_clip(edge.start, view, rect, near, far) else {
+        let Some(start) = world_to_clip(edge.start, view, rect) else {
             continue;
         };
-        let Some(end) = world_to_clip(edge.end, view, rect, near, far) else {
+        let Some(end) = world_to_clip(edge.end, view, rect) else {
             continue;
         };
         let edge_depth = |point| {
             if perspective {
-                view_depth(point, view).max(0.0) as f32
+                normalized_log_depth(view_depth(point, view), max_depth)
             } else {
                 ((ortho_max - view_depth(point, view)) / ortho_span) as f32
             }
@@ -141,11 +199,31 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
             clip: start,
             color: rgba(edge.color),
             depth: edge_depth(edge.start),
+            aperture_position: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.point(edge.chart_start)),
+            aperture_camera: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.point(aperture.camera)),
+            aperture_forward: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.vector(aperture.forward)),
+            aperture_enabled: f32::from(edge.aperture.is_some()),
         });
         line.push(Vertex {
             clip: end,
             color: rgba(edge.color),
             depth: edge_depth(edge.end),
+            aperture_position: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.point(edge.chart_end)),
+            aperture_camera: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.point(aperture.camera)),
+            aperture_forward: edge
+                .aperture
+                .map_or([0.0; 3], |aperture| aperture.vector(aperture.forward)),
+            aperture_enabled: f32::from(edge.aperture.is_some()),
         });
     }
     let line_vertex_start = triangle_vertex_count as i32;
@@ -154,11 +232,15 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
     let selected_line_count = selected_lines.len() as i32;
     vertices.extend(ordinary_lines);
     vertices.extend(selected_lines);
-    let mut packed = Vec::<f32>::with_capacity(vertices.len() * 9);
+    let mut packed = Vec::<f32>::with_capacity(vertices.len() * 19);
     for vertex in vertices {
         packed.extend_from_slice(&vertex.clip);
         packed.extend_from_slice(&vertex.color);
         packed.push(vertex.depth);
+        packed.extend_from_slice(&vertex.aperture_position);
+        packed.extend_from_slice(&vertex.aperture_camera);
+        packed.extend_from_slice(&vertex.aperture_forward);
+        packed.push(vertex.aperture_enabled);
     }
 
     if triangle_vertex_count > 0 || line_vertex_count > 0 || selected_line_count > 0 {
@@ -175,7 +257,6 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
                     selected_line_start,
                     selected_line_count,
                     perspective,
-                    max_depth as f32,
                 );
             }
         });
@@ -215,6 +296,12 @@ fn rgba(color: Color32) -> [f32; 4] {
     [red, green, blue, alpha]
 }
 
+fn normalized_log_depth(depth: f64, farthest_depth: f64) -> f32 {
+    let depth = depth.max(0.0);
+    let farthest_depth = farthest_depth.max(1.0);
+    ((1.0 + depth).log2() / (1.0 + farthest_depth).log2()).clamp(0.0, 1.0) as f32
+}
+
 fn view_depth(point: [f64; 3], view: &ViewState) -> f64 {
     match view.mode {
         ViewMode::Perspective => {
@@ -229,13 +316,7 @@ fn view_depth(point: [f64; 3], view: &ViewState) -> f64 {
     }
 }
 
-fn world_to_clip(
-    point: [f64; 3],
-    view: &ViewState,
-    rect: Rect,
-    near: f64,
-    far: f64,
-) -> Option<[f32; 4]> {
+fn world_to_clip(point: [f64; 3], view: &ViewState, rect: Rect) -> Option<[f32; 4]> {
     if !point.iter().all(|coordinate| coordinate.is_finite())
         || rect.width() <= 0.0
         || rect.height() <= 0.0
@@ -254,16 +335,23 @@ fn world_to_clip(
             let depth = dot(forward);
             let tangent = (viewport::vertical_fov_radians(view) * 0.5).tan();
             let aspect = rect.width() as f64 / rect.height() as f64;
-            if !depth.is_finite() || !tangent.is_finite() || tangent <= 0.0 || aspect <= 0.0 {
+            if !depth.is_finite()
+                || depth <= 0.0
+                || !tangent.is_finite()
+                || tangent <= 0.0
+                || aspect <= 0.0
+            {
                 return None;
             }
-            let z_scale = (far + near) / (far - near);
-            let z_offset = (2.0 * far * near) / (far - near);
+            let clip_depth = depth / CLIP_DEPTH_SCALE;
+            if !clip_depth.is_finite() || clip_depth <= 0.0 {
+                return None;
+            }
             Some([
-                (dot(right) / (tangent * aspect)) as f32,
-                (dot(up) / tangent) as f32,
-                (depth * z_scale - z_offset) as f32,
-                depth as f32,
+                (dot(right) / (tangent * aspect * CLIP_DEPTH_SCALE)) as f32,
+                (dot(up) / (tangent * CLIP_DEPTH_SCALE)) as f32,
+                0.0,
+                clip_depth as f32,
             ])
         }
         mode => {
@@ -315,7 +403,6 @@ impl GlRenderer {
         selected_line_start: i32,
         selected_line_count: i32,
         perspective: bool,
-        max_depth: f32,
     ) {
         if self.objects.is_none() {
             self.objects = create_objects(gl.clone()).ok();
@@ -361,14 +448,6 @@ impl GlRenderer {
                 objects
                     .gl
                     .uniform_1_i32(Some(&location), i32::from(perspective));
-            }
-            if let Some(location) = objects
-                .gl
-                .get_uniform_location(objects.program, "u_log_far")
-            {
-                objects
-                    .gl
-                    .uniform_1_f32(Some(&location), (1.0 + max_depth.max(1.0)).log2());
             }
             if triangle_count > 0 {
                 objects.gl.disable(glow::BLEND);
@@ -421,20 +500,52 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         in vec4 a_clip;\n\
         in vec4 a_color;\n\
         in float a_depth;\n\
+        in vec3 a_aperture_position;\n\
+        in vec3 a_aperture_camera;\n\
+        in vec3 a_aperture_forward;\n\
+        in float a_aperture_enabled;\n\
         uniform int u_perspective;\n\
         out vec4 v_color;\n\
         out float v_depth;\n\
-        void main() { gl_Position = a_clip; v_color = a_color; v_depth = a_depth; }";
+        out vec3 v_aperture_position;\n\
+        flat out vec3 v_aperture_camera;\n\
+        flat out vec3 v_aperture_forward;\n\
+        flat out float v_aperture_enabled;\n\
+        void main() { gl_Position = a_clip; v_color = a_color; v_depth = a_depth; v_aperture_position = a_aperture_position; v_aperture_camera = a_aperture_camera; v_aperture_forward = a_aperture_forward; v_aperture_enabled = a_aperture_enabled; }";
     const FRAGMENT_SHADER: &str = "#version 150\n\
         in vec4 v_color;\n\
         in float v_depth;\n\
+        in vec3 v_aperture_position;\n\
+        flat in vec3 v_aperture_camera;\n\
+        flat in vec3 v_aperture_forward;\n\
+        flat in float v_aperture_enabled;\n\
         uniform int u_perspective;\n\
-        uniform float u_log_far;\n\
         out vec4 out_color;\n\
+        bool aperture_behind_fragment(vec3 origin, vec3 direction, float fragment_t) {\n\
+            float near_t = -1.0e30;\n\
+            float far_t = 1.0e30;\n\
+            for (int axis = 0; axis < 3; ++axis) {\n\
+                if (abs(direction[axis]) < 1.0e-8) {\n\
+                    if (origin[axis] < -1.0 || origin[axis] > 1.0) return false;\n\
+                } else {\n\
+                    float a = (-1.0 - origin[axis]) / direction[axis];\n\
+                    float b = (1.0 - origin[axis]) / direction[axis];\n\
+                    near_t = max(near_t, min(a, b));\n\
+                    far_t = min(far_t, max(a, b));\n\
+                }\n\
+            }\n\
+            return far_t >= max(near_t, 0.0) && far_t > fragment_t + 1.0e-5;\n\
+        }\n\
         void main() {\n\
+            if (v_aperture_enabled > 0.5) {\n\
+                vec3 ray_origin = u_perspective != 0 ? v_aperture_camera : v_aperture_position;\n\
+                vec3 ray_direction = u_perspective != 0 ? v_aperture_position - v_aperture_camera : v_aperture_forward;\n\
+                float fragment_t = u_perspective != 0 ? 1.0 : 0.0;\n\
+                if (aperture_behind_fragment(ray_origin, ray_direction, fragment_t)) discard;\n\
+            }\n\
             out_color = v_color;\n\
             if (u_perspective != 0) {\n\
-                gl_FragDepth = clamp(log2(1.0 + max(v_depth, 0.0)) / max(u_log_far, 1.0e-6), 0.0, 1.0);\n\
+                gl_FragDepth = clamp(v_depth, 0.0, 1.0);\n\
             } else {\n\
                 gl_FragDepth = clamp(v_depth, 0.0, 1.0);\n\
             }\n\
@@ -448,6 +559,10 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         gl.bind_attrib_location(program, 0, "a_clip");
         gl.bind_attrib_location(program, 1, "a_color");
         gl.bind_attrib_location(program, 2, "a_depth");
+        gl.bind_attrib_location(program, 3, "a_aperture_position");
+        gl.bind_attrib_location(program, 4, "a_aperture_camera");
+        gl.bind_attrib_location(program, 5, "a_aperture_forward");
+        gl.bind_attrib_location(program, 6, "a_aperture_enabled");
         gl.link_program(program);
         gl.delete_shader(vertex);
         gl.delete_shader(fragment);
@@ -462,13 +577,21 @@ fn create_objects(gl: Arc<glow::Context>) -> Result<GlObjects, String> {
         let buffer = gl.create_buffer().map_err(|error| error.to_string())?;
         gl.bind_vertex_array(Some(vertex_array));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
-        let stride = 9 * std::mem::size_of::<f32>() as i32;
+        let stride = 19 * std::mem::size_of::<f32>() as i32;
         gl.enable_vertex_attrib_array(0);
         gl.vertex_attrib_pointer_f32(0, 4, glow::FLOAT, false, stride, 0);
         gl.enable_vertex_attrib_array(1);
         gl.vertex_attrib_pointer_f32(1, 4, glow::FLOAT, false, stride, 4 * 4);
         gl.enable_vertex_attrib_array(2);
         gl.vertex_attrib_pointer_f32(2, 1, glow::FLOAT, false, stride, 8 * 4);
+        gl.enable_vertex_attrib_array(3);
+        gl.vertex_attrib_pointer_f32(3, 3, glow::FLOAT, false, stride, 9 * 4);
+        gl.enable_vertex_attrib_array(4);
+        gl.vertex_attrib_pointer_f32(4, 3, glow::FLOAT, false, stride, 12 * 4);
+        gl.enable_vertex_attrib_array(5);
+        gl.vertex_attrib_pointer_f32(5, 3, glow::FLOAT, false, stride, 15 * 4);
+        gl.enable_vertex_attrib_array(6);
+        gl.vertex_attrib_pointer_f32(6, 1, glow::FLOAT, false, stride, 18 * 4);
         gl.bind_vertex_array(None);
         Ok(GlObjects {
             gl,

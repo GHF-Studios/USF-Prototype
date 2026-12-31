@@ -15,8 +15,40 @@ use crate::{
 };
 use eframe::egui;
 use std::time::{Duration, Instant};
+use usf_core::{AddressedPosition, LocalPosition, Scale};
 
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
+
+fn focus_view_on_snapshot(view: &mut ViewState, snapshot: &UniverseSnapshot, aspect: f32) {
+    let active_scale = snapshot
+        .selected_scale
+        .as_deref()
+        .and_then(|label| label.parse::<i8>().ok())
+        .and_then(Scale::new);
+    if let Some(scale) = active_scale {
+        if let Ok(local) = LocalPosition::new(view.focus_point) {
+            if let Ok(position) = AddressedPosition::root(Scale::COARSEST, [0; 3], local) {
+                if let Ok(position) = position.at_scale(scale) {
+                    view.focus_address = position.address().clone();
+                }
+            }
+        }
+    }
+    let Some(extent) = snapshot.spatial_extent else {
+        return;
+    };
+    let address = snapshot
+        .selected_scale
+        .as_deref()
+        .and_then(|scale| {
+            snapshot
+                .spatial_geometry
+                .iter()
+                .find(|item| item.scale == scale)
+        })
+        .and_then(|geometry| geometry.realization_address.clone());
+    view.focus_extent_in_address(extent.center, extent.radius, aspect, address);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -113,9 +145,7 @@ impl WorkbenchApp {
                 &initial_snapshot,
                 &provider_registry,
             );
-        if let Some(extent) = initial_snapshot.spatial_extent {
-            viewport.focus_extent(extent.center, extent.radius, 16.0 / 9.0);
-        }
+        focus_view_on_snapshot(&mut viewport, &initial_snapshot, 16.0 / 9.0);
         session.context_mut().location = viewport.observation_origin().to_vec();
         Self {
             inventory,
@@ -331,10 +361,7 @@ impl WorkbenchApp {
                     &snapshot,
                     &self.provider_registry,
                 );
-            if let Some(extent) = snapshot.spatial_extent {
-                self.viewport
-                    .focus_extent(extent.center, extent.radius, 16.0 / 9.0);
-            }
+            focus_view_on_snapshot(&mut self.viewport, &snapshot, 16.0 / 9.0);
             self.session.context_mut().location = self.viewport.observation_origin().to_vec();
             self.selections = std::array::from_fn(|_| SelectionState::default());
             context.request_repaint();

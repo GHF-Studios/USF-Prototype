@@ -1,9 +1,9 @@
 //! Shared world canvas: resolve typed provider data, validate, then dispatch by method descriptor.
-use super::{depth_surface, draw_single, InteractivePoint};
+use super::{InteractivePoint, depth_surface, draw_single};
 use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::{
     ui::viewport::ViewState,
-    ui::visualization::providers::{provide_for_view, ProviderRegistry},
+    ui::visualization::providers::{ProviderRegistry, provide_for_view},
 };
 use eframe::egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
@@ -56,13 +56,14 @@ pub fn draw_composition_with_selection(
         if !layer.visible {
             continue;
         }
-        // Composite is deliberately a scale-grid inspection mode for now.
-        // Mesh and field providers return only after being requested, so skip
-        // them here rather than paying to build data that will not be drawn.
+        // Composite mode composes the nested world grid and authored surfaces.
+        // Field overlays still use one scale-local sampling contract and are
+        // held back until their own cross-scale mapping is authored.
         if observation.is_composite()
             && !matches!(
                 layer.source,
                 super::super::providers::ProviderRequest::CoordinateFrame
+                    | super::super::providers::ProviderRequest::SpatialGeometry
             )
         {
             continue;
@@ -74,6 +75,7 @@ pub fn draw_composition_with_selection(
             &layer.source,
             view.position,
             state,
+            &view.focus_address,
         )
         .and_then(|data| {
             layer.validate(&data)?;

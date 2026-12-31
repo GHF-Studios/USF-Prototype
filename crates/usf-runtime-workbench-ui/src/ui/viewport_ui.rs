@@ -314,7 +314,9 @@ fn rebase_scale_after_zoom(
         return;
     };
 
-    view.rebase_scale(current_scale, next_scale);
+    if !view.rebase_scale(current_scale, next_scale) {
+        return;
+    }
     let selection = ScaleSelection::Specific(next_label);
     view.observed_scale.clone_from(&selection);
     observation.scale = selection;

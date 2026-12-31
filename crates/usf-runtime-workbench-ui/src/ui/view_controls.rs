@@ -2,7 +2,7 @@
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::selection::SelectionState;
 use crate::ui::viewport::{
-    keep_focus_on_heading, place_camera_on_boom, CameraTarget, ViewMode, ViewState,
+    CameraTarget, ViewMode, ViewState, keep_focus_on_heading, place_camera_on_boom,
 };
 use eframe::egui;
 
@@ -70,6 +70,7 @@ pub fn draw_camera_menu(
         ui.set_min_width(420.0);
         let initial_position = view.position;
         let initial_focus = view.focus_point;
+        let mut edited_focus = initial_focus;
         let initial_boom = view.boom_length;
         let initial_orientation = [view.yaw, view.pitch];
         let previous_enabled = view.tracking_enabled;
@@ -107,12 +108,10 @@ pub fn draw_camera_menu(
                 ui.label("Target");
                 for (index, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
                     ui.add(
-                        crate::ui::numeric_field::WrappedDragValue::new(
-                            &mut view.focus_point[index],
-                        )
-                        .prefix(format!("{axis} "))
-                        .speed(0.05)
-                        .max_decimals(5),
+                        crate::ui::numeric_field::WrappedDragValue::new(&mut edited_focus[index])
+                            .prefix(format!("{axis} "))
+                            .speed(0.05)
+                            .max_decimals(5),
                     );
                 }
             });
@@ -148,11 +147,14 @@ pub fn draw_camera_menu(
             });
         }
         let position_changed = view.position != initial_position;
-        let focus_changed = view.focus_point != initial_focus;
+        let focus_changed = edited_focus != initial_focus;
         let boom_or_orientation_changed =
             view.boom_length != initial_boom || [view.yaw, view.pitch] != initial_orientation;
         if focus_changed || position_changed {
             view.release_tracking();
+        }
+        if focus_changed {
+            view.set_focus_local(edited_focus);
         }
         if view.mode == ViewMode::Perspective
             && (focus_changed || position_changed || boom_or_orientation_changed)
@@ -160,9 +162,8 @@ pub fn draw_camera_menu(
             if position_changed && !focus_changed {
                 let delta: [f64; 3] =
                     std::array::from_fn(|axis| view.position[axis] - initial_position[axis]);
-                for (coordinate, delta) in view.focus_point.iter_mut().zip(delta) {
-                    *coordinate += delta;
-                }
+                let focus = std::array::from_fn(|axis| view.focus_point[axis] + delta[axis]);
+                view.set_focus_local(focus);
             } else {
                 place_camera_on_boom(view);
             }
@@ -170,9 +171,8 @@ pub fn draw_camera_menu(
             view.release_tracking();
             let delta: [f64; 3] =
                 std::array::from_fn(|axis| view.position[axis] - initial_position[axis]);
-            for (coordinate, delta) in view.focus_point.iter_mut().zip(delta) {
-                *coordinate += delta;
-            }
+            let focus = std::array::from_fn(|axis| view.focus_point[axis] + delta[axis]);
+            view.set_focus_local(focus);
         }
     });
     if track_selected {

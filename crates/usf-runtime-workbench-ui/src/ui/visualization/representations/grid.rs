@@ -184,7 +184,6 @@ fn draw_composite_grid(
         by_scale.entry(line.scale_offset).or_default().push(line);
     }
     let mut seen = HashSet::with_capacity(lines.len());
-    let chart_origin = view.observation_origin();
     for (offset, level_lines) in by_scale {
         let factor = 10.0_f64.powi(i32::from(offset));
         let scale_opacity = projected_scale_opacity(view, rect, factor, offset);
@@ -201,7 +200,7 @@ fn draw_composite_grid(
                     line.start,
                     view,
                     rect,
-                    chart_origin,
+                    line.chart_anchor,
                     factor,
                     basis.as_ref(),
                 ),
@@ -209,7 +208,7 @@ fn draw_composite_grid(
                     line.end,
                     view,
                     rect,
-                    chart_origin,
+                    line.chart_anchor,
                     factor,
                     basis.as_ref(),
                 ),
