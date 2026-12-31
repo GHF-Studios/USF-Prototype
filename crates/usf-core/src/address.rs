@@ -35,37 +35,47 @@ impl ChildCell {
     }
 
     /// Select the child containing `parent` and rebase into that child's frame.
-    /// For each axis: digit = floor(10 * parent), local = 10 * parent − digit.
-    /// Inputs and results use `[0, 1)`; exact boundaries belong to the child
-    /// on the positive side. A caller must separately ensure a finer scale exists.
+    /// Child d owns `[d/10, (d+1)/10)`, with boundaries represented as `f64`.
+    /// Compare before multiplying, so rounding cannot select a neighboring cell.
+    /// Local coordinates are `(parent - d/10) * 10`, rounded inside `[0, 1)`.
+    /// A caller must separately ensure a finer scale exists.
     pub fn select(parent: LocalPosition) -> Result<(Self, LocalPosition), OutsideAddressCell> {
         let coordinates = cell_coordinates(parent)?;
-        let scaled = coordinates.map(|coordinate| coordinate * f64::from(Scale::RADIX));
-        let digits = scaled.map(|coordinate| coordinate.floor() as u8);
-        let local = std::array::from_fn(|axis| scaled[axis] - f64::from(digits[axis]));
+        let digits = coordinates.map(|coordinate| {
+            let mut digit = 0;
+            while digit + 1 < Scale::RADIX && coordinate >= child_boundary(digit + 1) {
+                digit += 1;
+            }
+            digit
+        });
+        let local = std::array::from_fn(|axis| {
+            let value =
+                (coordinates[axis] - child_boundary(digits[axis])) * f64::from(Scale::RADIX);
+            value.min(f64::from_bits(1.0_f64.to_bits() - 1))
+        });
         Ok((
             Self(digits),
             LocalPosition::new(local).expect("bounded cell coordinates"),
         ))
     }
 
-    /// Inverse origin rebase: parent = (digit + local) / 10 on each axis.
-    /// Floating-point round trips are approximate. If rounding reaches the
-    /// next child's boundary, step to representable values inside this child.
+    /// Inverse origin rebase: parent = d/10 + local/10 on each axis.
+    /// Floating-point round trips are approximate. Clamp rounding to the
+    /// addressed child's half-open interval using the same represented bounds.
     pub fn to_parent(self, local: LocalPosition) -> Result<LocalPosition, OutsideAddressCell> {
         let coordinates = cell_coordinates(local)?;
         let parent = std::array::from_fn(|axis| {
-            let mut value = (f64::from(self.0[axis]) + coordinates[axis]) / f64::from(Scale::RADIX);
-            // Addition/division can round a value just below a child edge
-            // onto that edge. Keep the reconstructed position in this child,
-            // including when selection's multiplication rounds upward.
-            while (value * f64::from(Scale::RADIX)).floor() as u8 > self.0[axis] {
-                value = f64::from_bits(value.to_bits() - 1);
-            }
-            value
+            let lower = child_boundary(self.0[axis]);
+            let upper = child_boundary(self.0[axis] + 1);
+            let value = lower + coordinates[axis] / f64::from(Scale::RADIX);
+            value.clamp(lower, f64::from_bits(upper.to_bits() - 1))
         });
         Ok(LocalPosition::new(parent).expect("bounded cell coordinates"))
     }
+}
+
+fn child_boundary(digit: u8) -> f64 {
+    f64::from(digit) / f64::from(Scale::RADIX)
 }
 
 fn cell_coordinates(position: LocalPosition) -> Result<[f64; 3], OutsideAddressCell> {

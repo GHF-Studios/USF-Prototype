@@ -83,17 +83,22 @@ has no serialization dependency.
   underflow still apply; scale conversion is not exact arithmetic.
 - An address cell has half-open bounds `[0, 1)` on every axis in its own local
   frame, and subdivides into ten cells per axis. `ChildCell` stores exactly
-  three digits in `0..10`. Selection computes `d = floor(10*p)` and child-local
-  `q = 10*p-d`. Boundaries choose the child on the positive side, so zero is
-  included and one is excluded. Negative/outside-cell inputs are rejected,
-  never wrapped. Child-cell selection itself is scale-neutral arithmetic;
-  engine traversal must also obtain a finer scale/address.
-- The inverse rebase computes `p = (d+q)/10`, also requiring `[0, 1)` input.
-  Round trips are approximate in `f64`. If inverse rounding would select the
-  next child (including the excluded outer edge 1), it steps through adjacent
-  representable values downward to keep the result in the addressed child.
-  Deep descent operates on bounded local coordinates, not a repeatedly enlarged
-  absolute `f64`; this does not recover precision absent from the source input.
+  three digits in `0..10`. Child `d` owns `[d/10, (d+1)/10)` using the `f64`
+  representation of each boundary. Selection compares the input against these
+  bounds before multiplication: a value immediately below a boundary stays in
+  the lower child even when multiplying by ten would round onto that boundary.
+  Zero is included and one is excluded. Negative/outside-cell inputs are
+  rejected, never wrapped. Child-cell selection itself is scale-neutral
+  arithmetic; engine traversal must also obtain a finer scale/address.
+- Rebasing computes `q = (p-d/10)*10`; the inverse computes `p = d/10+q/10`.
+  These express the mathematical tenfold unit change and origin translation.
+  Both use the same represented origin and require `[0, 1)` local coordinates.
+  Round trips are approximate in `f64`. A rounded local value of 1 is clamped
+  to the preceding representable value; inverse results are clamped to the
+  addressed child's half-open interval, including its lower bound and excluding
+  its upper bound. Deep descent operates on bounded local coordinates, not a
+  repeatedly enlarged absolute `f64`; this does not recover precision absent
+  from the source input.
 - `ScalePathAddress` is a root scale and ordered child-cell path. Each child
   consumes exactly one finer scale; the longest path is 70 edges and cannot
   descend past S−35. Parent removes one edge without changing root placement.
