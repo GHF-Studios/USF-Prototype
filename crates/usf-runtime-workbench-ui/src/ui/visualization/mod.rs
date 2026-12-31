@@ -271,6 +271,8 @@ pub struct WorldGridLine {
     pub major: bool,
     /// Distance fade applied by the chunk loader.
     pub opacity: f32,
+    /// Scale exponent offset from the active chart in composite mode.
+    pub scale_offset: i8,
 }
 
 #[derive(Clone, Debug, PartialEq)]

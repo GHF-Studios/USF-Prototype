@@ -25,26 +25,36 @@ escape-time surface approximation, not exact infinite-iteration membership or
 an adaptive production fractal renderer. Vertex colors are generic sRGBA mesh
 data, and the workbench remains unaware of the fractal evaluator.
 
-Composite viewing is now available from a selected scale upward. The POC
-observes the selected scale and its coarser realization ancestors. The
-workbench follows the ancestor relations backward and applies each inverse
-chart transform individually into the selected local chart. Keeping the steps
-separate avoids f64 cancellation from composing a 35-level transform into one
-matrix. For S0, a disposable source/runtime probe observed 36 models and 35
-links, all with geometry; the snapshot held 54,608 triangles and took about
-336 ms to create in the current debug probe. That is a cold observation, not a
-render-frame measurement or an optimized/release benchmark. Repeated mesh
-creation is cached by scale, but snapshot cloning and first composite
-construction remain measurable work. The user's immediate acceptance gate is
-interactive usability; tune performance after that review if it is still a
-problem.
+The earlier mapped composite observed one selected scale and its coarser
+realization ancestors. It followed ancestor relations backward and applied
+inverse chart transforms individually into the selected local chart. A
+disposable source/runtime probe observed 36 models and 35 links at S0 and
+54,608 triangles; the cold debug observation took about 336 ms. This was not a
+render-frame measurement. That mesh composite is superseded by the current
+grid-only nested scale demonstration recorded below.
 
-This composite is a translucent, depth-buffered ancestor overlay. It is not
-yet the requested parent aperture/stencil composition where a child replaces
-the parent only inside its projected region. The user must inspect the current
-view and choose/tune the path before that deeper compositor is designed. The
-proof still covers one selected ancestry path; it does not prove broad region
-residency, branching, adaptive local mesh LOD, or a general deep-zoom renderer.
+That earlier composite was a translucent, depth-buffered ancestor overlay, not
+the requested parent aperture/stencil composition. It is no longer the active
+composite path; mesh aperture composition and broad region residency remain
+open after the grid-only interaction is reviewed.
+
+## Nested scale grid and scale-aware camera zoom — 31 December 2026
+
+Composite mode is currently a grid demonstration across every declared scale.
+Each level has a bounded local grid centered on the current observer and is
+projected at its 10^offset size. Projected chunk size fades away levels that
+are too small or too large to read. The demonstration intentionally shows
+unmaterialized detail scales and does not claim that their Phenomenon Models
+are loaded.
+
+The perspective camera remains in one active scale. Crossing the local boom
+boundaries rebases its coordinates through the Core scale conversion: 0.1
+local units moves one step finer, and 10 local units moves one step coarser.
+Local chart-origin projection for each grid level is a separate operation.
+Neither changes simulation time. This is still a shared zero-origin view
+convention; it is not the final address-aware rebasing or chunk residency
+contract. The startup scenario selector also now occupies content-sized
+toolbar space, preventing overlap with adjacent controls.
 
 ## Earlier cube-proof baseline — 31 December 2026 (superseded by fractal proof above)
 

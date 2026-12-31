@@ -3,13 +3,16 @@ use crate::runtime::{
     SpatialGeometrySnapshot, UniverseSnapshot,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
-use usf_core::phenomenon::{PhenomenonId, RealizationId};
+use usf_core::{
+    Scale,
+    phenomenon::{PhenomenonId, RealizationId},
+};
 
 use crate::ui::{
     canvas_navigation,
     viewport::{
-        place_camera_on_boom, project_world, screen_delta_to_world, translate_camera_rig, ViewMode,
-        ViewState,
+        ViewMode, ViewState, place_camera_on_boom, project_world, screen_delta_to_world,
+        translate_camera_rig,
     },
 };
 
@@ -24,7 +27,7 @@ fn scale_selection_matches(selection: &ScaleSelection, scale: &str) -> bool {
         .is_none_or(|selected| selected == scale)
 }
 
-use crate::ui::visualization::{providers::ProviderId, representations::canvas, SourceIdentity};
+use crate::ui::visualization::{SourceIdentity, providers::ProviderId, representations::canvas};
 
 #[derive(Clone, Debug)]
 struct PointView {
@@ -98,6 +101,10 @@ pub fn draw(
         crate::ui::viewport_canvas::begin(ui, view, crate::ui::viewport_canvas::Interaction::Tools);
     let rect = frame.rect;
     view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
+    let wheel_zoomed = frame.response.hovered()
+        && !view.cursor_locked
+        && ui.input(|input| input.smooth_scroll_delta.y != 0.0);
+    rebase_scale_after_zoom(view, observation, snapshot, wheel_zoomed);
     let response = &frame.response;
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
@@ -256,6 +263,61 @@ pub fn draw(
     }
     crate::ui::viewport_canvas::finish(&frame, view);
     pending_edit
+}
+
+const SCALE_ZOOM_IN_BOUNDARY: f64 = 0.1;
+const SCALE_ZOOM_OUT_BOUNDARY: f64 = 10.0;
+
+/// Keep the camera inside one scale-local chart. Zoom crossing either bound
+/// re-expresses its pose in the adjacent chart; the simulation clock is not
+/// involved.
+fn rebase_scale_after_zoom(
+    view: &mut ViewState,
+    observation: &mut ObservationContext,
+    snapshot: &UniverseSnapshot,
+    wheel_zoomed: bool,
+) {
+    if !wheel_zoomed
+        || !observation.composite_scales
+        || view.mode != crate::ui::viewport::ViewMode::Perspective
+    {
+        return;
+    }
+    let Some(current_label) = observation
+        .scale
+        .specific()
+        .or(snapshot.selected_scale.as_deref())
+    else {
+        return;
+    };
+    let Ok(current_exponent) = current_label.parse::<i8>() else {
+        return;
+    };
+    let next_exponent = if view.boom_length >= SCALE_ZOOM_OUT_BOUNDARY {
+        current_exponent.checked_add(1)
+    } else if view.boom_length <= SCALE_ZOOM_IN_BOUNDARY {
+        current_exponent.checked_sub(1)
+    } else {
+        return;
+    };
+    let Some(next_exponent) = next_exponent else {
+        return;
+    };
+    let Some(next_scale) = Scale::new(next_exponent) else {
+        return;
+    };
+    let next_label = next_exponent.to_string();
+    if !snapshot.scales.iter().any(|label| label == &next_label) {
+        return;
+    }
+    let Some(current_scale) = Scale::new(current_exponent) else {
+        return;
+    };
+
+    view.rebase_scale(current_scale, next_scale);
+    let selection = ScaleSelection::Specific(next_label);
+    view.observed_scale.clone_from(&selection);
+    observation.scale = selection;
 }
 
 fn draw_scale_context_hud(

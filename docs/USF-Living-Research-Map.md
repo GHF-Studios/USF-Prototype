@@ -22,18 +22,16 @@ sRGBA travels through a generic Core geometry snapshot and the existing
 workbench surface renderer. POC caches requested scale meshes so observation
 redraws do not rerun extraction.
 
-A grid-only composite observes the selected scale and its coarser ancestors,
-then maps each scale-local grid through its realization chain into the selected
-local chart. Each chart uses the same fixed local chunk spacing before mapping;
-the chart transform determines its apparent spacing. Composite observation
-omits mesh extraction and payloads, and the canvas skips every provider except
-the grid. Grid lines are shared from a cache keyed by compact topology and
-quantized chart position, and off-screen segments are rejected before paint.
-The Empty Universe has no authored realization relationship; its scale grids
-use the common-origin 10× chart convention without implying nested Phenomena.
-No current paused-frame measurement has been collected. The earlier 336 ms
-reading measured a cold mesh-composite observation and is not a performance
-estimate for this grid-only path.
+A grid-only composite projects every declared scale grid around one active
+scale-local observer. Each level uses its own rebased chart and power-of-ten
+projection size; per-level opacity follows projected chunk size, and the
+renderer discards sub-pixel and off-screen segments. This demonstration
+deliberately shows declared finer scales even when their Phenomenon Models are
+not materialized, so it does not establish residency. Zooming across the local
+boom bounds changes the active scale and applies the Core scale conversion to
+the camera pose; simulation time is unchanged. The canvas skips every provider
+except the grid. The earlier 336 ms debug measurement was a cold mesh-composite
+observation, not a steady frame measurement.
 
 This proves one selected nested path at source/runtime level, not full spatial
 coverage, branching residency, aperture composition, adaptive screen-space LOD,
@@ -2576,3 +2574,30 @@ scale framing, path choice, visible nested relationship, and whether the
 current composite is useful. Do not infer visual acceptance from the source
 probe, and do not pursue another optimization pass until this review identifies
 a concrete performance problem.
+
+
+#### Nested scale-grid demonstration and camera zoom rebasing — implementation checkpoint, 31 December 2026
+
+The toolbar scenario selector now receives content-sized leading layout, so a
+scenario name cannot spill into the first neighboring control. The composite
+grid no longer depends on observed Phenomenon ancestry: it draws a grid in a
+separate local chart for each declared scale, including finer scales that are
+not materialized. This is a deliberate demonstration exception to the usual
+rule that unmaterialized detail should not be shown. Projected grid chunk size
+drives a fade window, and sub-pixel/off-screen segments are discarded.
+
+The grid's local-origin projection and camera scale transition are distinct
+operations. Grid projection subtracts the current observer origin before
+expressing points in each scale chart. In perspective composite mode, zooming
+past 0.1 local boom units moves one scale finer and multiplies camera-local
+coordinates by ten; zooming past 10 moves one scale coarser and divides them by
+ten. This keeps the camera in one selected scale and does not change the
+simulation tick. At the ladder endpoints, further zoom is clamped by the
+existing camera bounds. This workbench demonstration still uses a shared
+zero-origin scale convention; it does not implement a general addressed camera
+origin, world partition loader, or parent-child aperture compositor.
+
+The source compile check passed after these changes. The running UI was not
+available for visual inspection, so toolbar placement, transition smoothness,
+and the perceived grid density remain subject to the owner's interactive
+review.

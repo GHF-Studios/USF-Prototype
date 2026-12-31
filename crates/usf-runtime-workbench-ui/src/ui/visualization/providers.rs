@@ -941,21 +941,6 @@ fn inverse_linear(linear: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
         .then_some(inverse)
 }
 
-fn unproject_point(projection: &GeometryViewProjection, point: [f64; 3]) -> Option<[f64; 3]> {
-    let inverse = inverse_linear(projection.linear)?;
-    let local = std::array::from_fn(|axis| point[axis] - projection.translation[axis]);
-    let mut result = apply_linear(inverse, local);
-    for step in projection.steps.iter().rev() {
-        let inverse = inverse_linear(step.linear)?;
-        let local = std::array::from_fn(|axis| result[axis] - step.translation[axis]);
-        result = apply_linear(inverse, local);
-    }
-    result
-        .iter()
-        .all(|value| value.is_finite())
-        .then_some(result)
-}
-
 fn geometry_bounds(geometry: &SpatialGeometrySnapshot) -> Option<([f64; 3], [f64; 3])> {
     if let Some([minimum, maximum]) = geometry.local_bounds {
         if (0..3).all(|axis| {
@@ -1166,25 +1151,44 @@ fn provide_with_camera(
             });
             let camera = camera_position.unwrap_or(boom_origin);
             if context.is_composite() {
-                let key = composite_grid_cache_key(snapshot, boom_origin, camera);
+                let anchor_scale = context
+                    .scale
+                    .specific()
+                    .or(snapshot.selected_scale.as_deref())
+                    .unwrap_or("0");
+                let key = composite_grid_cache_key(snapshot, anchor_scale, boom_origin, camera);
                 let lines = if let Some(cache) = composite_grid_cache {
                     let mut cache = cache.lock().expect("composite grid cache lock");
                     if let Some((cached_key, lines)) = cache.as_ref() {
                         if *cached_key == key {
                             Arc::clone(lines)
                         } else {
-                            let lines =
-                                Arc::from(build_composite_grid(snapshot, boom_origin, camera));
+                            let lines = Arc::from(build_composite_grid(
+                                snapshot,
+                                anchor_scale,
+                                boom_origin,
+                                camera,
+                            ));
                             *cache = Some((key, Arc::clone(&lines)));
                             lines
                         }
                     } else {
-                        let lines = Arc::from(build_composite_grid(snapshot, boom_origin, camera));
+                        let lines = Arc::from(build_composite_grid(
+                            snapshot,
+                            anchor_scale,
+                            boom_origin,
+                            camera,
+                        ));
                         *cache = Some((key, Arc::clone(&lines)));
                         lines
                     }
                 } else {
-                    Arc::from(build_composite_grid(snapshot, boom_origin, camera))
+                    Arc::from(build_composite_grid(
+                        snapshot,
+                        anchor_scale,
+                        boom_origin,
+                        camera,
+                    ))
                 };
                 Dataset::CoordinateFrame(lines)
             } else {
@@ -1317,12 +1321,14 @@ fn provide_with_camera(
                     .map(|scale| scale.scale.as_str())
                     .collect::<Vec<_>>()
             } else {
-                vec![selected_address
-                    .as_deref()
-                    .or(context.scale.specific())
-                    .or(snapshot.selected_scale.as_deref())
-                    .or_else(|| snapshot.scales.first().map(String::as_str))
-                    .unwrap_or_default()]
+                vec![
+                    selected_address
+                        .as_deref()
+                        .or(context.scale.specific())
+                        .or(snapshot.selected_scale.as_deref())
+                        .or_else(|| snapshot.scales.first().map(String::as_str))
+                        .unwrap_or_default(),
+                ]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
@@ -1459,113 +1465,54 @@ fn provide_with_camera(
 
 fn build_composite_grid(
     snapshot: &UniverseSnapshot,
+    anchor_scale: &str,
     boom_origin: [f64; 3],
     camera: [f64; 3],
 ) -> Vec<WorldGridLine> {
-    if snapshot.spatial_geometry.is_empty() {
-        let Some(anchor) = snapshot
-            .selected_scale
-            .as_deref()
-            .and_then(|scale| scale.parse::<i32>().ok())
-        else {
-            return crate::ui::viewport::world_grid_lines(boom_origin, camera);
-        };
-        let mut lines = Vec::new();
-        for exponent in snapshot
-            .scales
-            .iter()
-            .filter_map(|scale| scale.parse::<i32>().ok())
-            .filter(|exponent| *exponent >= anchor)
-        {
-            let factor = 10.0_f64.powi(exponent - anchor);
-            let local_origin = boom_origin.map(|coordinate| coordinate / factor);
-            let local_camera = camera.map(|coordinate| coordinate / factor);
-            lines.extend(
-                crate::ui::viewport::composite_world_grid_lines(local_origin, local_camera)
-                    .into_iter()
-                    .filter_map(|mut line| {
-                        line.start = line.start.map(|coordinate| coordinate * factor);
-                        line.end = line.end.map(|coordinate| coordinate * factor);
-                        (line
-                            .start
-                            .iter()
-                            .chain(&line.end)
-                            .all(|value| value.is_finite()))
-                        .then_some(line)
-                    }),
-            );
-        }
-        return lines;
-    }
+    let Some(anchor) = anchor_scale
+        .parse::<i8>()
+        .ok()
+        .filter(|exponent| (-35..=35).contains(exponent))
+    else {
+        return crate::ui::viewport::world_grid_lines(boom_origin, camera);
+    };
 
-    let mut lines = Vec::new();
-    for geometry in &snapshot.spatial_geometry {
-        let projection = geometry_projection(snapshot, geometry, true);
-        if !projection.visible || geometry_bounds(geometry).is_none() {
-            continue;
-        }
-        let local_origin = unproject_point(&projection, boom_origin)
-            .or_else(|| geometry_bounds(geometry).map(|(center, _)| center))
-            .unwrap_or([0.0; 3]);
-        let local_camera = unproject_point(&projection, camera).unwrap_or(local_origin);
-        lines.extend(
-            crate::ui::viewport::composite_world_grid_lines(local_origin, local_camera)
+    // This is a grid demonstration, not residency evidence. Give every
+    // declared scale its own bounded chart centered on the current observer;
+    // the renderer projects each chart at its actual 10^offset size. This
+    // intentionally includes finer scales with no materialized model.
+    snapshot
+        .scales
+        .iter()
+        .filter_map(|scale| scale.parse::<i8>().ok())
+        .filter(|exponent| (-35..=35).contains(exponent))
+        .flat_map(|exponent| {
+            let offset = i32::from(exponent) - i32::from(anchor);
+            let factor = 10.0_f64.powi(offset);
+            let local_camera =
+                std::array::from_fn(|axis| (camera[axis] - boom_origin[axis]) / factor);
+            crate::ui::viewport::composite_world_grid_lines([0.0; 3], local_camera)
                 .into_iter()
-                .filter_map(|mut line| {
-                    line.start = projection.point(line.start)?;
-                    line.end = projection.point(line.end)?;
-                    Some(line)
-                }),
-        );
-    }
-    lines
+                .map(move |mut line| {
+                    line.scale_offset = offset as i8;
+                    line
+                })
+        })
+        .collect()
 }
 
 fn composite_grid_cache_key(
     snapshot: &UniverseSnapshot,
+    anchor_scale: &str,
     boom_origin: [f64; 3],
     camera: [f64; 3],
 ) -> u64 {
     let mut key = DefaultHasher::new();
-    snapshot.selected_scale.hash(&mut key);
+    anchor_scale.hash(&mut key);
     crate::ui::viewport::world_grid_cache_signature(boom_origin, camera).hash(&mut key);
     snapshot.scales.len().hash(&mut key);
     for scale in &snapshot.scales {
         scale.hash(&mut key);
-    }
-    snapshot.spatial_geometry.len().hash(&mut key);
-    for geometry in &snapshot.spatial_geometry {
-        geometry.scale.hash(&mut key);
-        geometry.phenomenon_id.get().hash(&mut key);
-        geometry.realization_id.map(|id| id.get()).hash(&mut key);
-        geometry.local_bounds.is_some().hash(&mut key);
-        if let Some(bounds) = geometry.local_bounds {
-            for value in bounds.into_iter().flatten() {
-                value.to_bits().hash(&mut key);
-            }
-        }
-    }
-    snapshot.realization_relations.len().hash(&mut key);
-    for relation in &snapshot.realization_relations {
-        relation.source.get().hash(&mut key);
-        relation.target.get().hash(&mut key);
-        for values in [
-            relation.source_region_center,
-            relation.source_region_half_extent,
-        ] {
-            values.is_some().hash(&mut key);
-            if let Some(values) = values {
-                for value in values {
-                    value.to_bits().hash(&mut key);
-                }
-            }
-        }
-        relation.source_basis_in_target.is_some().hash(&mut key);
-        if let Some(basis) = relation.source_basis_in_target {
-            for value in basis.into_iter().flatten() {
-                value.to_bits().hash(&mut key);
-            }
-        }
     }
     key.finish()
 }

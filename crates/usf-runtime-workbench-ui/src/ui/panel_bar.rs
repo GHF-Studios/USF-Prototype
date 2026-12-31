@@ -17,16 +17,10 @@ pub fn show<R>(
             .layout(Layout::left_to_right(Align::Center)),
     );
     content.spacing_mut().item_spacing.x = crate::ui::menu::TOOLBAR_ITEM_SPACING;
-    let (leading_rect, _) = content.allocate_exact_size(
-        Vec2::new(crate::ui::menu::TOOLBAR_HEIGHT - HORIZONTAL_INSET, HEIGHT),
-        Sense::hover(),
-    );
-    let mut leading = content.new_child(
-        UiBuilder::new()
-            .max_rect(leading_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    add_leading(&mut leading);
+    // Let the leading controls claim the width they actually need. Some bars
+    // put a scenario selector beside the logo; constraining that pair to one
+    // icon-sized lane made the selector overlap the first toolbar control.
+    content.horizontal(|ui| add_leading(ui));
     let result = add_contents(&mut content);
 
     result

@@ -1,12 +1,12 @@
 # USF / POC Development Checklist
 
-**Status:** Grid-only scale composite and startup scenarios implemented on `usf-poc-clean-retry` (31 December 2026); awaiting interactive review. The prior Menger geometry proof is superseded; historical research remains in the [Living Research Map](USF-Living-Research-Map.md).
+**Status:** Grid-only nested scale view and startup scenarios implemented on `usf-poc-clean-retry` (31 December 2026); awaiting interactive review. This grid demonstration intentionally shows declared detail scales even when their Phenomenon Models are not materialized. The prior Menger geometry proof is superseded; historical research remains in the [Living Research Map](USF-Living-Research-Map.md).
 
-**Architectural target:** keep `usf-core` small and ECS-independent; keep POC engine behavior in `usf-poc/src/`; keep concise authored choices in `usf-poc/usf-content/`; keep hosting and presentation downstream. Content chooses and parameterizes reusable capabilities. The POC owns addressed evaluation and scale-local realization. The workbench observes one selected scale or an anchored selected-scale-plus-ancestors composite; it does not define the fractal.
+**Architectural target:** keep `usf-core` small and ECS-independent; keep POC engine behavior in `usf-poc/src/`; keep concise authored choices in `usf-poc/usf-content/`; keep hosting and presentation downstream. Content chooses and parameterizes reusable capabilities. The POC owns addressed evaluation and scale-local realization. The workbench camera belongs to one active scale; the grid-only demonstration projects all declared scale grids around that chart without claiming that all corresponding models are loaded.
 
 **Current proof:** one logical Phenomenon is realized along one selected ancestry path from S+35 through S−35. Every scale evaluates a local window of the same quaternionic quadratic Mandelbrot 3D slice from its full radix-10 address plus bounded local coordinates. The authored parameter window has extent 3.79, independent of the scale radix. Marching tetrahedra extracts a colored interpolated isosurface from a 21³ sample lattice.
 
-The workbench's composite mode now requests and draws only the world grid. Each observed scale's grid is projected through its authored realization path into the selected scale's chart; composite observation omits mesh generation and mesh payloads. The scenario picker offers the Fractal, Cube, and Empty Universe definitions. Every scale uses fixed local chunk spacing before chart mapping, so the scale relationship determines projected spacing and camera zoom only changes the projection. Composite grids use a reduced chunk neighborhood, share cached line buffers, hash a compact topology and quantized chart-position key without recomputing projection paths, compute perspective camera basis once per grid draw, and reject off-screen line work. Empty uses a common-origin 10× scale mapping only. The earlier 336 ms debug observation measured the now-removed mesh composite path; current steady-frame latency has not yet been measured, so interactive review remains necessary.
+The workbench's composite mode requests and draws only the world grid. Each declared scale gets a separate bounded chart centered on the current observer; its grid is projected at the corresponding power-of-ten size. This deliberately demonstrates detail scales with no materialized model and is not residency evidence. Zooming across the local boom bounds changes the active scale and rebases the camera coordinates by the Core scale conversion; it does not change simulation time. The scenario picker offers the Fractal, Cube, and Empty Universe definitions. Composite grids use a reduced chunk neighborhood, share cached line buffers, and fade scale levels according to projected chunk size before rejecting sub-pixel or off-screen lines. The earlier 336 ms debug observation measured the now-removed mesh composite path; current steady-frame latency has not yet been measured, so interactive review remains necessary.
 
 ## 1. Core and content contracts
 
@@ -37,7 +37,9 @@ The workbench's composite mode now requests and draws only the world grid. Each 
 - [x] Scale-specific `RuntimeAccess::observe` requests return the requested scale’s own address-derived geometry; a cached mesh is reused across UI redraws.
 - [x] Mesh colors remain generic surface data, with default fill preserved for uncolored meshes and selection tint layered on top.
 - [x] The `All` scope remains an observation mode, not a scale label.
-- [x] Add a grid-only composite that maps the selected scale and its coarser ancestors into the selected local chart without generating or drawing meshes.
+- [x] Add a grid-only nested scale view spanning the declared ladder without generating or drawing meshes.
+- [x] Keep local chart projection distinct from camera scale rebasing; zoom thresholds switch to the adjacent scale and preserve camera pose through unit conversion.
+- [x] Fix the scenario selector layout so its width no longer overlaps neighboring toolbar controls.
 - [x] Restore authored Fractal, Cube, and Empty Universe startup scenarios behind one workbench selector.
 - [ ] Interactive inspection is still required; source checks cannot establish whether the current composite reads clearly in the running workbench.
 - [ ] Confirm the paused workbench is responsive in both the Fractal and Empty Universe composite; this change removes mesh compute/copy/render work but does not yet include a measured frame-time baseline.
@@ -53,7 +55,7 @@ The workbench's composite mode now requests and draws only the world grid. Each 
 ## Active acceptance gate
 
 1. `cargo check --workspace --offline` and `cargo fmt --all --check` succeed.
-2. The workbench displays a mesh for each requested scale and offers a grid-only composite from selected scale through coarser ancestors.
+2. The workbench displays a mesh for each requested scale and offers a nested grid-only demonstration spanning finer and coarser declared scales.
 3. Meshes at different scales are generated from the same root-addressed fractal, have bounded local coordinates, and are not cloned templates.
 4. Stable color and fractal structure make the cross-scale identity understandable during interactive inspection.
 5. The Empty, Cube, and Fractal startup scenarios all construct the same POC Universe type.

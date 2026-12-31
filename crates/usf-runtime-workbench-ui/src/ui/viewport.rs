@@ -1,9 +1,9 @@
 use crate::runtime::{ScaleSelection, UniverseSnapshot};
-use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use crate::ui::visualization::representations::ViewportComposition;
+use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use std::collections::BTreeMap;
-use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
+use usf_core::{SemanticStateId, phenomenon::PhenomenonId};
 
 const MIN_WORLD_GRID_CHUNK_SIZE: f64 = 8.0;
 const MAX_GRID_WORLD_COORDINATE: f64 = 1.0e15;
@@ -93,6 +93,19 @@ impl Default for ViewState {
 }
 
 impl ViewState {
+    /// Re-express the camera in a different scale while preserving its
+    /// physical pose, range, and movement rate. This is separate from moving
+    /// the chart origin within one scale.
+    pub fn rebase_scale(&mut self, from: usf_core::Scale, to: usf_core::Scale) {
+        let factor = from.coordinate_factor_to(to);
+        for coordinate in self.position.iter_mut().chain(&mut self.focus_point) {
+            *coordinate *= factor;
+        }
+        self.boom_length *= factor;
+        self.range *= factor;
+        self.movement_speed *= factor;
+    }
+
     pub fn set_tracking_target(&mut self, target: Option<CameraTarget>) {
         if !self.tracking_enabled || self.tracking_target == target {
             return;
@@ -360,6 +373,7 @@ fn world_grid_lines_with_radius(
                 axis,
                 major,
                 opacity,
+                scale_offset: 0,
             }
         })
         .collect()
@@ -405,15 +419,33 @@ pub(crate) fn project_world_with_basis(
     rect: Rect,
     basis: Option<&CameraBasis>,
 ) -> Option<Pos2> {
+    project_world_in_rebased_chart(point, view, rect, [0.0; 3], 1.0, basis)
+}
+
+/// Project a point in a scale-local chart whose origin is `chart_origin` in
+/// the active chart and whose units have the given active-chart scale factor.
+pub(crate) fn project_world_in_rebased_chart(
+    point: [f64; 3],
+    view: &ViewState,
+    rect: Rect,
+    chart_origin: [f64; 3],
+    scale_factor: f64,
+    basis: Option<&CameraBasis>,
+) -> Option<Pos2> {
     if !usable_rect(rect) || !point.iter().all(|v| v.is_finite()) {
         return None;
     }
-    let position = finite_center(view.position);
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return None;
+    }
+    let position =
+        std::array::from_fn(|axis| (view.position[axis] - chart_origin[axis]) / scale_factor);
+    let range = view.range / scale_factor;
     let relative = subtract(point, position);
     let (screen_x, screen_y) = match view.mode {
-        ViewMode::Xy => orthographic_screen(relative[0], relative[1], view, rect),
-        ViewMode::Xz => orthographic_screen(relative[0], relative[2], view, rect),
-        ViewMode::Yz => orthographic_screen(relative[1], relative[2], view, rect),
+        ViewMode::Xy => orthographic_screen(relative[0], relative[1], range, rect),
+        ViewMode::Xz => orthographic_screen(relative[0], relative[2], range, rect),
+        ViewMode::Yz => orthographic_screen(relative[1], relative[2], range, rect),
         ViewMode::Perspective => {
             let (right, up, forward) = basis.copied().unwrap_or_else(|| camera_basis(view));
             let depth = dot(relative, forward);
@@ -463,8 +495,8 @@ pub fn screen_delta_to_world(delta: Vec2, view: &ViewState, rect: Rect) -> [f64;
     }
 }
 
-fn orthographic_screen(x: f64, y: f64, view: &ViewState, rect: Rect) -> (f64, f64) {
-    let range = safe_range(view.range);
+fn orthographic_screen(x: f64, y: f64, range: f64, rect: Rect) -> (f64, f64) {
+    let range = safe_range(range);
     let pixels_per_unit = rect.height() as f64 / (2.0 * range);
     (
         rect.center().x as f64 + x * pixels_per_unit,

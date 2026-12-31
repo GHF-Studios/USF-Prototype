@@ -60,16 +60,14 @@ pub fn draw_controls(
                 .unwrap_or("No scale")
         };
         if observation.composite_scales {
-            ui.label(format!("Composite from S{current}"));
+            ui.label(format!("Nested scale grid · S{current}"));
         } else {
             ui.label(format!("Viewing: {current}"));
         }
         ui.separator();
         if ui
-            .selectable_label(
-                observation.composite_scales,
-                "Composite from selected scale upward",
-            )
+            .selectable_label(observation.composite_scales, "Nested scale grid")
+            .on_hover_text("Show the declared scale ladder around the active scale-local camera.")
             .clicked()
         {
             observation.composite_scales = !observation.composite_scales;

@@ -1,9 +1,11 @@
 //! World coordinate grid representation and its per-instance settings.
 use super::{DrawContext, GridSettings, MethodDescriptor, MethodId, MethodSettings};
-use crate::ui::viewport::{camera_basis, project_world, project_world_with_basis, ViewMode};
+use crate::ui::viewport::{
+    ViewMode, camera_basis, project_world, project_world_in_rebased_chart, vertical_fov_radians,
+};
 use crate::ui::visualization::{Dataset, DatasetKind, WorldGridLine};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Grid,
@@ -177,38 +179,100 @@ fn draw_composite_grid(
     lines: &[WorldGridLine],
     settings: GridSettings,
 ) {
-    let mut seen = HashSet::with_capacity(lines.len());
-    let basis = (view.mode == ViewMode::Perspective).then(|| camera_basis(view));
+    let mut by_scale = BTreeMap::<i8, Vec<&WorldGridLine>>::new();
     for line in lines {
-        if line.major && !settings.axes {
-            continue;
-        }
-        let (Some(start), Some(end)) = (
-            project_world_with_basis(line.start, view, rect, basis.as_ref()),
-            project_world_with_basis(line.end, view, rect, basis.as_ref()),
-        ) else {
-            continue;
-        };
-        if start.distance_sq(end) < 0.25 || !screen_segment_visible(rect, start, end) {
-            continue;
-        }
-        let key = screen_segment_key(start, end);
-        if !seen.insert(key) {
-            continue;
-        }
-        let (width, alpha) = if line.major {
-            (1.8, 205.0)
-        } else {
-            (1.0, 82.0)
-        };
-        painter.line_segment(
-            [start, end],
-            Stroke::new(
-                width,
-                axis_color(line.axis, alpha / 255.0 * settings.opacity * line.opacity),
-            ),
-        );
+        by_scale.entry(line.scale_offset).or_default().push(line);
     }
+    let mut seen = HashSet::with_capacity(lines.len());
+    let chart_origin = view.observation_origin();
+    for (offset, level_lines) in by_scale {
+        let factor = 10.0_f64.powi(i32::from(offset));
+        let scale_opacity = projected_scale_opacity(view, rect, factor, offset);
+        if scale_opacity <= 0.01 {
+            continue;
+        }
+        let basis = (view.mode == ViewMode::Perspective).then(|| camera_basis(view));
+        for line in level_lines {
+            if line.major && !settings.axes {
+                continue;
+            }
+            let (Some(start), Some(end)) = (
+                project_world_in_rebased_chart(
+                    line.start,
+                    view,
+                    rect,
+                    chart_origin,
+                    factor,
+                    basis.as_ref(),
+                ),
+                project_world_in_rebased_chart(
+                    line.end,
+                    view,
+                    rect,
+                    chart_origin,
+                    factor,
+                    basis.as_ref(),
+                ),
+            ) else {
+                continue;
+            };
+            if start.distance_sq(end) < 0.25 || !screen_segment_visible(rect, start, end) {
+                continue;
+            }
+            let key = screen_segment_key(start, end);
+            if !seen.insert(key) {
+                continue;
+            }
+            let (width, alpha) = if line.major {
+                (1.8, 205.0)
+            } else {
+                (1.0, 82.0)
+            };
+            // The ladder is complete in data, but only levels whose projected
+            // chunk size is legible should remain visible.
+            painter.line_segment(
+                [start, end],
+                Stroke::new(
+                    width,
+                    axis_color(
+                        line.axis,
+                        alpha / 255.0 * settings.opacity * line.opacity * scale_opacity,
+                    ),
+                ),
+            );
+        }
+    }
+}
+
+fn projected_scale_opacity(
+    view: &crate::ui::viewport::ViewState,
+    rect: egui::Rect,
+    factor: f64,
+    offset: i8,
+) -> f32 {
+    if offset == 0 {
+        return 1.0;
+    }
+    let projected_chunk = match view.mode {
+        ViewMode::Perspective => {
+            let focal = rect.height() as f64 / (2.0 * (vertical_fov_radians(view) / 2.0).tan());
+            focal * 8.0 * factor / view.boom_length.abs().max(1.0e-3)
+        }
+        ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
+            rect.height() as f64 * 8.0 * factor / (2.0 * view.range.abs().max(1.0e-3))
+        }
+    };
+    if !projected_chunk.is_finite() || projected_chunk <= 0.0 {
+        return 0.0;
+    }
+    let max_chunk = f64::from(rect.width().max(rect.height()).max(1.0)) * 1.25;
+    smoothstep(0.25, 1.25, projected_chunk)
+        * (1.0 - smoothstep(max_chunk * 0.6, max_chunk * 1.4, projected_chunk))
+}
+
+fn smoothstep(start: f64, end: f64, value: f64) -> f32 {
+    let t = ((value - start) / (end - start)).clamp(0.0, 1.0);
+    (t * t * (3.0 - 2.0 * t)) as f32
 }
 
 fn screen_segment_key(start: Pos2, end: Pos2) -> [i32; 4] {

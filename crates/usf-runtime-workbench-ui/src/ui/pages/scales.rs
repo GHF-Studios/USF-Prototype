@@ -22,10 +22,8 @@ impl ScalesPage {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
                     if ui
-                        .selectable_label(
-                            observation.composite_scales,
-                            "Composite from selected scale upward",
-                        )
+                        .selectable_label(observation.composite_scales, "Nested scale grid")
+                        .on_hover_text("Show all declared scale levels around the active chart.")
                         .clicked()
                     {
                         observation.composite_scales = !observation.composite_scales;
