@@ -7,6 +7,6 @@ pub fn definition() -> CubeGeometry {
     CubeGeometry {
         scale: Scale::COARSEST,
         center: LocalPosition::new([0.5; 3]).expect("finite authored position"),
-        half_extent: 0.4,
+        half_extent: 0.5,
     }
 }

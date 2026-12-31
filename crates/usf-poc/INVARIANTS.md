@@ -15,7 +15,9 @@
   1 through 71; ECS handles may change when a slot moves to a new address.
   Each non-root model's parent is the previous scale's entity. There is no
   enumeration of sibling cells or a full subdivision tree.
-- Root physical bounds are positive, finite, contained in the unit root cell,
+- The authored S+35 cube is one local unit per side, centered at `[0.5; 3]`,
+  with half extent `0.5`; its initial anchor is strictly interior.
+  Root physical bounds are positive, finite, contained in the unit root cell,
   and contain the observer anchor. Every descent chooses a child from that
   anchor, intersects the current physical subvolume with that cell, then
   rebases the intersection and anchor into finer local coordinates. This is
