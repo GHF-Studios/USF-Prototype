@@ -13,7 +13,7 @@ use usf_core::{
 use usf_ecs::TableStorage;
 
 use crate::{
-    geometry::{CubeMesh, GeometryBounds},
+    geometry::{GeometryBounds, SurfaceMesh},
     materialization::InstalledUniverse,
     model::PhenomenonModel,
     PocPlugins, PocUniverseDefinition,
@@ -40,7 +40,7 @@ pub struct ModelView {
     pub address: ScalePathAddress,
     pub anchor: LocalPosition,
     pub bounds: GeometryBounds,
-    pub mesh: CubeMesh,
+    pub mesh: SurfaceMesh,
 }
 
 #[derive(Clone, Debug)]
@@ -82,7 +82,10 @@ impl PocUniverseState {
                     address: model.address.clone(),
                     anchor: model.anchor,
                     bounds: *world.get::<GeometryBounds, TableStorage>(entity).unwrap(),
-                    mesh: world.get::<CubeMesh, TableStorage>(entity).unwrap().clone(),
+                    mesh: world
+                        .get::<SurfaceMesh, TableStorage>(entity)
+                        .unwrap()
+                        .clone(),
                 }
             })
             .collect();
@@ -176,20 +179,48 @@ impl RuntimeAccess for PocUniverseState {
     }
 
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot {
-        let view = self.view();
+        let world = self.app.world();
+        let state = world
+            .get_resource::<InstalledUniverse>()
+            .expect("installed Universe");
         let requested_scale = match &context.scale {
-            ScaleSelection::Default => Some(view.selected_scale),
+            ScaleSelection::Default => Some(state.selected_scale),
             ScaleSelection::All => None,
             ScaleSelection::Specific(label) => label
                 .parse::<i8>()
                 .ok()
                 .and_then(Scale::new)
-                .or(Some(view.selected_scale)),
+                .or(Some(state.selected_scale)),
         };
-        let models = view
-            .models
+        let name = state.definition.phenomenon.name.clone();
+        let models = state
+            .entities
             .iter()
-            .filter(|model| requested_scale.is_none_or(|scale| model.scale == scale))
+            .filter_map(|&entity| {
+                let model = world.get::<PhenomenonModel, TableStorage>(entity)?;
+                requested_scale
+                    .is_none_or(|scale| model.scale == scale)
+                    .then(|| ModelView {
+                        phenomenon: model.phenomenon,
+                        realization: model.realization,
+                        parent: model.parent.map(|parent| {
+                            world
+                                .get::<PhenomenonModel, TableStorage>(parent)
+                                .expect("parent realization exists")
+                                .realization
+                        }),
+                        scale: model.scale,
+                        address: model.address.clone(),
+                        anchor: model.anchor,
+                        bounds: *world
+                            .get::<GeometryBounds, TableStorage>(entity)
+                            .expect("realization bounds exist"),
+                        mesh: world
+                            .get::<SurfaceMesh, TableStorage>(entity)
+                            .expect("realization mesh exists")
+                            .clone(),
+                    })
+            })
             .collect::<Vec<_>>();
         let extents = models
             .iter()
@@ -208,7 +239,7 @@ impl RuntimeAccess for PocUniverseState {
             seed: 0,
             update_count: 0,
             status: if requested_scale.is_some() {
-                String::from("Ready · one scale-local model of the same cube")
+                String::from("Ready · one scale-local model of the same geometry")
             } else {
                 String::from("Ready · scale-local models across all supported scales")
             },
@@ -234,7 +265,7 @@ impl RuntimeAccess for PocUniverseState {
                     scale: model.scale.exponent().to_string(),
                     type_id: None,
                     properties: vec![],
-                    name: view.name.clone(),
+                    name: name.clone(),
                     kind: "Phenomenon Model".into(),
                     parent_id: None,
                     spatial_extent: Some(*extent),
@@ -248,7 +279,7 @@ impl RuntimeAccess for PocUniverseState {
                     realization_id: Some(model.realization),
                     realization_address: Some(model.address.clone()),
                     scale: model.scale.exponent().to_string(),
-                    name: view.name.clone(),
+                    name: name.clone(),
                     vertices: model.mesh.vertices.to_vec(),
                     triangles: model.mesh.triangles.to_vec(),
                 })
@@ -265,7 +296,7 @@ impl RuntimeAccess for PocUniverseState {
         _scale: &str,
         _location: &[f64],
     ) -> Result<Option<InspectableValue>, RuntimeError> {
-        Err(RuntimeError("the cube POC has no Fields".into()))
+        Err(RuntimeError("the geometry POC has no Fields".into()))
     }
 
     fn apply(&mut self, _command: RuntimeCommand) -> Result<RuntimeCommandOutcome, RuntimeError> {

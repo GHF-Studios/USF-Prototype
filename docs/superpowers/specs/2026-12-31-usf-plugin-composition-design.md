@@ -2,6 +2,11 @@
 
 **Status:** approved architectural direction; implementation details below are the proposed first application of that direction.
 
+> The plugin-composition decisions remain relevant. The cube-only proof scope
+> and implementation-evidence section below describe the design-time proposal
+> and were later superseded by the scale-local fractal proof. Current behavior
+> and remaining acceptance checks are in [`docs/usf-todo.md`](../../usf-todo.md).
+
 ## Intent
 
 Structure USF and its content so a very large codebase remains navigable and independently changeable. Use Rust crates/modules to control code ownership and visibility, Bevy-style plugins to install coherent capabilities, plugin groups to compose installations, and schedules/system sets to express runtime order. The cube POC is the first concrete proof of this structure.
@@ -75,7 +80,7 @@ The cube content remains scale-local and address-agnostic. The engine may pass t
 - The first slice should not introduce a global manifest or auto-registration system unless the cube composition proves explicit composition inadequate.
 - Codebase growth is handled by maintaining coherent module depth and dependency direction, not by multiplying crates or plugins in anticipation of a line count.
 
-## Current implementation evidence
+## Implementation evidence at drafting time
 
 - Workspace members include `usf-core`, `usf-ecs`, `usf-app`, `usf-poc`, and downstream workbench crates.
 - `usf-app` already provides a `Plugin` trait and ordered `PluginGroupBuilder`.

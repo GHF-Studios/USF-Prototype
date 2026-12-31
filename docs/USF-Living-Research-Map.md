@@ -1,22 +1,34 @@
 # Spacetime Engine / USF — Living Research Map
 
-## Current implementation boundary — cube-only retry, 31 December 2026
+## Current implementation boundary — scale-local fractal proof, 31 December 2026
 
 The former POC and scale experiments recorded below are historical research
 evidence; they do not describe the active `usf-poc-clean-retry` implementation.
 That branch now contains one Universe, one arbitrary-named logical Phenomenon,
-and one non-fractal cube. Core exposes the fixed `S+35 … S−35` scale/address
-foundation. The POC materializes one bounded ancestry path, with one distinct
-scale-local Phenomenon Model entity at each scale. The workbench requests one
-scale and receives one model projection; no all-scales composition is claimed.
+and authored geometry selecting a radix-10 Menger sponge variant. Core exposes
+the fixed `S+35 … S−35` scale/address foundation. The POC materializes one
+bounded ancestry path, with one distinct scale-local Phenomenon Model entity
+at each scale. Each child address is evaluated against the same recursive
+shape rule; the selected local model shows one further subdivision. The
+workbench requests one scale and receives one model projection; no all-scales
+composition is claimed.
 
 The authored/content boundary is also made concrete: `POC.universe.rs`,
-`Aster.phenomenon.rs`, and `Cube.geometry.rs` are concise data/choice entry
-points. POC `src/` owns traversal, clipping, mesh projection, entity identity,
-and installation. A same-name content folder is available when a content entry
-needs supporting modules; it is not scaffolding to create in advance. This
-branch's checklist and exact remaining acceptance gaps are recorded in
+`Aster.phenomenon.rs`, and geometry files are concise data/choice entry
+points. POC `src/` owns traversal, clipping, procedural shape evaluation,
+mesh projection, entity identity, and installation. A same-name content folder
+is available when a content entry needs supporting modules; it is not
+scaffolding to create in advance. This branch's checklist and exact remaining
+acceptance gaps are recorded in
 [`usf-todo.md`](usf-todo.md) and the [architecture decisions](USF-Architecture-Decisions.md).
+
+The next shape proof uses a decimal Menger rule because its subdivision radix
+matches scale addressing exactly. Its content-owned central digits are `4`
+and `5`; cells with two or more central-axis digits are removed. A retained
+path can therefore be followed through all 71 scales without converting the
+full address into a root-space float. The mesh is a bounded one-level surface
+approximation per local view; this does not yet implement branching residency,
+composite rendering, or screen-space-driven mesh refinement.
 
 This checkpoint does not settle general world generation, variable residency,
 domain-authored logical/presentation LOD, composite rendering, generic

@@ -1,16 +1,31 @@
-//! Reusable geometry values and clipped-volume mesh projection.
-use usf_core::{LocalPosition, Scale};
+//! Scale-local geometry definitions and indexed surface extraction.
+use usf_core::{LocalPosition, Scale, ScalePathAddress};
 use usf_ecs::Component;
 
-/// Authored physical geometry, distinct from an address-cell partition.
-#[derive(Clone, Copy, Debug)]
-pub struct CubeGeometry {
+const RADIX: usize = Scale::RADIX as usize;
+
+/// Authored shape choice and its local placement. Shape algorithms stay in the
+/// POC engine; content selects and parameterizes them.
+#[derive(Clone, Debug)]
+pub struct GeometryDefinition {
     pub scale: Scale,
     pub center: LocalPosition,
     pub half_extent: f64,
+    pub shape: ShapeDefinition,
 }
 
-/// Axis-aligned local bounds. The engine clips these when selecting subvolumes.
+#[derive(Clone, Debug)]
+pub enum ShapeDefinition {
+    Cube,
+    /// Keep a subcell only when fewer than two axes use a central digit.
+    /// Recursive subdivision uses the Core's radix-10 address cells.
+    DecimalMenger {
+        central_digits: [u8; 2],
+    },
+}
+
+/// Axis-aligned local bounding envelope. A procedural shape may have holes
+/// inside this envelope; it is not a claim that every point is occupied.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct GeometryBounds {
     pub min: [f64; 3],
@@ -32,10 +47,18 @@ impl GeometryBounds {
     }
 }
 
-impl CubeGeometry {
-    pub(crate) fn bounds(self) -> Option<GeometryBounds> {
+impl GeometryDefinition {
+    pub(crate) fn bounds(&self) -> Option<GeometryBounds> {
         if !self.half_extent.is_finite() || self.half_extent <= 0.0 {
             return None;
+        }
+        if let ShapeDefinition::DecimalMenger { central_digits } = &self.shape {
+            if central_digits[0] >= Scale::RADIX
+                || central_digits[1] >= Scale::RADIX
+                || central_digits[0] == central_digits[1]
+            {
+                return None;
+            }
         }
         let center = self.center.coordinates();
         let bounds = GeometryBounds {
@@ -50,45 +73,113 @@ impl CubeGeometry {
             })
             .then_some(bounds)
     }
-}
 
-/// Cube mesh of the local solid subvolume. Each pair of triangles is one face
-/// in order −X,+X,−Y,+Y,−Z,+Z. False marks a cell cut, not an exterior face.
-#[derive(Component, Clone, Debug, PartialEq)]
-pub struct CubeMesh {
-    pub vertices: [[f64; 3]; 8],
-    pub triangles: [[u32; 3]; 12],
-    pub exterior_faces: [bool; 6],
-}
-
-impl CubeMesh {
-    pub(crate) fn from_bounds(bounds: GeometryBounds, exterior_faces: [bool; 6]) -> Self {
-        let vertices = std::array::from_fn(|index| {
-            std::array::from_fn(|axis| {
-                if index & (1 << axis) == 0 {
-                    bounds.min[axis]
+    pub(crate) fn mesh(&self, address: &ScalePathAddress, bounds: GeometryBounds) -> SurfaceMesh {
+        match &self.shape {
+            ShapeDefinition::Cube => SurfaceMesh::cuboid(bounds),
+            ShapeDefinition::DecimalMenger { central_digits } => {
+                if address
+                    .path()
+                    .iter()
+                    .any(|cell| !menger_cell_is_solid(cell.digits(), *central_digits))
+                {
+                    SurfaceMesh::default()
                 } else {
-                    bounds.max[axis]
+                    SurfaceMesh::decimal_menger(bounds, *central_digits)
                 }
-            })
-        });
-        Self {
-            vertices,
-            triangles: [
-                [0, 4, 6],
-                [0, 6, 2],
-                [1, 3, 7],
-                [1, 7, 5],
-                [0, 1, 5],
-                [0, 5, 4],
-                [2, 6, 7],
-                [2, 7, 3],
-                [0, 2, 3],
-                [0, 3, 1],
-                [4, 5, 7],
-                [4, 7, 6],
-            ],
-            exterior_faces,
+            }
         }
     }
+}
+
+/// Indexed triangle surface consumed by Core observations and the generic UI.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct SurfaceMesh {
+    pub vertices: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+impl SurfaceMesh {
+    fn cuboid(bounds: GeometryBounds) -> Self {
+        let [x0, y0, z0] = bounds.min;
+        let [x1, y1, z1] = bounds.max;
+        let mut mesh = Self::default();
+        mesh.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]);
+        mesh.quad([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]]);
+        mesh.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]);
+        mesh.quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]);
+        mesh.quad([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]]);
+        mesh.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]);
+        mesh
+    }
+
+    fn decimal_menger(bounds: GeometryBounds, central_digits: [u8; 2]) -> Self {
+        let mut occupied = [[[false; RADIX]; RADIX]; RADIX];
+        for x in 0..RADIX {
+            for y in 0..RADIX {
+                for z in 0..RADIX {
+                    occupied[x][y][z] =
+                        menger_cell_is_solid([x as u8, y as u8, z as u8], central_digits);
+                }
+            }
+        }
+
+        let mut mesh = Self::default();
+        for x in 0..RADIX {
+            for y in 0..RADIX {
+                for z in 0..RADIX {
+                    if !occupied[x][y][z] {
+                        continue;
+                    }
+                    let digits = [x, y, z];
+                    let lo = std::array::from_fn(|axis| {
+                        bounds.min[axis]
+                            + (bounds.max[axis] - bounds.min[axis]) * digits[axis] as f64
+                                / Scale::RADIX as f64
+                    });
+                    let hi = std::array::from_fn(|axis| {
+                        bounds.min[axis]
+                            + (bounds.max[axis] - bounds.min[axis]) * (digits[axis] + 1) as f64
+                                / Scale::RADIX as f64
+                    });
+                    let [x0, y0, z0] = lo;
+                    let [x1, y1, z1] = hi;
+                    if x == 0 || !occupied[x - 1][y][z] {
+                        mesh.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]);
+                    }
+                    if x == RADIX - 1 || !occupied[x + 1][y][z] {
+                        mesh.quad([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]]);
+                    }
+                    if y == 0 || !occupied[x][y - 1][z] {
+                        mesh.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]);
+                    }
+                    if y == RADIX - 1 || !occupied[x][y + 1][z] {
+                        mesh.quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]);
+                    }
+                    if z == 0 || !occupied[x][y][z - 1] {
+                        mesh.quad([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]]);
+                    }
+                    if z == RADIX - 1 || !occupied[x][y][z + 1] {
+                        mesh.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]);
+                    }
+                }
+            }
+        }
+        mesh
+    }
+
+    fn quad(&mut self, corners: [[f64; 3]; 4]) {
+        let base = u32::try_from(self.vertices.len()).expect("mesh vertex count fits u32");
+        self.vertices.extend(corners);
+        self.triangles
+            .extend([[base, base + 1, base + 2], [base, base + 2, base + 3]]);
+    }
+}
+
+fn menger_cell_is_solid(digits: [u8; 3], central_digits: [u8; 2]) -> bool {
+    digits
+        .iter()
+        .filter(|digit| central_digits.contains(*digit))
+        .count()
+        < 2
 }

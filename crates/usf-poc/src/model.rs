@@ -2,13 +2,13 @@
 use usf_core::{LocalPosition, PhenomenonId, RealizationId, Scale, ScalePathAddress};
 use usf_ecs::{Component, Entity};
 
-use crate::geometry::CubeGeometry;
+use crate::geometry::GeometryDefinition;
 
 #[derive(Clone, Debug)]
 pub struct PhenomenonDefinition {
     pub id: PhenomenonId,
     pub name: String,
-    pub geometry: CubeGeometry,
+    pub geometry: GeometryDefinition,
 }
 
 /// One scale-local realization. The logical identity is shared across scales;

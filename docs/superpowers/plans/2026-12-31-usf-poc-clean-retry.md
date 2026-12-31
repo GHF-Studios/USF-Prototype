@@ -1,5 +1,11 @@
 # Clean USF POC retry — cube proof implementation plan
 
+> Historical implementation plan. Its cube-only proof scope was superseded by
+> the scale-local fractal proof recorded in
+> [`docs/USF-Architecture-Decisions.md`](../../USF-Architecture-Decisions.md)
+> and tracked in [`docs/usf-todo.md`](../../usf-todo.md). Keep this plan as
+> evidence of the original implementation direction, not as the active task list.
+
 ## Context
 
 Implement the approved cube-only direction in `docs/superpowers/specs/2026-12-31-usf-plugin-composition-design.md`. The current POC still contains gravity/orbit scenarios, a second Cube Universe, and an App setup path unrelated to the intended one-Universe cube proof. Replace the active POC architecture, preserve the existing workbench launch path where it remains downstream, and remove old POC paths that no longer serve the proof.

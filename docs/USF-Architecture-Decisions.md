@@ -1,19 +1,50 @@
 # USF Clean Retry — Architecture Decisions and Open Questions
 
-**Status:** Discussion record; not an implementation specification.  
+**Status:** The opening fractal-proof section records current implementation evidence; interview answers below are historical research, not a current implementation specification.
 **Branch:** `usf-poc-clean-retry`  
 **Base:** `usf-poc-ecs-integration` at `303357f`  
 **Purpose:** Preserve decisions from the first alignment interview, including why each topic was raised and what remains undecided. The previous multiscale branch remains available as evidence, not as the design to inherit.
 
-## Current cube-proof baseline — 31 December 2026
+## Fractal geometry proof — 31 December 2026
 
-This document began as a discussion record. The current branch now has an
-implementation baseline: one `PocUniverseDefinition`, one authored logical
-Phenomenon (`Aster`), and one authored geometry choice (`Cube`). The POC owns
+The cube baseline is extended by a scale-aligned procedural shape proof. The
+POC's authored geometry is a decimal Menger sponge variant: divide each local
+volume into the Core radix-10 cells, and remove a cell when at least two of
+its three digits are one of the authored central digits (`4`, `5`). The same
+rule is applied recursively. This retains the exact address-cell geometry
+instead of converting a 70-step path to an imprecise root-relative float.
+
+The default observer position `[0.1, 0.2, 0.3]` selects the retained `[1,2,3]`
+cell, then follows retained `[0,0,0]` cells. That position is ordinary authored local data; content
+does not know about scale-path addresses. A path entering a removed cell still
+has a valid scale address, but its fractal mesh is empty from that level down.
+
+Each scale-local model presents one recursive decimal subdivision in its
+bounded local chart. The mesh contains only exposed faces of the retained
+cells, and Core's existing indexed-geometry snapshot and generic surface
+renderer carry it without fractal-specific UI logic. The whole recursive
+shape is not expanded into one enormous mesh: zooming to the next scale enters
+one retained cell and reveals the next local subdivision. This is a finite
+surface approximation per view, not an all-level composite renderer, adaptive
+screen-space LOD, or a general procedural-geometry framework.
+
+Reusable shape evaluation and variable-size mesh generation live in POC
+`src/geometry.rs`; `MengerSponge.geometry.rs` contains only the authored shape
+choice and central-digit parameters. The old `Cube.geometry.rs` remains a
+plain-shape choice using the same mesh contract. `Aster.phenomenon.rs` selects
+the fractal, while scale traversal and ECS installation remain in
+`materialization.rs`. Geometry bounds mean an occupied-volume envelope, not
+that every point inside is solid.
+
+## Earlier cube-proof baseline — 31 December 2026 (superseded by fractal proof above)
+
+At this earlier checkpoint, the branch had an implementation baseline: one
+`PocUniverseDefinition`, one authored logical Phenomenon (`Aster`), and one
+authored geometry choice (`Cube`). The POC owned
 the ECS models and their selected scale path; Core owns the fixed scale/address
-contracts; the workbench observes one model at the requested scale. The full
-active acceptance list is in [`usf-todo.md`](usf-todo.md), and the branch plan
-records verification and deferred work.
+contracts; the workbench observes one model at the requested scale. The
+fractal proof above and the active acceptance list in
+[`usf-todo.md`](usf-todo.md) supersede this checkpoint.
 
 Authored entry files stay concise. A same-name folder is available when an
 entry accumulates supporting data or behavior; it may then contain focused
@@ -31,15 +62,15 @@ Earlier discussion answers below remain useful requirements history, but when
 they describe gravity, scenarios, composite rendering, or older APIs, the
 active checklist and current source define this branch's implementation state.
 
-## Direction established
+## Earlier direction established — scope superseded by fractal proof above
 
-The proof is one non-fractal, featureless cube in one Universe. It must be possible to navigate from S+35 through S−35 and back, seeing that each finer view is a bounded region of the same cube. The near-term goal is not a general terrain engine, a second Universe, or another simulation domain. It is to prove that authored Phenomena can have coherent mesh representations over the full fixed scale ladder without coordinates growing beyond useful local ranges.
+The original proof was one non-fractal, featureless cube in one Universe. The later fractal proof at the top of this document extends that scope. The historical goal was to navigate S+35 through S−35 and back while each finer view remained a bounded region of the same cube. It was not a general terrain engine, a second Universe, or another simulation domain.
 
 This continues the existing USF principles: Core stays small and ECS-independent; USF-specific behavior belongs to the POC; Bevy hosting and workbench presentation stay downstream. The living research map and `usf-todo.md` remain guardrails, but this record updates decisions that were clarified in this interview.
 
 ## Recorded answers
 
-Question wording below is a concise reconstruction of the earlier interview, grouped for readability. “Why asked” records the architectural consequence the question was meant to expose.
+Question wording below is a concise reconstruction of the earlier interview, grouped for readability. “Why asked” records the architectural consequence the question was meant to expose. Answers that call this retry “cube-only” record the earlier scope and are superseded by the fractal proof and active checklist above.
 
 | # | Question focus and why it matters | Your answer / resulting direction |
 |---:|---|---|
@@ -185,4 +216,4 @@ The branch starts from the actual ECS integration commit `303357f`, where `usf-e
 
 Historical submodule investigation (superseded): a temporary inspection found the external ECS repository organized as a standalone Cargo workspace. Its source/layout details do not define the current retry; the decision is to keep the integrated ECS crates in this repository without a submodule. The temporary inspection clone in `/tmp` is not part of the repository or source tree.
 
-The current [USF Living Research Map](USF-Living-Research-Map.md) and [USF checklist](usf-todo.md) contain historical and current conclusions about Core/POC boundaries, scale semantics, authored content, and ECS integration. They should be reconciled with this record once a design is approved; this interview record takes precedence where it explicitly clarifies the cube proof.
+The current [USF Living Research Map](USF-Living-Research-Map.md) and [USF checklist](usf-todo.md) contain historical and current conclusions about Core/POC boundaries, scale semantics, authored content, and ECS integration. The opening fractal-proof section and active checklist define current implementation state; this interview record is historical input.

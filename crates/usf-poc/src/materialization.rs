@@ -1,14 +1,10 @@
-//! Selected-path traversal, clipping, and ECS realization of one physical cube.
+//! Selected-path traversal, clipping, and ECS realization of one geometry.
 use std::collections::HashMap;
 
 use usf_core::{ChildCell, LocalPosition, RealizationId, RuntimeError, Scale, ScalePathAddress};
 use usf_ecs::{Entity, TableStorage, WorldMut};
 
-use crate::{
-    geometry::{CubeMesh, GeometryBounds},
-    model::PhenomenonModel,
-    PocUniverseDefinition,
-};
+use crate::{geometry::GeometryBounds, model::PhenomenonModel, PocUniverseDefinition};
 
 pub(crate) struct InstalledUniverse {
     pub definition: PocUniverseDefinition,
@@ -26,17 +22,17 @@ pub(crate) fn validate(definition: &PocUniverseDefinition) -> Result<(), Runtime
     let bounds = phenomenon
         .geometry
         .bounds()
-        .ok_or_else(|| RuntimeError("cube extent must be positive and finite".into()))?;
+        .ok_or_else(|| RuntimeError("geometry extent must be positive and finite".into()))?;
     if phenomenon.name.trim().is_empty() || phenomenon.geometry.scale != Scale::COARSEST {
         return Err(RuntimeError(
-            "the named POC cube must be authored at S+35".into(),
+            "the named POC geometry must be authored at S+35".into(),
         ));
     }
     if !(0..3).all(|axis| bounds.min[axis] >= 0.0 && bounds.max[axis] <= 1.0)
         || !bounds.contains(definition.initial_anchor)
     {
         return Err(RuntimeError(
-            "root cube must fit its local cell and contain the anchor".into(),
+            "root geometry envelope must fit its local cell and contain the anchor".into(),
         ));
     }
     Ok(())
@@ -62,11 +58,10 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .expect("installed Universe");
     let phenomenon = state.definition.phenomenon.clone();
     let old_entities = state.entities.clone();
-    let (mut address, mut bounds, mut faces) = if start == 0 {
+    let (mut address, mut bounds) = if start == 0 {
         (
             ScalePathAddress::root(Scale::COARSEST),
             phenomenon.geometry.bounds().unwrap(),
-            [true; 6],
         )
     } else {
         let entity = old_entities[start];
@@ -77,10 +72,6 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
                 .address
                 .clone(),
             *world.get::<GeometryBounds, TableStorage>(entity).unwrap(),
-            world
-                .get::<CubeMesh, TableStorage>(entity)
-                .unwrap()
-                .exterior_faces,
         )
     };
     // Update coarser observation anchors via inverse rebasing without changing
@@ -131,7 +122,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             anchor: local_anchor,
             parent: entities.last().copied(),
         };
-        let mesh = CubeMesh::from_bounds(bounds, faces);
+        let mesh = phenomenon.geometry.mesh(&address, bounds);
         let entity = if let Some(&entity) = old_entities.get(index).filter(|&&entity| {
             world
                 .get::<PhenomenonModel, TableStorage>(entity)
@@ -152,7 +143,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             break;
         }
         let (cell, next_anchor) = ChildCell::select(local_anchor).expect("bounded local anchor");
-        (bounds, faces) = clip_child(bounds, faces, cell);
+        bounds = clip_child(bounds, cell);
         address = address.child(cell).expect("finer scale exists");
         local_anchor = next_anchor;
     }
@@ -162,32 +153,16 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .entities = entities;
 }
 
-fn clip_child(
-    bounds: GeometryBounds,
-    exterior: [bool; 6],
-    cell: ChildCell,
-) -> (GeometryBounds, [bool; 6]) {
+fn clip_child(bounds: GeometryBounds, cell: ChildCell) -> GeometryBounds {
     let digits = cell.digits();
     let lower = digits.map(|digit| f64::from(digit) / 10.0);
     let upper = digits.map(|digit| f64::from(digit + 1) / 10.0);
     let min: [f64; 3] = std::array::from_fn(|axis| bounds.min[axis].max(lower[axis]));
     let max: [f64; 3] = std::array::from_fn(|axis| bounds.max[axis].min(upper[axis]));
-    let faces = std::array::from_fn(|face| {
-        let axis = face / 2;
-        exterior[face]
-            && if face % 2 == 0 {
-                min[axis] == bounds.min[axis]
-            } else {
-                max[axis] == bounds.max[axis]
-            }
-    });
-    (
-        GeometryBounds {
-            min: std::array::from_fn(|axis| ((min[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
-            max: std::array::from_fn(|axis| ((max[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
-        },
-        faces,
-    )
+    GeometryBounds {
+        min: std::array::from_fn(|axis| ((min[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
+        max: std::array::from_fn(|axis| ((max[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
+    }
 }
 
 pub(crate) fn apply_navigation(world: &mut WorldMut<'_>) {

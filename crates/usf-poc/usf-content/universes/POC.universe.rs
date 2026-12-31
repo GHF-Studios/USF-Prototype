@@ -13,8 +13,8 @@ impl Default for PocUniverseDefinition {
     fn default() -> Self {
         Self {
             phenomenon: aster::definition(),
-            initial_anchor: LocalPosition::new([0.54321, 0.45678, 0.56789])
-                .expect("finite authored anchor"),
+            // These cell boundaries keep the default path in retained sponge cells.
+            initial_anchor: LocalPosition::new([0.1, 0.2, 0.3]).expect("finite authored anchor"),
         }
     }
 }
