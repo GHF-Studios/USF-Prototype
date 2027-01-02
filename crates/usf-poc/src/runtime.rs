@@ -2,10 +2,13 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
+    thread,
 };
 
 use usf_app::App;
 use usf_core::{
+    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
+    UniverseDefinition, UniverseState,
     definition::DefinitionInventory,
     runtime::{
         InspectableValue, ObservationContext, PhenomenonModelSnapshot, PhenomenonSnapshot,
@@ -13,16 +16,14 @@ use usf_core::{
         ScaleSelection, SpatialExtent, SpatialGeometrySnapshot, SurfaceMeshMorphSnapshot,
         UniverseSnapshot,
     },
-    LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
-    UniverseDefinition, UniverseState,
 };
 use usf_ecs::TableStorage;
 
 use crate::{
+    PocPlugins, PocUniverseDefinition,
     geometry::{GeometryBounds, GeometryDefinition, SurfaceMesh},
     materialization::InstalledUniverse,
     model::{Phenomenon, PhenomenonModel},
-    PocPlugins, PocUniverseDefinition,
 };
 
 pub struct PocUniverseState {
@@ -36,6 +37,35 @@ pub struct PocUniverseState {
             (SurfaceMeshMorphSnapshot, SurfaceMeshMorphSnapshot),
         >,
     >,
+}
+
+fn parallel_map<T, R, F>(items: &[T], map: F) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> R + Sync,
+{
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(8)
+        .min(items.len());
+    if workers < 2 {
+        return items.iter().map(map).collect();
+    }
+    let chunk_size = items.len().div_ceil(workers);
+    thread::scope(|scope| {
+        let handles = items
+            .chunks(chunk_size)
+            .map(|chunk| {
+                let map = &map;
+                scope.spawn(move || chunk.iter().map(map).collect::<Vec<_>>())
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("parallel geometry worker panicked"))
+            .collect()
+    })
 }
 
 /// Positions are in the selected model's local chart; navigation cannot leave
@@ -84,31 +114,67 @@ impl PocUniverseState {
         address: &ScalePathAddress,
     ) -> SurfaceMesh {
         let mut cache = self.geometry_cache.lock().expect("geometry cache lock");
-        cache
-            .entry(address.clone())
-            .or_insert_with(|| geometry.mesh(address))
-            .clone()
+        if let Some(mesh) = cache.get(address) {
+            return mesh.clone();
+        }
+        let mesh = geometry.mesh(address);
+        cache.insert(address.clone(), mesh.clone());
+        mesh
     }
 
-    fn transition_for_pair(
+    fn meshes_for_addresses(&self, geometry: &GeometryDefinition, addresses: &[ScalePathAddress]) {
+        let missing = {
+            let cache = self.geometry_cache.lock().expect("geometry cache lock");
+            addresses
+                .iter()
+                .filter(|address| !cache.contains_key(*address))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let generated = parallel_map(&missing, |address| geometry.mesh(address));
+        let mut cache = self.geometry_cache.lock().expect("geometry cache lock");
+        for (address, mesh) in missing.into_iter().zip(generated) {
+            cache.entry(address).or_insert(mesh);
+        }
+    }
+
+    fn transitions_for_models(
         &self,
         geometry: &GeometryDefinition,
-        parent: &ModelView,
-        child: &ModelView,
-    ) -> Option<(SurfaceMeshMorphSnapshot, SurfaceMeshMorphSnapshot)> {
-        let key = (parent.address.clone(), child.address.clone());
-        let mut cache = self.transition_cache.lock().expect("transition cache lock");
-        if let Some(transition) = cache.get(&key) {
-            return Some(transition.clone());
+        models: &[ModelView],
+    ) -> Vec<Option<(SurfaceMeshMorphSnapshot, SurfaceMeshMorphSnapshot)>> {
+        let mut transitions = vec![None; models.len().saturating_sub(1)];
+        let mut missing = Vec::new();
+        {
+            let cache = self.transition_cache.lock().expect("transition cache lock");
+            for (index, pair) in models.windows(2).enumerate() {
+                let [parent, child] = pair else {
+                    unreachable!()
+                };
+                if child.parent != Some(parent.realization) || child.mesh.triangles.is_empty() {
+                    continue;
+                }
+                let key = (parent.address.clone(), child.address.clone());
+                if let Some(transition) = cache.get(&key) {
+                    transitions[index] = Some(transition.clone());
+                } else {
+                    missing.push((index, parent, child));
+                }
+            }
         }
-        let transition = geometry.transition_meshes(
-            &parent.address,
-            &child.address,
-            &parent.mesh,
-            &child.mesh,
-        )?;
-        cache.insert(key, transition.clone());
-        Some(transition)
+        let generated = parallel_map(&missing, |(_, parent, child)| {
+            geometry.transition_meshes(&parent.address, &child.address, &parent.mesh, &child.mesh)
+        });
+        let mut cache = self.transition_cache.lock().expect("transition cache lock");
+        for ((index, parent, child), transition) in missing.into_iter().zip(generated) {
+            let Some(transition) = transition else {
+                continue;
+            };
+            let key = (parent.address.clone(), child.address.clone());
+            let transition = cache.entry(key).or_insert(transition).clone();
+            transitions[index] = Some(transition);
+        }
+        transitions
     }
 
     pub fn view(&self) -> PocView {
@@ -282,6 +348,26 @@ impl RuntimeAccess for PocUniverseState {
             .phenomenon
             .as_ref()
             .map(|item| &item.model.geometry);
+        if context.include_spatial_geometry {
+            if let Some(geometry) = geometry {
+                let addresses = state
+                    .entities
+                    .iter()
+                    .filter_map(|&entity| world.get::<PhenomenonModel, TableStorage>(entity))
+                    .filter(|model| {
+                        requested_scale.is_none_or(|scale| {
+                            model.scale == scale
+                                || (context.is_composite()
+                                    && model.scale.exponent() > scale.exponent())
+                                || (context.is_composite()
+                                    && model.scale.exponent() == scale.exponent() - 1)
+                        })
+                    })
+                    .map(|model| model.address.clone())
+                    .collect::<Vec<_>>();
+                self.meshes_for_addresses(geometry, &addresses);
+            }
+        }
         let models = state
             .entities
             .iter()
@@ -326,17 +412,9 @@ impl RuntimeAccess for PocUniverseState {
             })
             .collect::<Vec<_>>();
         let transitions = if context.is_composite() && context.include_spatial_geometry {
-            models
-                .windows(2)
-                .map(|pair| {
-                    let [parent, child] = pair else {
-                        unreachable!()
-                    };
-                    (child.parent == Some(parent.realization))
-                        .then(|| geometry.and_then(|geometry| self.transition_for_pair(geometry, parent, child)))
-                        .flatten()
-                })
-                .collect::<Vec<_>>()
+            geometry.map_or_else(Vec::new, |geometry| {
+                self.transitions_for_models(geometry, &models)
+            })
         } else {
             Vec::new()
         };
@@ -516,8 +594,8 @@ impl RuntimeAccess for PocUniverseState {
                     .is_some_and(|model| model.address.eq(*address))
             })
             .count();
-        let same_path = common_prefix == installed.entities.len()
-            && common_prefix == expected.len();
+        let same_path =
+            common_prefix == installed.entities.len() && common_prefix == expected.len();
         drop(world);
         if same_path {
             // Changing the active scale does not change the materialized

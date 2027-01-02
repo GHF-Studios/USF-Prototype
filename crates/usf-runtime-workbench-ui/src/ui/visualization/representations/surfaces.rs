@@ -15,6 +15,8 @@ pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     show_settings,
 };
 
+const MAX_APERTURE_POLYGON_POINTS: usize = 12;
+
 fn defaults() -> MethodSettings {
     MethodSettings::Surfaces
 }
@@ -22,7 +24,6 @@ fn defaults() -> MethodSettings {
 fn show_settings(_: &mut egui::Ui, _: &mut MethodSettings) {}
 
 fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> {
-    let started = std::time::Instant::now();
     let Dataset::SpatialGeometry(meshes) = &context.data.data else {
         return Err("Surfaces expects spatial geometry".into());
     };
@@ -30,13 +31,11 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         .iter()
         .map(|mesh| mesh.snapshot.triangles.len())
         .sum::<usize>();
-    let input_edges = meshes
-        .iter()
-        .map(|mesh| mesh.topology.len())
-        .sum::<usize>();
-    let initial_triangles = context.surfaces.triangles.len();
+    let input_edges = meshes.iter().map(|mesh| mesh.topology.len()).sum::<usize>();
     let initial_edges = context.surfaces.edges.len();
     let camera_basis = crate::ui::viewport::camera_basis(context.view);
+    let mut visible_meshes = 0;
+    let mut submitted_triangles_total = 0;
 
     for mesh in meshes {
         if !mesh.projection.visible {
@@ -45,6 +44,7 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
         if !mesh_bounds_visible(mesh, context.view, context.rect, &camera_basis) {
             continue;
         }
+        visible_meshes += 1;
         let selected = context.selected == Some(mesh.snapshot.phenomenon_id)
             && context
                 .selected_realization
@@ -59,9 +59,11 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             Color32::from_rgb(105, 190, 242)
         };
         let child_aperture = child_aperture(context, mesh, meshes);
-        let strip_is_renderable = mesh.snapshot.child_transition_strip.as_ref().is_some_and(
-            |strip| !strip.triangles.is_empty() && !strip.target_vertices.is_empty(),
-        );
+        let strip_is_renderable = mesh
+            .snapshot
+            .child_transition_strip
+            .as_ref()
+            .is_some_and(|strip| !strip.triangles.is_empty() && !strip.target_vertices.is_empty());
         let aperture = if mesh.transition_strip {
             child_aperture
         } else {
@@ -80,16 +82,17 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                 None
             }
         };
-        let (presentation_vertices, presentation_triangles):
-            (Cow<'_, [[f64; 3]]>, &[[u32; 3]]) = match mesh
+        let (presentation_vertices, presentation_triangles): (Cow<'_, [[f64; 3]]>, &[[u32; 3]]) =
+            match mesh
                 .snapshot
                 .parent_morph
                 .as_ref()
                 .filter(|morph| morph.source_vertices.len() == morph.target_vertices.len())
             {
                 Some(morph) => {
-                    let progress =
-                        context.scale_transition.progress_from_parent(morph.parent_scale);
+                    let progress = context
+                        .scale_transition
+                        .progress_from_parent(morph.parent_scale);
                     let vertices = morph
                         .source_vertices
                         .iter()
@@ -166,22 +169,32 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                     .get(index as usize)
                     .map(|rgba| Color32::from_rgb(rgba[0], rgba[1], rgba[2]));
                 let base = authored.map_or(fill, |color| blend(color, fill, 0.72));
-                if selected {
-                    selected_tint(base)
-                } else {
-                    base
-                }
+                if selected { selected_tint(base) } else { base }
             });
             if let Some(aperture) = aperture {
-                for fragment in clip_triangle_outside_aperture(chart_points, points, colors, aperture) {
-                    for index in 1..fragment.len() - 1 {
-                        context.surfaces.triangle(
-                            [fragment[0].view, fragment[index].view, fragment[index + 1].view],
-                            [fragment[0].color, fragment[index].color, fragment[index + 1].color],
-                        );
-                        submitted_triangles += 1;
-                    }
-                }
+                for_each_triangle_outside_aperture(
+                    chart_points,
+                    points,
+                    colors,
+                    aperture,
+                    |fragment| {
+                        for index in 1..fragment.len() - 1 {
+                            context.surfaces.triangle(
+                                [
+                                    fragment[0].view,
+                                    fragment[index].view,
+                                    fragment[index + 1].view,
+                                ],
+                                [
+                                    fragment[0].color,
+                                    fragment[index].color,
+                                    fragment[index + 1].color,
+                                ],
+                            );
+                            submitted_triangles += 1;
+                        }
+                    },
+                );
             } else {
                 context.surfaces.triangle(points, colors);
                 submitted_triangles += 1;
@@ -209,9 +222,9 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
             };
             let mut first_normal = None;
             let mut is_feature_edge = false;
-            for triangle_index in edge_topology.adjacent_triangles.iter() {
+            for triangle_index in edge_topology.adjacent_triangles() {
                 let Some(normal) = cached_face_normal(
-                    *triangle_index as usize,
+                    triangle_index as usize,
                     presentation_triangles,
                     &projected_vertices,
                     &mut face_normals,
@@ -225,11 +238,25 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                 }
                 first_normal = Some(normal);
             }
-            is_feature_edge |= edge_topology.adjacent_triangles.len() == 1;
+            is_feature_edge |= edge_topology.adjacent_triangle_count() == 1;
             if is_feature_edge {
                 if let Some(aperture) = aperture {
-                    for (fragment_start, fragment_end) in
-                        clip_segment_outside_aperture(chart_start, chart_end, start, end, aperture)
+                    let start_vertex = ApertureVertex {
+                        chart: chart_start,
+                        view: start,
+                        local: aperture_local(chart_start, aperture),
+                        color: Color32::WHITE,
+                    };
+                    let end_vertex = ApertureVertex {
+                        chart: chart_end,
+                        view: end,
+                        local: aperture_local(chart_end, aperture),
+                        color: Color32::WHITE,
+                    };
+                    let mut fragments = [(start_vertex, end_vertex); 6];
+                    let fragment_count =
+                        clip_segment_outside_aperture(start_vertex, end_vertex, &mut fragments);
+                    for (fragment_start, fragment_end) in fragments.into_iter().take(fragment_count)
                     {
                         context.surfaces.edge(
                             fragment_start.view,
@@ -239,10 +266,13 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                         );
                     }
                 } else {
-                    context.surfaces.edge(start, end, edge, if selected { 2.0 } else { 1.0 });
+                    context
+                        .surfaces
+                        .edge(start, end, edge, if selected { 2.0 } else { 1.0 });
                 }
             }
         }
+        submitted_triangles_total += submitted_triangles;
 
         let show_label = !context.observation.is_composite()
             || context
@@ -266,68 +296,16 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                 );
             }
         }
-
-        let aperture_description = match (&mesh.child_region, aperture) {
-            (Some(region), Some(_)) => format!(
-                "R{:?} c={:?} h={:?} active",
-                region.realization_id, region.center, region.half_extent
-            ),
-            (Some(region), None) => format!(
-                "R{:?} c={:?} h={:?} inactive ({})",
-                region.realization_id,
-                region.center,
-                region.half_extent,
-                aperture_inactive_reason(context, mesh, meshes),
-            ),
-            (None, _) => "none".into(),
-        };
-        context.surfaces.diagnostics.push(format!(
-            "S{} R{:?} address={:?} samples={:?} vertices={} triangles={}->{} projection_steps={} aperture={}",
-            mesh.snapshot.scale,
-            mesh.snapshot.realization_id,
-            mesh.snapshot.realization_address,
-            mesh.snapshot.sampling_divisions,
-            mesh.snapshot.vertices.len(),
-            mesh.snapshot.triangles.len(),
-            submitted_triangles,
-            mesh.projection.steps.len(),
-            aperture_description,
-        ));
     }
     context.surfaces.diagnostics.push(format!(
-        "Surface composition: {:.2} ms, {} models, {} source triangles, {} source edges, {} submitted triangles, {} submitted edges",
-        started.elapsed().as_secs_f64() * 1_000.0,
+        "Surface composition: {visible_meshes}/{} visible models; {} source triangles, {} source edges, {} submitted triangles, {} submitted edges",
         meshes.len(),
         input_triangles,
         input_edges,
-        context.surfaces.triangles.len().saturating_sub(initial_triangles),
+        submitted_triangles_total,
         context.surfaces.edges.len().saturating_sub(initial_edges),
     ));
     Ok(())
-}
-
-fn aperture_inactive_reason(
-    context: &DrawContext<'_>,
-    parent: &crate::ui::visualization::SpatialGeometry,
-    meshes: &[crate::ui::visualization::SpatialGeometry],
-) -> &'static str {
-    if !context.observation.is_composite() {
-        return "single-scale view";
-    }
-    let Some(region) = &parent.child_region else {
-        return "no child relation";
-    };
-    let Some(child) = meshes
-        .iter()
-        .find(|mesh| mesh.snapshot.realization_id == Some(region.realization_id))
-    else {
-        return "child mesh absent";
-    };
-    if child.snapshot.triangles.is_empty() {
-        "child has no surface"
-    } else {
-        "invalid aperture transform"
-    }
 }
 
 fn scale_mesh_color(scale: &str) -> Color32 {
@@ -384,28 +362,29 @@ fn mesh_bounds_visible(
         });
         mesh.projection.point(point)
     });
-    let Some(projected_corners) = projected_corners.into_iter().collect::<Option<Vec<_>>>() else {
-        return false;
-    };
-    let camera_corners = projected_corners
-        .iter()
-        .map(|point| {
-            let relative = std::array::from_fn::<_, 3, _>(|axis| point[axis] - view.position[axis]);
-            [dot(relative, basis.0), dot(relative, basis.1), dot(relative, basis.2)]
-        })
-        .collect::<Vec<_>>();
+    let mut resolved_corners = [[0.0; 3]; 8];
+    let mut camera_corners = [[0.0; 3]; 8];
+    for (index, point) in projected_corners.into_iter().enumerate() {
+        let Some(point) = point else {
+            return false;
+        };
+        resolved_corners[index] = point;
+        let relative = std::array::from_fn::<_, 3, _>(|axis| point[axis] - view.position[axis]);
+        camera_corners[index] = [
+            dot(relative, basis.0),
+            dot(relative, basis.1),
+            dot(relative, basis.2),
+        ];
+    }
     if outside_camera_frustum(&camera_corners, view, rect) {
         return false;
     }
 
     let mut bounds = egui::Rect::NOTHING;
-    for point in projected_corners {
-        let Some(screen) = crate::ui::viewport::project_world_with_basis(
-            point,
-            view,
-            rect,
-            Some(basis),
-        ) else {
+    for point in resolved_corners {
+        let Some(screen) =
+            crate::ui::viewport::project_world_with_basis(point, view, rect, Some(basis))
+        else {
             // A box that crosses the camera plane can cover the whole viewport;
             // the 3D frustum test above already ruled out wholly hidden boxes.
             return true;
@@ -450,11 +429,7 @@ fn outside_camera_frustum(
     };
     planes.iter().any(|plane| {
         corners.iter().all(|point| {
-            plane[0] * point[0]
-                + plane[1] * point[1]
-                + plane[2] * point[2]
-                + plane[3]
-                < 0.0
+            plane[0] * point[0] + plane[1] * point[1] + plane[2] * point[2] + plane[3] < 0.0
         })
     })
 }
@@ -479,6 +454,7 @@ fn segment_intersects_rect(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect)
 struct ApertureVertex {
     chart: [f64; 3],
     view: [f64; 3],
+    local: [f64; 3],
     color: Color32,
 }
 
@@ -492,38 +468,45 @@ fn aperture_local(point: [f64; 3], aperture: ApertureVolume) -> [f64; 3] {
 }
 
 fn clip_aperture_polygon(
-    polygon: Vec<ApertureVertex>,
-    aperture: ApertureVolume,
+    polygon: &[ApertureVertex],
     axis: usize,
     boundary: f64,
     keep_greater: bool,
-) -> Vec<ApertureVertex> {
-    if polygon.is_empty() {
-        return polygon;
-    }
-    let coordinate = |vertex: ApertureVertex| aperture_local(vertex.chart, aperture)[axis];
+    output: &mut [ApertureVertex; MAX_APERTURE_POLYGON_POINTS],
+) -> usize {
+    let Some(&last) = polygon.last() else {
+        return 0;
+    };
+    let coordinate = |vertex: ApertureVertex| vertex.local[axis];
     let inside = |vertex: ApertureVertex| {
         let value = coordinate(vertex);
-        if keep_greater { value >= boundary } else { value <= boundary }
+        if keep_greater {
+            value >= boundary
+        } else {
+            value <= boundary
+        }
     };
-    let mut output = Vec::with_capacity(polygon.len() + 1);
-    let mut previous = *polygon.last().unwrap();
+    let mut output_len = 0;
+    let mut previous = last;
     let mut previous_inside = inside(previous);
-    for current in polygon {
+    for &current in polygon {
         let current_inside = inside(current);
         if current_inside != previous_inside {
             let first = coordinate(previous);
             let second = coordinate(current);
             let fraction = ((boundary - first) / (second - first)).clamp(0.0, 1.0);
-            output.push(interpolate_aperture_vertex(previous, current, fraction));
+            output[output_len] = interpolate_aperture_vertex(previous, current, fraction);
+            output_len += 1;
         }
         if current_inside {
-            output.push(current);
+            output[output_len] = current;
+            output_len += 1;
         }
         previous = current;
         previous_inside = current_inside;
     }
-    output
+    debug_assert!(output_len <= MAX_APERTURE_POLYGON_POINTS);
+    output_len
 }
 
 fn interpolate_aperture_vertex(
@@ -534,12 +517,12 @@ fn interpolate_aperture_vertex(
     let point = |a: [f64; 3], b: [f64; 3]| {
         std::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * fraction)
     };
-    let channel = |a: u8, b: u8| {
-        (f64::from(a) + (f64::from(b) - f64::from(a)) * fraction).round() as u8
-    };
+    let channel =
+        |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * fraction).round() as u8;
     ApertureVertex {
         chart: point(first.chart, second.chart),
         view: point(first.view, second.view),
+        local: point(first.local, second.local),
         color: Color32::from_rgba_unmultiplied(
             channel(first.color.r(), second.color.r()),
             channel(first.color.g(), second.color.g()),
@@ -549,46 +532,104 @@ fn interpolate_aperture_vertex(
     }
 }
 
-fn clip_triangle_outside_aperture(
+fn for_each_triangle_outside_aperture(
     chart: [[f64; 3]; 3],
     view: [[f64; 3]; 3],
     colors: [Color32; 3],
     aperture: ApertureVolume,
-) -> Vec<Vec<ApertureVertex>> {
-    let mut inside = chart
-        .into_iter()
-        .zip(view)
-        .zip(colors)
-        .map(|((chart, view), color)| ApertureVertex { chart, view, color })
-        .collect::<Vec<_>>();
-    let mut outside_parts = Vec::new();
-    for axis in 0..3 {
-        let low_outside = clip_aperture_polygon(inside.clone(), aperture, axis, -1.0, false);
-        if low_outside.len() >= 3 {
-            outside_parts.push(low_outside);
-        }
-        inside = clip_aperture_polygon(inside, aperture, axis, -1.0, true);
-
-        let high_outside = clip_aperture_polygon(inside.clone(), aperture, axis, 1.0, true);
-        if high_outside.len() >= 3 {
-            outside_parts.push(high_outside);
-        }
-        inside = clip_aperture_polygon(inside, aperture, axis, 1.0, false);
+    mut visit: impl FnMut(&[ApertureVertex]),
+) {
+    let mut local = [[0.0; 3]; 3];
+    for index in 0..3 {
+        local[index] = aperture_local(chart[index], aperture);
     }
-    outside_parts
+    let mut wholly_outside = false;
+    let mut wholly_inside = true;
+    for axis in 0..3 {
+        let minimum = local
+            .iter()
+            .map(|point| point[axis])
+            .fold(f64::INFINITY, f64::min);
+        let maximum = local
+            .iter()
+            .map(|point| point[axis])
+            .fold(f64::NEG_INFINITY, f64::max);
+        wholly_outside |= maximum < -1.0 || minimum > 1.0;
+        wholly_inside &= minimum >= -1.0 && maximum <= 1.0;
+    }
+    if wholly_outside {
+        let vertices: [ApertureVertex; 3] = std::array::from_fn(|index| ApertureVertex {
+            chart: chart[index],
+            view: view[index],
+            local: local[index],
+            color: colors[index],
+        });
+        visit(&vertices);
+        return;
+    }
+    if wholly_inside {
+        return;
+    }
+
+    let mut current = [ApertureVertex {
+        chart: [0.0; 3],
+        view: [0.0; 3],
+        local: [0.0; 3],
+        color: Color32::TRANSPARENT,
+    }; MAX_APERTURE_POLYGON_POINTS];
+    let mut scratch = current;
+    for index in 0..3 {
+        current[index] = ApertureVertex {
+            chart: chart[index],
+            view: view[index],
+            local: local[index],
+            color: colors[index],
+        };
+    }
+    let mut current_len = 3;
+    let mut fragment = scratch;
+    for axis in 0..3 {
+        let fragment_len =
+            clip_aperture_polygon(&current[..current_len], axis, -1.0, false, &mut fragment);
+        if fragment_len >= 3 {
+            visit(&fragment[..fragment_len]);
+        }
+        let next_len =
+            clip_aperture_polygon(&current[..current_len], axis, -1.0, true, &mut scratch);
+        std::mem::swap(&mut current, &mut scratch);
+        current_len = next_len;
+
+        let fragment_len =
+            clip_aperture_polygon(&current[..current_len], axis, 1.0, true, &mut fragment);
+        if fragment_len >= 3 {
+            visit(&fragment[..fragment_len]);
+        }
+        let next_len =
+            clip_aperture_polygon(&current[..current_len], axis, 1.0, false, &mut scratch);
+        std::mem::swap(&mut current, &mut scratch);
+        current_len = next_len;
+    }
 }
 
 fn partition_segment(
     start: ApertureVertex,
     end: ApertureVertex,
-    aperture: ApertureVolume,
     axis: usize,
     boundary: f64,
     inside_greater: bool,
-) -> (Option<(ApertureVertex, ApertureVertex)>, Option<(ApertureVertex, ApertureVertex)>) {
-    let start_value = aperture_local(start.chart, aperture)[axis];
-    let end_value = aperture_local(end.chart, aperture)[axis];
-    let inside = |value: f64| if inside_greater { value >= boundary } else { value <= boundary };
+) -> (
+    Option<(ApertureVertex, ApertureVertex)>,
+    Option<(ApertureVertex, ApertureVertex)>,
+) {
+    let start_value = start.local[axis];
+    let end_value = end.local[axis];
+    let inside = |value: f64| {
+        if inside_greater {
+            value >= boundary
+        } else {
+            value <= boundary
+        }
+    };
     match (inside(start_value), inside(end_value)) {
         (true, true) => (Some((start, end)), None),
         (false, false) => (None, Some((start, end))),
@@ -605,34 +646,24 @@ fn partition_segment(
 }
 
 fn clip_segment_outside_aperture(
-    chart_start: [f64; 3],
-    chart_end: [f64; 3],
-    view_start: [f64; 3],
-    view_end: [f64; 3],
-    aperture: ApertureVolume,
-) -> Vec<(ApertureVertex, ApertureVertex)> {
-    let start = ApertureVertex { chart: chart_start, view: view_start, color: Color32::WHITE };
-    let end = ApertureVertex { chart: chart_end, view: view_end, color: Color32::WHITE };
+    start: ApertureVertex,
+    end: ApertureVertex,
+    outside_parts: &mut [(ApertureVertex, ApertureVertex); 6],
+) -> usize {
     let mut remaining = Some((start, end));
-    let mut outside_parts = Vec::new();
+    let mut outside_count = 0;
     for axis in 0..3 {
         for (boundary, inside_greater) in [(-1.0, true), (1.0, false)] {
             let Some((start, end)) = remaining else { break };
-            let (inside, outside) = partition_segment(
-                start,
-                end,
-                aperture,
-                axis,
-                boundary,
-                inside_greater,
-            );
+            let (inside, outside) = partition_segment(start, end, axis, boundary, inside_greater);
             if let Some(outside) = outside {
-                outside_parts.push(outside);
+                outside_parts[outside_count] = outside;
+                outside_count += 1;
             }
             remaining = inside;
         }
     }
-    outside_parts
+    outside_count
 }
 
 fn child_aperture(
@@ -778,9 +809,5 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 fn selected_tint(color: Color32) -> Color32 {
     let mix =
         |channel: u8, highlight: u8| ((u16::from(channel) * 2 + u16::from(highlight)) / 3) as u8;
-    Color32::from_rgb(
-        mix(color.r(), 255),
-        mix(color.g(), 195),
-        mix(color.b(), 86),
-    )
+    Color32::from_rgb(mix(color.r(), 255), mix(color.g(), 195), mix(color.b(), 86))
 }

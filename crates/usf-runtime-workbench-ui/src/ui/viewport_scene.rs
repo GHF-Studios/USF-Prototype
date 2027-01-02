@@ -1,10 +1,12 @@
 use super::runtime::WorkbenchApp;
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::{visibility::RenderLayers, CameraOutputMode, Viewport};
+use bevy::camera::{CameraOutputMode, Viewport, visibility::RenderLayers};
 use bevy::prelude::*;
 use bevy::render::mesh::PrimitiveTopology;
 use bevy_egui::{EguiContexts, PrimaryEguiContext};
 use egui;
+
+const MAX_CAMERA_POLYGON_POINTS: usize = 12;
 
 #[derive(Component)]
 pub(super) struct WorkbenchSceneCamera;
@@ -15,12 +17,11 @@ pub(super) struct SceneMeshHandles {
     edges: Option<(Entity, Handle<Mesh>)>,
     fill_material: Handle<StandardMaterial>,
     edge_material: Handle<StandardMaterial>,
+    last_submission:
+        Option<crate::ui::visualization::representations::depth_surface::SurfaceSubmission>,
 }
 
-pub(super) fn setup(
-    mut commands: Commands,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub(super) fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     let fill_material = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         alpha_mode: AlphaMode::Opaque,
@@ -39,6 +40,7 @@ pub(super) fn setup(
         edges: None,
         fill_material: fill_material.clone(),
         edge_material: edge_material.clone(),
+        last_submission: None,
     });
     commands.spawn((
         WorkbenchSceneCamera,
@@ -111,6 +113,7 @@ pub(super) fn draw(
             format!("Workbench UI: {workbench_draw_ms:.2} ms; no scene submission"),
         );
         camera.is_active = false;
+        handles.last_submission = None;
         set_mesh_visibility(&mut commands, handles.fill.as_ref(), Visibility::Hidden);
         set_mesh_visibility(&mut commands, handles.edges.as_ref(), Visibility::Hidden);
         return Ok(());
@@ -146,40 +149,47 @@ pub(super) fn draw(
                 ..default()
             })
         }
-        _ => {
-            Projection::Orthographic(OrthographicProjection {
-                near: crate::ui::viewport::camera_near_clip_distance(&submission.view) as f32,
-                far: 1.0e6,
-                scaling_mode: bevy::camera::ScalingMode::FixedVertical {
-                    viewport_height: (submission.view.effective_view_range() * 2.0) as f32,
-                },
-                ..OrthographicProjection::default_3d()
-            })
-        }
+        _ => Projection::Orthographic(OrthographicProjection {
+            near: crate::ui::viewport::camera_near_clip_distance(&submission.view) as f32,
+            far: 1.0e6,
+            scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: (submission.view.effective_view_range() * 2.0) as f32,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
     };
 
-    let mesh_build_started = std::time::Instant::now();
-    let (fill_mesh, edge_mesh) =
-        meshes_from_submission(&submission.batch, &submission.view, rect);
-    let mesh_build_ms = mesh_build_started.elapsed().as_secs_f64() * 1_000.0;
-    let scene_update_started = std::time::Instant::now();
-    let fill_material = handles.fill_material.clone();
-    let edge_material = handles.edge_material.clone();
-    update_mesh(
-        &mut commands,
-        &mut meshes,
-        &mut handles.fill,
-        fill_mesh,
-        fill_material,
-    );
-    update_mesh(
-        &mut commands,
-        &mut meshes,
-        &mut handles.edges,
-        edge_mesh,
-        edge_material,
-    );
-    let scene_update_ms = scene_update_started.elapsed().as_secs_f64() * 1_000.0;
+    let unchanged = handles
+        .last_submission
+        .as_ref()
+        .is_some_and(|previous| same_scene(previous, &submission));
+    let (mesh_build_ms, scene_update_ms) = if unchanged {
+        (0.0, 0.0)
+    } else {
+        let mesh_build_started = std::time::Instant::now();
+        let (fill_mesh, edge_mesh) =
+            meshes_from_submission(&submission.batch, &submission.view, rect);
+        let mesh_build_ms = mesh_build_started.elapsed().as_secs_f64() * 1_000.0;
+        let scene_update_started = std::time::Instant::now();
+        let fill_material = handles.fill_material.clone();
+        let edge_material = handles.edge_material.clone();
+        update_mesh(
+            &mut commands,
+            &mut meshes,
+            &mut handles.fill,
+            fill_mesh,
+            fill_material,
+        );
+        update_mesh(
+            &mut commands,
+            &mut meshes,
+            &mut handles.edges,
+            edge_mesh,
+            edge_material,
+        );
+        let scene_update_ms = scene_update_started.elapsed().as_secs_f64() * 1_000.0;
+        (mesh_build_ms, scene_update_ms)
+    };
     crate::ui::visualization::representations::depth_surface::append_diagnostic(
         ctx,
         format!(
@@ -192,10 +202,29 @@ pub(super) fn draw(
             submission.batch.edges.len(),
         ),
     );
+    if !unchanged {
+        handles.last_submission = Some(submission);
+    }
     Ok(())
 }
 
-fn set_mesh_visibility(commands: &mut Commands, mesh: Option<&(Entity, Handle<Mesh>)>, visibility: Visibility) {
+fn same_scene(
+    previous: &crate::ui::visualization::representations::depth_surface::SurfaceSubmission,
+    current: &crate::ui::visualization::representations::depth_surface::SurfaceSubmission,
+) -> bool {
+    previous.rect == current.rect
+        && previous.view == current.view
+        && (std::sync::Arc::ptr_eq(&previous.batch, &current.batch)
+            || (previous.batch.triangles == current.batch.triangles
+                && previous.batch.edges == current.batch.edges
+                && previous.batch.labels == current.batch.labels))
+}
+
+fn set_mesh_visibility(
+    commands: &mut Commands,
+    mesh: Option<&(Entity, Handle<Mesh>)>,
+    visibility: Visibility,
+) {
     if let Some((entity, _)) = mesh {
         commands.entity(*entity).insert(visibility);
     }
@@ -244,38 +273,38 @@ fn meshes_from_submission(
     let basis = crate::ui::viewport::view_basis(view);
     let planes = camera_frustum_planes(view, rect);
     for triangle in &batch.triangles {
-        let mut polygon = triangle
-            .points
-            .into_iter()
-            .zip(triangle.colors)
-            .map(|(point, color)| CameraVertex {
-                position: to_camera_space(point, view.position, basis),
-                color: color.to_normalized_gamma_f32(),
-            })
-            .collect::<Vec<_>>();
-        if polygon
-            .iter()
-            .any(|vertex| !vertex.position.iter().all(|coordinate| coordinate.is_finite()))
-        {
+        let mut polygon = [CameraVertex::default(); MAX_CAMERA_POLYGON_POINTS];
+        let mut clipped = [CameraVertex::default(); MAX_CAMERA_POLYGON_POINTS];
+        for index in 0..3 {
+            polygon[index] = CameraVertex {
+                position: to_camera_space(triangle.points[index], view.position, basis),
+                color: triangle.colors[index].to_normalized_gamma_f32(),
+            };
+        }
+        let mut polygon_len = 3;
+        if polygon[..polygon_len].iter().any(|vertex| {
+            !vertex
+                .position
+                .iter()
+                .all(|coordinate| coordinate.is_finite())
+        }) {
             continue;
         }
         for plane in planes {
-            polygon = clip_polygon(polygon, plane);
-            if polygon.len() < 3 {
+            polygon_len = clip_polygon(&polygon[..polygon_len], plane, &mut clipped);
+            std::mem::swap(&mut polygon, &mut clipped);
+            if polygon_len < 3 {
                 break;
             }
         }
-        for index in 1..polygon.len().saturating_sub(1) {
+        for index in 1..polygon_len.saturating_sub(1) {
             let vertices = [polygon[0], polygon[index], polygon[index + 1]];
-            let Some(points) = vertices
-                .map(|vertex| to_gpu_position(vertex.position))
-                .into_iter()
-                .collect::<Option<Vec<_>>>()
-                .and_then(|points| <[[f32; 3]; 3]>::try_from(points).ok())
+            let [Some(a), Some(b), Some(c)] =
+                vertices.map(|vertex| to_gpu_position(vertex.position))
             else {
                 continue;
             };
-            positions.extend(points);
+            positions.extend([a, b, c]);
             colors.extend(vertices.map(|vertex| vertex.color));
         }
     }
@@ -318,17 +347,14 @@ fn meshes_from_submission(
     (fill, edges)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct CameraVertex {
     /// Camera-relative coordinates: right, up, forward depth.
     position: [f64; 3],
     color: [f32; 4],
 }
 
-fn camera_frustum_planes(
-    view: &crate::ui::viewport::ViewState,
-    rect: egui::Rect,
-) -> [[f64; 4]; 6] {
+fn camera_frustum_planes(view: &crate::ui::viewport::ViewState, rect: egui::Rect) -> [[f64; 4]; 6] {
     const FAR: f64 = 1.0e6;
     let near = crate::ui::viewport::camera_near_clip_distance(view);
     let aspect = f64::from(rect.width() / rect.height().max(1.0));
@@ -381,12 +407,18 @@ fn to_gpu_position(camera_point: [f64; 3]) -> Option<[f32; 3]> {
         camera_point[1] as f32,
         -camera_point[2] as f32,
     ];
-    gpu.iter().all(|coordinate| coordinate.is_finite()).then_some(gpu)
+    gpu.iter()
+        .all(|coordinate| coordinate.is_finite())
+        .then_some(gpu)
 }
 
-fn clip_polygon(polygon: Vec<CameraVertex>, plane: [f64; 4]) -> Vec<CameraVertex> {
+fn clip_polygon(
+    polygon: &[CameraVertex],
+    plane: [f64; 4],
+    output: &mut [CameraVertex; MAX_CAMERA_POLYGON_POINTS],
+) -> usize {
     if polygon.is_empty() {
-        return polygon;
+        return 0;
     }
     let distance = |vertex: CameraVertex| {
         plane[0] * vertex.position[0]
@@ -394,28 +426,31 @@ fn clip_polygon(polygon: Vec<CameraVertex>, plane: [f64; 4]) -> Vec<CameraVertex
             + plane[2] * vertex.position[2]
             + plane[3]
     };
-    let mut output = Vec::with_capacity(polygon.len() + 1);
+    let mut output_len = 0;
     let mut previous = *polygon.last().unwrap();
     let mut previous_distance = distance(previous);
     let mut previous_inside = previous_distance >= 0.0;
-    for current in polygon {
+    for current in polygon.iter().copied() {
         let current_distance = distance(current);
         let current_inside = current_distance >= 0.0;
         if current_inside != previous_inside {
-            output.push(if previous_inside {
+            output[output_len] = if previous_inside {
                 interpolate_camera_vertex(previous, current, previous_distance, current_distance)
             } else {
                 interpolate_camera_vertex(current, previous, current_distance, previous_distance)
-            });
+            };
+            output_len += 1;
         }
         if current_inside {
-            output.push(current);
+            output[output_len] = current;
+            output_len += 1;
         }
         previous = current;
         previous_distance = current_distance;
         previous_inside = current_inside;
     }
-    output
+    debug_assert!(output_len <= MAX_CAMERA_POLYGON_POINTS);
+    output_len
 }
 
 fn clip_segment(
@@ -460,8 +495,8 @@ fn interpolate_camera_vertex(
         }),
         color: std::array::from_fn(|channel| {
             (f64::from(inside.color[channel])
-                + (f64::from(outside.color[channel]) - f64::from(inside.color[channel]))
-                    * fraction) as f32
+                + (f64::from(outside.color[channel]) - f64::from(inside.color[channel])) * fraction)
+                as f32
         }),
     }
 }

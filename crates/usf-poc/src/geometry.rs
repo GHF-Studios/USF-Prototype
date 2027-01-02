@@ -1,14 +1,15 @@
 //! Address-aware shape descriptions and scale-local surface extraction.
 use std::{collections::HashMap, fmt, sync::Arc};
 
-use usf_core::{AddressedPosition, LocalPosition, Scale, ScalePathAddress};
 use usf_core::runtime::SurfaceMeshMorphSnapshot;
+use usf_core::{LocalPosition, Scale, ScalePathAddress};
 use usf_ecs::Component;
 
 mod surface_partition;
 
 const VERTEX_KEY_SCALE: f64 = 1.0e12;
 const DISTANCE_EPSILON: f64 = 1.0e-12;
+const MAX_CLIPPED_POLYGON_POINTS: usize = 12;
 const TETRAHEDRA: [[usize; 4]; 6] = [
     [0, 5, 1, 6],
     [0, 1, 2, 6],
@@ -32,7 +33,56 @@ const CUBE_CORNERS: [[usize; 3]; 8] = [
 /// inside, positive is outside. Implementations must not flatten the address
 /// path into one canonical-coordinate float.
 pub trait ImplicitShape: fmt::Debug + Send + Sync {
-    fn signed_distance(&self, at: &AddressedPosition) -> f64;
+    /// Evaluate a point in one scale-local chart. `local` may extend slightly
+    /// beyond `[0, 1]` for the mesher's neighbor stencil; it is the continuous
+    /// extension of this chart, not a flattened global position.
+    fn signed_distance(&self, address: &ScalePathAddress, local: [f64; 3]) -> f64;
+
+    /// Return `false` only when authored shape knowledge proves there is no
+    /// zero surface inside these scale-local bounds. The conservative default
+    /// keeps transition refinement available for shapes whose fine detail may
+    /// be absent from their current coarse mesh.
+    fn surface_may_intersect_chart_bounds(
+        &self,
+        _address: &ScalePathAddress,
+        _bounds: [[f64; 3]; 2],
+    ) -> bool {
+        true
+    }
+
+    /// Prepare address-dependent data once per chart instead of rebuilding it
+    /// for every lattice sample. Simple shapes inherit the borrowing adapter;
+    /// expensive shapes can cache their scale-window transforms here.
+    fn prepare_chart<'a>(
+        &'a self,
+        address: &'a ScalePathAddress,
+    ) -> Box<dyn PreparedImplicitShape + 'a> {
+        Box::new(BorrowedChart {
+            shape: self,
+            address,
+        })
+    }
+}
+
+pub trait PreparedImplicitShape {
+    fn signed_distance(&self, local: [f64; 3]) -> f64;
+
+    /// A conservative spatial Lipschitz bound enables empty-region pruning.
+    /// Return `None` when the authored field cannot provide that guarantee.
+    fn lipschitz_bound(&self) -> Option<f64> {
+        None
+    }
+}
+
+struct BorrowedChart<'a, Shape: ImplicitShape + ?Sized> {
+    shape: &'a Shape,
+    address: &'a ScalePathAddress,
+}
+
+impl<Shape: ImplicitShape + ?Sized> PreparedImplicitShape for BorrowedChart<'_, Shape> {
+    fn signed_distance(&self, local: [f64; 3]) -> f64 {
+        self.shape.signed_distance(self.address, local)
+    }
 }
 
 /// A box positioned in one addressed root cell, with its dimensions authored
@@ -45,16 +95,44 @@ pub struct RootCellBox {
 }
 
 impl ImplicitShape for RootCellBox {
-    fn signed_distance(&self, at: &AddressedPosition) -> f64 {
-        let address = at.address();
+    fn signed_distance(&self, address: &ScalePathAddress, local: [f64; 3]) -> f64 {
+        RootCellBoxChart::new(self, address).signed_distance(local)
+    }
+
+    fn prepare_chart<'a>(
+        &'a self,
+        address: &'a ScalePathAddress,
+    ) -> Box<dyn PreparedImplicitShape + 'a> {
+        Box::new(RootCellBoxChart::new(self, address))
+    }
+
+    fn surface_may_intersect_chart_bounds(
+        &self,
+        address: &ScalePathAddress,
+        bounds: [[f64; 3]; 2],
+    ) -> bool {
+        let chart = RootCellBoxChart::new(self, address);
+        (0..3).all(|axis| {
+            chart.upper[axis] >= bounds[0][axis] && chart.lower[axis] <= bounds[1][axis]
+        })
+    }
+}
+
+struct RootCellBoxChart {
+    lower: [f64; 3],
+    upper: [f64; 3],
+}
+
+impl RootCellBoxChart {
+    fn new(shape: &RootCellBox, address: &ScalePathAddress) -> Self {
         let root_offset = std::array::from_fn::<_, 3, _>(|axis| {
-            (i128::from(self.root_cell[axis]) - i128::from(address.root_cell()[axis])) as f64
+            (i128::from(shape.root_cell[axis]) - i128::from(address.root_cell()[axis])) as f64
         });
         let mut lower = std::array::from_fn::<_, 3, _>(|axis| {
-            root_offset[axis] + self.center[axis] - self.half_extent[axis]
+            root_offset[axis] + shape.center[axis] - shape.half_extent[axis]
         });
         let mut upper = std::array::from_fn::<_, 3, _>(|axis| {
-            root_offset[axis] + self.center[axis] + self.half_extent[axis]
+            root_offset[axis] + shape.center[axis] + shape.half_extent[axis]
         });
 
         // Re-express the authored root-chart interval through each address
@@ -71,12 +149,25 @@ impl ImplicitShape for RootCellBox {
             }
         }
 
-        let point = at.local().coordinates();
+        Self { lower, upper }
+    }
+}
+
+impl PreparedImplicitShape for RootCellBoxChart {
+    fn signed_distance(&self, local: [f64; 3]) -> f64 {
         let q = std::array::from_fn::<_, 3, _>(|axis| {
-            (lower[axis] - point[axis]).max(point[axis] - upper[axis])
+            (self.lower[axis] - local[axis]).max(local[axis] - self.upper[axis])
         });
-        let outside = q.iter().map(|value| value.max(0.0).powi(2)).sum::<f64>().sqrt();
+        let outside = q
+            .iter()
+            .map(|value| value.max(0.0).powi(2))
+            .sum::<f64>()
+            .sqrt();
         outside + q.iter().copied().fold(f64::NEG_INFINITY, f64::max).min(0.0)
+    }
+
+    fn lipschitz_bound(&self) -> Option<f64> {
+        Some(1.0)
     }
 }
 
@@ -124,7 +215,7 @@ impl GeometryDefinition {
         if address.root_scale() != self.scale {
             return SurfaceMesh::default();
         }
-        SurfaceMesh::sample_implicit(&*self.shape, address, self.samples_per_axis)
+        SurfaceMesh::sample_implicit(&self.shape, address, self.samples_per_axis)
     }
 
     /// Build a same-topology child morph and parent transition strip from this
@@ -146,7 +237,7 @@ impl GeometryDefinition {
         }
         let cell = *child_address.path().last()?;
         surface_partition::build_transition(
-            &*self.shape,
+            &self.shape,
             self.samples_per_axis,
             parent_address,
             cell,
@@ -188,59 +279,113 @@ pub struct SurfaceMesh {
 }
 
 impl SurfaceMesh {
-    fn sample_implicit(shape: &dyn ImplicitShape, address: &ScalePathAddress, divisions: usize) -> Self {
-        Self::sample_implicit_region(
-            shape,
-            address,
-            [0.0; 3],
-            [1.0; 3],
-            [divisions; 3],
-        )
+    fn sample_implicit(
+        shape: &Arc<dyn ImplicitShape>,
+        address: &ScalePathAddress,
+        divisions: usize,
+    ) -> Self {
+        Self::sample_implicit_region(shape, address, [0.0; 3], [1.0; 3], [divisions; 3])
     }
 
     fn sample_implicit_region(
-        shape: &dyn ImplicitShape,
+        shape: &Arc<dyn ImplicitShape>,
         address: &ScalePathAddress,
         min: [f64; 3],
         max: [f64; 3],
         divisions: [usize; 3],
     ) -> Self {
+        let shape = shape.prepare_chart(address);
         let stride = divisions.map(|count| count + 3);
-        let mut values = vec![0.0; stride.iter().product()];
-        let point = |indices: [usize; 3]| {
+        let mut values = vec![f64::NAN; stride.iter().product()];
+        let point = |indices: [f64; 3]| {
             std::array::from_fn(|axis| {
                 let step = (max[axis] - min[axis]) / divisions[axis] as f64;
-                min[axis] + (indices[axis] as f64 - 1.0) * step
+                min[axis] + (indices[axis] - 1.0) * step
             })
         };
         let index = |x: usize, y: usize, z: usize| (z * stride[1] + y) * stride[0] + x;
 
-        for z in 0..stride[2] {
-            for y in 0..stride[1] {
-                for x in 0..stride[0] {
-                    let mut addressed = AddressedPosition::new(
-                        address.clone(),
-                        LocalPosition::ORIGIN,
-                    )
-                    .expect("origin is inside every local chart");
-                    addressed
-                        .translate(point([x, y, z]))
-                        .expect("one sample remains representable in the address ladder");
-                    values[index(x, y, z)] = shape.signed_distance(&addressed);
+        let cell_counts = divisions.map(|count| count + 2);
+        let cell_index =
+            |x: usize, y: usize, z: usize| (z * cell_counts[1] + y) * cell_counts[0] + x;
+        let active_cells = shape.lipschitz_bound().and_then(|bound| {
+            (bound.is_finite() && bound >= 0.0).then(|| {
+                const BLOCK_CELLS: usize = 4;
+                let mut active = vec![false; cell_counts.iter().product()];
+                let steps = std::array::from_fn::<_, 3, _>(|axis| {
+                    (max[axis] - min[axis]) / divisions[axis] as f64
+                });
+                for z in (0..cell_counts[2]).step_by(BLOCK_CELLS) {
+                    let z_end = (z + BLOCK_CELLS).min(cell_counts[2]);
+                    for y in (0..cell_counts[1]).step_by(BLOCK_CELLS) {
+                        let y_end = (y + BLOCK_CELLS).min(cell_counts[1]);
+                        for x in (0..cell_counts[0]).step_by(BLOCK_CELLS) {
+                            let x_end = (x + BLOCK_CELLS).min(cell_counts[0]);
+                            let widths = [x_end - x, y_end - y, z_end - z];
+                            let center = [
+                                (x + x_end) as f64 * 0.5,
+                                (y + y_end) as f64 * 0.5,
+                                (z + z_end) as f64 * 0.5,
+                            ];
+                            let radius = (0..3)
+                                .map(|axis| (steps[axis] * widths[axis] as f64 * 0.5).powi(2))
+                                .sum::<f64>()
+                                .sqrt();
+                            let distance = shape.signed_distance(point(center));
+                            if !distance.is_finite() || distance.abs() <= bound * radius {
+                                for cell_z in z..z_end {
+                                    for cell_y in y..y_end {
+                                        for cell_x in x..x_end {
+                                            active[cell_index(cell_x, cell_y, cell_z)] = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-        }
+                active
+            })
+        });
 
-        let mut builder = SurfaceMeshBuilder::default();
+        // Most isosurface complexity grows with sampled area, not sampled
+        // volume. Reserving against the three chart faces avoids repeated
+        // growth while keeping the allocation far below a dense-volume mesh.
+        let surface_cells =
+            divisions[0] * divisions[1] + divisions[1] * divisions[2] + divisions[2] * divisions[0];
+        let estimated_vertices = surface_cells.saturating_mul(2);
+        let mut builder = SurfaceMeshBuilder::with_capacity(estimated_vertices);
         for z in 0..divisions[2] + 2 {
             for y in 0..divisions[1] + 2 {
                 for x in 0..divisions[0] + 2 {
+                    if active_cells
+                        .as_ref()
+                        .is_some_and(|active| !active[cell_index(x, y, z)])
+                    {
+                        continue;
+                    }
                     let cube = CUBE_CORNERS.map(|corner| {
                         let gx = x + corner[0];
                         let gy = y + corner[1];
                         let gz = z + corner[2];
-                        (point([gx, gy, gz]), values[index(gx, gy, gz)])
+                        let value_index = index(gx, gy, gz);
+                        if values[value_index].is_nan() {
+                            values[value_index] =
+                                shape.signed_distance(point([gx as f64, gy as f64, gz as f64]));
+                        }
+                        (
+                            point([gx as f64, gy as f64, gz as f64]),
+                            values[value_index],
+                        )
                     });
+                    if cube.iter().any(|(_, distance)| !distance.is_finite()) {
+                        continue;
+                    }
+                    let has_inside = cube.iter().any(|(_, distance)| *distance < 0.0);
+                    let has_outside = cube.iter().any(|(_, distance)| *distance >= 0.0);
+                    if !has_inside || !has_outside {
+                        continue;
+                    }
                     for tetrahedron in TETRAHEDRA {
                         let tetra = tetrahedron.map(|corner| cube[corner]);
                         polygonize_tetrahedron(tetra, &mut builder, min, max);
@@ -248,11 +393,11 @@ impl SurfaceMesh {
                 }
             }
         }
-        builder.finish()
+        let mesh = builder.finish();
+        mesh
     }
 }
 
-#[derive(Default)]
 struct SurfaceMeshBuilder {
     vertices: Vec<[f64; 3]>,
     triangles: Vec<[u32; 3]>,
@@ -260,6 +405,14 @@ struct SurfaceMeshBuilder {
 }
 
 impl SurfaceMeshBuilder {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            vertices: Vec::with_capacity(capacity),
+            triangles: Vec::with_capacity(capacity.saturating_mul(2)),
+            indices: HashMap::with_capacity(capacity),
+        }
+    }
+
     fn vertex(&mut self, point: [f64; 3]) -> u32 {
         let key = point.map(|coordinate| (coordinate * VERTEX_KEY_SCALE).round() as i64);
         *self.indices.entry(key).or_insert_with(|| {
@@ -269,16 +422,24 @@ impl SurfaceMeshBuilder {
         })
     }
 
-    fn polygon(&mut self, mut points: Vec<[f64; 3]>, min: [f64; 3], max: [f64; 3]) {
+    fn polygon(&mut self, points: &[[f64; 3]], min: [f64; 3], max: [f64; 3]) {
+        let mut clipped = [[0.0; 3]; MAX_CLIPPED_POLYGON_POINTS];
+        clipped[..points.len()].copy_from_slice(points);
+        let mut clipped_count = points.len();
         for axis in 0..3 {
-            points = clip_polygon(points, axis, min[axis], true);
-            points = clip_polygon(points, axis, max[axis], false);
+            let (next, next_count) = clip_polygon(&clipped[..clipped_count], axis, min[axis], true);
+            clipped = next;
+            clipped_count = next_count;
+            let (next, next_count) =
+                clip_polygon(&clipped[..clipped_count], axis, max[axis], false);
+            clipped = next;
+            clipped_count = next_count;
         }
-        if points.len() < 3 {
+        if clipped_count < 3 {
             return;
         }
-        for index in 1..points.len() - 1 {
-            let triangle = [points[0], points[index], points[index + 1]];
+        for index in 1..clipped_count - 1 {
+            let triangle = [clipped[0], clipped[index], clipped[index + 1]];
             let ab = std::array::from_fn::<_, 3, _>(|axis| triangle[1][axis] - triangle[0][axis]);
             let ac = std::array::from_fn::<_, 3, _>(|axis| triangle[2][axis] - triangle[0][axis]);
             let cross = [
@@ -311,7 +472,8 @@ fn polygonize_tetrahedron(
     min: [f64; 3],
     max: [f64; 3],
 ) {
-    let mut crossings = Vec::with_capacity(4);
+    let mut crossings = [[0.0; 3]; 4];
+    let mut crossing_count = 0;
     for first in 0..4 {
         for second in first + 1..4 {
             let (a, da) = tetra[first];
@@ -324,19 +486,24 @@ fn polygonize_tetrahedron(
                 continue;
             }
             let fraction = (da / denominator).clamp(0.0, 1.0);
-            crossings.push(std::array::from_fn(|axis| {
-                a[axis] + (b[axis] - a[axis]) * fraction
-            }));
+            let point = std::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * fraction);
+            if crossings[..crossing_count].iter().any(|existing| {
+                (0..3).all(|axis| (existing[axis] - point[axis]).abs() <= DISTANCE_EPSILON)
+            }) {
+                continue;
+            }
+            crossings[crossing_count] = point;
+            crossing_count += 1;
         }
     }
-    crossings.dedup_by(|left, right| {
-        (0..3).all(|axis| (left[axis] - right[axis]).abs() <= DISTANCE_EPSILON)
-    });
-    if crossings.len() < 3 {
+    if crossing_count < 3 {
         return;
     }
-    order_polygon(&mut crossings);
-    orient_polygon_outward(&mut crossings, &tetra);
+    let crossings = &mut crossings[..crossing_count];
+    if crossing_count == 4 {
+        order_polygon(crossings);
+    }
+    orient_polygon_outward(crossings, &tetra);
     builder.polygon(crossings, min, max);
 }
 
@@ -429,13 +596,14 @@ fn order_polygon(points: &mut [[f64; 3]]) {
 }
 
 fn clip_polygon(
-    polygon: Vec<[f64; 3]>,
+    polygon: &[[f64; 3]],
     axis: usize,
     boundary: f64,
     keep_greater: bool,
-) -> Vec<[f64; 3]> {
+) -> ([[f64; 3]; MAX_CLIPPED_POLYGON_POINTS], usize) {
+    let mut output = [[0.0; 3]; MAX_CLIPPED_POLYGON_POINTS];
     if polygon.is_empty() {
-        return polygon;
+        return (output, 0);
     }
     let inside = |point: [f64; 3]| {
         if keep_greater {
@@ -444,23 +612,26 @@ fn clip_polygon(
             point[axis] <= boundary + DISTANCE_EPSILON
         }
     };
-    let mut output = Vec::with_capacity(polygon.len() + 1);
-    let mut previous = *polygon.last().unwrap();
+    let mut output_count = 0;
+    let mut previous = polygon[polygon.len() - 1];
     let mut previous_inside = inside(previous);
-    for current in polygon {
+    for &current in polygon {
         let current_inside = inside(current);
         if current_inside != previous_inside {
-            let fraction = ((boundary - previous[axis]) / (current[axis] - previous[axis]))
-                .clamp(0.0, 1.0);
-            output.push(std::array::from_fn(|component| {
+            let fraction =
+                ((boundary - previous[axis]) / (current[axis] - previous[axis])).clamp(0.0, 1.0);
+            output[output_count] = std::array::from_fn(|component| {
                 previous[component] + (current[component] - previous[component]) * fraction
-            }));
+            });
+            output_count += 1;
         }
         if current_inside {
-            output.push(current);
+            output[output_count] = current;
+            output_count += 1;
         }
         previous = current;
         previous_inside = current_inside;
     }
-    output
+    debug_assert!(output_count <= MAX_CLIPPED_POLYGON_POINTS);
+    (output, output_count)
 }

@@ -6,9 +6,9 @@
 //! mathematical detail without evaluating one flattened, full-ladder number.
 use std::sync::Arc;
 
-use usf_core::{AddressedPosition, ChildCell, Scale};
+use usf_core::{Scale, ScalePathAddress};
 
-use crate::geometry::{GeometryBounds, GeometryDefinition, ImplicitShape};
+use crate::geometry::{GeometryBounds, GeometryDefinition, ImplicitShape, PreparedImplicitShape};
 
 const WINDOW_SCALES: usize = 3;
 const BASE_ESCAPE_THRESHOLD: u32 = 12;
@@ -58,58 +58,100 @@ pub fn definition() -> GeometryDefinition {
 }
 
 impl ImplicitShape for QuaternionMandelbrotSlice {
-    fn signed_distance(&self, at: &AddressedPosition) -> f64 {
-        let path = at.address().path();
-        let depth = path.len();
-        let first_start = depth.saturating_sub(WINDOW_SCALES - 1);
-        (first_start..=depth)
-            .map(|start_depth| {
-                self.window_distance(
-                    &path[start_depth..],
-                    depth - start_depth,
-                    scale_phase(start_depth),
-                    at.local().coordinates(),
-                )
-            })
-            // These overlapping local windows are candidate regions of the
-            // same visual shape, so their signed fields compose as a union.
-            .fold(f64::INFINITY, f64::min)
+    fn signed_distance(&self, address: &ScalePathAddress, local: [f64; 3]) -> f64 {
+        QuaternionMandelbrotChart::new(self, address).signed_distance(local)
+    }
+
+    fn prepare_chart<'a>(
+        &'a self,
+        address: &'a ScalePathAddress,
+    ) -> Box<dyn PreparedImplicitShape + 'a> {
+        Box::new(QuaternionMandelbrotChart::new(self, address))
     }
 }
 
-impl QuaternionMandelbrotSlice {
-    fn window_distance(
-        &self,
-        path_suffix: &[ChildCell],
-        age: usize,
-        scale_phase: f64,
-        local: [f64; 3],
-    ) -> f64 {
-        // Rebase only through this window's short address suffix. This is
-        // deliberately bounded by WINDOW_SCALES and never forms a global pos.
-        let mut at_start = local;
-        for cell in path_suffix.iter().rev() {
-            let digits = cell.digits();
-            at_start = std::array::from_fn(|axis| {
-                f64::from(digits[axis]) / f64::from(Scale::RADIX)
-                    + at_start[axis] / f64::from(Scale::RADIX)
-            });
-        }
+#[derive(Clone, Copy)]
+struct MandelbrotWindow {
+    c_origin: [f64; 4],
+    c_axes: [[f64; 4]; 3],
+    threshold: u32,
+    iterations: u32,
+}
 
-        let mut c = self.parameter_origin;
-        for axis in 0..3 {
-            let centered = (at_start[axis] - 0.5) * self.parameter_extent;
-            for component in 0..4 {
-                c[component] += self.parameter_axes[axis][component] * centered;
+struct QuaternionMandelbrotChart {
+    windows: [MandelbrotWindow; WINDOW_SCALES],
+    count: usize,
+}
+
+impl QuaternionMandelbrotChart {
+    fn new(shape: &QuaternionMandelbrotSlice, address: &ScalePathAddress) -> Self {
+        let path = address.path();
+        let depth = path.len();
+        let first_start = depth.saturating_sub(WINDOW_SCALES - 1);
+        let mut windows = [MandelbrotWindow {
+            c_origin: [0.0; 4],
+            c_axes: [[0.0; 4]; 3],
+            threshold: 0,
+            iterations: 0,
+        }; WINDOW_SCALES];
+        let mut count = 0;
+        for start_depth in first_start..=depth {
+            let age = depth - start_depth;
+            let mut bias = [0.0; 3];
+            for cell in path[start_depth..].iter().rev() {
+                let digits = cell.digits();
+                bias = std::array::from_fn(|axis| {
+                    f64::from(digits[axis]) / f64::from(Scale::RADIX)
+                        + bias[axis] / f64::from(Scale::RADIX)
+                });
             }
+            let local_factor = 1.0 / f64::from(Scale::RADIX).powi(age as i32);
+            let phase = scale_phase(start_depth);
+            let mut c_origin = shape.parameter_origin;
+            let c_axes = std::array::from_fn(|axis| {
+                std::array::from_fn(|component| {
+                    shape.parameter_axes[axis][component] * local_factor * shape.parameter_extent
+                })
+            });
+            for axis in 0..3 {
+                let centered = (bias[axis] - 0.5) * shape.parameter_extent;
+                for component in 0..4 {
+                    c_origin[component] += shape.parameter_axes[axis][component] * centered;
+                }
+            }
+            for component in 0..4 {
+                c_origin[component] += shape.scale_offset[component] * phase;
+            }
+            let threshold = BASE_ESCAPE_THRESHOLD + age as u32 * 4;
+            windows[count] = MandelbrotWindow {
+                c_origin,
+                c_axes,
+                threshold,
+                iterations: threshold + EXTRA_ITERATIONS,
+            };
+            count += 1;
         }
-        for component in 0..4 {
-            c[component] += self.scale_offset[component] * scale_phase;
-        }
+        Self { windows, count }
+    }
 
-        let threshold = BASE_ESCAPE_THRESHOLD + age as u32 * 4;
-        let iterations = threshold + EXTRA_ITERATIONS;
-        threshold as f64 - smooth_escape_time(c, iterations)
+    fn window_distance(&self, window: MandelbrotWindow, local: [f64; 3]) -> f64 {
+        let c = std::array::from_fn(|component| {
+            window.c_origin[component]
+                + window.c_axes[0][component] * local[0]
+                + window.c_axes[1][component] * local[1]
+                + window.c_axes[2][component] * local[2]
+        });
+        f64::from(window.threshold) - smooth_escape_time(c, window.iterations)
+    }
+}
+
+impl PreparedImplicitShape for QuaternionMandelbrotChart {
+    fn signed_distance(&self, local: [f64; 3]) -> f64 {
+        self.windows[..self.count]
+            .iter()
+            .copied()
+            .map(|window| self.window_distance(window, local))
+            .fold(f64::INFINITY, f64::min)
     }
 }
 
@@ -120,6 +162,7 @@ fn scale_phase(start_depth: usize) -> f64 {
     slot as f64 / (Scale::COUNT as f64 - 1.0) * 2.0 - 1.0
 }
 
+#[inline]
 fn smooth_escape_time(c: [f64; 4], max_iterations: u32) -> f64 {
     let mut z = [0.0; 4];
     for iteration in 0..max_iterations {
@@ -127,7 +170,7 @@ fn smooth_escape_time(c: [f64; 4], max_iterations: u32) -> f64 {
         for component in 0..4 {
             z[component] += c[component];
         }
-        let magnitude_squared = z.iter().map(|component| component * component).sum::<f64>();
+        let magnitude_squared = z[0] * z[0] + z[1] * z[1] + z[2] * z[2] + z[3] * z[3];
         if magnitude_squared > 256.0 {
             let magnitude = magnitude_squared.sqrt();
             let smooth = f64::from(iteration + 1) - (magnitude.ln().ln() / std::f64::consts::LN_2);

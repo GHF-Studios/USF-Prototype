@@ -4,11 +4,13 @@ use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, SpatialExtent, UniverseSnapshot,
 };
 use std::any::Any;
-use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap};
+use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use usf_core::{AddressedPosition, LocalPosition, Scale, ScalePathAddress};
+
+const MAX_SURFACE_TOPOLOGY_CACHE_ENTRIES: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderId {
@@ -1329,7 +1331,37 @@ pub fn provide_for_view(
 }
 
 fn build_surface_topology(geometry: &SpatialGeometrySnapshot) -> Arc<[SurfaceEdge]> {
-    let mut edges = BTreeMap::<(u32, u32), Vec<u32>>::new();
+    #[derive(Default)]
+    struct AdjacentTriangles {
+        inline: [u32; 2],
+        inline_len: usize,
+        additional: Vec<u32>,
+    }
+
+    impl AdjacentTriangles {
+        fn push(&mut self, triangle: u32) {
+            if self.inline_len < self.inline.len() {
+                self.inline[self.inline_len] = triangle;
+                self.inline_len += 1;
+            } else {
+                self.additional.push(triangle);
+            }
+        }
+
+        fn finish(self, vertices: [u32; 2]) -> SurfaceEdge {
+            SurfaceEdge {
+                vertices,
+                adjacent: self.inline,
+                adjacent_count: self.inline_len as u8,
+                additional_adjacent: (!self.additional.is_empty())
+                    .then(|| Arc::from(self.additional)),
+            }
+        }
+    }
+
+    let mut edges = HashMap::<(u32, u32), AdjacentTriangles>::with_capacity(
+        geometry.triangles.len().saturating_mul(2),
+    );
     for (triangle_index, [a, b, c]) in geometry.triangles.iter().copied().enumerate() {
         let triangle_index = u32::try_from(triangle_index).expect("triangle index fits u32");
         for (start, end) in [(a, b), (b, c), (c, a)] {
@@ -1341,13 +1373,12 @@ fn build_surface_topology(geometry: &SpatialGeometrySnapshot) -> Arc<[SurfaceEdg
             edges.entry(key).or_default().push(triangle_index);
         }
     }
+    let mut edges = edges.into_iter().collect::<Vec<_>>();
+    edges.sort_unstable_by_key(|((start, end), _)| (*start, *end));
     Arc::from(
         edges
             .into_iter()
-            .map(|((start, end), adjacent_triangles)| SurfaceEdge {
-                vertices: [start, end],
-                adjacent_triangles: Arc::from(adjacent_triangles),
-            })
+            .map(|((start, end), adjacent)| adjacent.finish([start, end]))
             .collect::<Vec<_>>(),
     )
 }
@@ -1364,6 +1395,11 @@ fn topology_for(
         }
     }
     let topology = build_surface_topology(geometry);
+    if cache.len() >= MAX_SURFACE_TOPOLOGY_CACHE_ENTRIES {
+        if let Some(key) = cache.keys().next().copied() {
+            cache.remove(&key);
+        }
+    }
     cache.insert(
         source_key,
         (Arc::clone(&geometry.triangles), Arc::clone(&topology)),
@@ -1397,8 +1433,8 @@ fn provide_with_camera(
             });
             let camera = camera_position.unwrap_or(boom_origin);
             if context.is_composite() {
-                let anchor_scale = focus_address
-                    .map(|address| address.scale().exponent().to_string());
+                let anchor_scale =
+                    focus_address.map(|address| address.scale().exponent().to_string());
                 let anchor_scale = anchor_scale
                     .as_deref()
                     .or(context.scale.specific())
@@ -1622,12 +1658,14 @@ fn provide_with_camera(
                     .map(|scale| scale.scale.as_str())
                     .collect::<Vec<_>>()
             } else {
-                vec![selected_address
-                    .as_deref()
-                    .or(context.scale.specific())
-                    .or(snapshot.selected_scale.as_deref())
-                    .or_else(|| snapshot.scales.first().map(String::as_str))
-                    .unwrap_or_default()]
+                vec![
+                    selected_address
+                        .as_deref()
+                        .or(context.scale.specific())
+                        .or(snapshot.selected_scale.as_deref())
+                        .or_else(|| snapshot.scales.first().map(String::as_str))
+                        .unwrap_or_default(),
+                ]
             };
             let fallback_center = vector(&context.location).unwrap_or([0.0; 3]);
             for scale in scales {
@@ -1642,7 +1680,8 @@ fn provide_with_camera(
                 let sampled = state
                     .sample_field_batch(field_id, scale, &addresses)
                     .map_err(|error| error.to_string())?;
-                let anchor_scale = focus_address.map(|address| address.scale().exponent().to_string());
+                let anchor_scale =
+                    focus_address.map(|address| address.scale().exponent().to_string());
                 let projection = scale_projection_at_anchor(
                     snapshot,
                     scale,
@@ -1698,7 +1737,8 @@ fn provide_with_camera(
         ProviderRequest::Trajectories { phenomenon_id } => {
             let mut paths = trajectories(snapshot, phenomenon_id.or(context.selected_phenomenon));
             if context.is_composite() {
-                let anchor_scale = focus_address.map(|address| address.scale().exponent().to_string());
+                let anchor_scale =
+                    focus_address.map(|address| address.scale().exponent().to_string());
                 for path in &mut paths {
                     let projection = phenomenon_projection(
                         snapshot,

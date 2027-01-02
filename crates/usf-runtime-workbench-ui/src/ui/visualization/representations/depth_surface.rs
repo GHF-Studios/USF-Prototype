@@ -1,6 +1,7 @@
 //! Surface batches submitted to the Bevy scene renderer.
 use crate::ui::viewport::ViewState;
 use egui::{Color32, Painter, Rect};
+use std::sync::Arc;
 
 const SUBMISSION_ID: &str = "usf.bevy_surface_submission";
 const DIAGNOSTIC_ID: &str = "usf.bevy_surface_diagnostic";
@@ -12,7 +13,7 @@ pub(crate) struct ApertureVolume {
     pub(super) world_to_local: [[f64; 3]; 3],
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct SurfaceBatch {
     pub(crate) triangles: Vec<SurfaceTriangle>,
     pub(crate) edges: Vec<SurfaceEdge>,
@@ -20,13 +21,13 @@ pub(crate) struct SurfaceBatch {
     pub(crate) diagnostics: Vec<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct SurfaceTriangle {
     pub points: [[f64; 3]; 3],
     pub colors: [Color32; 3],
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct SurfaceEdge {
     pub start: [f64; 3],
     pub end: [f64; 3],
@@ -35,17 +36,27 @@ pub(crate) struct SurfaceEdge {
     pub width: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct SurfaceLabel {
     pub position: [f64; 3],
     pub text: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct SurfaceSubmission {
     pub rect: Rect,
     pub view: ViewState,
-    pub batch: SurfaceBatch,
+    pub batch: Arc<SurfaceBatch>,
+}
+
+impl Default for SurfaceSubmission {
+    fn default() -> Self {
+        Self {
+            rect: Rect::NOTHING,
+            view: ViewState::default(),
+            batch: Arc::new(SurfaceBatch::default()),
+        }
+    }
 }
 
 impl SurfaceBatch {
@@ -67,9 +78,7 @@ impl SurfaceBatch {
     }
 }
 
-pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: SurfaceBatch) {
-    let mut batch = batch;
-    let labels = std::mem::take(&mut batch.labels);
+pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Arc<SurfaceBatch>) {
     let mut diagnostic = format!(
         "Backend: Bevy / WGPU\nScene: {} triangles, {} edges, {} labels\nChild-region aperture: exact chart clipping",
         batch.triangles.len(),
@@ -86,18 +95,18 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
             SurfaceSubmission {
                 rect,
                 view: view.clone(),
-                batch,
+                batch: Arc::clone(&batch),
             },
         );
         data.insert_temp(egui::Id::new(DIAGNOSTIC_ID), diagnostic);
     });
 
-    for label in labels {
+    for label in &batch.labels {
         if let Some(position) = crate::ui::viewport::project_world(label.position, view, rect) {
             painter.text(
                 position,
                 egui::Align2::CENTER_BOTTOM,
-                label.text,
+                label.text.as_str(),
                 egui::FontId::proportional(11.0),
                 Color32::WHITE,
             );
@@ -106,18 +115,15 @@ pub(super) fn paint(painter: &Painter, rect: Rect, view: &ViewState, batch: Surf
 }
 
 pub(crate) fn take_submission(ctx: &egui::Context) -> Option<SurfaceSubmission> {
-    ctx.data_mut(|data| {
-        let id = egui::Id::new(SUBMISSION_ID);
-        let submission = data.get_temp::<SurfaceSubmission>(id);
-        data.remove::<SurfaceSubmission>(id);
-        submission
-    })
+    ctx.data_mut(|data| data.remove_temp::<SurfaceSubmission>(egui::Id::new(SUBMISSION_ID)))
 }
 
 pub(super) fn diagnostic(ctx: &egui::Context) -> String {
     ctx.data(|data| {
         data.get_temp::<String>(egui::Id::new(DIAGNOSTIC_ID))
-            .unwrap_or_else(|| "Backend: Bevy / WGPU\nScene: waiting for viewport submission".into())
+            .unwrap_or_else(|| {
+                "Backend: Bevy / WGPU\nScene: waiting for viewport submission".into()
+            })
     })
 }
 

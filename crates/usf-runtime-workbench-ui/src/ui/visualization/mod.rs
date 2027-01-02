@@ -204,7 +204,30 @@ pub struct SpatialGeometry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SurfaceEdge {
     pub vertices: [u32; 2],
-    pub adjacent_triangles: Arc<[u32]>,
+    adjacent: [u32; 2],
+    adjacent_count: u8,
+    additional_adjacent: Option<Arc<[u32]>>,
+}
+
+impl SurfaceEdge {
+    pub fn adjacent_triangles(&self) -> impl Iterator<Item = u32> + '_ {
+        self.adjacent[..usize::from(self.adjacent_count)]
+            .iter()
+            .copied()
+            .chain(
+                self.additional_adjacent
+                    .iter()
+                    .flat_map(|indices| indices.iter().copied()),
+            )
+    }
+
+    pub fn adjacent_triangle_count(&self) -> usize {
+        usize::from(self.adjacent_count)
+            + self
+                .additional_adjacent
+                .as_ref()
+                .map_or(0, |indices| indices.len())
+    }
 }
 
 /// A content-authored 3D child volume expressed in its parent realization's
@@ -285,7 +308,6 @@ impl GeometryViewProjection {
             .all(|coordinate| coordinate.is_finite())
             .then_some(projected)
     }
-
 }
 
 fn apply_projection_step(step: &ProjectionStep, point: [f64; 3]) -> [f64; 3] {
