@@ -1,5 +1,5 @@
 //! Shared shell and disclosure controls for runtime inspectors.
-use eframe::egui;
+use egui;
 use std::{fmt::Debug, hash::Hash};
 
 /// A consistently titled, bounded inspector body. Page code owns the inspected
@@ -13,7 +13,17 @@ pub fn show<R>(
         .id_salt(id)
         .auto_shrink([false, false])
         .max_height(ui.available_height())
-        .show(ui, add_contents)
+        .show(ui, |ui| {
+            let result = add_contents(ui);
+            section(ui, "Rendering diagnostics", false, |ui| {
+                ui.monospace(
+                    crate::ui::visualization::representations::surface_renderer_diagnostic(
+                        ui.ctx(),
+                    ),
+                );
+            });
+            result
+        })
         .inner
 }
 

@@ -4,7 +4,7 @@ use crate::ui::viewport::{
     camera_basis, project_world, project_world_in_rebased_chart, vertical_fov_radians, ViewMode,
 };
 use crate::ui::visualization::{Dataset, DatasetKind, WorldGridLine};
-use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
+use egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::{BTreeMap, HashSet};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
@@ -95,7 +95,7 @@ fn draw_grid(
         ViewMode::Yz => (1, 2, ("Y", "Z")),
         ViewMode::Perspective => unreachable!(),
     };
-    let half_height = view.range.abs().max(1.0e-3);
+    let half_height = view.effective_view_range();
     let half_width = half_height * (rect.width() as f64 / rect.height().max(1.0) as f64);
     let spacing = grid_spacing(half_height * 2.0);
     let h_min = view.position[horizontal] - half_width;
@@ -184,8 +184,12 @@ fn draw_composite_grid(
         by_scale.entry(line.scale_offset).or_default().push(line);
     }
     let mut seen = HashSet::with_capacity(lines.len());
+    let active_scale = view.focus_address.scale().exponent();
     for (offset, level_lines) in by_scale {
         let factor = 10.0_f64.powi(i32::from(offset));
+        let scale = active_scale + offset;
+        let depth = (35 - i32::from(scale)).clamp(0, 70) as f32 / 70.0;
+        let scale_hue = egui::epaint::Hsva::new(depth * 0.78, 0.72, 0.9, 1.0);
         let scale_opacity = projected_scale_opacity(view, rect, factor, offset);
         if scale_opacity <= 0.01 {
             continue;
@@ -229,14 +233,22 @@ fn draw_composite_grid(
             };
             // The ladder is complete in data, but only levels whose projected
             // chunk size is legible should remain visible.
+            let line_opacity = (settings.opacity * line.opacity * scale_opacity).clamp(0.0, 1.0);
+            painter.line_segment(
+                [start, end],
+                Stroke::new(
+                    width + 1.5,
+                    Color32::from_black_alpha((line_opacity * 255.0) as u8),
+                ),
+            );
             painter.line_segment(
                 [start, end],
                 Stroke::new(
                     width,
-                    axis_color(
-                        line.axis,
-                        alpha / 255.0 * settings.opacity * line.opacity * scale_opacity,
-                    ),
+                    egui::Color32::from(egui::epaint::Hsva {
+                        a: alpha / 255.0 * line_opacity,
+                        ..scale_hue
+                    }),
                 ),
             );
         }
@@ -255,10 +267,10 @@ fn projected_scale_opacity(
     let projected_chunk = match view.mode {
         ViewMode::Perspective => {
             let focal = rect.height() as f64 / (2.0 * (vertical_fov_radians(view) / 2.0).tan());
-            focal * 8.0 * factor / view.boom_length.abs().max(1.0e-3)
+            focal * 8.0 * factor / view.effective_boom_length().max(1.0e-3)
         }
         ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-            rect.height() as f64 * 8.0 * factor / (2.0 * view.range.abs().max(1.0e-3))
+            rect.height() as f64 * 8.0 * factor / (2.0 * view.effective_view_range())
         }
     };
     if !projected_chunk.is_finite() || projected_chunk <= 0.0 {

@@ -13,7 +13,9 @@ use crate::{
     ui::workspace_layout::{self as workspace_layout, WorkspaceLayoutState},
     ui::WorkbenchScenario,
 };
-use eframe::egui;
+use bevy::{prelude::*, window::WindowPlugin};
+use bevy_egui::EguiPlugin;
+use egui;
 use std::time::{Duration, Instant};
 use usf_core::{AddressedPosition, LocalPosition, Scale};
 
@@ -95,7 +97,7 @@ impl Page {
     }
 }
 
-pub struct WorkbenchApp {
+pub(super) struct WorkbenchApp {
     inventory: DefinitionInventory,
     session: WorkbenchSession,
     page: Page,
@@ -179,39 +181,40 @@ pub fn run_native(
     title: &'static str,
     session: WorkbenchSession,
     scenarios: Vec<WorkbenchScenario>,
-) -> eframe::Result {
-    let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
-        depth_buffer: 24,
-        multisampling: 4,
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1440.0, 900.0])
-            .with_min_inner_size([960.0, 640.0]),
-        ..Default::default()
-    };
-    eframe::run_native(
-        title,
-        options,
-        Box::new(move |_| {
-            let inventory = session.definition_inventory();
-            Ok(Box::new(WorkbenchApp::new_with_scenarios(
-                session,
-                inventory,
-                crate::ui::visualization::providers::ProviderRegistry::builtins(),
-                scenarios,
-            )))
-        }),
-    )
-}
-
-impl eframe::App for WorkbenchApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.draw_ui(ui);
-    }
+) -> Result<(), String> {
+    let inventory = session.definition_inventory();
+    let workbench = WorkbenchApp::new_with_scenarios(
+        session,
+        inventory,
+        crate::ui::visualization::providers::ProviderRegistry::builtins(),
+        scenarios,
+    );
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: title.into(),
+                resolution: (1440, 900).into(),
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_plugins(EguiPlugin::default())
+        .insert_resource(bevy_egui::EguiGlobalSettings {
+            auto_create_primary_context: false,
+            ..default()
+        })
+        .insert_non_send(workbench)
+        .add_systems(Startup, super::viewport_scene::setup)
+        .add_systems(
+            bevy_egui::EguiPrimaryContextPass,
+            super::viewport_scene::draw,
+        )
+        .run();
+    Ok(())
 }
 
 impl WorkbenchApp {
-    fn draw_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
         if self.page != Page::Universe {
             canvas_navigation::release_cursor(&context, &mut self.viewport);
@@ -430,106 +433,120 @@ impl WorkbenchApp {
                 });
             });
 
-        let central_panel_response = egui::CentralPanel::default().show(ui, |ui| match self.page {
-            Page::Universe => {
-                let panes = self.workspace_layout.begin(ui);
-                if let Some(rect) = panes.browse {
-                    workspace_layout::show_pane(ui, rect, |ui| {
-                        draw_universe_browse(&snapshot, self.session.context_mut(), selection, ui);
-                    });
-                }
-                workspace_layout::show_pane(ui, panes.view, |ui| {
-                    ui.set_min_size(panes.view.size());
-                    let (observation, state) = self.session.observation_and_state_mut();
-                    pending_edit = viewport_ui::draw(
-                        ui,
-                        &mut self.viewport,
-                        observation,
-                        &snapshot,
-                        state,
-                        &mut self.viewport_ui,
-                        &mut self.running,
-                        &self.provider_registry,
-                    );
-                });
-                if let Some(rect) = panes.inspector {
-                    workspace_layout::show_pane(ui, rect, |ui| {
-                        crate::ui::inspector::show(ui, "universe_inspector", |ui| {
-                            crate::ui::inspector::section(ui, "Selected Phenomenon", true, |ui| {
-                                let selected = self.session.context().selected_phenomenon;
-                                draw_selected_phenomenon_inspector(
-                                    &self.inventory,
+        let central_panel_response =
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| match self.page {
+                    Page::Universe => {
+                        let panes = self.workspace_layout.begin(ui);
+                        if let Some(rect) = panes.browse {
+                            workspace_layout::show_pane(ui, rect, |ui| {
+                                draw_universe_browse(
                                     &snapshot,
-                                    selected,
-                                    &mut self.session,
+                                    self.session.context_mut(),
+                                    selection,
                                     ui,
                                 );
                             });
+                        }
+                        workspace_layout::show_pane(ui, panes.view, |ui| {
+                            ui.set_min_size(panes.view.size());
+                            let (observation, state) = self.session.observation_and_state_mut();
+                            pending_edit = viewport_ui::draw(
+                                ui,
+                                &mut self.viewport,
+                                observation,
+                                &snapshot,
+                                state,
+                                &mut self.viewport_ui,
+                                &mut self.running,
+                                &self.provider_registry,
+                            );
                         });
-                    });
-                }
-            }
-            Page::Scales => {
-                self.scales_page.draw(
-                    ui,
-                    &snapshot,
-                    self.session.context_mut(),
-                    &mut self.workspace_layout,
-                );
-            }
-            Page::Mechanisms => {
-                self.mechanisms_page.draw(
-                    ui,
-                    &self.inventory,
-                    &snapshot,
-                    &mut self.workspace_layout,
-                );
-            }
-            Page::Fields => {
-                let (observation, state) = self.session.observation_and_state_mut();
-                pending_commands = self.fields_page.draw(
-                    ui,
-                    &self.inventory,
-                    &snapshot,
-                    state,
-                    observation,
-                    &mut self.workspace_layout,
-                    &self.provider_registry,
-                );
-            }
-            Page::Phenomena => {
-                let (observation, state) = self.session.observation_and_state_mut();
-                pending_commands = self.phenomena_page.draw(
-                    ui,
-                    &self.inventory,
-                    &snapshot,
-                    state,
-                    observation,
-                    selection,
-                    &mut self.workspace_layout,
-                    &self.provider_registry,
-                );
-            }
-            Page::SemanticState => {
-                let (observation, state) = self.session.observation_and_state_mut();
-                pending_edit = self
-                    .semantic_state_page
-                    .draw(
-                        ui,
-                        &self.inventory,
-                        &snapshot,
-                        state,
-                        observation,
-                        selection,
-                        &mut self.workspace_layout,
-                        &self.provider_registry,
-                    )
-                    .map(|command| viewport_ui::PendingEdit {
-                        command,
-                        resume_after_success: false,
-                    });
-            }
-        });
+                        if let Some(rect) = panes.inspector {
+                            workspace_layout::show_pane(ui, rect, |ui| {
+                                crate::ui::inspector::show(ui, "universe_inspector", |ui| {
+                                    crate::ui::inspector::section(
+                                        ui,
+                                        "Selected Phenomenon",
+                                        true,
+                                        |ui| {
+                                            let selected =
+                                                self.session.context().selected_phenomenon;
+                                            draw_selected_phenomenon_inspector(
+                                                &self.inventory,
+                                                &snapshot,
+                                                selected,
+                                                &mut self.session,
+                                                ui,
+                                            );
+                                        },
+                                    );
+                                });
+                            });
+                        }
+                    }
+                    Page::Scales => {
+                        self.scales_page.draw(
+                            ui,
+                            &snapshot,
+                            self.session.context_mut(),
+                            &mut self.workspace_layout,
+                        );
+                    }
+                    Page::Mechanisms => {
+                        self.mechanisms_page.draw(
+                            ui,
+                            &self.inventory,
+                            &snapshot,
+                            &mut self.workspace_layout,
+                        );
+                    }
+                    Page::Fields => {
+                        let (observation, state) = self.session.observation_and_state_mut();
+                        pending_commands = self.fields_page.draw(
+                            ui,
+                            &self.inventory,
+                            &snapshot,
+                            state,
+                            observation,
+                            &mut self.workspace_layout,
+                            &self.provider_registry,
+                        );
+                    }
+                    Page::Phenomena => {
+                        let (observation, state) = self.session.observation_and_state_mut();
+                        pending_commands = self.phenomena_page.draw(
+                            ui,
+                            &self.inventory,
+                            &snapshot,
+                            state,
+                            observation,
+                            selection,
+                            &mut self.workspace_layout,
+                            &self.provider_registry,
+                        );
+                    }
+                    Page::SemanticState => {
+                        let (observation, state) = self.session.observation_and_state_mut();
+                        pending_edit = self
+                            .semantic_state_page
+                            .draw(
+                                ui,
+                                &self.inventory,
+                                &snapshot,
+                                state,
+                                observation,
+                                selection,
+                                &mut self.workspace_layout,
+                                &self.provider_registry,
+                            )
+                            .map(|command| viewport_ui::PendingEdit {
+                                command,
+                                resume_after_success: false,
+                            });
+                    }
+                });
         let central_panel_rect = central_panel_response.response.rect;
         self.workspace_layout
             .paint_splitters(ui, central_panel_rect);

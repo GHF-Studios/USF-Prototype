@@ -3,7 +3,7 @@
 //! This module contains presentation state only. It does not own observation,
 //! camera, or simulation state.
 
-use eframe::egui::{self, Pos2, Rect, Sense, UiBuilder};
+use egui::{self, Pos2, Rect, Sense, UiBuilder};
 
 const MAIN_MIN_WIDTH: f32 = 500.0;
 const BROWSE_MIN_WIDTH: f32 = 160.0;
@@ -57,7 +57,7 @@ pub fn paint_vertical_divider(ui: &egui::Ui, x: f32, y_range: egui::Rangef) {
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
-        egui::Id::unique("workspace_dividers"),
+        egui::Id::new("workspace_dividers"),
     ));
     painter.vline(x, y_range, stroke);
 }
@@ -234,12 +234,12 @@ impl WorkspaceLayoutState {
             panes.inspect_splitter.map(|rect| rect.center().x),
         ];
         if let Some(rect) = panes.browse_splitter {
-            let response = ui.interact(rect, ui.scope_id().with("browse_splitter"), Sense::drag());
+            let response = ui.interact(rect, ui.id().with("browse_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
             self.browse_width = (self.browse_width + response.drag_delta().x).max(BROWSE_MIN_WIDTH);
         }
         if let Some(rect) = panes.inspect_splitter {
-            let response = ui.interact(rect, ui.scope_id().with("inspect_splitter"), Sense::drag());
+            let response = ui.interact(rect, ui.id().with("inspect_splitter"), Sense::drag());
             let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
             self.inspect_width =
                 (self.inspect_width - response.drag_delta().x).max(INSPECT_MIN_WIDTH);

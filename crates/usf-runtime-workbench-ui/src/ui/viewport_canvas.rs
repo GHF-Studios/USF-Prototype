@@ -1,10 +1,11 @@
 //! Shared canvas allocation, camera input, background, and viewport overlay.
+use crate::runtime::{ObservationContext, RuntimeAccess, UniverseSnapshot};
 use crate::ui::{canvas_navigation, viewport::ViewState};
-use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
+use egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Vec2};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Interaction {
-    /// Standard left-drag orbit/pan, secondary-drag pan, and wheel zoom.
+    /// Standard left-drag orbit/pan, secondary-drag pan, and wheel scale changes.
     #[default]
     Camera,
     /// The page owns pointer gestures (selection and transform tools).
@@ -15,11 +16,21 @@ pub struct Frame {
     pub rect: Rect,
     pub response: Response,
     pub painter: egui::Painter,
+    /// Fresh content observation when this frame's navigation changed the
+    /// addressed realization path.
+    pub refreshed_snapshot: Option<UniverseSnapshot>,
 }
 
 /// Begin the same world viewport on every page, with interaction selected by
 /// the page's tools rather than a separate canvas implementation.
-pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) -> Frame {
+pub fn begin(
+    ui: &mut egui::Ui,
+    view: &mut ViewState,
+    interaction: Interaction,
+    observation: &mut ObservationContext,
+    snapshot: &UniverseSnapshot,
+    state: &mut dyn RuntimeAccess,
+) -> Frame {
     let available = ui.available_size().max(Vec2::splat(1.0));
     let (response, painter) =
         ui.allocate_painter(available, Sense::click_and_drag().union(Sense::drag()));
@@ -28,10 +39,14 @@ pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) 
         Interaction::Camera => canvas_navigation::handle_canvas(ui, &response, rect, view),
         Interaction::Tools => {
             canvas_navigation::handle_cursor_navigation(ui, &response, view);
-            canvas_navigation::handle_wheel_zoom(ui, &response, view);
         }
     }
-    painter.rect_filled(rect, 5.0, Color32::from_rgb(19, 25, 34));
+    canvas_navigation::handle_global_scale_wheel(ui, &response, view, observation, snapshot);
+    observation.location = view.observation_origin().to_vec();
+    observation.addressed_location = view.addressed_focus();
+    let refreshed_snapshot = state
+        .prepare_observation(observation)
+        .then(|| state.observe(observation));
     painter.rect_stroke(
         rect,
         5.0,
@@ -42,6 +57,7 @@ pub fn begin(ui: &mut egui::Ui, view: &mut ViewState, interaction: Interaction) 
         rect,
         response,
         painter,
+        refreshed_snapshot,
     }
 }
 

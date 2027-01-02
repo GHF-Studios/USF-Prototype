@@ -2,11 +2,8 @@ use crate::runtime::{
     InspectableValue, ObservationContext, RuntimeAccess, RuntimeCommand, ScaleSelection,
     SpatialGeometrySnapshot, UniverseSnapshot,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
-use usf_core::{
-    phenomenon::{PhenomenonId, RealizationId},
-    Scale,
-};
+use egui::{self, Color32, Pos2, Rect, Response, Stroke, Vec2};
+use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 use crate::ui::{
     canvas_navigation,
@@ -55,7 +52,6 @@ struct TranslationDrag {
 enum ActiveGesture {
     Translate(TranslationDrag),
     Pan {
-        start_pointer: Pos2,
         initial_position: [f64; 3],
         button: egui::PointerButton,
     },
@@ -87,7 +83,7 @@ pub fn draw(
     view: &mut ViewState,
     observation: &mut ObservationContext,
     snapshot: &UniverseSnapshot,
-    state: &dyn RuntimeAccess,
+    state: &mut dyn RuntimeAccess,
     interaction: &mut ViewportUiState,
     running: &mut bool,
     providers: &crate::ui::visualization::providers::ProviderRegistry,
@@ -97,14 +93,17 @@ pub fn draw(
     ui.set_min_size(ui.available_size());
     ui.add_space(5.0);
 
-    let frame =
-        crate::ui::viewport_canvas::begin(ui, view, crate::ui::viewport_canvas::Interaction::Tools);
+    let frame = crate::ui::viewport_canvas::begin(
+        ui,
+        view,
+        crate::ui::viewport_canvas::Interaction::Tools,
+        observation,
+        snapshot,
+        state,
+    );
+    let snapshot = frame.refreshed_snapshot.as_ref().unwrap_or(snapshot);
     let rect = frame.rect;
     view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
-    let wheel_zoomed = frame.response.hovered()
-        && !view.cursor_locked
-        && ui.input(|input| input.smooth_scroll_delta.y != 0.0);
-    rebase_scale_after_zoom(view, observation, snapshot, wheel_zoomed);
     let response = &frame.response;
     let painter = &frame.painter;
     observation.location = view.observation_origin().to_vec();
@@ -262,59 +261,6 @@ pub fn draw(
     pending_edit
 }
 
-const SCALE_ZOOM_IN_BOUNDARY: f64 = 0.1;
-const SCALE_ZOOM_OUT_BOUNDARY: f64 = 10.0;
-
-/// Keep the camera inside one scale-local chart. Zoom crossing either bound
-/// re-expresses its pose in the adjacent chart; the simulation clock is not
-/// involved.
-fn rebase_scale_after_zoom(
-    view: &mut ViewState,
-    observation: &mut ObservationContext,
-    snapshot: &UniverseSnapshot,
-    wheel_zoomed: bool,
-) {
-    if !wheel_zoomed || view.mode != crate::ui::viewport::ViewMode::Perspective {
-        return;
-    }
-    let Some(current_label) = observation
-        .scale
-        .specific()
-        .or(snapshot.selected_scale.as_deref())
-    else {
-        return;
-    };
-    let Ok(current_exponent) = current_label.parse::<i8>() else {
-        return;
-    };
-    let next_exponent = if view.boom_length >= SCALE_ZOOM_OUT_BOUNDARY {
-        current_exponent.checked_add(1)
-    } else if view.boom_length <= SCALE_ZOOM_IN_BOUNDARY {
-        current_exponent.checked_sub(1)
-    } else {
-        return;
-    };
-    let Some(next_exponent) = next_exponent else {
-        return;
-    };
-    let Some(next_scale) = Scale::new(next_exponent) else {
-        return;
-    };
-    let next_label = next_exponent.to_string();
-    if !snapshot.scales.iter().any(|label| label == &next_label) {
-        return;
-    }
-    let Some(current_scale) = Scale::new(current_exponent) else {
-        return;
-    };
-
-    if !view.rebase_scale(current_scale, next_scale) {
-        return;
-    }
-    let selection = ScaleSelection::Specific(next_label);
-    observation.scale = selection;
-}
-
 fn draw_scale_context_hud(
     painter: &egui::Painter,
     rect: Rect,
@@ -448,10 +394,9 @@ fn handle_input(
     }
 
     if response.drag_started_by(egui::PointerButton::Secondary) {
-        if let Some(start_pointer) = pointer {
+        if pointer.is_some() {
             canvas_navigation::enter_perspective(view);
             interaction.active = Some(ActiveGesture::Pan {
-                start_pointer,
                 initial_position: view.position,
                 button: egui::PointerButton::Secondary,
             });
@@ -504,7 +449,6 @@ fn handle_input(
                 }
             }
             ActiveGesture::Pan {
-                start_pointer,
                 initial_position,
                 button,
             } => {
@@ -522,15 +466,12 @@ fn handle_input(
                     interaction.active = None;
                 } else {
                     if button_down || released {
-                        if let Some(pointer_now) = pointer_now {
-                            let delta = pointer_now - start_pointer;
-                            let world = screen_delta_to_world(delta, view, rect);
-                            let position: [f64; 3] =
-                                std::array::from_fn(|axis| initial_position[axis] - world[axis]);
-                            let delta =
-                                std::array::from_fn(|axis| position[axis] - view.position[axis]);
-                            translate_camera_rig(view, delta);
-                        }
+                        canvas_navigation::apply_camera_input(
+                            view,
+                            rect,
+                            response.drag_delta(),
+                            canvas_navigation::CameraDrag::Pan,
+                        );
                     }
                     if released || !button_down {
                         interaction.active = None;
@@ -588,16 +529,18 @@ fn hit_geometry(
     view: &ViewState,
     rect: Rect,
 ) -> Option<(PhenomenonId, Option<RealizationId>, String)> {
+    let anchor_scale = view.focus_address.scale().exponent().to_string();
     for mesh in geometry.iter().filter(|mesh| {
         composite_scales
             || scale_selection
                 .specific()
                 .is_none_or(|scale| mesh.scale == scale)
     }) {
-        let projection = crate::ui::visualization::providers::geometry_projection(
+        let projection = crate::ui::visualization::providers::geometry_projection_at_anchor(
             snapshot,
             mesh,
             composite_scales,
+            Some(&anchor_scale),
         );
         let projected_vertices = mesh
             .vertices

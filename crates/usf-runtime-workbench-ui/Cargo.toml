@@ -5,5 +5,31 @@ edition = "2021"
 
 [dependencies]
 usf-core = { path = "../usf-core" }
-bytemuck = "1.25.0"
-eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = { version = "=0.36.1", default-features = false, features = ["default_fonts"] }
+bevy = { version = "=0.20.1", default-features = false, features = [
+    "default_app",
+    "default_font",
+    "std",
+    "bevy_winit",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_mesh",
+    "bevy_asset",
+    "bevy_image",
+    "bevy_window",
+    "bevy_camera",
+    "bevy_color",
+    "tonemapping_luts",
+    "bevy_shader",
+    "multi_threaded",
+    "png",
+    "wayland",
+    "x11",
+] }
+bevy_egui = { version = "=0.43.2", default-features = false, features = [
+    "default_fonts",
+    "render",
+    "manage_clipboard",
+    "open_url",
+] }

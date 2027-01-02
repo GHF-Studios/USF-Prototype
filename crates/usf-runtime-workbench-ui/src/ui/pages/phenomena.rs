@@ -17,7 +17,7 @@ use crate::{
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
-use eframe::egui;
+use egui;
 use std::collections::BTreeSet;
 use usf_core::phenomenon::PhenomenonId;
 
@@ -56,7 +56,7 @@ impl PhenomenaPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
-        state: &dyn RuntimeAccess,
+        state: &mut dyn RuntimeAccess,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
@@ -231,7 +231,7 @@ impl PhenomenaPage {
         &mut self,
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
-        state: &dyn RuntimeAccess,
+        state: &mut dyn RuntimeAccess,
         observation: &mut ObservationContext,
         selection: &SelectionState,
         providers: &ProviderRegistry,
@@ -256,7 +256,11 @@ impl PhenomenaPage {
                 ui,
                 view,
                 crate::ui::viewport_canvas::Interaction::Camera,
+                observation,
+                snapshot,
+                state,
             );
+            let snapshot = frame.refreshed_snapshot.as_ref().unwrap_or(snapshot);
             let rect = frame.rect;
             view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
             let response = &frame.response;

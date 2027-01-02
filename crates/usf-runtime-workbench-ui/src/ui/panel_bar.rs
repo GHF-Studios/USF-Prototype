@@ -1,5 +1,5 @@
 //! Shared fixed-height toolbar strip for the workbench.
-use eframe::egui::{self, Align, Layout, Sense, UiBuilder, Vec2};
+use egui::{self, Align, Layout, Sense, UiBuilder, Vec2};
 
 const HEIGHT: f32 = crate::ui::menu::TOOLBAR_HEIGHT;
 const HORIZONTAL_INSET: f32 = crate::ui::menu::TOOLBAR_EDGE_INSET as f32;

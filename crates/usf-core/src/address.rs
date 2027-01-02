@@ -52,6 +52,74 @@ impl ChildCell {
         self.0
     }
 
+    /// Bounds of this child volume in its parent's unit chart.
+    ///
+    /// Every scale-local child occupies one of the canonical radix cells on
+    /// each axis. Geometry, Fields, and other domain code can refine inside
+    /// this volume without inventing a second chunk-boundary convention.
+    pub fn bounds_in_parent(self) -> [[f64; 3]; 2] {
+        let lower = self.0.map(|digit| f64::from(digit) / f64::from(Scale::RADIX));
+        let upper = self
+            .0
+            .map(|digit| f64::from(digit + 1) / f64::from(Scale::RADIX));
+        [lower, upper]
+    }
+
+    pub fn center_in_parent(self) -> [f64; 3] {
+        let [lower, upper] = self.bounds_in_parent();
+        std::array::from_fn(|axis| (lower[axis] + upper[axis]) * 0.5)
+    }
+
+    pub fn half_extent_in_parent(self) -> [f64; 3] {
+        let [lower, upper] = self.bounds_in_parent();
+        std::array::from_fn(|axis| (upper[axis] - lower[axis]) * 0.5)
+    }
+
+    /// Rebase a parent-chart point into this child, requiring the point to be
+    /// in this child's half-open volume.
+    pub fn from_parent(self, parent: LocalPosition) -> Result<LocalPosition, OutsideAddressCell> {
+        let parent = cell_coordinates(parent)?;
+        let [lower, upper] = self.bounds_in_parent();
+        if (0..3).any(|axis| parent[axis] < lower[axis] || parent[axis] >= upper[axis]) {
+            return Err(OutsideAddressCell);
+        }
+        let local = std::array::from_fn(|axis| {
+            ((parent[axis] - lower[axis]) * f64::from(Scale::RADIX))
+                .min(f64::from_bits(1.0_f64.to_bits() - 1))
+        });
+        Ok(LocalPosition::new(local).expect("bounded child coordinates"))
+    }
+
+    /// Clip a parent-chart axis-aligned volume to this child and express the
+    /// overlap in child-local coordinates. Returns `None` when they do not
+    /// overlap with positive volume.
+    pub fn clip_bounds_from_parent(
+        self,
+        parent_bounds: [[f64; 3]; 2],
+    ) -> Option<[[f64; 3]; 2]> {
+        if (0..3).any(|axis| {
+            !parent_bounds[0][axis].is_finite()
+                || !parent_bounds[1][axis].is_finite()
+                || parent_bounds[0][axis] >= parent_bounds[1][axis]
+        }) {
+            return None;
+        }
+        let [cell_lower, cell_upper] = self.bounds_in_parent();
+        let mut child_bounds = [[0.0; 3]; 2];
+        for axis in 0..3 {
+            let lower = parent_bounds[0][axis].max(cell_lower[axis]);
+            let upper = parent_bounds[1][axis].min(cell_upper[axis]);
+            if !lower.is_finite() || !upper.is_finite() || lower >= upper {
+                return None;
+            }
+            child_bounds[0][axis] =
+                ((lower - cell_lower[axis]) * f64::from(Scale::RADIX)).clamp(0.0, 1.0);
+            child_bounds[1][axis] =
+                ((upper - cell_lower[axis]) * f64::from(Scale::RADIX)).clamp(0.0, 1.0);
+        }
+        Some(child_bounds)
+    }
+
     /// Select the child containing `parent` and rebase into that child's frame.
     /// Child d owns `[d/10, (d+1)/10)`, with boundaries represented as `f64`.
     /// Compare before multiplying, so rounding cannot select a neighboring cell.
@@ -66,15 +134,8 @@ impl ChildCell {
             }
             digit
         });
-        let local = std::array::from_fn(|axis| {
-            let value =
-                (coordinates[axis] - child_boundary(digits[axis])) * f64::from(Scale::RADIX);
-            value.min(f64::from_bits(1.0_f64.to_bits() - 1))
-        });
-        Ok((
-            Self(digits),
-            LocalPosition::new(local).expect("bounded cell coordinates"),
-        ))
+        let cell = Self(digits);
+        Ok((cell, cell.from_parent(parent)?))
     }
 
     /// Inverse origin rebase: parent = d/10 + local/10 on each axis.
@@ -82,11 +143,10 @@ impl ChildCell {
     /// addressed child's half-open interval using the same represented bounds.
     pub fn to_parent(self, local: LocalPosition) -> Result<LocalPosition, OutsideAddressCell> {
         let coordinates = cell_coordinates(local)?;
+        let [lower, upper] = self.bounds_in_parent();
         let parent = std::array::from_fn(|axis| {
-            let lower = child_boundary(self.0[axis]);
-            let upper = child_boundary(self.0[axis] + 1);
-            let value = lower + coordinates[axis] / f64::from(Scale::RADIX);
-            value.clamp(lower, f64::from_bits(upper.to_bits() - 1))
+            let value = lower[axis] + coordinates[axis] / f64::from(Scale::RADIX);
+            value.clamp(lower[axis], f64::from_bits(upper[axis].to_bits() - 1))
         });
         Ok(LocalPosition::new(parent).expect("bounded cell coordinates"))
     }

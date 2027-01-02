@@ -6,7 +6,7 @@ use crate::{
     ui::viewport::{camera_basis, project_world, ViewMode},
     ui::visualization::{Dataset, WorldPoint},
 };
-use eframe::egui::{self, Color32, Stroke, Vec2};
+use egui::{self, Color32, Stroke, Vec2};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Points,

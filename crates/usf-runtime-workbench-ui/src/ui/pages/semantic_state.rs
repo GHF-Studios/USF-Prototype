@@ -14,7 +14,7 @@ use crate::{
     },
     ui::workspace_layout::{self, WorkspaceLayoutState},
 };
-use eframe::egui::{self, Pos2};
+use egui::{self, Pos2};
 use usf_core::SemanticStateId;
 
 #[derive(Default)]
@@ -47,7 +47,7 @@ impl SemanticStatePage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
-        state: &dyn RuntimeAccess,
+        state: &mut dyn RuntimeAccess,
         observation: &mut ObservationContext,
         selection: &mut SelectionState,
         layout: &mut WorkspaceLayoutState,
@@ -79,19 +79,20 @@ impl SemanticStatePage {
         }
         workspace_layout::show_pane(ui, panes.view, |ui| {
             ui.set_min_size(panes.view.size());
-            let mut view_observation = observation.clone();
-            view_observation.selected_phenomenon = None;
             if let Some(view) = &mut self.view {
                 let frame = crate::ui::viewport_canvas::begin(
                     ui,
                     view,
                     crate::ui::viewport_canvas::Interaction::Camera,
+                    observation,
+                    snapshot,
+                    state,
                 );
+                let snapshot = frame.refreshed_snapshot.as_ref().unwrap_or(snapshot);
                 let rect = frame.rect;
                 view.update_tracking(snapshot, rect.width() / rect.height().max(1.0));
                 let response = &frame.response;
                 observation.location = view.observation_origin().to_vec();
-                view_observation.location = observation.location.clone();
                 let output = canvas::draw_composition_with_selection(
                     &frame.painter,
                     rect,

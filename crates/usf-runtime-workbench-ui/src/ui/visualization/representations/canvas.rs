@@ -5,7 +5,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::visualization::providers::{provide_for_view, ProviderRegistry},
 };
-use eframe::egui::{self, Rect};
+use egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Default)]

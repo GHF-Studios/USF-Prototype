@@ -3,7 +3,7 @@ use crate::runtime::{
     FieldEntrySnapshot, FieldSnapshot, ObservationContext, ScaleSelection, UniverseSnapshot,
 };
 use crate::ui::workspace_layout::{self, WorkspaceLayoutState};
-use eframe::egui;
+use egui;
 
 #[derive(Default)]
 pub struct ScalesPage;
@@ -21,29 +21,16 @@ impl ScalesPage {
             workspace_layout::show_pane(ui, rect, |ui| {
                 let browser = crate::ui::browser::Browser::new("scale_list");
                 browser.scroll(ui, |ui| {
-                    if ui
-                        .selectable_label(observation.is_composite(), "Nested scale grid")
-                        .on_hover_text("Show all declared scale levels around the active chart.")
-                        .clicked()
-                    {
-                        observation.presentation = if observation.is_composite() {
-                            crate::runtime::ScalePresentation::ScaleLocal
-                        } else {
-                            crate::runtime::ScalePresentation::Nested
-                        };
-                    }
+                    ui.strong("Scale ladder");
                     if snapshot.scales.is_empty() {
                         ui.weak("This snapshot exposes no scales.");
                     }
+                    let active = selected_scale(snapshot, observation);
                     for scale in &snapshot.scales {
-                        if ui
-                            .selectable_label(
-                                observation.scale.specific() == Some(scale.as_str()),
-                                scale,
-                            )
-                            .clicked()
-                        {
-                            select_scale(observation, scale, snapshot);
+                        if active == Some(scale.as_str()) {
+                            ui.strong(scale);
+                        } else {
+                            ui.label(scale);
                         }
                     }
                 });
@@ -67,8 +54,10 @@ impl ScalesPage {
                             for context in &snapshot.scale_contexts {
                                 let selected = Some(context.scale.as_str())
                                     == selected_scale(snapshot, observation);
-                                if ui.selectable_label(selected, &context.scale).clicked() {
-                                    select_scale(observation, &context.scale, snapshot);
+                                if selected {
+                                    ui.strong(&context.scale);
+                                } else {
+                                    ui.label(&context.scale);
                                 }
                                 ui.label(context.parent_scale.as_deref().unwrap_or("root"));
                                 ui.label(&context.spatial_unit);
@@ -208,12 +197,6 @@ fn selected_scale<'a>(
             .as_deref()
             .or_else(|| snapshot.scales.first().map(String::as_str)),
         ScaleSelection::Specific(scale) => Some(scale),
-    }
-}
-
-fn select_scale(observation: &mut ObservationContext, scale: &str, snapshot: &UniverseSnapshot) {
-    if snapshot.scales.iter().any(|available| available == scale) {
-        observation.scale = ScaleSelection::Specific(scale.to_owned());
     }
 }
 

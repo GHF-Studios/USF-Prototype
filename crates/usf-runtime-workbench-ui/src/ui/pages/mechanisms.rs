@@ -3,7 +3,7 @@ use crate::ui::{
     inspector,
     workspace_layout::{self, WorkspaceLayoutState},
 };
-use eframe::egui;
+use egui;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MechanismKind {

@@ -1,6 +1,6 @@
 //! Typed observation and navigation of the single authoritative POC world.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -10,7 +10,8 @@ use usf_core::{
     runtime::{
         InspectableValue, ObservationContext, PhenomenonModelSnapshot, PhenomenonSnapshot,
         RealizationRelationSnapshot, RuntimeAccess, RuntimeCommand, RuntimeCommandOutcome,
-        ScaleSelection, SpatialExtent, SpatialGeometrySnapshot, UniverseSnapshot,
+        ScaleSelection, SpatialExtent, SpatialGeometrySnapshot, SurfaceMeshMorphSnapshot,
+        UniverseSnapshot,
     },
     LocalPosition, PhenomenonId, RealizationId, RuntimeError, Scale, ScalePathAddress,
     UniverseDefinition, UniverseState,
@@ -18,21 +19,27 @@ use usf_core::{
 use usf_ecs::TableStorage;
 
 use crate::{
-    geometry::{GeometryBounds, SurfaceMesh},
+    geometry::{GeometryBounds, GeometryDefinition, SurfaceMesh},
     materialization::InstalledUniverse,
-    model::PhenomenonModel,
+    model::{Phenomenon, PhenomenonModel},
     PocPlugins, PocUniverseDefinition,
 };
 
 pub struct PocUniverseState {
     app: App,
-    // Derived meshes are requested by scale from immutable observations.
-    // Cache them here so a UI redraw does not rerun fractal extraction.
+    // Cache each independently sampled chart so redraws do not remesh it.
     geometry_cache: Mutex<HashMap<ScalePathAddress, SurfaceMesh>>,
+    // Cache adjacent-scale correspondence separately from the base meshes.
+    transition_cache: Mutex<
+        HashMap<
+            (ScalePathAddress, ScalePathAddress),
+            (SurfaceMeshMorphSnapshot, SurfaceMeshMorphSnapshot),
+        >,
+    >,
 }
 
 /// Positions are in the selected model's local chart; navigation cannot leave
-/// its current solid subvolume. Choose a coarser scale to change a coarser cell.
+/// its current geometry envelope. Choose a coarser scale to change a coarser cell.
 #[derive(Clone, Copy, Debug)]
 pub enum PocCommand {
     SelectScale(Scale),
@@ -67,7 +74,41 @@ impl PocUniverseState {
         Ok(Self {
             app,
             geometry_cache: Mutex::new(HashMap::new()),
+            transition_cache: Mutex::new(HashMap::new()),
         })
+    }
+
+    fn mesh_for_address(
+        &self,
+        geometry: &GeometryDefinition,
+        address: &ScalePathAddress,
+    ) -> SurfaceMesh {
+        let mut cache = self.geometry_cache.lock().expect("geometry cache lock");
+        cache
+            .entry(address.clone())
+            .or_insert_with(|| geometry.mesh(address))
+            .clone()
+    }
+
+    fn transition_for_pair(
+        &self,
+        geometry: &GeometryDefinition,
+        parent: &ModelView,
+        child: &ModelView,
+    ) -> Option<(SurfaceMeshMorphSnapshot, SurfaceMeshMorphSnapshot)> {
+        let key = (parent.address.clone(), child.address.clone());
+        let mut cache = self.transition_cache.lock().expect("transition cache lock");
+        if let Some(transition) = cache.get(&key) {
+            return Some(transition.clone());
+        }
+        let transition = geometry.transition_meshes(
+            &parent.address,
+            &child.address,
+            &parent.mesh,
+            &child.mesh,
+        )?;
+        cache.insert(key, transition.clone());
+        Some(transition)
     }
 
     pub fn view(&self) -> PocView {
@@ -82,7 +123,10 @@ impl PocUniverseState {
                 let model = world.get::<PhenomenonModel, TableStorage>(entity).unwrap();
                 let bounds = *world.get::<GeometryBounds, TableStorage>(entity).unwrap();
                 ModelView {
-                    phenomenon: model.phenomenon,
+                    phenomenon: world
+                        .get::<Phenomenon, TableStorage>(model.owner)
+                        .unwrap()
+                        .id,
                     realization: model.realization,
                     parent: model.parent.map(|parent| {
                         world
@@ -100,14 +144,7 @@ impl PocUniverseState {
                             .phenomenon
                             .as_ref()
                             .map(|phenomenon| {
-                                self.geometry_cache
-                                    .lock()
-                                    .expect("geometry cache lock")
-                                    .entry(model.address.clone())
-                                    .or_insert_with(|| {
-                                        phenomenon.geometry.mesh(&model.address, bounds)
-                                    })
-                                    .clone()
+                                self.mesh_for_address(&phenomenon.model.geometry, &model.address)
                             })
                             .unwrap_or_default()
                     } else {
@@ -117,7 +154,12 @@ impl PocUniverseState {
             })
             .collect();
         PocView {
-            phenomenon: state.definition.phenomenon.as_ref().map(|item| item.id),
+            phenomenon: state.phenomenon.map(|entity| {
+                world
+                    .get::<Phenomenon, TableStorage>(entity)
+                    .expect("logical Phenomenon entity exists")
+                    .id
+            }),
             name: state
                 .definition
                 .phenomenon
@@ -155,7 +197,7 @@ impl PocUniverseState {
                     .unwrap();
                 if !bounds.contains(anchor) {
                     return Err(RuntimeError(
-                        "anchor must remain inside the selected solid subvolume".into(),
+                        "anchor must remain inside the selected geometry bounds".into(),
                     ));
                 }
                 world
@@ -165,10 +207,6 @@ impl PocUniverseState {
                 drop(world);
                 // Commands publish through the same schedule as stepping.
                 self.app.update();
-                self.geometry_cache
-                    .lock()
-                    .expect("geometry cache lock")
-                    .clear();
             }
         }
         Ok(())
@@ -243,7 +281,7 @@ impl RuntimeAccess for PocUniverseState {
             .definition
             .phenomenon
             .as_ref()
-            .map(|item| &item.geometry);
+            .map(|item| &item.model.geometry);
         let models = state
             .entities
             .iter()
@@ -252,6 +290,8 @@ impl RuntimeAccess for PocUniverseState {
                 let included = requested_scale.is_none_or(|scale| {
                     model.scale == scale
                         || (context.is_composite() && model.scale.exponent() > scale.exponent())
+                        || (context.is_composite()
+                            && model.scale.exponent() == scale.exponent() - 1)
                 });
                 included.then(|| {
                     let bounds = *world
@@ -259,18 +299,16 @@ impl RuntimeAccess for PocUniverseState {
                         .expect("realization bounds exist");
                     let mesh = if context.include_spatial_geometry {
                         geometry.map_or_else(SurfaceMesh::default, |geometry| {
-                            self.geometry_cache
-                                .lock()
-                                .expect("geometry cache lock")
-                                .entry(model.address.clone())
-                                .or_insert_with(|| geometry.mesh(&model.address, bounds))
-                                .clone()
+                            self.mesh_for_address(geometry, &model.address)
                         })
                     } else {
                         SurfaceMesh::default()
                     };
                     ModelView {
-                        phenomenon: model.phenomenon,
+                        phenomenon: world
+                            .get::<Phenomenon, TableStorage>(model.owner)
+                            .expect("logical Phenomenon entity exists")
+                            .id,
                         realization: model.realization,
                         parent: model.parent.map(|parent| {
                             world
@@ -287,6 +325,21 @@ impl RuntimeAccess for PocUniverseState {
                 })
             })
             .collect::<Vec<_>>();
+        let transitions = if context.is_composite() && context.include_spatial_geometry {
+            models
+                .windows(2)
+                .map(|pair| {
+                    let [parent, child] = pair else {
+                        unreachable!()
+                    };
+                    (child.parent == Some(parent.realization))
+                        .then(|| geometry.and_then(|geometry| self.transition_for_pair(geometry, parent, child)))
+                        .flatten()
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         let extents = models
             .iter()
             .map(|model| {
@@ -308,14 +361,13 @@ impl RuntimeAccess for PocUniverseState {
                 if child.parent != Some(parent.realization) {
                     return None;
                 }
-                let cell = child.address.path().last()?;
-                let digits = cell.digits();
+                let cell = *child.address.path().last()?;
                 Some(RealizationRelationSnapshot {
                     kind: "refines".into(),
                     source: child.realization,
                     target: parent.realization,
-                    source_region_center: Some(digits.map(|digit| (f64::from(digit) + 0.5) / 10.0)),
-                    source_region_half_extent: Some([0.05; 3]),
+                    source_region_center: Some(cell.center_in_parent()),
+                    source_region_half_extent: Some(cell.half_extent_in_parent()),
                     source_basis_in_target: Some([
                         [1.0, 0.0, 0.0],
                         [0.0, 1.0, 0.0],
@@ -328,16 +380,27 @@ impl RuntimeAccess for PocUniverseState {
         let spatial_geometry = if context.include_spatial_geometry {
             models
                 .iter()
-                .map(|model| SpatialGeometrySnapshot {
+                .enumerate()
+                .map(|(index, model)| SpatialGeometrySnapshot {
                     phenomenon_id: model.phenomenon,
                     realization_id: Some(model.realization),
                     realization_address: Some(model.address.clone()),
                     scale: model.scale.exponent().to_string(),
                     name: name.clone(),
                     local_bounds: Some([model.bounds.min, model.bounds.max]),
+                    sampling_divisions: geometry.map(|geometry| geometry.samples_per_axis),
                     vertices: Arc::clone(&model.mesh.vertices),
                     triangles: Arc::clone(&model.mesh.triangles),
                     vertex_colors: Arc::clone(&model.mesh.vertex_colors),
+                    parent_morph: index
+                        .checked_sub(1)
+                        .and_then(|pair| transitions.get(pair))
+                        .and_then(Option::as_ref)
+                        .map(|(child_morph, _)| child_morph.clone()),
+                    child_transition_strip: transitions
+                        .get(index)
+                        .and_then(Option::as_ref)
+                        .map(|(_, strip)| strip.clone()),
                 })
                 .collect()
         } else {
@@ -351,7 +414,7 @@ impl RuntimeAccess for PocUniverseState {
             } else if requested_scale.is_some() {
                 String::from("Ready · one scale-local region of the same authored geometry")
             } else {
-                String::from("Ready · select one scale to evaluate its local fractal region")
+                String::from("Ready · select one scale to sample its local shape region")
             },
             scales: SCALES
                 .iter()
@@ -370,7 +433,10 @@ impl RuntimeAccess for PocUniverseState {
                 Vec::new()
             } else {
                 vec![PhenomenonSnapshot {
-                    id: models[0].phenomenon,
+                    id: world
+                        .get::<Phenomenon, TableStorage>(state.phenomenon.unwrap())
+                        .expect("logical Phenomenon entity exists")
+                        .id,
                     type_id: None,
                     properties: vec![],
                     name: name.clone(),
@@ -395,6 +461,95 @@ impl RuntimeAccess for PocUniverseState {
             realization_relations,
             trajectories: vec![],
         }
+    }
+
+    fn prepare_observation(&mut self, context: &ObservationContext) -> bool {
+        let Some(position) = context.addressed_location.as_ref() else {
+            return false;
+        };
+        if position.address().root_scale() != Scale::COARSEST
+            || position.address().root_cell() != [0; 3]
+            || context
+                .scale
+                .specific()
+                .is_some_and(|label| label != position.scale().exponent().to_string())
+        {
+            return false;
+        }
+
+        // The composite view needs the ancestor chain and one finer buffer
+        // model. Deeper descendants are not visible yet; materializing them
+        // makes even a small pan rebuild most of the 71-scale path.
+        let last_scale = position.scale().finer().unwrap_or(position.scale());
+        let Ok(last_position) = position.at_scale(last_scale) else {
+            return false;
+        };
+        let mut expected = Vec::with_capacity(Scale::COUNT);
+        let mut ancestors = vec![position.address().clone()];
+        let mut addressed = position.clone();
+        while let Some(coarser) = addressed.scale().coarser() {
+            let Ok(next) = addressed.at_scale(coarser) else {
+                return false;
+            };
+            addressed = next;
+            ancestors.push(addressed.address().clone());
+        }
+        expected.extend(ancestors.into_iter().rev());
+        if last_scale != position.scale() {
+            expected.push(last_position.address().clone());
+        }
+
+        let world = self.app.world();
+        let installed = world
+            .get_resource::<InstalledUniverse>()
+            .expect("installed Universe");
+        if installed.phenomenon.is_none() {
+            return false;
+        }
+        let common_prefix = installed
+            .entities
+            .iter()
+            .zip(&expected)
+            .take_while(|(entity, address)| {
+                world
+                    .get::<PhenomenonModel, TableStorage>(**entity)
+                    .is_some_and(|model| model.address.eq(*address))
+            })
+            .count();
+        let same_path = common_prefix == installed.entities.len()
+            && common_prefix == expected.len();
+        drop(world);
+        if same_path {
+            // Changing the active scale does not change the materialized
+            // address path. Keep its entities and cached meshes in place so a
+            // camera scale handoff cannot briefly drop the geometry.
+            self.app
+                .world_mut()
+                .get_resource_mut::<InstalledUniverse>()
+                .expect("installed Universe")
+                .selected_scale = position.scale();
+            return false;
+        }
+
+        let start = common_prefix.saturating_sub(1);
+        let mut world = self.app.world_mut();
+        world
+            .get_resource_mut::<InstalledUniverse>()
+            .expect("installed Universe")
+            .selected_scale = position.scale();
+        crate::materialization::rebuild_addressed(&mut world, position, start);
+        let live_addresses = expected.into_iter().collect::<HashSet<_>>();
+        self.geometry_cache
+            .lock()
+            .expect("geometry cache lock")
+            .retain(|address, _| live_addresses.contains(address));
+        self.transition_cache
+            .lock()
+            .expect("transition cache lock")
+            .retain(|(parent, child), _| {
+                live_addresses.contains(parent) && live_addresses.contains(child)
+            });
+        true
     }
 
     fn sample_field(

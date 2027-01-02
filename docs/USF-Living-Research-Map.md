@@ -13,8 +13,7 @@ coordinates. The viewport carries that address with its focus and rebases the
 observer when the focused scale or address cell changes. This follows the
 floating-origin principle used by large-world renderers: preserve semantic
 location in an address, but do camera-relative projection in a bounded chart.
-It is not a flattened global coordinate, and the POC's 90-place fixed-point
-fractal arithmetic remains a separate domain-specific calculation.
+It is not a flattened global coordinate, and a former fixed-point fractal evaluator was a domain-specific POC experiment that is no longer in the active implementation.
 
 Composite geometry follows authored realization relations from the selected
 chart toward coarser charts as a sequence of bounded `f64` transforms instead
@@ -36,51 +35,46 @@ the numeric chart while preserving location; the latter maps a realization's
 bounded chart into the current view. Do not treat either as simulation time or
 as a new physical position.
 
-## Current implementation boundary — deep-zoom fractal proof, 31 December 2026
+## Current geometry proof — addressed implicit shape, 1 January 2027
 
-The former Menger implementation is superseded. The active POC has one
-Universe, one arbitrary-named logical Phenomenon, and authored content selecting
-one quaternionic quadratic Mandelbrot 3D slice through the exact preperiodic
-boundary parameter `c = i`. The authored parameter extent is 3.79, independent
-of Core's radix-10 hierarchy. Core exposes the fixed `S+35 … S−35`
-scale/address foundation. POC materializes one bounded ancestry path with one
-distinct scale-local Phenomenon Model at each scale. Each requested mesh samples
-the same root-addressed fractal through the full address digits and bounded
-local coordinates; it is not a restarted per-scale shape template.
+The Cube content selects one root-cell unit-box description and a sample
+density. Every scale-local Phenomenon Model evaluates that same description
+using its structured scale-path address and bounded local point. The POC
+calculates distance to the root-cell box from address digits and the local
+remainder; it does not flatten the cross-scale position into a global float.
+Each local chart currently uses 12 divisions per axis for isosurface
+extraction. This is deliberately separate from the scale ladder: changing
+sample resolution changes local mesh fidelity, not chart size, identity, or
+physical scale.
 
-The finite surface is an interpolated marching-tetrahedra isosurface from a
-21³ sample lattice. The authored root escape threshold gains about
-`log2(10)` iterations for each decimal address digit, so deeper windows can
-continue to reveal an orbit boundary. Fixed-point arithmetic keeps 90 decimal
-places for path conversion; orbit evaluation then uses `f64`, with a cached
-reference orbit and perturbation for very small offsets. Optional per-vertex
-sRGBA travels through a generic Core geometry snapshot and the existing
-workbench surface renderer. POC caches requested scale meshes so observation
-redraws do not rerun extraction.
+Meshes are generated for requested model addresses and cached by full
+address. The cube scenario follows the lower-X face, so the path remains on a
+known surface while stepping from S+35 toward S−35. No interactive inspection
+has yet confirmed the visible result at the deepest scales.
 
-A composite view projects nested grids and authored geometry around one
-addressed observer. Each scale-local model retains its own chart and is mapped
-through the relation path into the selected chart for presentation; crossing
-the local boom bounds changes the active scale and rebases the camera without
-changing simulation time. The 3D aperture path uses the relation's volume,
-not a 2D screen rectangle or a search for matching vertices. This is not yet a
-general chunk loader or arbitrary multi-branch compositor. The earlier 336 ms
-debug measurement was a cold mesh-composite observation, not a steady frame
-measurement.
+The composite workbench currently subtracts the exact child volume from each
+parent triangle/edge in parent-chart coordinates before submitting it to the
+Bevy scene. The cut is computed on the polygon or segment, not snapped to the
+parent vertex lattice; the parent remains intact outside the child region.
+This is a CPU geometry split, not a GPU stencil pass. Deep projection
+precision and visual seam quality still need live review.
 
-This provides source/runtime machinery for one nested path, not proof of full
-spatial coverage, branching residency, arbitrary aperture composition,
-adaptive screen-space LOD, or a production deep-zoom renderer. The workbench
-still needs interactive visual review. The current checklist and remaining
-acceptance gaps are in [`usf-todo.md`](usf-todo.md), with design history in
+## Superseded implementation boundary — deep-zoom fractal and vertex-mesh experiments
+
+The branch previously tried both a dense quaternionic Mandelbrot evaluator
+and recursively clipped vertex meshes. Both approaches are retired from the
+active Cube proof. The fractal path coupled deep-scale work to an expensive
+shape-specific evaluator; the vertex path made finer meshes copies clipped
+from a fixed root mesh. Their code remains recoverable from Git history, and
+their findings are useful constraints rather than current implementation.
+
+The current POC has one Universe with Cube and Empty startup scenarios. The
+Cube content selects one reusable addressed unit-box description. This
+bounded proof does not claim general shape authoring, broad region residency,
+branching composition, adaptive presentation LOD, or a finished camera-relative
+render transform. The active acceptance checklist is in
+[`usf-todo.md`](usf-todo.md); historical decisions are in
 [architecture decisions](USF-Architecture-Decisions.md).
-
-The authored/content boundary stays concrete: `POC.universe.rs`,
-`Aster.phenomenon.rs`, and `QuaternionMandelbrotSlice.geometry.rs` are concise
-choice/data entry points. POC `src/` owns addressed evaluation, fixed-point
-arithmetic, surface extraction, mesh caching, and entity traversal. A
-same-name content folder remains optional until a real supporting module
-appears.
 
 Checkpoint 10 research inventory · implementation addendum 23 December 2026
 
@@ -2636,3 +2630,20 @@ The source compile check passed after these changes. The running UI was not
 available for visual inspection, so toolbar placement, transition smoothness,
 and the perceived grid density remain subject to the owner's interactive
 review.
+
+#### Canonical child-volume contract and surface transition review — 1 January 2027
+
+The aligned and shifted cube scenarios now use the same authored box function
+and sampling density; only placement differs. Core `ChildCell` is the canonical
+cross-scale volume partition, and now supplies parent-chart bounds plus the
+parent-to-child coordinate rebase. Materialization and the mesh transition
+consume that shared contract instead of repeating literal radix-10 math.
+
+The POC's geometry partitioner remains a separate domain-specific consumer: it
+samples a finer strip around one child aperture and pins its outside boundary
+to the parent surface. That dense strip is not the general spatial partition
+or chunk loader. It can still be expensive across many adjacent scales, and
+nearest-surface correspondence may be unavailable where coarse parent geometry
+misses an edge or corner. The compile check passes, but seam coherence and cold
+transition cost have not been verified visually; this is a working candidate,
+not an accepted mesh-coherence solution.

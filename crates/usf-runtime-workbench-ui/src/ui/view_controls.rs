@@ -4,7 +4,7 @@ use crate::ui::selection::SelectionState;
 use crate::ui::viewport::{
     CameraTarget, ViewMode, ViewState, keep_focus_on_heading, place_camera_on_boom,
 };
-use eframe::egui;
+use egui;
 
 pub fn draw_menu(ui: &mut egui::Ui, view: &mut ViewState) {
     crate::ui::menu::toolbar(ui, "View", crate::ui::menu::ToolbarIcon::View, |ui| {

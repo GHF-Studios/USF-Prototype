@@ -1,7 +1,7 @@
 //! Scalar sample representation and its per-instance settings.
 use super::{DrawContext, MethodDescriptor, MethodId, MethodSettings, ScalarSettings};
 use crate::{ui::viewport::project_world, ui::visualization::Dataset};
-use eframe::egui::{self, Color32, Vec2};
+use egui::{self, Color32, Vec2};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Scalars,
