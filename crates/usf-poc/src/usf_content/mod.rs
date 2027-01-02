@@ -1,17 +1,23 @@
 //! Ordinary Rust source mapping for authored POC content units.
 
+#[path = "../../usf-content/phenomena/Aster.phenomenon.rs"]
+pub mod aster;
 #[path = "../../usf-content/geometry/Cube.geometry.rs"]
 pub mod cube;
-#[path = "../../usf-content/phenomena/Cube.phenomenon.rs"]
-pub mod cube_phenomenon;
-#[path = "../../usf-content/universes/Cube.scenario.rs"]
-mod cube_misaligned_scenario;
 #[path = "../../usf-content/universes/CubeGridAligned.scenario.rs"]
 mod cube_aligned_scenario;
+#[path = "../../usf-content/universes/Cube.scenario.rs"]
+mod cube_misaligned_scenario;
+#[path = "../../usf-content/phenomena/Cube.phenomenon.rs"]
+pub mod cube_phenomenon;
 #[path = "../../usf-content/universes/Empty.scenario.rs"]
 mod empty_scenario;
+#[path = "../../usf-content/universes/Fractal.scenario.rs"]
+mod fractal_scenario;
 #[path = "../../usf-content/universes/POC.universe.rs"]
 mod poc;
+#[path = "../../usf-content/geometry/QuaternionMandelbrotSlice.geometry.rs"]
+pub mod quaternion_mandelbrot_slice;
 
 pub use poc::PocUniverseDefinition;
 
@@ -25,8 +31,8 @@ pub mod scenarios {
         pub definition: PocUniverseDefinition,
     }
 
-    pub fn all() -> [Scenario; 3] {
-        [cube_aligned(), cube(), empty()]
+    pub fn all() -> [Scenario; 4] {
+        [cube_aligned(), cube(), fractal(), empty()]
     }
 
     pub fn empty() -> Scenario {
@@ -53,4 +59,11 @@ pub mod scenarios {
         }
     }
 
+    pub fn fractal() -> Scenario {
+        Scenario {
+            name: "Quaternion Mandelbrot · scale windows",
+            description: "A quaternion slice with three bounded, overlapping scale windows per local chart.",
+            definition: super::fractal_scenario::definition(),
+        }
+    }
 }

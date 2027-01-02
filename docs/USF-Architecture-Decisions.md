@@ -50,6 +50,19 @@ address. The Cube scenario anchors on the lower-X face so its finer path keeps
 intersecting a known surface through the ladder. This has compiled, but the
 running workbench still needs interactive visual confirmation.
 
+The Quaternion Mandelbrot scenario is authored through the same shape
+contract. It evaluates a bounded stack of at most three scale windows in each
+chart. Each window begins at one scale, follows at most two finer address
+digits, and uses a deterministic scale-specific parameter offset. The stack
+slides down the ladder: a window begins at each newly visited scale while the
+oldest window drops after its bounded depth. Each sample therefore performs a
+fixed small amount of local rebasing and iteration work instead of evaluating
+one flattened coordinate across all 71 scales. This is intentionally a
+scale-windowed fractal field, not one globally exact Mandelbrot membership
+test; the windows compose as an overlapping union to provide detail below the
+current scale's characteristic size. It is an initial content proof, not a
+general fractal framework.
+
 For composite surfaces, the workbench clips each parent triangle and edge
 against the exact child volume expressed in the parent's chart. The clip
 intersections are calculated on the primitive itself, so no existing parent

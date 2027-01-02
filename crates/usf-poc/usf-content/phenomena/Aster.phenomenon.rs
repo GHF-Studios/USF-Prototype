@@ -2,12 +2,12 @@
 use usf_core::PhenomenonId;
 
 use crate::geometry::GeometryDefinition;
-use crate::model::PhenomenonDefinition;
+use crate::model::{PhenomenonDefinition, PhenomenonModelDefinition};
 
 pub fn definition(geometry: GeometryDefinition) -> PhenomenonDefinition {
     PhenomenonDefinition {
         id: PhenomenonId::new(1),
         name: "Aster".into(),
-        geometry,
+        model: PhenomenonModelDefinition { geometry },
     }
 }
