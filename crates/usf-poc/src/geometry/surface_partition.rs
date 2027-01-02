@@ -36,7 +36,9 @@ pub(super) fn build_transition(
     // Let shape content opt out only when it can prove this band contains no
     // zero surface. Coarse triangle bounds are insufficient: refined SDF
     // sampling can discover a feature that the parent's mesh missed.
-    if !shape.surface_may_intersect_chart_bounds(parent_address, outer_bounds) {
+    let surface_may_intersect =
+        shape.surface_may_intersect_chart_bounds(parent_address, outer_bounds);
+    if !surface_may_intersect {
         return Some((child_morph, empty_strip(parent_scale)));
     }
     let divisions = std::array::from_fn(|axis| {

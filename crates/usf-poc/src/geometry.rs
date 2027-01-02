@@ -67,6 +67,13 @@ pub trait ImplicitShape: fmt::Debug + Send + Sync {
 pub trait PreparedImplicitShape {
     fn signed_distance(&self, local: [f64; 3]) -> f64;
 
+    /// Optionally prove whether a scale-local box intersects the zero surface.
+    /// `None` means the shape has no such acceleration; `Some(false)` must be
+    /// a conservative proof so the sampler can skip the whole box safely.
+    fn surface_may_intersect_bounds(&self, _bounds: [[f64; 3]; 2]) -> Option<bool> {
+        None
+    }
+
     /// A conservative spatial Lipschitz bound enables empty-region pruning.
     /// Return `None` when the authored field cannot provide that guarantee.
     fn lipschitz_bound(&self) -> Option<f64> {
@@ -306,33 +313,72 @@ impl SurfaceMesh {
         let index = |x: usize, y: usize, z: usize| (z * stride[1] + y) * stride[0] + x;
 
         let cell_counts = divisions.map(|count| count + 2);
+        const BLOCK_CELLS: usize = 4;
+        // Avoid spending interval-bound work on the small per-scale meshes.
+        const MIN_CELLS_FOR_BOUNDS_CULLING: usize = 10_000;
         let cell_index =
             |x: usize, y: usize, z: usize| (z * cell_counts[1] + y) * cell_counts[0] + x;
-        let active_cells = shape.lipschitz_bound().and_then(|bound| {
-            (bound.is_finite() && bound >= 0.0).then(|| {
-                const BLOCK_CELLS: usize = 4;
+        let active_cells = shape
+            .lipschitz_bound()
+            .and_then(|bound| {
+                (bound.is_finite() && bound >= 0.0).then(|| {
+                    let mut active = vec![false; cell_counts.iter().product()];
+                    let steps = std::array::from_fn::<_, 3, _>(|axis| {
+                        (max[axis] - min[axis]) / divisions[axis] as f64
+                    });
+                    for z in (0..cell_counts[2]).step_by(BLOCK_CELLS) {
+                        let z_end = (z + BLOCK_CELLS).min(cell_counts[2]);
+                        for y in (0..cell_counts[1]).step_by(BLOCK_CELLS) {
+                            let y_end = (y + BLOCK_CELLS).min(cell_counts[1]);
+                            for x in (0..cell_counts[0]).step_by(BLOCK_CELLS) {
+                                let x_end = (x + BLOCK_CELLS).min(cell_counts[0]);
+                                let widths = [x_end - x, y_end - y, z_end - z];
+                                let center = [
+                                    (x + x_end) as f64 * 0.5,
+                                    (y + y_end) as f64 * 0.5,
+                                    (z + z_end) as f64 * 0.5,
+                                ];
+                                let radius = (0..3)
+                                    .map(|axis| (steps[axis] * widths[axis] as f64 * 0.5).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt();
+                                let distance = shape.signed_distance(point(center));
+                                if !distance.is_finite() || distance.abs() <= bound * radius {
+                                    for cell_z in z..z_end {
+                                        for cell_y in y..y_end {
+                                            for cell_x in x..x_end {
+                                                active[cell_index(cell_x, cell_y, cell_z)] = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    active
+                })
+            })
+            .or_else(|| {
+                if cell_counts.iter().product::<usize>() <= MIN_CELLS_FOR_BOUNDS_CULLING {
+                    return None;
+                }
                 let mut active = vec![false; cell_counts.iter().product()];
-                let steps = std::array::from_fn::<_, 3, _>(|axis| {
-                    (max[axis] - min[axis]) / divisions[axis] as f64
-                });
                 for z in (0..cell_counts[2]).step_by(BLOCK_CELLS) {
                     let z_end = (z + BLOCK_CELLS).min(cell_counts[2]);
                     for y in (0..cell_counts[1]).step_by(BLOCK_CELLS) {
                         let y_end = (y + BLOCK_CELLS).min(cell_counts[1]);
                         for x in (0..cell_counts[0]).step_by(BLOCK_CELLS) {
                             let x_end = (x + BLOCK_CELLS).min(cell_counts[0]);
-                            let widths = [x_end - x, y_end - y, z_end - z];
-                            let center = [
-                                (x + x_end) as f64 * 0.5,
-                                (y + y_end) as f64 * 0.5,
-                                (z + z_end) as f64 * 0.5,
+                            let bounds = [
+                                point([x as f64, y as f64, z as f64]),
+                                point([x_end as f64, y_end as f64, z_end as f64]),
                             ];
-                            let radius = (0..3)
-                                .map(|axis| (steps[axis] * widths[axis] as f64 * 0.5).powi(2))
-                                .sum::<f64>()
-                                .sqrt();
-                            let distance = shape.signed_distance(point(center));
-                            if !distance.is_finite() || distance.abs() <= bound * radius {
+                            let Some(surface_may_intersect) =
+                                shape.surface_may_intersect_bounds(bounds)
+                            else {
+                                return None;
+                            };
+                            if surface_may_intersect {
                                 for cell_z in z..z_end {
                                     for cell_y in y..y_end {
                                         for cell_x in x..x_end {
@@ -344,9 +390,8 @@ impl SurfaceMesh {
                         }
                     }
                 }
-                active
-            })
-        });
+                Some(active)
+            });
 
         // Most isosurface complexity grows with sampled area, not sampled
         // volume. Reserving against the three chart faces avoids repeated
