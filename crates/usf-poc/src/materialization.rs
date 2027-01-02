@@ -166,9 +166,10 @@ fn rebuild_path(
         // subvolume can end earlier. Keep rounding below its excluded maximum.
         let physical = world.get::<GeometryBounds, TableStorage>(entity).unwrap();
         parent_anchor = LocalPosition::new(std::array::from_fn(|axis| {
+            let max_inside = last_inside(physical.min[axis], physical.max[axis]);
             parent_anchor.coordinates()[axis].clamp(
                 physical.min[axis],
-                f64::from_bits(physical.max[axis].to_bits() - 1),
+                max_inside,
             )
         }))
         .expect("finite physical bounds");
@@ -257,6 +258,15 @@ fn clip_child(bounds: GeometryBounds, cell: ChildCell, anchor: LocalPosition) ->
                 max: point,
             }
         }
+    }
+}
+
+fn last_inside(min: f64, exclusive_max: f64) -> f64 {
+    debug_assert!(min <= exclusive_max);
+    if min == exclusive_max {
+        min
+    } else {
+        exclusive_max.next_down()
     }
 }
 
