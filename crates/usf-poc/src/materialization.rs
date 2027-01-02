@@ -1,13 +1,21 @@
 //! Selected-path traversal, clipping, and ECS realization of one geometry.
 use std::collections::HashMap;
 
-use usf_core::{ChildCell, LocalPosition, RealizationId, RuntimeError, Scale, ScalePathAddress};
+use usf_core::{
+    AddressedPosition, ChildCell, LocalPosition, RealizationId, RuntimeError, Scale,
+    ScalePathAddress,
+};
 use usf_ecs::{Entity, TableStorage, WorldMut};
 
-use crate::{PocUniverseDefinition, geometry::GeometryBounds, model::PhenomenonModel};
+use crate::{
+    PocUniverseDefinition,
+    geometry::GeometryBounds,
+    model::{Phenomenon, PhenomenonModel},
+};
 
 pub(crate) struct InstalledUniverse {
     pub definition: PocUniverseDefinition,
+    pub phenomenon: Option<Entity>,
     pub entities: Vec<Entity>,
     // One POC Phenomenon: an address identifies its scale-local realization.
     // Keep associations when entities leave the selected path so revisits
@@ -22,10 +30,11 @@ pub(crate) fn validate(definition: &PocUniverseDefinition) -> Result<(), Runtime
         return Ok(());
     };
     let bounds = phenomenon
+        .model
         .geometry
         .bounds()
         .ok_or_else(|| RuntimeError("geometry extent must be positive and finite".into()))?;
-    if phenomenon.name.trim().is_empty() || phenomenon.geometry.scale != Scale::COARSEST {
+    if phenomenon.name.trim().is_empty() || phenomenon.model.geometry.scale != Scale::COARSEST {
         return Err(RuntimeError(
             "the named POC geometry must be authored at S+35".into(),
         ));
@@ -42,15 +51,28 @@ pub(crate) fn validate(definition: &PocUniverseDefinition) -> Result<(), Runtime
 
 pub(crate) fn install(world: &mut WorldMut<'_>, definition: PocUniverseDefinition) {
     let anchor = definition.initial_anchor;
-    let has_phenomenon = definition.phenomenon.is_some();
+    let phenomenon = definition.phenomenon.as_ref().map(|definition| {
+        world
+            .spawn(Phenomenon {
+                id: definition.id,
+                name: definition.name.clone(),
+            })
+            .id()
+    });
     world.insert_resource(InstalledUniverse {
         definition,
+        phenomenon,
         entities: Vec::new(),
         realization_ids: HashMap::new(),
         selected_scale: Scale::COARSEST,
         pending_anchor: None,
     });
-    if has_phenomenon {
+    if world
+        .get_resource::<InstalledUniverse>()
+        .unwrap()
+        .phenomenon
+        .is_some()
+    {
         rebuild_from(world, 0, anchor);
     }
 }
@@ -58,6 +80,51 @@ pub(crate) fn install(world: &mut WorldMut<'_>, definition: PocUniverseDefinitio
 /// All callers validate the anchor against the existing local subvolume first.
 /// Preserve the prefix and rebuild only this scale and its selected finer tail.
 fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
+    let active_scale = world
+        .get_resource::<InstalledUniverse>()
+        .expect("installed Universe")
+        .selected_scale;
+    let last_scale = active_scale.finer().unwrap_or(active_scale);
+    rebuild_path(world, start, anchor, None, last_scale);
+}
+
+/// Rebuild the one realized path for an exact addressed camera observation.
+/// The camera's path selects each already known ancestor cell; its local point
+/// then selects the finer tail below the active scale.
+pub(crate) fn rebuild_addressed(
+    world: &mut WorldMut<'_>,
+    position: &AddressedPosition,
+    start: usize,
+) {
+    let last_scale = position.scale().finer().unwrap_or(position.scale());
+    let last_position = position
+        .at_scale(last_scale)
+        .expect("the adjacent finer scale is representable");
+    let start_scale = Scale::new(Scale::COARSEST.exponent() - start as i8)
+        .expect("materialized path index has a scale");
+    let start_position = position
+        .at_scale(start_scale)
+        .expect("materialized path has an address at its start scale");
+    rebuild_path(
+        world,
+        start,
+        start_position.local(),
+        Some((
+            last_position.address().path(),
+            position.scale(),
+            position.local(),
+        )),
+        last_scale,
+    );
+}
+
+fn rebuild_path(
+    world: &mut WorldMut<'_>,
+    start: usize,
+    anchor: LocalPosition,
+    addressed: Option<(&[ChildCell], Scale, LocalPosition)>,
+    last_scale: Scale,
+) {
     let state = world
         .get_resource::<InstalledUniverse>()
         .expect("installed Universe");
@@ -66,11 +133,12 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .phenomenon
         .clone()
         .expect("only a populated Universe can rebuild its realization path");
+    let owner = state.phenomenon.expect("populated Phenomenon entity");
     let old_entities = state.entities.clone();
     let (mut address, mut bounds) = if start == 0 {
         (
             ScalePathAddress::root(Scale::COARSEST),
-            phenomenon.geometry.bounds().unwrap(),
+            phenomenon.model.geometry.bounds().unwrap(),
         )
     } else {
         let entity = old_entities[start];
@@ -115,6 +183,11 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
     let mut local_anchor = anchor;
     loop {
         let index = entities.len();
+        if let Some((_, target_scale, target_local)) = addressed {
+            if address.scale() == target_scale {
+                local_anchor = target_local;
+            }
+        }
         let realization = {
             let mut state = world.get_resource_mut::<InstalledUniverse>().unwrap();
             let next_id = RealizationId::new(state.realization_ids.len() as u64 + 1);
@@ -124,7 +197,7 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
                 .or_insert(next_id)
         };
         let model = PhenomenonModel {
-            phenomenon: phenomenon.id,
+            owner,
             realization,
             scale: address.scale(),
             address: address.clone(),
@@ -147,13 +220,21 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
             world.spawn((model, bounds)).id()
         };
         entities.push(entity);
-        if address.scale().finer().is_none() {
+        if address.scale() == last_scale {
             break;
         }
-        let (cell, next_anchor) = ChildCell::select(local_anchor).expect("bounded local anchor");
-        bounds = clip_child(bounds, cell);
+        let forced_cell = addressed
+            .and_then(|(path, _, _)| path.get(index).copied());
+        let (cell, next_anchor) = forced_cell.map_or_else(
+            || ChildCell::select(local_anchor).expect("bounded local anchor"),
+            |cell| (cell, cell.from_parent(local_anchor).expect("addressed anchor belongs to its child")),
+        );
+        bounds = clip_child(bounds, cell, next_anchor);
         address = address.child(cell).expect("finer scale exists");
         local_anchor = next_anchor;
+    }
+    for &old in old_entities.iter().skip(entities.len()) {
+        world.despawn(old);
     }
     world
         .get_resource_mut::<InstalledUniverse>()
@@ -161,15 +242,21 @@ fn rebuild_from(world: &mut WorldMut<'_>, start: usize, anchor: LocalPosition) {
         .entities = entities;
 }
 
-fn clip_child(bounds: GeometryBounds, cell: ChildCell) -> GeometryBounds {
-    let digits = cell.digits();
-    let lower = digits.map(|digit| f64::from(digit) / 10.0);
-    let upper = digits.map(|digit| f64::from(digit + 1) / 10.0);
-    let min: [f64; 3] = std::array::from_fn(|axis| bounds.min[axis].max(lower[axis]));
-    let max: [f64; 3] = std::array::from_fn(|axis| bounds.max[axis].min(upper[axis]));
-    GeometryBounds {
-        min: std::array::from_fn(|axis| ((min[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
-        max: std::array::from_fn(|axis| ((max[axis] - lower[axis]) * 10.0).clamp(0.0, 1.0)),
+fn clip_child(bounds: GeometryBounds, cell: ChildCell, anchor: LocalPosition) -> GeometryBounds {
+    match cell.clip_bounds_from_parent([bounds.min, bounds.max]) {
+        Some([min, max]) => GeometryBounds { min, max },
+        None => {
+            // The address path follows the observer, not the shape's AABB.
+            // A valid child chart can therefore contain no part of this
+            // Phenomenon. Keep that empty realization instead of panicking or
+            // fabricating a volume; the addressed shape sampler will return
+            // no surface for it.
+            let point = anchor.coordinates();
+            GeometryBounds {
+                min: point,
+                max: point,
+            }
+        }
     }
 }
 

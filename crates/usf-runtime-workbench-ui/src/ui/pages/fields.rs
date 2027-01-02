@@ -19,7 +19,7 @@ use crate::{
     },
     ui::{browser, workspace_layout},
 };
-use eframe::egui;
+use egui;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum FieldBrowserSection {
@@ -141,7 +141,7 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         inventory: &DefinitionInventory,
         snapshot: &UniverseSnapshot,
-        state: &dyn RuntimeAccess,
+        state: &mut dyn RuntimeAccess,
         observation: &mut ObservationContext,
         layout: &mut crate::ui::workspace_layout::WorkspaceLayoutState,
         providers: &ProviderRegistry,
@@ -481,7 +481,7 @@ impl FieldsPage {
         ui: &mut egui::Ui,
         snapshot: &UniverseSnapshot,
         observation: &mut ObservationContext,
-        state: &dyn RuntimeAccess,
+        state: &mut dyn RuntimeAccess,
         providers: &ProviderRegistry,
     ) {
         let Some(view) = &mut self.view else {
@@ -492,7 +492,11 @@ impl FieldsPage {
             ui,
             view,
             crate::ui::viewport_canvas::Interaction::Camera,
+            observation,
+            snapshot,
+            state,
         );
+        let snapshot = frame.refreshed_snapshot.as_ref().unwrap_or(snapshot);
         view.update_tracking(snapshot, frame.rect.width() / frame.rect.height().max(1.0));
         let response = &frame.response;
         let painter = &frame.painter;

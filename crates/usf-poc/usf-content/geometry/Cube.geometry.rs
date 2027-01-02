@@ -1,13 +1,23 @@
-//! The featureless cube's authored geometry, independent of Phenomenon identity.
-use usf_core::{LocalPosition, Scale};
+//! One unit box described by reusable addressed geometry data.
+use std::sync::Arc;
 
-use crate::geometry::{GeometryDefinition, ShapeDefinition};
+use crate::geometry::{GeometryBounds, GeometryDefinition, RootCellBox};
+use usf_core::Scale;
 
 pub fn definition() -> GeometryDefinition {
-    GeometryDefinition {
-        scale: Scale::COARSEST,
-        center: LocalPosition::new([0.5; 3]).expect("finite authored position"),
-        half_extent: 0.5,
-        shape: ShapeDefinition::Cube,
-    }
+    definition_with_bounds([0.425; 3], [0.625; 3])
+}
+
+/// Construct the shared box evaluator with scenario-authored local bounds.
+pub fn definition_with_bounds(min: [f64; 3], max: [f64; 3]) -> GeometryDefinition {
+    GeometryDefinition::implicit(
+        Scale::COARSEST,
+        GeometryBounds { min, max },
+        Arc::new(RootCellBox {
+            root_cell: [0; 3],
+            min,
+            max,
+        }),
+        10,
+    )
 }

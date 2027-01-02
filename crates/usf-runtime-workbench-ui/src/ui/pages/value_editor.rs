@@ -1,6 +1,6 @@
 //! Recursive editor for host-inspectable values.
 use crate::runtime::{InspectableValue, RuntimeCommand};
-use eframe::egui;
+use egui;
 
 #[derive(Default)]
 pub struct EditResult {

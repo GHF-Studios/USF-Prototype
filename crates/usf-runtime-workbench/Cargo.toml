@@ -3,6 +3,10 @@ name = "usf-runtime-workbench"
 version = "0.0.1"
 edition = "2021"
 
+[features]
+default = []
+profiling-tracy = ["usf-runtime-workbench-ui/profiling-tracy"]
+
 [dependencies]
 usf-core = { path = "../usf-core" }
 usf-poc = { path = "../usf-poc" }

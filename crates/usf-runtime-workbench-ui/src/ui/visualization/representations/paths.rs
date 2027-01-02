@@ -1,7 +1,7 @@
 //! Reusable trajectory representation; source coordinates remain untouched.
 use super::{DrawContext, MethodDescriptor, MethodId, MethodSettings, PathSettings};
 use crate::ui::visualization::Dataset;
-use eframe::egui;
+use egui;
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Paths,
@@ -52,7 +52,7 @@ use crate::{
     ui::viewport::{project_world, ViewState},
     ui::visualization::Trajectory,
 };
-use eframe::egui::{Color32, Pos2, Rect, Stroke};
+use egui::{Color32, Pos2, Rect, Stroke};
 use usf_core::phenomenon::PhenomenonId;
 
 fn position3(values: &[f64]) -> Option<[f64; 3]> {

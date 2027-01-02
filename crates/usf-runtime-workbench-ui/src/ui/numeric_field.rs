@@ -1,5 +1,5 @@
 //! Numeric drag fields that wrap the pointer at viewport edges while dragging.
-use eframe::egui::{self, Id, Pos2, Response, Ui, Vec2};
+use egui::{self, Id, Pos2, Response, Ui, Vec2};
 use egui::emath::Numeric;
 use std::ops::RangeInclusive;
 

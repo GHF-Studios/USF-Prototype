@@ -1,5 +1,5 @@
 //! Menus that stay open while their controls are being adjusted.
-use eframe::egui::{self, Id, IntoAtoms, Pos2, Rect};
+use egui::{self, Id, IntoAtoms, Pos2, Rect};
 
 pub const TOOLBAR_BUTTON_SIZE: f32 = 24.0;
 pub const TOOLBAR_HEIGHT: f32 = 28.0;

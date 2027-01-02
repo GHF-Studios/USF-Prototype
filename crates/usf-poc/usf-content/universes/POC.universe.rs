@@ -5,8 +5,8 @@ use crate::model::PhenomenonDefinition;
 
 #[derive(Clone, Debug)]
 pub struct PocUniverseDefinition {
-    /// The empty baseline has no authored Phenomenon; the other two POC
-    /// scenarios each compose one. Keeping this optional is deliberate scope,
+    /// The empty baseline has no authored Phenomenon; the cube scenario
+    /// composes one. Keeping this optional is deliberate scope,
     /// not a general multi-Phenomenon universe model.
     pub phenomenon: Option<PhenomenonDefinition>,
     pub initial_anchor: LocalPosition,
@@ -14,7 +14,7 @@ pub struct PocUniverseDefinition {
 
 impl Default for PocUniverseDefinition {
     fn default() -> Self {
-        crate::usf_content::scenarios::fractal_scenario().definition
+        crate::usf_content::scenarios::cube().definition
     }
 }
 

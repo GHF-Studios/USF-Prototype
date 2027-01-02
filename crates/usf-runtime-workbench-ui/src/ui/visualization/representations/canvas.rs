@@ -5,7 +5,7 @@ use crate::{
     ui::viewport::ViewState,
     ui::visualization::providers::{provide_for_view, ProviderRegistry},
 };
-use eframe::egui::{self, Rect};
+use egui::{self, Rect};
 use usf_core::phenomenon::PhenomenonId;
 
 #[derive(Default)]
@@ -50,6 +50,13 @@ pub fn draw_composition_with_selection(
     selected_realization: Option<usf_core::phenomenon::RealizationId>,
     providers: &ProviderRegistry,
 ) -> CanvasOutput {
+    #[cfg(feature = "profiling-tracy")]
+    let _span = bevy::log::info_span!(
+        "usf.presentation.provider_composition",
+        scale = ?observation.scale,
+        layers = view.composition.layers.len(),
+    )
+    .entered();
     let mut output = CanvasOutput::default();
     let mut surfaces = depth_surface::SurfaceBatch::default();
     for layer in &view.composition.layers {

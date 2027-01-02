@@ -1,6 +1,6 @@
 # USF Clean Retry — Architecture Decisions and Open Questions
 
-**Status:** The opening fractal-proof section records current implementation evidence; interview answers below are historical research, not a current implementation specification.
+**Status:** The addressed implicit-shape proof below is the current implementation direction. Vertex-mesh and fractal notes are superseded history; interview answers remain historical research, not a current implementation specification.
 **Branch:** `usf-poc-clean-retry`  
 **Base:** `usf-poc-ecs-integration` at `303357f`  
 **Purpose:** Preserve decisions from the first alignment interview, including why each topic was raised and what remains undecided. The previous multiscale branch remains available as evidence, not as the design to inherit.
@@ -17,8 +17,7 @@ focus as `f64` triples, and scale rebasing multiplies them by the unit ratio.
 That is only valid for the current shared-origin demonstration. Core's
 `ScalePathAddress` records child-cell digits, but deliberately does not contain
 the placement of its root; the current camera is not paired with such an
-address. The POC's 90-decimal `BigInt` conversion preserves an address while
-evaluating fractal parameters, but it does not define camera/world position.
+address. A former POC fractal experiment used 90-decimal `BigInt` arithmetic for its own parameter evaluation; that evaluator has since been removed and never defined camera/world position.
 
 A large fixed-point coordinate would solve only the flat numeric
 range/precision problem. It would not define which chart origin the camera is
@@ -35,25 +34,59 @@ chart rebasing and chart-to-chart projection are sound, mesh composition can
 use them; a 71-digit scalar by itself does not make the current cube/fractal
 meshes composable.
 
-## Deep-zoom fractal geometry and anchored composite — 31 December 2026
+## Current geometry proof — addressed implicit shape, 1 January 2027
 
-The active geometry proof replaces the radix-aligned Menger template with one
+The Cube content selects one root-cell unit-box description and a local
+sampling density. Each scale-local Phenomenon Model samples that same shape
+through its complete `ScalePathAddress` and bounded local coordinates. The
+POC computes unit-box distance in the requested chart from the address digits;
+it never builds one flattened global coordinate. A 10-division local lattice
+is used at every scale. That density is an extraction choice, not a meaning of
+scale, and can change without changing address or Phenomenon identity.
+
+The local isosurface is extracted independently for each requested address,
+then clipped to the model's `[0, 1]³` chart. Meshes are cached by complete
+address. The Cube scenario anchors on the lower-X face so its finer path keeps
+intersecting a known surface through the ladder. This has compiled, but the
+running workbench still needs interactive visual confirmation.
+
+For composite surfaces, the workbench clips each parent triangle and edge
+against the exact child volume expressed in the parent's chart. The clip
+intersections are calculated on the primitive itself, so no existing parent
+vertex must coincide with the aperture boundary. The child replaces only that
+volume; parent surface outside it remains. The current proof uses a CPU
+polygon split before the Bevy scene submission, not a GPU fragment shader.
+
+The workbench still projects scale-local geometry into its view chart and
+converts the submitted scene to Bevy floats. This pass does not yet prove that
+all deep composite projections preserve the required precision; that remains
+an interactive/render-path review item.
+
+## Superseded deep-zoom fractal experiment — 31 December 2026
+
+This experiment replaced the radix-aligned Menger template with one
 quaternionic quadratic Mandelbrot 3D slice. The slice is an affine 3D subspace
 of `qₙ₊₁ = qₙ² + c`, centered at the exact preperiodic boundary parameter
-`c = i`. Content selects the slice basis and a parameter-space extent of 3.79;
-the Core address radix remains 10. Every scale-local mesh evaluates the same
-root-addressed function from all `ScalePathAddress` digits and a bounded local
-sample. The POC keeps 90 decimal places for address conversion, then evaluates
-orbits in `f64`, using a precomputed reference orbit and perturbation for tiny
-offsets.
+`c = i`. Cube and Fractal are separate logical Phenomena with distinct authored
+definitions; each definition selects a Phenomenon Model whose geometry is
+authored in a separate content file. At runtime one logical Phenomenon entity
+owns the identity, while address-local Phenomenon Model entities refer back to
+it. Every scale-local mesh evaluates the same root-addressed function from all
+`ScalePathAddress` digits and a bounded local sample. The POC keeps 90 decimal
+places for address mapping and orbit arithmetic. Authored `f64` constants are
+converted from their decimal text, not multiplied by a large `f64` scale.
 
 The authored resolution is 20, giving 21³ sample points. Marching tetrahedra
 interpolates an isosurface instead of emitting exposed voxel faces. The
-root-escape threshold is fixed by content and the threshold gains about
-`log2(10)` orbit iterations per decimal address digit. This is a finite
-escape-time surface approximation, not exact infinite-iteration membership or
-an adaptive production fractal renderer. Vertex colors are generic sRGBA mesh
-data, and the workbench remains unaware of the fractal evaluator.
+content-authored escape-iteration budget is 2.7 iterations per decimal address
+digit for this slice. This is a finite escape-time surface approximation, not
+exact infinite-iteration membership or an adaptive production fractal
+renderer. Vertex colors are generic sRGBA mesh data, and the workbench remains
+unaware of the fractal evaluator. A disposable release probe produced nonempty
+indexed meshes at S+35, S0, and S−35; it measured about 0.15 s, 1.88 s, and
+2.95 s respectively for a full POC view request on this machine. This proves
+the addressed samples remain distinguishable, not that deep-scale generation
+is performant.
 
 The earlier mapped composite observed one selected scale and its coarser
 realization ancestors. It followed ancestor relations backward and applied
@@ -75,7 +108,10 @@ Each level has a bounded local grid centered on the current observer and is
 projected at its 10^offset size. Projected chunk size fades away levels that
 are too small or too large to read. The demonstration intentionally shows
 unmaterialized detail scales and does not claim that their Phenomenon Models
-are loaded.
+are loaded. The grid still owns a separate provider-side line-generation path;
+the next implementation stage is to separate logical and presentation ECS
+entities, then route the grid through shared presentation machinery instead of
+duplicating projection work.
 
 The perspective camera remains in one active scale. Crossing the local boom
 boundaries rebases its coordinates through the Core scale conversion: 0.1
@@ -86,7 +122,7 @@ convention; it is not the final address-aware rebasing or chunk residency
 contract. The startup scenario selector also now occupies content-sized
 toolbar space, preventing overlap with adjacent controls.
 
-## Earlier cube-proof baseline — 31 December 2026 (superseded by fractal proof above)
+## Earlier cube-proof baseline — 31 December 2026 (superseded by the addressed implicit-shape proof)
 
 At this earlier checkpoint, the branch had an implementation baseline: one
 `PocUniverseDefinition`, one authored logical Phenomenon (`Aster`), and one
@@ -112,7 +148,7 @@ Earlier discussion answers below remain useful requirements history, but when
 they describe gravity, scenarios, composite rendering, or older APIs, the
 active checklist and current source define this branch's implementation state.
 
-## Earlier direction established — scope superseded by fractal proof above
+## Earlier direction established — scope superseded by the current vertex-mesh proof
 
 The original proof was one non-fractal, featureless cube in one Universe. The later fractal proof at the top of this document extends that scope. The historical goal was to navigate S+35 through S−35 and back while each finer view remained a bounded region of the same cube. It was not a general terrain engine, a second Universe, or another simulation domain.
 
@@ -120,7 +156,7 @@ This continues the existing USF principles: Core stays small and ECS-independent
 
 ## Recorded answers
 
-Question wording below is a concise reconstruction of the earlier interview, grouped for readability. “Why asked” records the architectural consequence the question was meant to expose. Answers that call this retry “cube-only” record the earlier scope and are superseded by the fractal proof and active checklist above.
+Question wording below is a concise reconstruction of the earlier interview, grouped for readability. “Why asked” records the architectural consequence the question was meant to expose. Answers that call this retry “cube-only” record the earlier scope and are superseded by the addressed implicit-shape proof and active checklist above.
 
 | # | Question focus and why it matters | Your answer / resulting direction |
 |---:|---|---|
@@ -243,6 +279,27 @@ Repeated over three axes, a one-unit parent cube has `10 × 10 × 10 = 1,000` ne
 Bevy `Plugin` is an application-configuration unit: it can register resources, systems, and other setup through a mutable `App`. `PluginGroup` composes plugins and allows them to be enabled, disabled, or reordered. This gives useful composition and setup ordering, but does not by itself enforce isolation between sibling plugins. Runtime system ordering is a different mechanism: Bevy schedules systems using data-access conflicts and explicit system/set ordering. Compile-time module/crate visibility and narrow shared types are still needed if siblings must be prevented from depending on each other's internals. Therefore plugins look promising as one composition layer, but are not alone a complete architecture for a very large engine/content codebase.
 
 The linked `improve-codebase-architecture` skill is a codebase-review workflow focused on deepening modules, locality, deletion tests, and scoped exploration. Those principles can inform later architecture audits. Its HTML-report/subagent procedure and prescribed vocabulary are not automatically adopted as the USF architecture or authoring contract.
+
+## Canonical scale-local partition boundary — implementation direction, 1 January 2027
+
+`ChildCell` is the canonical cross-scale volume partition: one child cell is
+one of the radix cells in its parent chart. It now owns those bounds and the
+parent-to-child rebase, so address traversal, materialized model bounds, and
+geometry transitions share one interval convention. The geometry partitioner
+uses the cell to refine a surface around the child aperture. That refinement
+is a mesh-specific consumer of the canonical partition; its dense sample band
+is not itself a general within-scale chunk/subchunk loader. Keep these two
+levels distinct. The aligned and shifted cube scenarios use the same shape
+and resolution to compare whether placement against the canonical grid changes
+the observed seam.
+
+For the current workbench proof, realization residency is bounded to the
+observer's ancestor chain through its active scale plus one finer buffer model.
+The full 71-scale ladder remains addressable, but finer descendants are not
+created until they enter that observation window. When the observed path
+changes, the POC preserves the shared prefix and rebuilds from its last common
+ancestor. This is an implementation policy for the current composite viewport,
+not yet the general logical-LOD policy for USF content.
 
 ## Still open before a design can be approved
 

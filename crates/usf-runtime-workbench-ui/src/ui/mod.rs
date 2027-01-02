@@ -16,8 +16,15 @@ mod viewport;
 mod viewport_canvas;
 mod viewport_toolbar;
 mod viewport_ui;
+mod viewport_scene;
 pub mod visualization;
 mod workspace_layout;
+
+/// Temporary profiling hook for the isolated deep-scale experiment.
+#[doc(hidden)]
+pub fn profile_bevy_mesh_build(triangles: usize, iterations: usize) -> Vec<f64> {
+    viewport_scene::profile_mesh_build(triangles, iterations)
+}
 
 use session::WorkbenchSession;
 
@@ -58,7 +65,7 @@ impl WorkbenchScenario {
     }
 }
 
-pub fn run_native<State>(title: &'static str, state: State) -> eframe::Result
+pub fn run_native<State>(title: &'static str, state: State) -> Result<(), String>
 where
     State: crate::runtime::RuntimeAccess + 'static,
 {
@@ -73,7 +80,7 @@ pub fn run_native_with_scenarios<State>(
     title: &'static str,
     state: State,
     scenarios: Vec<WorkbenchScenario>,
-) -> eframe::Result
+) -> Result<(), String>
 where
     State: crate::runtime::RuntimeAccess + 'static,
 {
@@ -88,6 +95,6 @@ where
 pub fn run_native_with_boxed_state(
     title: &'static str,
     state: Box<dyn crate::runtime::RuntimeAccess>,
-) -> eframe::Result {
+) -> Result<(), String> {
     runtime::run_native(title, WorkbenchSession::from_state(state), Vec::new())
 }

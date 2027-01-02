@@ -1,19 +1,17 @@
 //! Ordinary Rust source mapping for authored POC content units.
 
-#[path = "../../usf-content/phenomena/Aster.phenomenon.rs"]
-pub mod aster;
 #[path = "../../usf-content/geometry/Cube.geometry.rs"]
 pub mod cube;
+#[path = "../../usf-content/phenomena/Cube.phenomenon.rs"]
+pub mod cube_phenomenon;
 #[path = "../../usf-content/universes/Cube.scenario.rs"]
-mod cube_scenario;
+mod cube_misaligned_scenario;
+#[path = "../../usf-content/universes/CubeGridAligned.scenario.rs"]
+mod cube_aligned_scenario;
 #[path = "../../usf-content/universes/Empty.scenario.rs"]
 mod empty_scenario;
-#[path = "../../usf-content/universes/Fractal.scenario.rs"]
-mod fractal_scenario;
 #[path = "../../usf-content/universes/POC.universe.rs"]
 mod poc;
-#[path = "../../usf-content/geometry/QuaternionMandelbrotSlice.geometry.rs"]
-pub mod quaternion_mandelbrot_slice;
 
 pub use poc::PocUniverseDefinition;
 
@@ -28,7 +26,7 @@ pub mod scenarios {
     }
 
     pub fn all() -> [Scenario; 3] {
-        [fractal_scenario(), cube(), empty()]
+        [cube_aligned(), cube(), empty()]
     }
 
     pub fn empty() -> Scenario {
@@ -41,17 +39,18 @@ pub mod scenarios {
 
     pub fn cube() -> Scenario {
         Scenario {
-            name: "Cube",
-            description: "One featureless cube, with one selected path across scales.",
-            definition: super::cube_scenario::definition(),
+            name: "Cube · grid-misaligned",
+            description: "A cube offset from the radix-10 chunk and 10-division sample grids.",
+            definition: super::cube_misaligned_scenario::definition(),
         }
     }
 
-    pub fn fractal_scenario() -> Scenario {
+    pub fn cube_aligned() -> Scenario {
         Scenario {
-            name: "Fractal",
-            description: "One nested view into the authored quaternionic fractal slice.",
-            definition: super::fractal_scenario::definition(),
+            name: "Cube · grid-aligned",
+            description: "The same cube aligned to the radix-10 chunk and sample grids.",
+            definition: super::cube_aligned_scenario::definition(),
         }
     }
+
 }

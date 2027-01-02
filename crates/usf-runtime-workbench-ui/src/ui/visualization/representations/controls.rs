@@ -9,7 +9,7 @@ use crate::ui::visualization::{
     providers::{ProviderId, ProviderRegistry, ProviderRequest},
     DatasetKind,
 };
-use eframe::egui;
+use egui;
 
 pub fn draw_visualizations_menu(
     ui: &mut egui::Ui,

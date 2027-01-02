@@ -1,7 +1,7 @@
 //! Typed, workbench-owned spatial representation methods.
 pub mod canvas;
 pub mod controls;
-mod depth_surface;
+pub(crate) mod depth_surface;
 pub mod grid;
 pub mod magnitudes;
 pub mod paths;
@@ -16,7 +16,7 @@ use super::{
 };
 use crate::runtime::{ObservationContext, UniverseSnapshot};
 use crate::ui::viewport::ViewState;
-use eframe::egui::{self, Painter, Rect};
+use egui::{self, Painter, Rect};
 use usf_core::phenomenon::{PhenomenonId, RealizationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,12 +98,35 @@ pub struct DrawContext<'a> {
     pub painter: &'a Painter,
     pub rect: Rect,
     pub view: &'a ViewState,
+    /// Smooth position between adjacent scale charts, independent of the
+    /// camera's configured boom length.
+    pub scale_transition: ScaleTransition,
     pub observation: &'a ObservationContext,
     pub data: &'a VisualizationData,
     pub selected: Option<PhenomenonId>,
     pub selected_realization: Option<RealizationId>,
     pub points: &'a mut Vec<InteractivePoint>,
     pub(super) surfaces: &'a mut depth_surface::SurfaceBatch,
+}
+
+/// A continuous camera location along the scale ladder, used only to blend
+/// adjacent geometry representations during presentation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScaleTransition {
+    position: f64,
+}
+
+impl ScaleTransition {
+    fn from_view(view: &ViewState) -> Self {
+        Self {
+            position: view.continuous_scale_position(),
+        }
+    }
+
+    pub fn progress_from_parent(self, parent_scale: usf_core::Scale) -> f64 {
+        let linear = (f64::from(parent_scale.exponent()) - self.position).clamp(0.0, 1.0);
+        linear * linear * (3.0 - 2.0 * linear)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -279,6 +302,7 @@ pub(super) fn draw_single(
         painter,
         rect,
         view,
+        scale_transition: ScaleTransition::from_view(view),
         observation,
         data,
         selected,
@@ -287,4 +311,9 @@ pub(super) fn draw_single(
         surfaces,
     };
     (descriptor.draw)(&mut context, settings)
+}
+
+/// Diagnostic state for the custom Glow surface callback, shown in inspectors.
+pub(crate) fn surface_renderer_diagnostic(ctx: &egui::Context) -> String {
+    depth_surface::diagnostic(ctx)
 }

@@ -1,7 +1,7 @@
 use crate::runtime::UniverseSnapshot;
 use crate::ui::visualization::representations::ViewportComposition;
 pub use crate::ui::visualization::WorldGridLine;
-use eframe::egui::{pos2, Pos2, Rect, Vec2};
+use egui::{pos2, Pos2, Rect, Vec2};
 use std::collections::BTreeMap;
 use usf_core::{
     phenomenon::PhenomenonId, AddressedPosition, LocalPosition, Scale, ScalePathAddress,
@@ -52,6 +52,7 @@ pub struct ViewState {
     pub tracking_target: Option<CameraTarget>,
     subject_camera_preferences: BTreeMap<CameraTarget, SubjectCameraPreference>,
     target_needs_framing: bool,
+    tracked_center: Option<[f64; 3]>,
     /// Camera's world-space position. In perspective mode this is a view-only
     /// offset from `focus_point`.
     pub position: [f64; 3],
@@ -59,8 +60,14 @@ pub struct ViewState {
     pub focus_point: [f64; 3],
     /// Address of the scale-local chart containing `focus_point`.
     pub focus_address: ScalePathAddress,
-    /// Distance from the focus point to the camera, changed by perspective zoom.
+    /// User-controlled base distance from focus to camera. Wheel zoom is kept
+    /// separately so scale changes do not rewrite this preference.
     pub boom_length: f64,
+    /// Continuous local zoom, in decades, relative to this scale's center.
+    /// It changes the effective camera distance and orthographic range, then
+    /// wraps at a scale boundary. Perspective FOV stays fixed, and the
+    /// configured boom preference is unchanged.
+    pub(crate) scale_zoom_log10: f64,
     /// Vertical half-span for orthographic views.
     pub range: f64,
     pub yaw: f64,
@@ -79,10 +86,12 @@ impl Default for ViewState {
             tracking_target: None,
             subject_camera_preferences: BTreeMap::new(),
             target_needs_framing: false,
+            tracked_center: None,
             position: [11.956_262, -11.956_262, 6.172_16],
             focus_point: [0.0; 3],
             focus_address: ScalePathAddress::root(Scale::COARSEST),
             boom_length: 18.0,
+            scale_zoom_log10: 0.0,
             range: 10.0,
             yaw: -std::f64::consts::FRAC_PI_4,
             pitch: 0.35,
@@ -94,9 +103,44 @@ impl Default for ViewState {
 }
 
 impl ViewState {
-    /// Re-express the camera in a different scale while preserving its
-    /// physical pose, range, and movement rate. This is separate from moving
-    /// the chart origin within one scale.
+    /// Full scale-local camera focus, including the nested cell path that
+    /// selects which finer-scale realization contains it.
+    pub(crate) fn addressed_focus(&self) -> Option<AddressedPosition> {
+        AddressedPosition::new(
+            self.focus_address.clone(),
+            LocalPosition::new(self.focus_point).ok()?,
+        )
+        .ok()
+    }
+
+    /// Wheel zoom changes effective camera distance without changing the
+    /// explicit boom preference exposed by the Camera controls.
+    pub(crate) fn scale_zoom_factor(&self) -> f64 {
+        10.0_f64.powf(-self.scale_zoom_log10)
+    }
+
+    /// Continuous spatial scale coordinate. This remains invariant when wheel
+    /// zoom rebases the local chart by one scale and wraps its local phase.
+    pub(crate) fn continuous_scale_position(&self) -> f64 {
+        f64::from(self.focus_address.scale().exponent()) - self.scale_zoom_log10
+    }
+
+    pub(crate) fn effective_boom_length(&self) -> f64 {
+        let base = if self.boom_length.is_finite() {
+            self.boom_length.abs().clamp(MIN_DISTANCE, 1.0e6)
+        } else {
+            18.0
+        };
+        (base * self.scale_zoom_factor()).clamp(MIN_DISTANCE, 1.0e6)
+    }
+
+    pub(crate) fn effective_view_range(&self) -> f64 {
+        (self.range.abs() * self.scale_zoom_factor()).clamp(MIN_RANGE, 1.0e6)
+    }
+
+    /// Re-express the camera in a different global scale while preserving its
+    /// scale-local framing. The explicit base boom and fractional wheel zoom
+    /// remain separate from the scale address.
     pub fn rebase_scale(&mut self, from: Scale, to: Scale) -> bool {
         let Ok(current) = AddressedPosition::new(
             self.focus_address.clone(),
@@ -110,15 +154,17 @@ impl ViewState {
         let Ok(next) = current.at_scale(to) else {
             return false;
         };
-        let factor = from.coordinate_factor_to(to);
         let old_focus = self.focus_point;
         let offset = std::array::from_fn::<_, 3, _>(|axis| self.position[axis] - old_focus[axis]);
         self.focus_point = next.local().coordinates();
-        self.position = std::array::from_fn(|axis| self.focus_point[axis] + offset[axis] * factor);
+        let scale_factor = from.coordinate_factor_to(to);
+        self.position =
+            std::array::from_fn(|axis| self.focus_point[axis] + offset[axis] * scale_factor);
         self.focus_address = next.address().clone();
-        self.boom_length *= factor;
-        self.range *= factor;
-        self.movement_speed *= factor;
+        // Tracking centers are scale-local too. The next observation seeds a
+        // center in the new chart instead of treating old local coordinates
+        // as a physical displacement in this one.
+        self.tracked_center = None;
         true
     }
 
@@ -131,8 +177,9 @@ impl ViewState {
         ) else {
             return false;
         };
+        let root_cell = addressed.address().root_cell();
         let delta = std::array::from_fn(|axis| focus[axis] - self.focus_point[axis]);
-        if addressed.translate(delta).is_err() {
+        if addressed.translate(delta).is_err() || addressed.address().root_cell() != root_cell {
             return false;
         }
         let offset =
@@ -180,6 +227,7 @@ impl ViewState {
                 true
             }
         });
+        self.tracked_center = None;
         self.tracking_target = target;
     }
 
@@ -211,13 +259,15 @@ impl ViewState {
         if !target_exists(snapshot, target) {
             self.tracking_target = None;
             self.target_needs_framing = false;
+            self.tracked_center = None;
             return;
         }
-        let Some(extent) = target_extent(snapshot, target) else {
+        let current_scale = self.focus_address.scale().exponent().to_string();
+        let Some(extent) = target_extent(snapshot, target, &current_scale) else {
             return;
         };
         if self.target_needs_framing {
-            let address = target_realization(snapshot, target).and_then(|id| {
+            let address = target_realization(snapshot, target, &current_scale).and_then(|id| {
                 snapshot
                     .spatial_geometry
                     .iter()
@@ -226,16 +276,16 @@ impl ViewState {
             });
             self.focus_extent_in_address(extent.center, extent.radius, aspect, address);
             self.target_needs_framing = false;
+            self.tracked_center = Some(extent.center);
             return;
         }
-        match self.mode {
-            ViewMode::Perspective => {
-                self.set_focus_local(extent.center);
-                place_camera_on_boom(self);
-            }
-            ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-                self.set_focus_local(extent.center);
-                self.position = self.focus_point;
+        if let Some(previous_center) = self.tracked_center.replace(extent.center) {
+            let movement: [f64; 3] =
+                std::array::from_fn(|axis| extent.center[axis] - previous_center[axis]);
+            let focus = std::array::from_fn(|axis| self.focus_point[axis] + movement[axis]);
+            self.set_focus_local(focus);
+            for (position, delta) in self.position.iter_mut().zip(movement) {
+                *position += delta;
             }
         }
     }
@@ -245,6 +295,7 @@ impl ViewState {
         self.tracking_enabled = false;
         self.tracking_target = None;
         self.target_needs_framing = false;
+        self.tracked_center = None;
     }
 
     /// The world-space point represented by this observer. In perspective
@@ -281,7 +332,7 @@ impl ViewState {
                 let distance = (radius + radius * 1.15 / limiting_half_fov.tan()).max(0.1);
                 let (_, _, forward) = camera_basis(self);
                 self.set_focus_local(extent);
-                self.boom_length = distance;
+                self.boom_length = distance / self.scale_zoom_factor();
                 self.position =
                     std::array::from_fn(|axis| self.focus_point[axis] - forward[axis] * distance);
             }
@@ -302,6 +353,7 @@ fn target_exists(snapshot: &UniverseSnapshot, target: &CameraTarget) -> bool {
 fn target_extent(
     snapshot: &UniverseSnapshot,
     target: &CameraTarget,
+    current_scale: &str,
 ) -> Option<crate::runtime::SpatialExtent> {
     match target {
         CameraTarget::Phenomenon(id) => snapshot
@@ -309,7 +361,7 @@ fn target_extent(
             .iter()
             .find(|item| {
                 item.phenomenon_id == *id
-                    && snapshot.selected_scale.as_deref() == Some(item.scale.as_str())
+                    && item.scale == current_scale
             })
             .or_else(|| {
                 snapshot
@@ -329,6 +381,7 @@ fn target_extent(
 fn target_realization(
     snapshot: &UniverseSnapshot,
     target: &CameraTarget,
+    current_scale: &str,
 ) -> Option<usf_core::RealizationId> {
     match target {
         CameraTarget::Phenomenon(id) => snapshot
@@ -336,7 +389,7 @@ fn target_realization(
             .iter()
             .find(|item| {
                 item.phenomenon_id == *id
-                    && snapshot.selected_scale.as_deref() == Some(item.scale.as_str())
+                    && item.scale == current_scale
             })
             .or_else(|| {
                 snapshot
@@ -367,39 +420,6 @@ pub(crate) fn composite_world_grid_lines(
     // through the decimal ladder makes the next scale's partition exactly a
     // tenth the size inside its parent cell.
     world_grid_lines_with_radius(boom_origin, camera_position, 1, Some(1.0))
-}
-
-pub(crate) fn world_grid_cache_signature(
-    boom_origin: [f64; 3],
-    camera_position: [f64; 3],
-) -> [u64; 13] {
-    let boom_origin = finite_center(boom_origin);
-    let camera_position = finite_center(camera_position);
-    let chunk_size = 1.0;
-    let quantized = |point: [f64; 3], nearest_cell: bool| {
-        point.map(|coordinate| {
-            let units = coordinate / chunk_size;
-            let cell = if nearest_cell {
-                units.round()
-            } else {
-                units.floor()
-            }
-            .clamp(i64::MIN as f64, i64::MAX as f64) as i64;
-            let fraction = ((units - cell as f64) * 4.0).round() as i64;
-            [cell as u64, fraction as u64]
-        })
-    };
-    let origin = quantized(boom_origin, false);
-    let camera = quantized(camera_position, true);
-    let mut signature = [0; 13];
-    signature[0] = chunk_size.to_bits();
-    for axis in 0..3 {
-        signature[1 + axis * 2] = origin[axis][0];
-        signature[2 + axis * 2] = origin[axis][1];
-        signature[7 + axis * 2] = camera[axis][0];
-        signature[8 + axis * 2] = camera[axis][1];
-    }
-    signature
 }
 
 fn world_grid_lines_with_radius(
@@ -548,7 +568,7 @@ pub(crate) fn project_world_in_rebased_chart(
     if !relative.iter().all(|coordinate| coordinate.is_finite()) {
         return None;
     }
-    let range = view.range;
+    let range = view.effective_view_range();
     let (screen_x, screen_y) = match view.mode {
         ViewMode::Xy => orthographic_screen(relative[0], relative[1], range, rect),
         ViewMode::Xz => orthographic_screen(relative[0], relative[2], range, rect),
@@ -556,7 +576,7 @@ pub(crate) fn project_world_in_rebased_chart(
         ViewMode::Perspective => {
             let (right, up, forward) = basis.copied().unwrap_or_else(|| camera_basis(view));
             let depth = dot(relative, forward);
-            if !depth.is_finite() || depth <= MIN_DISTANCE * 0.25 {
+            if !depth.is_finite() || depth <= camera_near_clip_distance(view) {
                 return None;
             }
             let focal = rect.height() as f64 / (2.0 * (vertical_fov_radians(view) / 2.0).tan());
@@ -580,7 +600,7 @@ pub fn screen_delta_to_world(delta: Vec2, view: &ViewState, rect: Rect) -> [f64;
     }
     match view.mode {
         ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-            let units_per_pixel = safe_range(view.range) * 2.0 / rect.height() as f64;
+            let units_per_pixel = view.effective_view_range() * 2.0 / rect.height() as f64;
             let x = delta.x as f64 * units_per_pixel;
             let y = -delta.y as f64 * units_per_pixel;
             match view.mode {
@@ -591,8 +611,10 @@ pub fn screen_delta_to_world(delta: Vec2, view: &ViewState, rect: Rect) -> [f64;
             }
         }
         ViewMode::Perspective => {
-            let units_per_pixel =
-                safe_movement_speed(view.movement_speed) * 2.0 / rect.height() as f64;
+            let units_per_pixel = view.effective_boom_length()
+                * 2.0
+                * (vertical_fov_radians(view) * 0.5).tan()
+                / rect.height() as f64;
             let (right, up, _) = camera_basis(view);
             add(
                 scale(right, delta.x as f64 * units_per_pixel),
@@ -621,6 +643,13 @@ pub(crate) fn vertical_fov_radians(view: &ViewState) -> f64 {
     degrees.to_radians()
 }
 
+/// Keep the near clip close to the camera as wheel zoom approaches a surface.
+/// The surface renderer and software projections share this value so they do
+/// not disagree about whether a nearby point is visible.
+pub(crate) fn camera_near_clip_distance(view: &ViewState) -> f64 {
+    (view.effective_boom_length() * 1.0e-4).clamp(1.0e-5, 1.0e-2)
+}
+
 pub(crate) fn camera_basis(view: &ViewState) -> CameraBasis {
     let yaw = if view.yaw.is_finite() { view.yaw } else { 0.0 };
     let pitch = if view.pitch.is_finite() {
@@ -641,14 +670,23 @@ pub(crate) fn camera_basis(view: &ViewState) -> CameraBasis {
     (right, up, forward)
 }
 
+pub(crate) fn view_basis(view: &ViewState) -> CameraBasis {
+    match view.mode {
+        ViewMode::Perspective => camera_basis(view),
+        ViewMode::Xy => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]),
+        ViewMode::Xz => ([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]),
+        ViewMode::Yz => ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]),
+    }
+}
+
 pub(crate) fn place_camera_on_boom(view: &mut ViewState) {
     let (_, _, forward) = camera_basis(view);
-    let boom = if view.boom_length.is_finite() {
-        view.boom_length.abs().clamp(MIN_DISTANCE, 1.0e6)
+    let boom = view.effective_boom_length();
+    if !view.boom_length.is_finite() {
+        view.boom_length = 18.0;
     } else {
-        18.0
-    };
-    view.boom_length = boom;
+        view.boom_length = view.boom_length.abs().clamp(MIN_DISTANCE, 1.0e6);
+    }
     view.position = std::array::from_fn(|axis| view.focus_point[axis] - forward[axis] * boom);
     view.remember_tracking_view();
 }
@@ -663,7 +701,8 @@ pub(crate) fn translate_camera_rig(view: &mut ViewState, delta: [f64; 3]) {
 
 pub(crate) fn keep_focus_on_heading(view: &mut ViewState) {
     let (_, _, forward) = camera_basis(view);
-    let focus = std::array::from_fn(|axis| view.position[axis] + forward[axis] * view.boom_length);
+    let boom = view.effective_boom_length();
+    let focus = std::array::from_fn(|axis| view.position[axis] + forward[axis] * boom);
     view.set_focus_local(focus);
 }
 
@@ -685,14 +724,6 @@ fn safe_range(range: f64) -> f64 {
         range.abs().max(MIN_RANGE)
     } else {
         MIN_RANGE
-    }
-}
-
-fn safe_movement_speed(speed: f64) -> f64 {
-    if speed.is_finite() {
-        speed.abs().clamp(0.1, 1.0e6)
-    } else {
-        10.0
     }
 }
 

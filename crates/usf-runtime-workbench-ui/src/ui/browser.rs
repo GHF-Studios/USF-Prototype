@@ -1,5 +1,5 @@
 //! Shared shell and scroll area for runtime workbench browsers.
-use eframe::egui;
+use egui;
 
 #[derive(Clone, Copy)]
 pub struct Browser {

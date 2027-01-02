@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use crate::definition::DefinitionInventory;
 use crate::{
+    AddressedPosition,
     phenomenon::{PhenomenonId, RealizationId},
     semantic_state::SemanticStateId,
-    ScalePathAddress, UniverseState,
+    Scale, ScalePathAddress, UniverseState,
 };
 
 /// A request for a content-defined view of the current Universe State.
@@ -20,6 +21,11 @@ pub struct ObservationContext {
     /// this observation. Expensive display geometry is omitted when no visible
     /// workbench layer needs it.
     pub include_spatial_geometry: bool,
+    /// Scale-local observation point together with its complete nested address.
+    /// `location` remains the local numeric value used by field samplers and
+    /// existing providers; this address is what lets content resolve which
+    /// region that value belongs to without flattening scales into a float.
+    pub addressed_location: Option<AddressedPosition>,
     pub location: Vec<f64>,
     pub radius: f64,
     pub selected_phenomenon: Option<PhenomenonId>,
@@ -54,11 +60,11 @@ impl ScaleSelection {
 /// Presentation of scale-local models around one active scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScalePresentation {
-    /// Show only the active scale-local model.
-    #[default]
-    ScaleLocal,
     /// Compose the active model with its coarser realization ancestors.
+    #[default]
     Nested,
+    /// Show only the active scale-local model.
+    ScaleLocal,
 }
 
 /// Observation and mutation operations exposed by one authored Universe.
@@ -68,6 +74,13 @@ pub trait RuntimeAccess: UniverseState<Error = RuntimeError> {
     fn definition_inventory(&self) -> DefinitionInventory;
     /// Return a content-defined projection of the current Universe State.
     fn observe(&self, context: &ObservationContext) -> UniverseSnapshot;
+    /// Prepare content-owned scale-local state for an addressed observation.
+    /// Returns true when the accepted/materialized view changed and should be
+    /// observed again in the same frame. Content that has no view-driven
+    /// materialization can keep the default no-op.
+    fn prepare_observation(&mut self, _context: &ObservationContext) -> bool {
+        false
+    }
     /// Sample one declared Field at one address. Spatial layouts and the
     /// number of samples belong to the requesting representation, not to the
     /// Universe observation contract.
@@ -251,11 +264,37 @@ pub struct SpatialGeometrySnapshot {
     /// consumers need the chart bounds to compose finer realizations without
     /// stretching that surface to fill its parent region.
     pub local_bounds: Option<[[f64; 3]; 2]>,
+    /// Optional sampling density used to extract the mesh from an authored
+    /// implicit shape. This is diagnostic/source metadata, not a scale value.
+    pub sampling_divisions: Option<usize>,
     pub vertices: Arc<[[f64; 3]]>,
     /// Triangle indices into `vertices`, grouped in triples.
     pub triangles: Arc<[[u32; 3]]>,
     /// Optional per-vertex sRGBA presentation color; empty uses the view default.
     pub vertex_colors: Arc<[[u8; 4]]>,
+    /// Optional mesh-space morph from the immediately coarser realization.
+    /// Both buffers use this realization's local chart and the same topology.
+    /// The workbench derives the blend from the camera's continuous scale
+    /// position; it is presentation data and never changes accepted state.
+    pub parent_morph: Option<SurfaceMeshMorphSnapshot>,
+    /// Optional parent-chart surface band that replaces coarse geometry
+    /// around this realization's child region.
+    pub child_transition_strip: Option<SurfaceMeshMorphSnapshot>,
+}
+
+/// Corresponding source and destination geometry for a continuous mesh LOD
+/// transition. `source_vertices` and `target_vertices` have equal length and
+/// share `triangles`; coordinates remain local to the accompanying model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurfaceMeshMorphSnapshot {
+    /// Scale of the parent-to-child transition this morph belongs to.
+    pub parent_scale: Scale,
+    pub source_vertices: Arc<[[f64; 3]]>,
+    pub target_vertices: Arc<[[f64; 3]]>,
+    pub triangles: Arc<[[u32; 3]]>,
+    /// For a parent transition strip, coarse geometry inside these bounds is
+    /// replaced. `None` means this morph replaces the model's own mesh.
+    pub replacement_bounds: Option<[[f64; 3]; 2]>,
 }
 
 /// A content-defined relation whose participants remain logical Phenomenon

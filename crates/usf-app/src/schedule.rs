@@ -391,13 +391,13 @@ pub(crate) fn backend_build_settings(
         usf_ecs::LogLevel::Error => BackendLogLevel::Error,
     };
 
-    bevy_ecs::schedule::ScheduleBuildSettings {
-        ambiguity_detection: log_level(settings.ambiguity_detection),
-        hierarchy_detection: log_level(settings.hierarchy_detection),
-        auto_insert_apply_deferred: settings.auto_insert_apply_deferred,
-        use_shortnames: settings.use_shortnames,
-        report_sets: settings.report_sets,
-    }
+    let mut backend = bevy_ecs::schedule::ScheduleBuildSettings::default();
+    backend.ambiguity_detection = log_level(settings.ambiguity_detection);
+    backend.hierarchy_detection = log_level(settings.hierarchy_detection);
+    backend.auto_insert_apply_deferred = settings.auto_insert_apply_deferred;
+    backend.use_shortnames = settings.use_shortnames;
+    backend.report_sets = settings.report_sets;
+    backend
 }
 
 /// A custom schedule constructed from a USF label. Scheduling operations are

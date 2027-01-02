@@ -1,5 +1,5 @@
 //! Reusable workbench slider with ordinary pointer movement.
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+use egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 use egui::emath::Numeric;
 use std::ops::RangeInclusive;
 

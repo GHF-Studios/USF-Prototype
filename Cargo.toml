@@ -23,3 +23,10 @@ usf-ecs = { path = "crates/usf-ecs", default-features = false }
 # paths, so keep them optimized even when the surrounding UI stays debuggable.
 [profile.dev.package.usf-poc]
 opt-level = 3
+
+# The workbench's composite-surface path performs the geometry presentation
+# work in this crate. Keep it optimized in interactive `cargo run` builds too;
+# otherwise every UI repaint runs large projection and clipping loops at
+# opt-level 0 even though the simulation crate is optimized above.
+[profile.dev.package.usf-runtime-workbench-ui]
+opt-level = 3

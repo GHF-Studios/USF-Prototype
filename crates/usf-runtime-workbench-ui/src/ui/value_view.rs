@@ -1,5 +1,5 @@
 use crate::runtime::InspectableValue;
-use eframe::egui;
+use egui;
 
 pub(super) fn draw_read_only(ui: &mut egui::Ui, value: &InspectableValue, precision: usize) {
     match value {

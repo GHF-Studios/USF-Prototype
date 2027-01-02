@@ -1,11 +1,30 @@
-# POC deep-zoom fractal proof invariants
+# POC invariants
 
-- `POC.universe.rs` composes one arbitrary-named logical Phenomenon. Its authored geometry choice is a quaternionic quadratic Mandelbrot 3D slice in `QuaternionMandelbrotSlice.geometry.rs`; the authored file supplies values, not the evaluator or scale traversal.
-- One selected path has one scale-local Phenomenon Model for each integer scale from S+35 through S−35. Every model retains the same logical Phenomenon identity and a distinct structured `ScalePathAddress` realization. Descendant addresses preserve each radix-10 child digit; no full path is reduced to one `f64`.
-- The geometry evaluator maps an address path and bounded local sample into one global parameter-space set. It converts the path with 90-decimal fixed-point arithmetic and then uses f64 orbit evaluation, with perturbation around a precomputed reference orbit for tiny parameter offsets. The 3D affine slice is centered at quaternion parameter `c = i`; its authored extent is 3.79.
-- Each mesh samples a bounded local chart on a 21×21×21 point lattice (`resolution: 20`) and extracts an interpolated marching-tetrahedra isosurface. The root escape threshold is authored once; each radix-10 address digit adds about `log2(10)` orbit iterations so deeper windows can retain a boundary. This finite escape-time surface is a visualization approximation, not exact infinite-iteration membership.
-- Vertex colors derive from the orbit sample and travel as optional generic sRGBA data. Core snapshots carry colors without learning the fractal domain; the workbench does not run Mandelbrot logic.
-- Meshes are cached by scale after first observation. A single-scale view requests one surface. Composite mode requests the selected scale and all coarser ancestors, maps each ancestor through the realization relations into the selected chart, and draws them together. The projection applies each chart transform separately to avoid losing bounded offsets in a composed f64 affine transform.
-- Composite mode is currently grid-only: each selected-scale ancestor's world grid is projected into the selected chart, and POC observation does not generate or copy mesh payloads in that mode. Every chart uses the same fixed local chunk spacing before chart mapping, so scale transforms create the distinct projected spacing. Composite grids use a smaller chunk neighborhood than the ordinary single-scale grid, cache line sets by a compact topology fingerprint plus quantized chart position, and share cached lines with `Arc`. Empty Universe has no authored realization path, so its grid uses only the canonical 10× scale-unit mapping around the common origin; it makes no claim about nested Phenomena. Composite mesh subdivision/apertures are deferred until the owner reviews this grid mapping.
-- The authored startup choices are Fractal, Cube, and Empty Universe. Empty means the POC definition contains no Phenomenon and materializes no ECS entity; the workbench still exposes the same 71 scale labels.
-- No permanent test suite is added for this proof. Compilation/format checks and disposable probes validate source behavior; the running workbench still needs interactive visual acceptance.
+- One `PocUniverseDefinition` selects one authored startup scenario. The
+  current scenarios are Empty Universe and Cube.
+- A logical `Phenomenon` is its own ECS entity. Each address-local
+  `PhenomenonModel` is another entity that points back to its owner.
+- The address ladder spans S+35 through S−35, but the resident path stops at
+  the active scale plus one finer buffer model. Every resident model keeps
+  its complete ancestor path and structured `ScalePathAddress`; unobserved
+  finer descendants are not materialized.
+- Cube content selects one root-cell unit-box description and a local sample
+  density. The description is shared by every model; content does not provide
+  a separate mesh per scale.
+- The POC evaluates that description from the full address path and bounded
+  local coordinates. It extracts each requested model's local isosurface and
+  clips the result to that model's unit chart. Local sampling resolution is
+  independent from spatial scale.
+- The observer's valid address path is independent of the finite shape's
+  geometry bounds. A scale-local model outside those bounds is an empty
+  realization; it must not panic or fabricate geometry.
+- Composite presentation removes the exact child volume from its parent's
+  surface in parent-chart coordinates. Polygon intersections do not depend on
+  parent vertices landing on the aperture boundary, and parent surface outside
+  the child region remains.
+- Requested local meshes are cached by complete address. Shape evaluation
+  does not construct a global cross-scale float coordinate.
+- Deep view projection precision and visible seam quality remain unverified
+  until the workbench is inspected interactively.
+- No permanent test suite is added for this proof. Compile checks validate
+  integration; interactive visual acceptance remains necessary.

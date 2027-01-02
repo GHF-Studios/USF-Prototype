@@ -1,14 +1,13 @@
-//! Camera-only pointer navigation shared by runtime workbench canvases.
+//! Camera navigation shared by runtime workbench canvases.
+use crate::runtime::{ObservationContext, ScaleSelection, UniverseSnapshot};
 use crate::ui::viewport::{
     camera_basis, keep_focus_on_heading, place_camera_on_boom, screen_delta_to_world,
     translate_camera_rig, ViewMode, ViewState,
 };
-use eframe::egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
+use egui::{self, Context, Key, PointerButton, Rect, Response, Ui, Vec2};
+use usf_core::Scale;
 
 const ORBIT_RADIANS_PER_PIXEL: f64 = 0.01;
-const ZOOM_PER_SCROLL_POINT: f64 = 0.0015;
-const MIN_ZOOM: f64 = 0.01;
-const MAX_ZOOM: f64 = 1.0e6;
 const FLY_LOOK_RADIANS_PER_PIXEL: f64 = 0.003;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,15 +31,15 @@ pub fn apply_camera_input(view: &mut ViewState, rect: Rect, drag: Vec2, operatio
     }
 }
 
-/// Bind the same gestures in every projection: left-drag orbits, secondary or
-/// middle-drag pans, and wheel zooms. Navigating from a plane first enters 3D.
+/// Bind the same pointer gestures in every projection. Wheel scale zoom is
+/// handled separately from the explicit base boom control.
 pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewState) {
     handle_cursor_navigation(ui, response, view);
     if view.cursor_locked {
         return;
     }
     response.clone().on_hover_text(
-        "Left drag orbits · right/middle drag pans · wheel zooms · Z flies (2D switches to 3D)",
+        "Left drag orbits · right/middle drag pans · wheel zooms across scales · Z flies (2D switches to 3D)",
     );
     let (drag, operation) = if response.dragged_by(PointerButton::Middle)
         || response.dragged_by(PointerButton::Secondary)
@@ -55,31 +54,104 @@ pub fn handle_canvas(ui: &Ui, response: &Response, rect: Rect, view: &mut ViewSt
         enter_perspective(view);
     }
     apply_camera_input(view, rect, drag, operation);
-    handle_wheel_zoom(ui, response, view);
 }
 
-/// Apply the same exponential wheel zoom to every viewport, including canvases
-/// whose pointer gestures are owned by selection or translation tools.
-pub fn handle_wheel_zoom(ui: &Ui, response: &Response, view: &mut ViewState) {
+/// Apply continuous local zoom, wrapping to the neighboring scale at either
+/// end of the local zoom band while preserving apparent camera distance.
+pub fn handle_global_scale_wheel(
+    ui: &Ui,
+    response: &Response,
+    view: &mut ViewState,
+    observation: &mut ObservationContext,
+    snapshot: &UniverseSnapshot,
+) {
     if !response.hovered() || view.cursor_locked {
         return;
     }
-    let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
+    let scroll_y = wheel_zoom_delta(ui);
     if !scroll_y.is_finite() || scroll_y == 0.0 {
         return;
     }
-    let factor = (-f64::from(scroll_y) * ZOOM_PER_SCROLL_POINT)
-        .exp()
-        .clamp(0.5, 2.0);
-    match view.mode {
-        ViewMode::Perspective => {
-            view.boom_length = (view.boom_length * factor).clamp(MIN_ZOOM, MAX_ZOOM);
-            place_camera_on_boom(view);
+    let line_speed = ui
+        .ctx()
+        .options(|options| options.input_options.line_scroll_speed)
+        .max(1.0);
+    let bounded_scroll = scroll_y.clamp(-line_speed * 8.0, line_speed * 8.0);
+    let zoom_delta = f64::from(bounded_scroll / line_speed) * 0.1;
+    #[cfg(feature = "profiling-tracy")]
+    let initial_scale = view.focus_address.scale().exponent();
+    #[cfg(feature = "profiling-tracy")]
+    let initial_zoom = view.scale_zoom_log10;
+    #[cfg(feature = "profiling-tracy")]
+    let _span = bevy::log::info_span!(
+        "usf.camera.scale_wheel",
+        from_scale = initial_scale,
+        scroll = bounded_scroll,
+        from_local_zoom = initial_zoom,
+        zoom_delta,
+    )
+    .entered();
+    let next_zoom = view.scale_zoom_log10 + zoom_delta;
+    view.scale_zoom_log10 = next_zoom;
+    for _ in 0..8 {
+        let direction = if view.scale_zoom_log10 > 0.5 {
+            -1
+        } else if view.scale_zoom_log10 < -0.5 {
+            1
+        } else {
+            break;
+        };
+        let current_scale = view.focus_address.scale();
+        let Some(next_scale) = Scale::new(current_scale.exponent() + direction) else {
+            view.scale_zoom_log10 = view.scale_zoom_log10.clamp(-0.5, 0.5);
+            break;
+        };
+        #[cfg(feature = "profiling-tracy")]
+        let _rebase_span = bevy::log::info_span!(
+            "usf.camera.scale_rebase",
+            from_scale = current_scale.exponent(),
+            to_scale = next_scale.exponent(),
+            local_zoom = view.scale_zoom_log10,
+        )
+        .entered();
+        let next_label = next_scale.exponent().to_string();
+        if !snapshot.scales.iter().any(|scale| scale == &next_label)
+            || !view.rebase_scale(current_scale, next_scale)
+        {
+            view.scale_zoom_log10 = view.scale_zoom_log10.clamp(-0.5, 0.5);
+            break;
         }
-        ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => {
-            view.range = (view.range * factor).clamp(MIN_ZOOM, MAX_ZOOM)
-        }
+        view.scale_zoom_log10 += if direction < 0 { -1.0 } else { 1.0 };
+        observation.scale = ScaleSelection::Specific(next_label);
     }
+    match view.mode {
+        ViewMode::Perspective => place_camera_on_boom(view),
+        ViewMode::Xy | ViewMode::Xz | ViewMode::Yz => view.position = view.focus_point,
+    }
+}
+
+/// Sum only wheel events delivered in this frame, in egui point units. The
+/// smoothed scroll value lingers and would replay a single wheel gesture.
+pub(crate) fn wheel_zoom_delta(ui: &Ui) -> f32 {
+    let line_speed = ui
+        .ctx()
+        .options(|options| options.input_options.line_scroll_speed);
+    let page_height = ui.ctx().content_rect().height();
+    ui.input(|input| {
+        input
+            .raw
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+                    egui::MouseWheelUnit::Point => delta.y,
+                    egui::MouseWheelUnit::Line => delta.y * line_speed,
+                    egui::MouseWheelUnit::Page => delta.y * page_height,
+                }),
+                _ => None,
+            })
+            .sum()
+    })
 }
 
 /// Z over a viewport toggles native cursor lock and fly navigation. Escape or

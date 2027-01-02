@@ -6,7 +6,7 @@ use crate::{
     ui::viewport::{project_world, ViewMode, ViewState},
     ui::visualization::{Dataset, WorldSample},
 };
-use eframe::egui::{self, Color32, Rect, Stroke};
+use egui::{self, Color32, Rect, Stroke};
 
 pub const DESCRIPTOR: MethodDescriptor = MethodDescriptor {
     id: MethodId::Vectors,

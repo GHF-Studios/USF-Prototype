@@ -2,7 +2,7 @@
 use super::providers::{ProviderId, ProviderRequest};
 use super::{DatasetKind, FieldSamplingLayout, SamplingPlane};
 use crate::runtime::{FieldSnapshot, InspectableValue, ObservationContext, UniverseSnapshot};
-use eframe::egui;
+use egui;
 
 pub fn coordinate_frame_choices(_: &UniverseSnapshot) -> Vec<(String, ProviderRequest)> {
     vec![("World grid".into(), ProviderRequest::CoordinateFrame)]

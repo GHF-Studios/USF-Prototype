@@ -31,8 +31,9 @@ impl WorkbenchSession {
             state,
             context: ObservationContext {
                 scale: ScaleSelection::Default,
-                presentation: crate::runtime::ScalePresentation::ScaleLocal,
+                presentation: crate::runtime::ScalePresentation::Nested,
                 include_spatial_geometry: false,
+                addressed_location: None,
                 location: vec![0.0, 0.0, 0.0],
                 radius: 2.0,
                 selected_phenomenon: None,
@@ -45,6 +46,19 @@ impl WorkbenchSession {
     }
 
     pub fn observe(&mut self) -> Arc<UniverseSnapshot> {
+        #[cfg(feature = "profiling-tracy")]
+        let _prepare_span = bevy::log::info_span!(
+            "usf.runtime.prepare_observation",
+            scale = ?self.context.scale,
+            geometry = self.context.include_spatial_geometry,
+        )
+        .entered();
+        if self.state.prepare_observation(&self.context) {
+            self.state_revision = self.state_revision.wrapping_add(1);
+            self.cached_observation = None;
+        }
+        #[cfg(feature = "profiling-tracy")]
+        drop(_prepare_span);
         if let Some(cached) = &self.cached_observation {
             if cached.state_revision == self.state_revision
                 && cached.context == self.context
@@ -54,6 +68,13 @@ impl WorkbenchSession {
             }
         }
 
+        #[cfg(feature = "profiling-tracy")]
+        let _observe_span = bevy::log::info_span!(
+            "usf.runtime.observe_snapshot",
+            scale = ?self.context.scale,
+            geometry = self.context.include_spatial_geometry,
+        )
+        .entered();
         let mut snapshot = self.state.observe(&self.context);
         if let Some(error) = &self.last_error {
             snapshot.status = error.clone();
@@ -76,8 +97,10 @@ impl WorkbenchSession {
         &mut self.context
     }
 
-    pub fn observation_and_state_mut(&mut self) -> (&mut ObservationContext, &dyn RuntimeAccess) {
-        (&mut self.context, self.state.as_ref())
+    pub fn observation_and_state_mut(
+        &mut self,
+    ) -> (&mut ObservationContext, &mut dyn RuntimeAccess) {
+        (&mut self.context, self.state.as_mut())
     }
 
     pub fn step(&mut self) {
@@ -125,8 +148,9 @@ impl WorkbenchSession {
             scale: initial_scale.map_or(ScaleSelection::Default, |scale| {
                 ScaleSelection::Specific(scale.to_owned())
             }),
-            presentation: crate::runtime::ScalePresentation::ScaleLocal,
+            presentation: crate::runtime::ScalePresentation::Nested,
             include_spatial_geometry: false,
+            addressed_location: None,
             location: vec![0.0, 0.0, 0.0],
             radius: 2.0,
             selected_phenomenon: None,

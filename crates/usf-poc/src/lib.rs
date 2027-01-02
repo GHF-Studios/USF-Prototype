@@ -1,4 +1,4 @@
-//! One authored Universe, one logical Phenomenon, and its selected scale-local models.
+//! One authored Universe with distinct logical Phenomena and scale-local models.
 #![forbid(unsafe_code)]
 
 pub mod geometry;

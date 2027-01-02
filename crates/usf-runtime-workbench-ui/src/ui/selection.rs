@@ -1,6 +1,6 @@
 //! Workbench-owned selection. Core observation remains focused on one Phenomenon.
 use crate::runtime::{ObservationContext, UniverseSnapshot};
-use eframe::egui;
+use egui;
 use std::collections::BTreeSet;
 use usf_core::{phenomenon::PhenomenonId, SemanticStateId};
 
