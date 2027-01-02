@@ -172,8 +172,10 @@ fn smooth_escape_time(c: [f64; 4], max_iterations: u32) -> f64 {
         }
         let magnitude_squared = z[0] * z[0] + z[1] * z[1] + z[2] * z[2] + z[3] * z[3];
         if magnitude_squared > 256.0 {
-            let magnitude = magnitude_squared.sqrt();
-            let smooth = f64::from(iteration + 1) - (magnitude.ln().ln() / std::f64::consts::LN_2);
+            // `ln(ln(sqrt(r²))) / ln(2)` is exactly
+            // `log2(0.5 * ln(r²))`; avoid the square root and one logarithm
+            // in the escape-time estimate.
+            let smooth = f64::from(iteration + 1) - (0.5 * magnitude_squared.ln()).log2();
             return smooth.max(0.0);
         }
     }
