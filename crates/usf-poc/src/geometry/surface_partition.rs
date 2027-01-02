@@ -8,7 +8,7 @@ use std::sync::Arc;
 use usf_core::runtime::SurfaceMeshMorphSnapshot;
 use usf_core::{ChildCell, Scale, ScalePathAddress};
 
-use super::{ImplicitShape, SurfaceMesh};
+use super::{surface_in_region, ImplicitShape, SurfaceMesh};
 
 pub(super) fn build_transition(
     shape: &std::sync::Arc<dyn ImplicitShape>,
@@ -47,13 +47,7 @@ pub(super) fn build_transition(
             .round() as usize)
             .max(1)
     });
-    let strip = SurfaceMesh::sample_implicit_region(
-        shape,
-        parent_address,
-        outer_bounds[0],
-        outer_bounds[1],
-        divisions,
-    );
+    let strip = surface_in_region(shape, parent_address, outer_bounds, divisions);
     let max_distance = 2.0 / samples_per_axis as f64;
     let boundary_segments = surface_boundary_segments(parent_mesh, outer_bounds);
     let mut source_vertices = Vec::with_capacity(strip.vertices.len());

@@ -38,6 +38,18 @@ pub trait ImplicitShape: fmt::Debug + Send + Sync {
     /// extension of this chart, not a flattened global position.
     fn signed_distance(&self, address: &ScalePathAddress, local: [f64; 3]) -> f64;
 
+    /// Provide an exact surface patch for one bounded local chart region when
+    /// the authored shape has a representation that can do so. `None` leaves
+    /// the region to the implicit sampler. Returned vertices are scale-local;
+    /// the chart region bounds ownership, but do not quantize vertex positions.
+    fn exact_surface_in_region(
+        &self,
+        _address: &ScalePathAddress,
+        _region: [[f64; 3]; 2],
+    ) -> Option<SurfaceMesh> {
+        None
+    }
+
     /// Return `false` only when authored shape knowledge proves there is no
     /// zero surface inside these scale-local bounds. The conservative default
     /// keeps transition refinement available for shapes whose fine detail may
@@ -113,6 +125,14 @@ impl ImplicitShape for RootCellBox {
         Box::new(RootCellBoxChart::new(self, address))
     }
 
+    fn exact_surface_in_region(
+        &self,
+        address: &ScalePathAddress,
+        region: [[f64; 3]; 2],
+    ) -> Option<SurfaceMesh> {
+        Some(RootCellBoxChart::new(self, address).surface_in_region(region))
+    }
+
     fn surface_may_intersect_chart_bounds(
         &self,
         address: &ScalePathAddress,
@@ -158,6 +178,49 @@ impl RootCellBoxChart {
 
         Self { lower, upper }
     }
+
+    fn surface_in_region(&self, region: [[f64; 3]; 2]) -> SurfaceMesh {
+        let mut builder = SurfaceMeshBuilder::with_capacity(24);
+        let other_axes = [[1, 2], [2, 0], [0, 1]];
+        for axis in 0..3 {
+            let [u, v] = other_axes[axis];
+            for positive_side in [false, true] {
+                let plane = if positive_side {
+                    self.upper[axis]
+                } else {
+                    self.lower[axis]
+                };
+                if plane < region[0][axis] || plane > region[1][axis] {
+                    continue;
+                }
+                let u_min = self.lower[u].max(region[0][u]);
+                let u_max = self.upper[u].min(region[1][u]);
+                let v_min = self.lower[v].max(region[0][v]);
+                let v_max = self.upper[v].min(region[1][v]);
+                if u_min >= u_max || v_min >= v_max {
+                    continue;
+                }
+                let mut corners = [
+                    [u_min, v_min],
+                    [u_max, v_min],
+                    [u_max, v_max],
+                    [u_min, v_max],
+                ]
+                .map(|[u_value, v_value]| {
+                    std::array::from_fn(|coordinate| match coordinate {
+                        value if value == axis => plane,
+                        value if value == u => u_value,
+                        _ => v_value,
+                    })
+                });
+                if !positive_side {
+                    corners.reverse();
+                }
+                builder.polygon(&corners, region[0], region[1]);
+            }
+        }
+        builder.finish()
+    }
 }
 
 impl PreparedImplicitShape for RootCellBoxChart {
@@ -178,13 +241,14 @@ impl PreparedImplicitShape for RootCellBoxChart {
     }
 }
 
-/// Authored shape, root chart envelope, and within-chart extraction density.
+/// Authored shape, root chart envelope, and implicit-fallback sampling density.
 #[derive(Clone, Debug)]
 pub struct GeometryDefinition {
     pub scale: Scale,
     pub bounds: GeometryBounds,
     pub shape: Arc<dyn ImplicitShape>,
-    /// Number of divisions per local chart axis. Independent of spatial scale.
+    /// Number of divisions per local chart axis when the shape has no exact
+    /// region surface. This controls approximation, not chunk addressing.
     pub samples_per_axis: usize,
 }
 
@@ -222,13 +286,17 @@ impl GeometryDefinition {
         if address.root_scale() != self.scale {
             return SurfaceMesh::default();
         }
-        SurfaceMesh::sample_implicit(&self.shape, address, self.samples_per_axis)
+        surface_in_region(
+            &self.shape,
+            address,
+            [[0.0; 3], [1.0; 3]],
+            [self.samples_per_axis; 3],
+        )
     }
 
-    /// Build a same-topology child morph and parent transition strip from this
-    /// one authored shape. The strip spans one parent sampling cell around the
-    /// child's addressed volume; its sample lattice aligns with the child's
-    /// local lattice at the aperture boundary.
+    /// Build a child morph and parent transition strip from this one authored
+    /// shape. Both use the same exact-surface provider or implicit fallback as
+    /// ordinary chart meshes; the strip region surrounds the child volume.
     pub(crate) fn transition_meshes(
         &self,
         parent_address: &ScalePathAddress,
@@ -286,14 +354,6 @@ pub struct SurfaceMesh {
 }
 
 impl SurfaceMesh {
-    fn sample_implicit(
-        shape: &Arc<dyn ImplicitShape>,
-        address: &ScalePathAddress,
-        divisions: usize,
-    ) -> Self {
-        Self::sample_implicit_region(shape, address, [0.0; 3], [1.0; 3], [divisions; 3])
-    }
-
     fn sample_implicit_region(
         shape: &Arc<dyn ImplicitShape>,
         address: &ScalePathAddress,
@@ -441,6 +501,21 @@ impl SurfaceMesh {
         let mesh = builder.finish();
         mesh
     }
+}
+
+/// Realize a shape within one local chart region. Exact surface providers get
+/// first choice; implicit sampling is the bounded approximation fallback.
+pub(super) fn surface_in_region(
+    shape: &Arc<dyn ImplicitShape>,
+    address: &ScalePathAddress,
+    region: [[f64; 3]; 2],
+    divisions: [usize; 3],
+) -> SurfaceMesh {
+    shape
+        .exact_surface_in_region(address, region)
+        .unwrap_or_else(|| {
+            SurfaceMesh::sample_implicit_region(shape, address, region[0], region[1], divisions)
+        })
 }
 
 struct SurfaceMeshBuilder {
