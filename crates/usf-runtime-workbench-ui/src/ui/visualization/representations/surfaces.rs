@@ -93,17 +93,23 @@ fn draw(context: &mut DrawContext<'_>, _: MethodSettings) -> Result<(), String> 
                     let progress = context
                         .scale_transition
                         .progress_from_parent(morph.parent_scale);
-                    let vertices = morph
-                        .source_vertices
-                        .iter()
-                        .zip(morph.target_vertices.iter())
-                        .map(|(source, target)| {
-                            std::array::from_fn(|axis| {
-                                source[axis] + (target[axis] - source[axis]) * progress
-                            })
-                        })
-                        .collect();
-                    (Cow::Owned(vertices), morph.triangles.as_ref())
+                    let vertices = match progress {
+                        0.0 => Cow::Borrowed(morph.source_vertices.as_ref()),
+                        1.0 => Cow::Borrowed(morph.target_vertices.as_ref()),
+                        _ => Cow::Owned(
+                            morph
+                                .source_vertices
+                                .iter()
+                                .zip(morph.target_vertices.iter())
+                                .map(|(source, target)| {
+                                    std::array::from_fn(|axis| {
+                                        source[axis] + (target[axis] - source[axis]) * progress
+                                    })
+                                })
+                                .collect(),
+                        ),
+                    };
+                    (vertices, morph.triangles.as_ref())
                 }
                 None => (
                     Cow::Borrowed(mesh.snapshot.vertices.as_ref()),
