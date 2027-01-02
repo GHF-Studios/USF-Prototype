@@ -165,6 +165,9 @@ fn scale_phase(start_depth: usize) -> f64 {
 #[inline]
 fn smooth_escape_time(c: [f64; 4], max_iterations: u32) -> f64 {
     let mut z = [0.0; 4];
+    let mut cycle_checkpoint = z;
+    let mut cycle_power = 1_u32;
+    let mut cycle_length = 0_u32;
     for iteration in 0..max_iterations {
         z = quaternion_square(z);
         for component in 0..4 {
@@ -177,6 +180,19 @@ fn smooth_escape_time(c: [f64; 4], max_iterations: u32) -> f64 {
             // in the escape-time estimate.
             let smooth = f64::from(iteration + 1) - (0.5 * magnitude_squared.ln()).log2();
             return smooth.max(0.0);
+        }
+        // The orbit is deterministic. If it repeats an exact floating-point
+        // state, it can never escape later, so return the same bounded result
+        // as exhausting the iteration budget without spending the remaining
+        // iterations on this interior sample.
+        if z == cycle_checkpoint {
+            return f64::from(max_iterations + 1);
+        }
+        cycle_length += 1;
+        if cycle_length == cycle_power {
+            cycle_checkpoint = z;
+            cycle_power = cycle_power.saturating_mul(2);
+            cycle_length = 0;
         }
     }
     f64::from(max_iterations + 1)
