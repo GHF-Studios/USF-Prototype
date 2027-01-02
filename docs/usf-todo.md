@@ -9,6 +9,7 @@
 - [x] Core provides the fixed S+35…S−35 ladder, bounded local positions, radix-10 child rebasing, and structured scale-path addresses without ECS dependencies.
 - [x] A logical Phenomenon and each address-local Phenomenon Model have separate ECS entities and explicit ownership.
 - [x] Cube content selects one root-cell unit-box description and a 10-division local sampling density; it does not author per-scale vertex copies.
+- [x] The Quaternion Mandelbrot scenario uses the same authored implicit-shape contract and at most three overlapping scale windows per chart; each window follows no more than two finer address digits and has a distinct scale-dependent parameter offset.
 - [x] Every local model samples the same shape using its complete address and bounded local point; root distance is calculated from path digits rather than a flattened global coordinate.
 - [x] Local mesh sample resolution is independent of the scale ladder; the POC extracts and clips one local isosurface per requested address.
 - [x] The requested model meshes are cached by complete structured address.
