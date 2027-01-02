@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 const SUBMISSION_ID: &str = "usf.bevy_surface_submission";
 const DIAGNOSTIC_ID: &str = "usf.bevy_surface_diagnostic";
+const FRAME_DIAGNOSTIC_ID: &str = "usf.bevy_frame_diagnostic";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ApertureVolume {
@@ -119,11 +120,17 @@ pub(crate) fn take_submission(ctx: &egui::Context) -> Option<SurfaceSubmission> 
 }
 
 pub(super) fn diagnostic(ctx: &egui::Context) -> String {
-    ctx.data(|data| {
-        data.get_temp::<String>(egui::Id::new(DIAGNOSTIC_ID))
+    ctx.data_mut(|data| {
+        let mut diagnostic = data
+            .get_temp::<String>(egui::Id::new(DIAGNOSTIC_ID))
             .unwrap_or_else(|| {
                 "Backend: Bevy / WGPU\nScene: waiting for viewport submission".into()
-            })
+            });
+        if let Some(frame) = data.get_persisted::<String>(egui::Id::new(FRAME_DIAGNOSTIC_ID)) {
+            diagnostic.push('\n');
+            diagnostic.push_str(&frame);
+        }
+        diagnostic
     })
 }
 
@@ -134,5 +141,11 @@ pub(crate) fn append_diagnostic(ctx: &egui::Context, line: impl AsRef<str>) {
         diagnostic.push('\n');
         diagnostic.push_str(line.as_ref());
         data.insert_temp(id, diagnostic);
+    });
+}
+
+pub(crate) fn set_frame_diagnostic(ctx: &egui::Context, line: impl AsRef<str>) {
+    ctx.data_mut(|data| {
+        data.insert_persisted(egui::Id::new(FRAME_DIAGNOSTIC_ID), line.as_ref().to_owned());
     });
 }

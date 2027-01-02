@@ -108,7 +108,7 @@ pub(super) fn draw(
     let submission = crate::ui::visualization::representations::depth_surface::take_submission(ctx);
     let (mut camera, mut transform, mut projection) = scene_camera.into_inner();
     let Some(submission) = submission else {
-        crate::ui::visualization::representations::depth_surface::append_diagnostic(
+        crate::ui::visualization::representations::depth_surface::set_frame_diagnostic(
             ctx,
             format!("Workbench UI: {workbench_draw_ms:.2} ms; no scene submission"),
         );
@@ -190,7 +190,7 @@ pub(super) fn draw(
         let scene_update_ms = scene_update_started.elapsed().as_secs_f64() * 1_000.0;
         (mesh_build_ms, scene_update_ms)
     };
-    crate::ui::visualization::representations::depth_surface::append_diagnostic(
+    crate::ui::visualization::representations::depth_surface::set_frame_diagnostic(
         ctx,
         format!(
             "Frame CPU: UI+composition {workbench_draw_ms:.2} ms; Bevy mesh build {mesh_build_ms:.2} ms; asset update {scene_update_ms:.2} ms; scales S{} ({:.3}), boom {:.3} base / {:.3} effective; scene {} triangles, {} edges",
